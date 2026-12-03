@@ -51,7 +51,7 @@
         }
         .signal-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
             gap: 25px;
         }
         .signal-card {
@@ -242,6 +242,35 @@
             max-height: 100%;
             object-fit: contain;
         }
+        /* Three tabs on a small phone */
+        @media (max-width: 480px) {
+            .tabs .tab { padding: 10px 8px !important; font-size: 14px; white-space: nowrap; }
+            .container { padding: 14px; }
+        }
+        /* A live view of the signal, in place of the preview image (see /signals). */
+        .live-preview {
+            background-color: #111827;
+            border: 1px solid #374151;
+            border-radius: 4px;
+            padding: 10px;
+            margin-bottom: 8px;
+            overflow: hidden;
+        }
+        .live-preview signal-top10, .live-preview signal-heatmap {
+            --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
+            --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
+        }
+        .live-link {
+            display: inline-block;
+            color: #3B82F6;
+            font-size: 0.875rem;
+            font-weight: 500;
+            text-decoration: none;
+        }
+        .live-link:hover {
+            text-decoration: underline;
+            color: #60A5FA;
+        }
         .image-preview.empty {
             color: #9CA3AF;
             font-size: 0.875rem;
@@ -332,6 +361,8 @@
             100% { transform: rotate(360deg); }
         }
     </style>
+    <!-- The live previews in the signal cards -->
+    <script type="module" src="/signals/src/embed.js"></script>
 </head>
 <body>
     <div class="container">
@@ -343,6 +374,7 @@
 
         <div class="tabs" style="display: flex; border-bottom: 1px solid #374151; margin-bottom: 30px;">
             <a href="index.html" class="tab active" style="padding: 12px 24px; font-weight: 500; color: #3B82F6; cursor: pointer; border-bottom: 2px solid #3B82F6; transition: all 0.3s ease; text-decoration: none;">My Signals</a>
+            <a href="live.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Live Signals</a>
             <a href="store.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Signal Store</a>
         </div>
 
@@ -358,10 +390,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Dealer+Gamma+Chart" alt="Dealer Gamma Chart">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-heatmap provider="demo-dealer-gamma" symbol="SPY" theme="dark" compact></signal-heatmap>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">
@@ -408,10 +441,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Pricing+Heatmap" alt="Pricing Engine Heatmap">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-heatmap provider="demo-made-up" symbol="QQQ" theme="dark" compact></signal-heatmap>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">
@@ -458,10 +492,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Top+10+Signals" alt="Pricing Engine Top 10">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-top10 provider="demo-made-up" side="buy" theme="dark" compact></signal-top10>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">
@@ -508,10 +543,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Top+5+Sells" alt="Pricing Engine 5 Sells">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-top10 provider="demo-made-up" side="sell" limit="5" theme="dark" fixed compact></signal-top10>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">
@@ -558,10 +594,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Top+5+Buys" alt="Pricing Engine 5 Buys">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-top10 provider="demo-made-up" side="buy" limit="5" theme="dark" fixed compact></signal-top10>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">
@@ -710,10 +747,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Vol+Spread+Analysis" alt="Short 1 Week Long 1 Month Vol Spread Chart">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-heatmap provider="demo-vol-spread" symbol="Megacaps" theme="dark" compact></signal-heatmap>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-vol-spread&amp;symbol=Megacaps">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">
@@ -860,10 +898,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Tick+Data+Analysis" alt="Tick Data Chart">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-heatmap provider="demo-order-flow" symbol="Megacaps" theme="dark" compact></signal-heatmap>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-order-flow&amp;symbol=Megacaps">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">

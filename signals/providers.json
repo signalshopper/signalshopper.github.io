@@ -1,0 +1,57 @@
+{
+ "format": "signalshopper.providers/1",
+ "providers": [
+  {
+   "id": "demo-made-up",
+   "name": "Demo pricing provider (made-up numbers)",
+   "kind": "Pricing engine",
+   "description": "A second pricing provider with invented numbers, covering options and stocks, to show that any feed in the format plugs in.",
+   "sample": true,
+   "ranked": "providers/demo-made-up/ranked-{side}.json",
+   "grid": "providers/demo-made-up/grid-{symbol}.json",
+   "symbols": [
+    "QQQ",
+    "IWM"
+   ]
+  },
+  {
+   "id": "demo-dealer-gamma",
+   "name": "Demo dealer gamma (made-up numbers)",
+   "kind": "Dealer gamma",
+   "description": "Net dealer gamma by strike and expiry, in millions of dollars. Invented numbers.",
+   "sample": true,
+   "ranked": "providers/demo-dealer-gamma/ranked-{side}.json",
+   "grid": "providers/demo-dealer-gamma/grid-{symbol}.json",
+   "symbols": [
+    "SPY",
+    "QQQ"
+   ]
+  },
+  {
+   "id": "demo-vol-spread",
+   "name": "Demo volatility spread (made-up numbers)",
+   "kind": "Volatility spread",
+   "description": "Forecast volatility minus implied volatility by symbol and tenor, in vol points. Invented numbers.",
+   "sample": true,
+   "ranked": "providers/demo-vol-spread/ranked-{side}.json",
+   "grid": "providers/demo-vol-spread/grid-{symbol}.json",
+   "symbols": [
+    "Megacaps",
+    "Sectors"
+   ]
+  },
+  {
+   "id": "demo-order-flow",
+   "name": "Demo order flow (made-up numbers)",
+   "kind": "Order flow",
+   "description": "Net buying by symbol and half hour of the session, as a share of volume. Invented numbers.",
+   "sample": true,
+   "ranked": "providers/demo-order-flow/ranked-{side}.json",
+   "grid": "providers/demo-order-flow/grid-{symbol}.json",
+   "symbols": [
+    "Megacaps",
+    "Sectors"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+{
+ "format": "signalshopper.provider/1",
+ "name": "Demo order flow (made-up numbers)",
+ "kind": "Order flow",
+ "description": "Net buying by symbol and half hour of the session, as a share of volume. Invented numbers.",
+ "ranked": "ranked-{side}.json",
+ "grid": "grid-{symbol}.json",
+ "symbols": [
+  "Megacaps",
+  "Sectors"
+ ]
+}

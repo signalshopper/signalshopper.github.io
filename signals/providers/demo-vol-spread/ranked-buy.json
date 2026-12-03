@@ -1,0 +1,123 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-vol-spread",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Options cheap",
+ "meaning": "forecast above implied",
+ "valueName": "spread",
+ "valueFormat": "number",
+ "valueUnit": "vol pts",
+ "items": [
+  {
+   "symbol": "AAPL",
+   "edge": 7.4,
+   "note": "6m \u00b7 implied 15.4, forecast 22.8",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "spread",
+    "row": "AAPL",
+    "column": "6m"
+   }
+  },
+  {
+   "symbol": "AVGO",
+   "edge": 7.0,
+   "note": "6m \u00b7 implied 38.8, forecast 45.8",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "spread",
+    "row": "AVGO",
+    "column": "6m"
+   }
+  },
+  {
+   "symbol": "XLY",
+   "edge": 6.8,
+   "note": "2m \u00b7 implied 44.4, forecast 51.2",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "spread",
+    "row": "XLY",
+    "column": "2m"
+   }
+  },
+  {
+   "symbol": "XLB",
+   "edge": 6.5,
+   "note": "1w \u00b7 implied 34.4, forecast 40.9",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "spread",
+    "row": "XLB",
+    "column": "1w"
+   }
+  },
+  {
+   "symbol": "TSLA",
+   "edge": 6.4,
+   "note": "1w \u00b7 implied 37.4, forecast 43.8",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "spread",
+    "row": "TSLA",
+    "column": "1w"
+   }
+  },
+  {
+   "symbol": "XLF",
+   "edge": 6.2,
+   "note": "2m \u00b7 implied 30.9, forecast 37.1",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "spread",
+    "row": "XLF",
+    "column": "2m"
+   }
+  },
+  {
+   "symbol": "XLRE",
+   "edge": 5.6,
+   "note": "6m \u00b7 implied 27.6, forecast 33.2",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "spread",
+    "row": "XLRE",
+    "column": "6m"
+   }
+  },
+  {
+   "symbol": "MSFT",
+   "edge": 5.2,
+   "note": "6m \u00b7 implied 17.3, forecast 22.5",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "spread",
+    "row": "MSFT",
+    "column": "6m"
+   }
+  },
+  {
+   "symbol": "GOOGL",
+   "edge": 5.2,
+   "note": "2m \u00b7 implied 27.9, forecast 33.1",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "spread",
+    "row": "GOOGL",
+    "column": "2m"
+   }
+  },
+  {
+   "symbol": "XLE",
+   "edge": 4.6,
+   "note": "2m \u00b7 implied 18.1, forecast 22.7",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "spread",
+    "row": "XLE",
+    "column": "2m"
+   }
+  }
+ ]
+}
