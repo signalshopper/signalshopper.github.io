@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111827">
     <title>SignalShopper - Beat the Model</title>
     <meta name="description" content="Press left or right as randomly as you can while a small model bets on your next move. Play money only.">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
@@ -229,6 +230,10 @@
             .delta.go, .ring, .chip:last-child, .key.won, .key.lost { animation: none; }
             .tug-you, .needle, .band { transition: none; }
         }
+    </style>
+    <style>
+        /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
+        html { padding-top: env(safe-area-inset-top); }
     </style>
 </head>
 <body>

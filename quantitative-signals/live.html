@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111827">
     <title>SignalShopper - Live Signals</title>
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
@@ -52,6 +53,10 @@
         }
     </style>
     <script type="module" src="/signals/src/app.js"></script>
+    <style>
+        /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
+        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    </style>
 </head>
 <body>
     <!-- One line for the way back, the section's tabs and the controls, so both views fit on a laptop screen. -->
