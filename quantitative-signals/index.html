@@ -257,7 +257,8 @@
             margin-bottom: 8px;
             overflow: hidden;
         }
-        .live-preview signal-top10, .live-preview signal-heatmap, .live-preview signal-profile, .live-preview signal-zones {
+        .live-preview signal-top10, .live-preview signal-heatmap, .live-preview signal-profile, .live-preview signal-zones,
+        .live-preview signal-trades, .live-preview signal-health {
             --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
         }
@@ -479,6 +480,108 @@
                         <div class="property-value">
                             <div class="api-key">sk_zones_4k19ps07mq35x</div>
                             <button class="copy-btn" onclick="copyToClipboard('sk_zones_4k19ps07mq35x')">
+                                <i class="far fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Historical Normalized Profit Signal -->
+            <div class="signal-card">
+                <div class="signal-header">
+                    <h2 class="signal-title">
+                        <i class="fas fa-chart-line"></i>
+                        Historical Normalized Profit
+                    </h2>
+                </div>
+                <div class="signal-body">
+
+                    <div class="signal-property">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-trades provider="demo-normalized-profit" symbol="SPY" theme="dark" compact></signal-trades>
+                        </div>
+                        <a class="live-link" href="live.html?provider=demo-normalized-profit&amp;symbol=SPY">Open in Live Signals →</a>
+                    </div>
+
+                    <div class="signal-property">
+                        <span class="property-label">Delivery Time</span>
+                        <div class="delivery-time">
+                            <select class="time-select">
+                                <option value="0800">8:00 AM EST</option>
+                                <option value="0830">8:30 AM EST</option>
+                                <option value="0900" selected>9:00 AM EST</option>
+                                <option value="0930">9:30 AM EST</option>
+                                <option value="1000">10:00 AM EST</option>
+                            </select>
+                            <button class="save-btn">Save</button>
+                            <button class="add-delivery-btn">
+                                <i class="fas fa-plus"></i> Add additional delivery
+                            </button>
+                        </div>
+                    </div>
+
+                    <button class="generate-btn" onclick="showGeneratingModal('Historical Normalized Profit')">
+                        <i class="fas fa-bolt"></i> Generate Now
+                    </button>
+
+                    <div class="signal-property mt-4 pt-4 border-t border-gray-700">
+                        <span class="property-label"><a href="api-documentation.html" class="api-link">Or access via API Key</a></span>
+                        <div class="property-value">
+                            <div class="api-key">sk_profit_7m20xq48dn61c</div>
+                            <button class="copy-btn" onclick="copyToClipboard('sk_profit_7m20xq48dn61c')">
+                                <i class="far fa-copy"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Managed Symbol Health Signal -->
+            <div class="signal-card">
+                <div class="signal-header">
+                    <h2 class="signal-title">
+                        <i class="fas fa-heartbeat"></i>
+                        Managed Symbol Health
+                    </h2>
+                </div>
+                <div class="signal-body">
+
+                    <div class="signal-property">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-health provider="demo-symbol-health" symbol="SPY" theme="dark" compact></signal-health>
+                        </div>
+                        <a class="live-link" href="live.html?provider=demo-symbol-health&amp;symbol=SPY">Open in Live Signals →</a>
+                    </div>
+
+                    <div class="signal-property">
+                        <span class="property-label">Delivery Time</span>
+                        <div class="delivery-time">
+                            <select class="time-select">
+                                <option value="0800">8:00 AM EST</option>
+                                <option value="0830">8:30 AM EST</option>
+                                <option value="0900" selected>9:00 AM EST</option>
+                                <option value="0930">9:30 AM EST</option>
+                                <option value="1000">10:00 AM EST</option>
+                            </select>
+                            <button class="save-btn">Save</button>
+                            <button class="add-delivery-btn">
+                                <i class="fas fa-plus"></i> Add additional delivery
+                            </button>
+                        </div>
+                    </div>
+
+                    <button class="generate-btn" onclick="showGeneratingModal('Managed Symbol Health')">
+                        <i class="fas fa-bolt"></i> Generate Now
+                    </button>
+
+                    <div class="signal-property mt-4 pt-4 border-t border-gray-700">
+                        <span class="property-label"><a href="api-documentation.html" class="api-link">Or access via API Key</a></span>
+                        <div class="property-value">
+                            <div class="api-key">sk_health_3t85wk92bf07v</div>
+                            <button class="copy-btn" onclick="copyToClipboard('sk_health_3t85wk92bf07v')">
                                 <i class="far fa-copy"></i>
                             </button>
                         </div>

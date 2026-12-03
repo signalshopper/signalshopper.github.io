@@ -1,0 +1,57 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-normalized-profit",
+ "side": "sell",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Back-test behind",
+ "meaning": "the trades lost more than they gained",
+ "valueName": "normalized profit",
+ "valueFormat": "number",
+ "items": [
+  {
+   "symbol": "GLD",
+   "edge": -27.92,
+   "note": "80 trades, 36% gained"
+  },
+  {
+   "symbol": "NDX",
+   "edge": -21.0,
+   "note": "80 trades, 45% gained"
+  },
+  {
+   "symbol": "KO",
+   "edge": -17.42,
+   "note": "80 trades, 48% gained"
+  },
+  {
+   "symbol": "NVDA",
+   "edge": -13.81,
+   "note": "80 trades, 54% gained"
+  },
+  {
+   "symbol": "COST",
+   "edge": -13.4,
+   "note": "80 trades, 39% gained"
+  },
+  {
+   "symbol": "GOOG",
+   "edge": -9.29,
+   "note": "80 trades, 48% gained"
+  },
+  {
+   "symbol": "BAC",
+   "edge": -7.99,
+   "note": "80 trades, 39% gained"
+  },
+  {
+   "symbol": "TSLA",
+   "edge": -2.43,
+   "note": "80 trades, 54% gained"
+  },
+  {
+   "symbol": "SPX",
+   "edge": -0.11,
+   "note": "80 trades, 54% gained"
+  }
+ ]
+}

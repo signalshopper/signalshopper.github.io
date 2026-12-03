@@ -58,7 +58,7 @@
         .preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
         .preview .card { padding: 12px 14px; }
         .preview h3 { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px; }
-        signal-top10, signal-heatmap, signal-profile, signal-zones { display: block; --ss-bg: transparent; }
+        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health { display: block; --ss-bg: transparent; }
         .preview .wide { grid-column: 1 / -1; }
         .caption { color: var(--muted); font-size: 13px; margin-top: 10px; }
 
@@ -156,11 +156,13 @@
 
         <section id="preview">
             <h2>What visitors see</h2>
-            <p class="sub">Your feed fills these views. They work for any signal that is a ranked list, a table of values, a value at each price level, or a price range by date.</p>
+            <p class="sub">Your feed fills these views. They work for any signal that is a ranked list, a table of values, a value at each price level, a price range by date, a record of trades, or a measure of your model over time.</p>
             <div class="kinds" role="group" aria-label="Example signal">
                 <button type="button" data-provider="demo-made-up" data-symbol="QQQ" aria-pressed="true">Pricing gap</button>
                 <button type="button" data-provider="demo-dealer-gamma" data-symbol="SPY" data-profile aria-pressed="false">Dealer gamma</button>
-                <button type="button" data-provider="demo-probability-zones" data-symbol="SPY" data-zones aria-pressed="false">Probability zones</button>
+                <button type="button" data-provider="demo-probability-zones" data-symbol="SPY" data-chart="zones" aria-pressed="false">Probability zones</button>
+                <button type="button" data-provider="demo-normalized-profit" data-symbol="SPY" data-chart="trades" aria-pressed="false">Normalized profit</button>
+                <button type="button" data-provider="demo-symbol-health" data-symbol="SPY" data-chart="health" aria-pressed="false">Symbol health</button>
                 <button type="button" data-provider="demo-vol-spread" data-symbol="Megacaps" aria-pressed="false">Volatility spread</button>
                 <button type="button" data-provider="demo-order-flow" data-symbol="Megacaps" aria-pressed="false">Order flow</button>
             </div>
@@ -172,6 +174,14 @@
                 <div class="card wide" id="demo-zones-card" hidden>
                     <h3>Your probability zones</h3>
                     <signal-zones id="demo-zones" theme="dark" compact></signal-zones>
+                </div>
+                <div class="card wide" id="demo-trades-card" hidden>
+                    <h3>Your record of trades</h3>
+                    <signal-trades id="demo-trades" theme="dark" compact></signal-trades>
+                </div>
+                <div class="card wide" id="demo-health-card" hidden>
+                    <h3>Your model's health</h3>
+                    <signal-health id="demo-health" theme="dark" compact></signal-health>
                 </div>
                 <div class="card">
                     <h3>Your ranked list</h3>
@@ -188,7 +198,7 @@
         <section id="how">
             <h2>Three steps</h2>
             <div class="grid3">
-                <div class="card step"><span class="n">1</span><div><h3>Publish your files</h3><p>A short description of your provider, then a ranked list for each side, a grid for each symbol, a profile or probability zones for each symbol, or any mix of the four.</p></div></div>
+                <div class="card step"><span class="n">1</span><div><h3>Publish your files</h3><p>A short description of your provider, then a ranked list for each side, a grid for each symbol, a profile, probability zones, a record of trades or your model's health for each symbol, or any mix of the six.</p></div></div>
                 <div class="card step"><span class="n">2</span><div><h3>Check them</h3><p>Paste your address into the <a href="#check">checker</a> on this page. It reads your feed the way a visitor's browser will and lists anything to fix.</p></div></div>
                 <div class="card step"><span class="n">3</span><div><h3>Plug in</h3><p>Add your address in Live Signals to see it on screen straight away. When it looks right, <a href="#listed">ask to be listed</a> for everyone.</p></div></div>
             </div>
@@ -343,17 +353,13 @@
         for (const button of buttons) {
             button.addEventListener('click', () => {
                 buttons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
-                // Probability zones come with ranked lists and no grid, so that card steps aside.
-                const zones = 'zones' in button.dataset;
-                if (zones) {
-                    $('demo-zones').setAttribute('symbol', button.dataset.symbol);
-                    $('demo-zones').setAttribute('provider', button.dataset.provider);
-                } else {
-                    $('demo-heatmap').setAttribute('symbol', button.dataset.symbol);
-                    $('demo-heatmap').setAttribute('provider', button.dataset.provider);
-                }
-                $('demo-zones-card').hidden = !zones;
-                $('demo-heatmap-card').hidden = zones;
+                // Probability zones, trades and health come with ranked lists and no grid, so that card steps aside for their chart.
+                const chart = button.dataset.chart || '';
+                const view = $(chart ? `demo-${chart}` : 'demo-heatmap');
+                view.setAttribute('symbol', button.dataset.symbol);
+                view.setAttribute('provider', button.dataset.provider);
+                for (const kind of ['zones', 'trades', 'health']) $(`demo-${kind}-card`).hidden = kind !== chart;
+                $('demo-heatmap-card').hidden = Boolean(chart);
                 $('demo-top10').setAttribute('provider', button.dataset.provider);
                 // Dealer gamma also has a profile: its curve by price level, with the last price marked.
                 const profile = 'profile' in button.dataset;

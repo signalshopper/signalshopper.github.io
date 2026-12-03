@@ -1,0 +1,105 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://signalshopper.com/signals/schema/health.schema.json",
+ "title": "Signal Shopper health feed",
+ "description": "How well a provider's model is holding up on one symbol: a few measures over time, each with the range the provider calls healthy. Dates must rise within a measure, keys must differ, and \"healthyAbove\" must be lower than \"healthyBelow\" when both are given; a schema cannot express those, so Signal Shopper checks them when the feed loads.",
+ "type": "object",
+ "required": [
+  "format",
+  "symbol",
+  "measures"
+ ],
+ "properties": {
+  "format": {
+   "const": "signalshopper.health/1"
+  },
+  "provider": {
+   "type": "string"
+  },
+  "symbol": {
+   "type": "string",
+   "minLength": 1
+  },
+  "asOf": {
+   "type": "string",
+   "format": "date-time"
+  },
+  "refreshSeconds": {
+   "type": "number",
+   "minimum": 5,
+   "description": "How often the feed changes, in seconds. The page reads it again after this long while it is on screen."
+  },
+  "measures": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 6,
+   "items": {
+    "type": "object",
+    "required": [
+     "key",
+     "label",
+     "points"
+    ],
+    "properties": {
+     "key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A short name for the measure, different from the others in the feed."
+     },
+     "label": {
+      "type": "string",
+      "minLength": 1,
+      "description": "What to call it on the page: \"Model error\"."
+     },
+     "meaning": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A sentence on what it measures, shown under the label."
+     },
+     "valueFormat": {
+      "enum": [
+       "percent",
+       "number"
+      ],
+      "description": "\"percent\" for a fraction to show as a percentage (0.124 is 12.4%); \"number\", the default, to show the number itself."
+     },
+     "valueUnit": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A unit to print after a plain number."
+     },
+     "healthyBelow": {
+      "type": "number",
+      "description": "The measure is healthy while it stays under this value."
+     },
+     "healthyAbove": {
+      "type": "number",
+      "description": "The measure is healthy while it stays over this value. With \"healthyBelow\" too, the healthy range is between the two."
+     },
+     "points": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "One reading a date, oldest first.",
+      "items": {
+       "type": "object",
+       "required": [
+        "date",
+        "value"
+       ],
+       "properties": {
+        "date": {
+         "type": "string",
+         "format": "date"
+        },
+        "value": {
+         "type": "number"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

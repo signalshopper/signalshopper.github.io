@@ -1,0 +1,22 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-symbol-health",
+ "side": "sell",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Over the limit",
+ "meaning": "model error above its limit",
+ "valueName": "room under the limit",
+ "valueFormat": "percent",
+ "items": [
+  {
+   "symbol": "HD",
+   "edge": -0.3517,
+   "note": "model error 24.3%, limit 18%"
+  },
+  {
+   "symbol": "AMZN",
+   "edge": -0.1517,
+   "note": "model error 20.7%, limit 18%"
+  }
+ ]
+}

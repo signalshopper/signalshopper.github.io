@@ -1,0 +1,62 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-normalized-profit",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Back-test ahead",
+ "meaning": "the trades gained more than they lost",
+ "valueName": "normalized profit",
+ "valueFormat": "number",
+ "items": [
+  {
+   "symbol": "AMD",
+   "edge": 53.48,
+   "note": "80 trades, 75% gained"
+  },
+  {
+   "symbol": "HD",
+   "edge": 46.46,
+   "note": "80 trades, 70% gained"
+  },
+  {
+   "symbol": "AMZN",
+   "edge": 41.35,
+   "note": "80 trades, 60% gained"
+  },
+  {
+   "symbol": "XOM",
+   "edge": 40.6,
+   "note": "80 trades, 60% gained"
+  },
+  {
+   "symbol": "JNJ",
+   "edge": 31.56,
+   "note": "80 trades, 62% gained"
+  },
+  {
+   "symbol": "T",
+   "edge": 31.48,
+   "note": "80 trades, 68% gained"
+  },
+  {
+   "symbol": "BTC",
+   "edge": 26.56,
+   "note": "80 trades, 60% gained"
+  },
+  {
+   "symbol": "DIS",
+   "edge": 19.43,
+   "note": "80 trades, 57% gained"
+  },
+  {
+   "symbol": "AAPL",
+   "edge": 18.0,
+   "note": "80 trades, 50% gained"
+  },
+  {
+   "symbol": "V",
+   "edge": 15.47,
+   "note": "80 trades, 62% gained"
+  }
+ ]
+}

@@ -31,6 +31,18 @@
     "zones",
     "symbols"
    ]
+  },
+  {
+   "required": [
+    "trades",
+    "symbols"
+   ]
+  },
+  {
+   "required": [
+    "health",
+    "symbols"
+   ]
   }
  ],
  "properties": {
@@ -70,6 +82,16 @@
    "pattern": "\\{symbol\\}",
    "description": "Address of the zones, with {symbol} where the symbol goes."
   },
+  "trades": {
+   "type": "string",
+   "pattern": "\\{symbol\\}",
+   "description": "Address of the record of trades, with {symbol} where the symbol goes."
+  },
+  "health": {
+   "type": "string",
+   "pattern": "\\{symbol\\}",
+   "description": "Address of the model's health, with {symbol} where the symbol goes."
+  },
   "symbols": {
    "type": "array",
    "minItems": 1,
@@ -77,7 +99,7 @@
     "type": "string",
     "minLength": 1
    },
-   "description": "The symbols a grid, a profile or zones are served for. Required with any of them."
+   "description": "The symbols a grid, a profile, zones, trades or health are served for. Required with any of them."
   }
  },
  "dependentRequired": {
@@ -88,6 +110,12 @@
    "symbols"
   ],
   "zones": [
+   "symbols"
+  ],
+  "trades": [
+   "symbols"
+  ],
+  "health": [
    "symbols"
   ]
  }
