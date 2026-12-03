@@ -314,6 +314,136 @@
      }
     }
    }
+  },
+  "/trades": {
+   "get": {
+    "operationId": "getTrades",
+    "summary": "Trades",
+    "description": "A provider's record for one symbol: every trade its signal would have made, and what each returned as a fraction of what it cost to enter. Fills the historical normalized profit chart.",
+    "parameters": [
+     {
+      "name": "symbol",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "One of the symbols in the provider description, exactly as written there."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The trades for that symbol.",
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "../schema/trades.schema.json"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     },
+     "default": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     }
+    }
+   }
+  },
+  "/health": {
+   "get": {
+    "operationId": "getHealth",
+    "summary": "Health",
+    "description": "How well the provider's model is holding up on one symbol: a few measures over time, each with the range the provider calls healthy. Fills the symbol health charts.",
+    "parameters": [
+     {
+      "name": "symbol",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "One of the symbols in the provider description, exactly as written there."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The health measures for that symbol.",
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "../schema/health.schema.json"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     },
+     "default": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {

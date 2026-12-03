@@ -1,7 +1,7 @@
 // The feed checker: the same validation the live page runs, pointed at an address the reader gives.
 // Used by the Provider API reference and by the "Host your signals" page.
 
-import { validateRanked, validateGrid, validateProfile, validateZones, validateManifest, validateProviders, resolveTemplate, fillTemplate } from './feed.js';
+import { validateRanked, validateGrid, validateProfile, validateZones, validateTrades, validateHealth, validateManifest, validateProviders, resolveTemplate, fillTemplate, SYMBOL_KEYS, SYMBOL_FEEDS } from './feed.js';
 
 const KINDS = {
   'signalshopper.provider/1': ['provider description', validateManifest],
@@ -9,6 +9,8 @@ const KINDS = {
   'signalshopper.grid/1': ['grid', validateGrid],
   'signalshopper.profile/1': ['profile', validateProfile],
   'signalshopper.zones/1': ['zones', validateZones],
+  'signalshopper.trades/1': ['trades', validateTrades],
+  'signalshopper.health/1': ['health', validateHealth],
   'signalshopper.providers/1': ['provider list', validateProviders],
 };
 
@@ -77,7 +79,7 @@ export function mountChecker({ form, input, button: go, out, samples = [] }) {
     go.disabled = true;
     try {
       const first = await check(address.href);
-      // A provider description is followed to both sides of its ranked list and to each of its grids, profiles and zones.
+      // A provider description is followed to both sides of its ranked list and to each feed it serves one symbol at a time.
       if (first?.format === 'signalshopper.provider/1') {
         if (first.ranked) {
           const template = resolveTemplate(first.ranked, address.href);
@@ -86,24 +88,11 @@ export function mountChecker({ form, input, button: go, out, samples = [] }) {
             if (feed && feed.side !== side) report(false, `The answer for side=${side} says "side": "${feed.side}".`);
           }
         }
-        if (first.grid) {
-          const template = resolveTemplate(first.grid, address.href);
+        for (const key of SYMBOL_KEYS) {
+          if (!first[key]) continue;
+          const template = resolveTemplate(first[key], address.href);
           for (const symbol of first.symbols.slice(0, 12)) {
-            const feed = await check(fillTemplate(template, { symbol }), 'signalshopper.grid/1');
-            if (feed && feed.symbol !== symbol) report(false, `The answer for symbol=${symbol} says "symbol": "${feed.symbol}".`);
-          }
-        }
-        if (first.profile) {
-          const template = resolveTemplate(first.profile, address.href);
-          for (const symbol of first.symbols.slice(0, 12)) {
-            const feed = await check(fillTemplate(template, { symbol }), 'signalshopper.profile/1');
-            if (feed && feed.symbol !== symbol) report(false, `The answer for symbol=${symbol} says "symbol": "${feed.symbol}".`);
-          }
-        }
-        if (first.zones) {
-          const template = resolveTemplate(first.zones, address.href);
-          for (const symbol of first.symbols.slice(0, 12)) {
-            const feed = await check(fillTemplate(template, { symbol }), 'signalshopper.zones/1');
+            const feed = await check(fillTemplate(template, { symbol }), SYMBOL_FEEDS[key].format);
             if (feed && feed.symbol !== symbol) report(false, `The answer for symbol=${symbol} says "symbol": "${feed.symbol}".`);
           }
         }

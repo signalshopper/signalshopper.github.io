@@ -92,6 +92,8 @@
   <a href="#grid">Grid</a>
   <a href="#profile">Profile</a>
   <a href="#zones">Zones</a>
+  <a href="#trades">Trades</a>
+  <a href="#health">Health</a>
   <h2>Rules</h2>
   <a href="#values">Values and signs</a>
   <a href="#server">What your server must do</a>
@@ -107,7 +109,7 @@
 
 <main>
 <h1>Provider API</h1>
-<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map, the profile chart and the probability zones on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
+<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map, the profile chart, the probability zones, the record of trades and the model health charts on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
 
 <section id="how">
   <h2>How it works</h2>
@@ -121,10 +123,12 @@
     <thead><tr><th>Call</th><th>Recommended address</th><th>Needed</th><th>Fills</th></tr></thead>
     <tbody>
       <tr><td><a href="#provider">Provider description</a></td><td><code>GET /provider</code></td><td>To plug in with one address</td><td>The provider picker</td></tr>
-      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these four</td><td>Top 10 buys and sells</td></tr>
-      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these four</td><td>Heat map</td></tr>
-      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these four</td><td>Profile chart</td></tr>
-      <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these four</td><td>Probability zones chart</td></tr>
+      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these six</td><td>Top 10 buys and sells</td></tr>
+      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these six</td><td>Heat map</td></tr>
+      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these six</td><td>Profile chart</td></tr>
+      <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these six</td><td>Probability zones chart</td></tr>
+      <tr><td><a href="#trades">Trades</a></td><td><code>GET /trades?symbol={symbol}</code></td><td>At least one of these six</td><td>Historical normalized profit chart</td></tr>
+      <tr><td><a href="#health">Health</a></td><td><code>GET /health?symbol={symbol}</code></td><td>At least one of these six</td><td>Symbol health charts</td></tr>
     </tbody>
   </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
@@ -166,7 +170,9 @@
       <tr><td><code>grid</code></td><td>one of</td><td>Address of the grid, with <code>{symbol}</code> where the symbol goes.</td></tr>
       <tr><td><code>profile</code></td><td>one of</td><td>Address of the <a href="#profile">profile</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
       <tr><td><code>zones</code></td><td>one of</td><td>Address of the <a href="#zones">zones</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
-      <tr><td><code>symbols</code></td><td>with <code>grid</code>, <code>profile</code> or <code>zones</code></td><td>The symbols you serve a grid, a profile or zones for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
+      <tr><td><code>trades</code></td><td>one of</td><td>Address of the <a href="#trades">trades</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
+      <tr><td><code>health</code></td><td>one of</td><td>Address of the <a href="#health">health</a> measures, with <code>{symbol}</code> where the symbol goes.</td></tr>
+      <tr><td><code>symbols</code></td><td>with <code>grid</code>, <code>profile</code>, <code>zones</code>, <code>trades</code> or <code>health</code></td><td>The symbols you serve any of those for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
     </tbody>
   </table></div>
   <p>An address that is not absolute is read relative to the description's own address. In the example above, the ranked list is at <code>https://api.example.com/signalshopper/v1/ranked?side=buy</code>.</p>
@@ -374,6 +380,90 @@
   <p>Pointing at a zone reads it as a sentence, such as "about a 30% chance SPY ends above 600.82", with your model's price for the same chance and how far it is from the market's. The table under the chart lists one expiry level by level. The sample <a href="../providers/demo-probability-zones/zones-SPY.json">probability zones</a> file is a complete one.</p>
 </section>
 
+<section id="trades">
+  <h2>Trades</h2>
+  <div class="call"><span class="verb">GET</span> https://api.example.com/signalshopper/v1/trades?symbol={symbol}</div>
+  <p>Your signal's record on one symbol: every trade it would have made, when it went in and came out, and at what price. The page works out each trade's <em>return</em>, its profit divided by what it cost to enter, and adds the returns up as the trades close. That running total is the chart, green while it is above zero and red while it is below, with a switch to month-by-month bars. Because each trade is measured against its own cost, a cheap contract and a dear one count the same, and one symbol can be compared with another.</p>
+<pre class="json" data-format="trades"><code>{
+  "format": "signalshopper.trades/1",
+  "symbol": "SPY",
+  "asOf": "2026-12-03T15:30:00Z",
+  "method": "For each weekly expiry, the call and the put where our price sat furthest from the market's, held to expiry.",
+  "trades": [
+    { "contract": "SPY 2026-11-20 600 C", "type": "call", "side": "sell", "entered": "2026-10-30", "exited": "2026-11-20",
+      "entry": 4.2, "exit": 0, "modelEntry": 3.1, "underlyingEntry": 588.4, "underlyingExit": 593.15 },
+    { "contract": "SPY 2026-11-20 575 P", "type": "put", "side": "buy", "entered": "2026-10-30", "exited": "2026-11-20",
+      "entry": 3.85, "exit": 0, "modelEntry": 4.9 },
+    { "contract": "SPY 2026-11-27 580 P", "type": "put", "side": "buy", "entered": "2026-11-06", "exited": "2026-11-27",
+      "entry": 2.9, "exit": 6.35, "modelEntry": 4.05 },
+    { "type": "stock", "side": "buy", "entered": "2026-11-10", "exited": "2026-11-27", "return": 0.021 }
+  ]
+}</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code></td><td>yes</td><td>Always <code>signalshopper.trades/1</code>.</td></tr>
+      <tr><td><code>symbol</code></td><td>yes</td><td>The symbol these trades are for.</td></tr>
+      <tr><td><code>trades</code></td><td>yes</td><td>One to 1,000 trades, in the order they closed.</td></tr>
+      <tr><td><code>trades[].side</code></td><td>yes</td><td><code>buy</code> if the trade was opened by buying, <code>sell</code> if by selling.</td></tr>
+      <tr><td><code>trades[].entered</code>, <code>exited</code></td><td>yes</td><td>The dates the trade was opened and closed, as <code>2026-11-20</code>.</td></tr>
+      <tr><td><code>trades[].entry</code>, <code>exit</code></td><td>these, or <code>return</code></td><td>The market price the trade was opened at (above zero) and closed at (zero or above). A bought trade's return is <code>(exit - entry) / entry</code>; a sold trade's is <code>(entry - exit) / entry</code>.</td></tr>
+      <tr><td><code>trades[].return</code></td><td>this, or the prices</td><td>The return as a fraction: <code>0.45</code> is 45%. Give it when the prices alone do not tell the story (costs, a spread, a stock position). It is used as given when present.</td></tr>
+      <tr><td><code>trades[].contract</code></td><td>no</td><td>What was traded, as the reader should see it.</td></tr>
+      <tr><td><code>trades[].type</code></td><td>no</td><td>The kind of trade, such as <code>call</code> or <code>put</code>. The totals under the chart are split by it.</td></tr>
+      <tr><td><code>trades[].modelEntry</code>, <code>modelExit</code></td><td>no</td><td>Your own price for the contract at each end, shown in the list of trades.</td></tr>
+      <tr><td><code>trades[].underlyingEntry</code>, <code>underlyingExit</code></td><td>no</td><td>The price of the symbol itself at each end.</td></tr>
+      <tr><td><code>method</code></td><td>no</td><td>How the trades were chosen, in a sentence or two. Shown under the chart. Say here whether the trades were really made or worked out afterwards.</td></tr>
+      <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Pointing at the chart reads one trade as a sentence, with its return and the total after it. Under the chart are the totals by <code>type</code> and by side, and the whole list, which a visitor can download as a CSV file. The sample <a href="../providers/demo-normalized-profit/trades-SPY.json">trades</a> file is a complete one.</p>
+</section>
+
+<section id="health">
+  <h2>Health</h2>
+  <div class="call"><span class="verb">GET</span> https://api.example.com/signalshopper/v1/health?symbol={symbol}</div>
+  <p>How well your model is holding up on one symbol. You give a few measures over time, such as the model's pricing error against the market, and for each one the range you call healthy. Each measure gets its own small chart on one shared time axis. The healthy range is shaded, and the line turns red where it leaves it. A buyer can see at a glance whether a signal still deserves trust on that symbol.</p>
+<pre class="json" data-format="health"><code>{
+  "format": "signalshopper.health/1",
+  "symbol": "SPY",
+  "asOf": "2026-12-03T15:30:00Z",
+  "measures": [
+    { "key": "error", "label": "Model error",
+      "meaning": "The average gap between our price and the market's, as a share of the market's.",
+      "valueFormat": "percent", "healthyBelow": 0.18,
+      "points": [
+        { "date": "2026-12-01", "value": 0.094 },
+        { "date": "2026-12-02", "value": 0.101 },
+        { "date": "2026-12-03", "value": 0.087 }
+      ] },
+    { "key": "hurst", "label": "Hurst exponent", "healthyBelow": 0.1,
+      "points": [
+        { "date": "2026-12-01", "value": 0.071 },
+        { "date": "2026-12-02", "value": 0.069 },
+        { "date": "2026-12-03", "value": 0.074 }
+      ] }
+  ]
+}</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code></td><td>yes</td><td>Always <code>signalshopper.health/1</code>.</td></tr>
+      <tr><td><code>symbol</code></td><td>yes</td><td>The symbol these measures are for.</td></tr>
+      <tr><td><code>measures</code></td><td>yes</td><td>One to six measures, drawn in the order given.</td></tr>
+      <tr><td><code>measures[].key</code></td><td>yes</td><td>A short name, different from the others in the feed.</td></tr>
+      <tr><td><code>measures[].label</code></td><td>yes</td><td>What to call it on the page.</td></tr>
+      <tr><td><code>measures[].points</code></td><td>yes</td><td>One to 500 readings, oldest first, each a <code>date</code> and a <code>value</code>. One reading a date.</td></tr>
+      <tr><td><code>measures[].healthyBelow</code></td><td>no</td><td>The measure is healthy while it stays under this value.</td></tr>
+      <tr><td><code>measures[].healthyAbove</code></td><td>no</td><td>The measure is healthy while it stays over this value. Give both for a healthy range between the two. Give neither and the line is drawn plain, with no judgement.</td></tr>
+      <tr><td><code>measures[].meaning</code></td><td>no</td><td>A sentence on what it measures, shown under the label.</td></tr>
+      <tr><td><code>measures[].valueFormat</code>, <code>valueUnit</code></td><td>no</td><td><code>percent</code> for a fraction to show as a percentage (<code>0.124</code> is 12.4%), or <code>number</code>, the default, with an optional unit after it.</td></tr>
+      <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Pointing at a day reads every measure on that day. The table under the charts gives each measure's newest reading, its healthy range, and how many of its readings were inside it. The sample <a href="../providers/demo-symbol-health/health-SPY.json">health</a> file is a complete one.</p>
+</section>
+
 <section id="values">
   <h2>Values and signs</h2>
   <p>One rule holds everywhere: <span class="buy"><b>a positive value is drawn green and belongs on the buy side</b></span>, <span class="sell"><b>a negative value is drawn red and belongs on the sell side</b></span>.</p>
@@ -450,7 +540,7 @@ Access-Control-Allow-Origin: *
 
 <section id="check">
   <h2>Check your feed</h2>
-  <p>Paste the address of your provider description, or of a single ranked list, grid, profile or zones feed. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
+  <p>Paste the address of your provider description, or of a single ranked list, grid, profile, zones, trades or health feed. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
   <form class="check" id="check-form">
     <label for="check-url" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Feed address</label>
     <input id="check-url" type="url" required placeholder="https://api.example.com/signalshopper/v1/provider" autocomplete="off" spellcheck="false">
@@ -472,17 +562,20 @@ Access-Control-Allow-Origin: *
 &lt;signal-top10 src="https://api.example.com/signalshopper/v1/ranked?side={side}" side="both"&gt;&lt;/signal-top10&gt;
 &lt;signal-heatmap src="https://api.example.com/signalshopper/v1/grid?symbol={symbol}" symbol="SPY" panel="all"&gt;&lt;/signal-heatmap&gt;
 &lt;signal-profile src="https://api.example.com/signalshopper/v1/profile?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-profile&gt;
-&lt;signal-zones src="https://api.example.com/signalshopper/v1/zones?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-zones&gt;</code></pre>
+&lt;signal-zones src="https://api.example.com/signalshopper/v1/zones?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-zones&gt;
+&lt;signal-trades src="https://api.example.com/signalshopper/v1/trades?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-trades&gt;
+&lt;signal-health src="https://api.example.com/signalshopper/v1/health?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-health&gt;</code></pre>
   <div class="table"><table>
     <thead><tr><th>Attribute</th><th>On</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map, the profile and the zones.</td></tr>
+      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map, the profile, the zones, the trades and the health.</td></tr>
       <tr><td><code>provider</code></td><td>both</td><td>In place of <code>src</code>: the id of a listed provider.</td></tr>
       <tr><td><code>provider-name</code></td><td>both</td><td>The name to show under a view that uses <code>src</code>.</td></tr>
       <tr><td><code>side</code></td><td>top 10</td><td><code>both</code> for buys beside sells, or <code>buy</code> / <code>sell</code> for one list with a switch.</td></tr>
       <tr><td><code>limit</code></td><td>top 10</td><td>How many entries to show. 10 unless set.</td></tr>
       <tr><td><code>fixed</code></td><td>top 10</td><td>No switch: the list stays on the side given.</td></tr>
-      <tr><td><code>symbol</code></td><td>heat map, profile, zones</td><td>Required.</td></tr>
+      <tr><td><code>symbol</code></td><td>heat map, profile, zones, trades, health</td><td>Required.</td></tr>
+      <tr><td><code>by</code></td><td>trades</td><td><code>month</code> to open on the month-by-month bars. Without it, the running total trade by trade.</td></tr>
       <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel side by side, or a panel's <code>key</code> for one panel with a switch.</td></tr>
       <tr><td><code>fill</code></td><td>heat map</td><td>Stretch the rows to the height your page gives the element.</td></tr>
       <tr><td><code>float</code></td><td>heat map</td><td>On a phone, pin the chosen cell's detail to the top of the screen.</td></tr>
@@ -565,7 +658,7 @@ ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()</code></pre>
   <h2>Schemas and versions</h2>
   <ul>
     <li><a href="openapi.json">openapi.json</a>: the calls as an OpenAPI 3.1 description, for code generators and API tools.</li>
-    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>, <a href="../schema/profile.schema.json">profile</a>, <a href="../schema/zones.schema.json">zones</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
+    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>, <a href="../schema/profile.schema.json">profile</a>, <a href="../schema/zones.schema.json">zones</a>, <a href="../schema/trades.schema.json">trades</a>, <a href="../schema/health.schema.json">health</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
     <li>Sample feeds: every file under <a href="../providers.json">providers.json</a>.</li>
   </ul>
   <p>The number at the end of each <code>format</code> is the version. New optional fields are added without changing it, which is why unknown fields are ignored. A change that would break an existing feed gets a new number, and the old one keeps working alongside it.</p>

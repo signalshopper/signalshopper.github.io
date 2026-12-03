@@ -1,0 +1,62 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-symbol-health",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Steadiest",
+ "meaning": "model error furthest under its limit",
+ "valueName": "room under the limit",
+ "valueFormat": "percent",
+ "items": [
+  {
+   "symbol": "SPY",
+   "edge": 0.6533,
+   "note": "model error 6.2%, limit 18%"
+  },
+  {
+   "symbol": "JNJ",
+   "edge": 0.6078,
+   "note": "model error 7.1%, limit 18%"
+  },
+  {
+   "symbol": "PG",
+   "edge": 0.5461,
+   "note": "model error 8.2%, limit 18%"
+  },
+  {
+   "symbol": "SPX",
+   "edge": 0.545,
+   "note": "model error 8.2%, limit 18%"
+  },
+  {
+   "symbol": "GLD",
+   "edge": 0.5389,
+   "note": "model error 8.3%, limit 18%"
+  },
+  {
+   "symbol": "KO",
+   "edge": 0.4411,
+   "note": "model error 10.1%, limit 18%"
+  },
+  {
+   "symbol": "DIS",
+   "edge": 0.3506,
+   "note": "model error 11.7%, limit 18%"
+  },
+  {
+   "symbol": "XOM",
+   "edge": 0.3378,
+   "note": "model error 11.9%, limit 18%"
+  },
+  {
+   "symbol": "T",
+   "edge": 0.3028,
+   "note": "model error 12.6%, limit 18%"
+  },
+  {
+   "symbol": "AMD",
+   "edge": 0.2672,
+   "note": "model error 13.2%, limit 18%"
+  }
+ ]
+}

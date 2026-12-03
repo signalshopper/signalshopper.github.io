@@ -68,8 +68,8 @@ button.primary:hover { opacity: 0.88; background: var(--text); }
 button[disabled] { opacity: 0.6; cursor: progress; }
 select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-signal-top10, signal-heatmap, signal-profile, signal-zones { --ss-bg: var(--card); padding: 8px 16px; }
-signal-profile, signal-zones { flex: none; }
+signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health { --ss-bg: var(--card); padding: 8px 16px; }
+signal-profile, signal-zones, signal-trades, signal-health { flex: none; }
 footer { color: var(--muted); font-size: 12px; }
 
 /* On a screen with room, the whole page is one view: nothing scrolls, and the heat map takes the height that is left. */
@@ -78,7 +78,7 @@ footer { color: var(--muted); font-size: 12px; }
   signal-top10 { flex: none; }
   signal-heatmap { flex: 1; }
 }
-/* A provider with a profile or zones chart shows more than one window holds: that page scrolls. */
+/* A provider with a chart (a profile, zones, trades or health) shows more than one window holds: that page scrolls. */
 @media (min-width: 900px) and (min-height: 700px) {
   body.has-chart { height: auto; min-height: 100dvh; overflow: visible; }
   body.has-chart signal-heatmap { flex: 1 0 auto; min-height: 460px; }

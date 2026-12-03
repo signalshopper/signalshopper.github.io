@@ -20,7 +20,7 @@
             color-scheme: dark;
         }
         body { font-family: 'Inter', sans-serif; }
-        signal-top10, signal-heatmap, signal-profile, signal-zones {
+        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health {
             --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
             --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
             --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
@@ -77,6 +77,8 @@
 
     <signal-profile id="profile" theme="dark" hidden></signal-profile>
     <signal-zones id="zones" theme="dark" hidden></signal-zones>
+    <signal-trades id="trades" theme="dark" hidden></signal-trades>
+    <signal-health id="health" theme="dark" hidden></signal-health>
     <signal-top10 id="top10" side="both" theme="dark"></signal-top10>
     <signal-heatmap id="heatmap" panel="all" theme="dark" fill float></signal-heatmap>
 
@@ -141,6 +143,16 @@
               <label for="add-zones">Probability zones address</label>
               <input id="add-zones" type="text" placeholder="https://api.acme.com/v1/zones?symbol={symbol}" autocomplete="off" spellcheck="false">
               <div class="err" id="add-zones-err"></div>
+            </div>
+            <div class="field">
+              <label for="add-trades">Trades address</label>
+              <input id="add-trades" type="text" placeholder="https://api.acme.com/v1/trades?symbol={symbol}" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-trades-err"></div>
+            </div>
+            <div class="field">
+              <label for="add-health">Symbol health address</label>
+              <input id="add-health" type="text" placeholder="https://api.acme.com/v1/health?symbol={symbol}" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-health-err"></div>
             </div>
             <div class="field">
                 <label for="add-symbols">Symbols</label>

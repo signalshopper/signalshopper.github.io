@@ -5,11 +5,13 @@ export const RANKED_FORMAT = 'signalshopper.ranked/1';
 export const GRID_FORMAT = 'signalshopper.grid/1';
 export const PROFILE_FORMAT = 'signalshopper.profile/1';
 export const ZONES_FORMAT = 'signalshopper.zones/1';
+export const TRADES_FORMAT = 'signalshopper.trades/1';
+export const HEALTH_FORMAT = 'signalshopper.health/1';
 export const PROVIDERS_FORMAT = 'signalshopper.providers/1';
 export const MANIFEST_FORMAT = 'signalshopper.provider/1';
 export const MIN_REFRESH_SECONDS = 5;
 
-const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9 };
+const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -276,6 +278,181 @@ export function zonesGap(feed, date, above) {
   return market && model ? (model.price - market.price) / market.price : null;
 }
 
+/**
+ * Trades are a provider's record for one symbol: every trade its signal would have made, when it went in and
+ * came out, and what it returned. A trade's return is its profit divided by what it cost to enter, so trades
+ * of different sizes can be added up. That sum is the "normalized profit" the old THF view drew.
+ */
+export function validateTrades(feed) {
+  const errors = [];
+  if (!isObj(feed)) return ['The feed is not a JSON object.'];
+  if (feed.format !== TRADES_FORMAT) errors.push(`"format" must be "${TRADES_FORMAT}".`);
+  if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
+  if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
+  if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
+    errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
+  }
+  if (feed.method !== undefined && !isStr(feed.method)) errors.push('"method" must be text.');
+  if (!Array.isArray(feed.trades) || feed.trades.length === 0) return [...errors, '"trades" must be a non-empty list.'];
+  if (feed.trades.length > LIMITS.trades) errors.push(`"trades" has more than ${LIMITS.trades} entries.`);
+  let before = '';
+  feed.trades.slice(0, LIMITS.trades).some((trade, i) => {
+    const at = `trades[${i}]`;
+    if (!isObj(trade)) return errors.push(`${at} is not an object.`);
+    if (trade.side !== 'buy' && trade.side !== 'sell') return errors.push(`${at}.side must be "buy" or "sell".`);
+    for (const key of ['entered', 'exited']) {
+      if (!(isStr(trade[key]) && ISO_DATE.test(trade[key]))) return errors.push(`${at}.${key} must look like "2026-11-20".`);
+    }
+    if (trade.exited < trade.entered) return errors.push(`${at}.exited must not be before "entered".`);
+    if (trade.exited < before) return errors.push(`${at}.exited must not be earlier than the trade before it: list trades in the order they closed.`);
+    before = trade.exited;
+    const hasPrices = trade.entry !== undefined || trade.exit !== undefined;
+    if (hasPrices) {
+      if (!isNum(trade.entry) || trade.entry <= 0) return errors.push(`${at}.entry must be a number above zero.`);
+      if (!isNum(trade.exit) || trade.exit < 0) return errors.push(`${at}.exit must be a number, zero or above.`);
+    }
+    if (trade.return !== undefined && !isNum(trade.return)) return errors.push(`${at}.return must be a number.`);
+    if (!hasPrices && trade.return === undefined) return errors.push(`${at} needs either "entry" and "exit", or "return".`);
+    for (const key of ['modelEntry', 'modelExit', 'underlyingEntry', 'underlyingExit']) {
+      if (trade[key] !== undefined && !(isNum(trade[key]) && trade[key] >= 0)) return errors.push(`${at}.${key} must be a number, zero or above.`);
+    }
+    for (const key of ['contract', 'type', 'note']) {
+      if (trade[key] !== undefined && !isStr(trade[key])) return errors.push(`${at}.${key} must be text.`);
+    }
+    return false;
+  });
+  return errors;
+}
+
+/**
+ * What a trade returned, as a fraction of what it cost to enter: its own "return" if given, otherwise worked out
+ * from its entry and exit prices. A bought contract gains when the price rises; a sold one gains when it falls.
+ */
+export function tradeReturn(trade) {
+  if (isNum(trade.return)) return trade.return;
+  if (!isNum(trade.entry) || !isNum(trade.exit) || trade.entry <= 0) return null;
+  const move = (trade.exit - trade.entry) / trade.entry;
+  return trade.side === 'sell' ? -move : move;
+}
+
+/** The running total of returns after each trade, in the order the feed lists them. */
+export function tradesRunning(trades) {
+  let total = 0;
+  return trades.map((trade) => (total += tradeReturn(trade) ?? 0));
+}
+
+/** Returns added up by the month each trade closed in: [{ month: "2026-11", total, count }], oldest first. */
+export function tradesByMonth(trades) {
+  const months = new Map();
+  for (const trade of trades) {
+    const month = trade.exited.slice(0, 7);
+    const sum = months.get(month) || { month, total: 0, count: 0 };
+    sum.total += tradeReturn(trade) ?? 0;
+    sum.count += 1;
+    months.set(month, sum);
+  }
+  return [...months.values()].sort((a, b) => (a.month < b.month ? -1 : 1));
+}
+
+/**
+ * The record in a few numbers: how many trades, how many gained, the total and the average return, and the
+ * same split by each trade's "type" (calls and puts, say) and by side.
+ */
+export function tradesSummary(trades) {
+  const blank = () => ({ count: 0, won: 0, total: 0, buy: 0, sell: 0 });
+  const all = blank();
+  const types = new Map();
+  for (const trade of trades) {
+    const gain = tradeReturn(trade) ?? 0;
+    const type = trade.type || '';
+    if (!types.has(type)) types.set(type, { type, ...blank() });
+    for (const sum of [all, types.get(type)]) {
+      sum.count += 1;
+      sum.won += gain > 0 ? 1 : 0;
+      sum.total += gain;
+      sum[trade.side] += gain;
+    }
+  }
+  return { ...all, average: all.count ? all.total / all.count : 0, types: [...types.values()] };
+}
+
+/**
+ * Health is how well a provider's model is holding up on one symbol: a few measures over time (its pricing
+ * error, say), each with the range the provider calls healthy.
+ */
+export function validateHealth(feed) {
+  const errors = [];
+  if (!isObj(feed)) return ['The feed is not a JSON object.'];
+  if (feed.format !== HEALTH_FORMAT) errors.push(`"format" must be "${HEALTH_FORMAT}".`);
+  if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
+  if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
+  if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
+    errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
+  }
+  if (!Array.isArray(feed.measures) || feed.measures.length === 0) return [...errors, '"measures" must be a non-empty list.'];
+  if (feed.measures.length > LIMITS.measures) errors.push(`"measures" has more than ${LIMITS.measures} entries.`);
+  const keys = new Set();
+  feed.measures.slice(0, LIMITS.measures).forEach((measure, m) => {
+    const at = `measures[${m}]`;
+    if (!isObj(measure)) return errors.push(`${at} is not an object.`);
+    if (!isStr(measure.key)) errors.push(`${at}.key is missing.`);
+    else if (keys.has(measure.key)) errors.push(`${at}.key "${measure.key}" is used twice.`);
+    else keys.add(measure.key);
+    if (!isStr(measure.label)) errors.push(`${at}.label is missing.`);
+    if (measure.meaning !== undefined && !isStr(measure.meaning)) errors.push(`${at}.meaning must be text.`);
+    if (measure.valueFormat !== undefined && !VALUE_FORMATS.includes(measure.valueFormat)) errors.push(`${at}.valueFormat must be "percent" or "number".`);
+    if (measure.valueUnit !== undefined && !isStr(measure.valueUnit)) errors.push(`${at}.valueUnit must be text.`);
+    for (const key of ['healthyBelow', 'healthyAbove']) {
+      if (measure[key] !== undefined && !isNum(measure[key])) errors.push(`${at}.${key} must be a number.`);
+    }
+    if (isNum(measure.healthyBelow) && isNum(measure.healthyAbove) && measure.healthyAbove >= measure.healthyBelow) {
+      errors.push(`${at}: "healthyAbove" must be lower than "healthyBelow", so that there is a healthy range between them.`);
+    }
+    const points = measure.points;
+    if (!Array.isArray(points) || points.length === 0) return errors.push(`${at}.points must be a non-empty list.`);
+    if (points.length > LIMITS.points) return errors.push(`${at}.points has more than ${LIMITS.points} entries.`);
+    let before = '';
+    points.some((point, i) => {
+      const here = `${at}.points[${i}]`;
+      if (!isObj(point) || !(isStr(point.date) && ISO_DATE.test(point.date)) || !isNum(point.value)) {
+        return errors.push(`${here} must give a "date" such as "2026-12-01" and a "value" that is a number.`);
+      }
+      if (point.date <= before) return errors.push(`${here}.date must be later than the one before it.`);
+      before = point.date;
+      return false;
+    });
+  });
+  return errors;
+}
+
+/** Whether a value is inside a measure's healthy range. Null when the measure gives no range. */
+export function measureHealthy(measure, value) {
+  const below = isNum(measure.healthyBelow);
+  const above = isNum(measure.healthyAbove);
+  if (!isNum(value) || (!below && !above)) return null;
+  return (!below || value < measure.healthyBelow) && (!above || value > measure.healthyAbove);
+}
+
+/** A measure's newest point. */
+export function measureLatest(measure) {
+  return measure.points[measure.points.length - 1];
+}
+
+/** Of a health feed's measures that give a healthy range, how many are inside it now: { judged, healthy }. */
+export function healthNow(feed) {
+  const states = feed.measures.map((measure) => measureHealthy(measure, measureLatest(measure).value)).filter((state) => state !== null);
+  return { judged: states.length, healthy: states.filter(Boolean).length };
+}
+
+/** A measure's value as text. "percent" takes a fraction: 0.124 becomes "12.4%". No sign is added. */
+export function formatMeasure(value, format = 'number', unit = '') {
+  if (!isNum(value)) return '–';
+  if (format === 'percent') return `${(value * 100).toFixed(1)}%`;
+  const size = Math.abs(value);
+  const text = value.toLocaleString('en-US', { maximumFractionDigits: size < 1 ? 3 : size < 100 ? 2 : 0 });
+  return `${text}${unit ? ` ${unit}` : ''}`;
+}
+
 /** The value of a profile at any level, read off the straight line between the two points around it. */
 export function profileValueAt(points, level) {
   if (!points.length || level < points[0].level || level > points[points.length - 1].level) return null;
@@ -288,8 +465,8 @@ export function profileValueAt(points, level) {
 }
 
 /** The feed addresses a provider can give, and the ones served one symbol at a time. */
-export const FEED_KEYS = ['ranked', 'grid', 'profile', 'zones'];
-export const SYMBOL_KEYS = ['grid', 'profile', 'zones'];
+export const FEED_KEYS = ['ranked', 'grid', 'profile', 'zones', 'trades', 'health'];
+export const SYMBOL_KEYS = ['grid', 'profile', 'zones', 'trades', 'health'];
 
 export function validateProviders(list) {
   const errors = [];
@@ -310,13 +487,13 @@ export function validateProvider(p, at = 'provider', ids = new Set()) {
   else ids.add(p.id);
   if (!isStr(p.name)) errors.push(`${at}.name is missing.`);
   if (p.kind !== undefined && !isStr(p.kind)) errors.push(`${at}.kind must be text.`);
-  if (FEED_KEYS.every((key) => p[key] === undefined)) errors.push(`${at} needs a "ranked", a "grid", a "profile" or a "zones" address.`);
+  if (FEED_KEYS.every((key) => p[key] === undefined)) errors.push(`${at} needs at least one feed address: ${FEED_KEYS.map((key) => `"${key}"`).join(', ')}.`);
   if (p.ranked !== undefined && !(isStr(p.ranked) && p.ranked.includes('{side}'))) errors.push(`${at}.ranked must be an address containing {side}.`);
-  if (p.grid !== undefined && !(isStr(p.grid) && p.grid.includes('{symbol}'))) errors.push(`${at}.grid must be an address containing {symbol}.`);
-  if (p.profile !== undefined && !(isStr(p.profile) && p.profile.includes('{symbol}'))) errors.push(`${at}.profile must be an address containing {symbol}.`);
-  if (p.zones !== undefined && !(isStr(p.zones) && p.zones.includes('{symbol}'))) errors.push(`${at}.zones must be an address containing {symbol}.`);
+  for (const key of SYMBOL_KEYS) {
+    if (p[key] !== undefined && !(isStr(p[key]) && p[key].includes('{symbol}'))) errors.push(`${at}.${key} must be an address containing {symbol}.`);
+  }
   if (SYMBOL_KEYS.some((key) => p[key] !== undefined) && !(Array.isArray(p.symbols) && p.symbols.length > 0 && p.symbols.every(isStr))) {
-    errors.push(`${at}.symbols must list at least one symbol when "grid", "profile" or "zones" is given.`);
+    errors.push(`${at}.symbols must list at least one symbol when a feed served one symbol at a time is given (${SYMBOL_KEYS.join(', ')}).`);
   }
   return errors;
 }
@@ -407,6 +584,21 @@ export const loadProfile = (template, symbol, base) =>
 export const loadZones = (template, symbol, base) =>
   loadChecked(fillTemplate(template, { symbol }, base), validateZones, 'zones');
 
+export const loadTrades = (template, symbol, base) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateTrades, 'trades');
+
+export const loadHealth = (template, symbol, base) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateHealth, 'health');
+
+/** The format, the check and the loader of each feed that is served one symbol at a time. */
+export const SYMBOL_FEEDS = {
+  grid: { format: GRID_FORMAT, validate: validateGrid, load: loadGrid },
+  profile: { format: PROFILE_FORMAT, validate: validateProfile, load: loadProfile },
+  zones: { format: ZONES_FORMAT, validate: validateZones, load: loadZones },
+  trades: { format: TRADES_FORMAT, validate: validateTrades, load: loadTrades },
+  health: { format: HEALTH_FORMAT, validate: validateHealth, load: loadHealth },
+};
+
 /** Load a provider list and return its providers with `base` set to the list's own address. */
 export async function loadProviders(url) {
   const data = await loadChecked(url, validateProviders, 'provider list');
@@ -429,9 +621,9 @@ export async function loadManifest(url) {
   const provider = { name: data.name };
   for (const key of ['kind', 'description']) if (data[key]) provider[key] = data[key];
   if (data.ranked) provider.ranked = resolveTemplate(data.ranked, address.href);
-  if (data.grid) Object.assign(provider, { grid: resolveTemplate(data.grid, address.href), symbols: data.symbols });
-  if (data.profile) Object.assign(provider, { profile: resolveTemplate(data.profile, address.href), symbols: data.symbols });
-  if (data.zones) Object.assign(provider, { zones: resolveTemplate(data.zones, address.href), symbols: data.symbols });
+  for (const key of SYMBOL_KEYS) {
+    if (data[key]) Object.assign(provider, { [key]: resolveTemplate(data[key], address.href), symbols: data.symbols });
+  }
   return provider;
 }
 

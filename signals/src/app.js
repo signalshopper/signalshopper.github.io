@@ -1,16 +1,24 @@
 // The Signal Shopper page: provider picker, symbol picker, "add your own feed", and the embed snippet.
 
 import './embed.js';
-import { loadProviders, loadManifest, loadRanked, loadGrid, loadProfile, loadZones, validateProvider, SYMBOL_KEYS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
+import { loadProviders, loadManifest, loadRanked, validateProvider, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL } from './source.js';
 
 const STORE_KEY = 'signalshopper.customProviders';
 const ADD = '__add';
 const $ = (id) => document.getElementById(id);
 
+// The charts drawn one symbol at a time, in the order they sit on the page. Each is the element with its key as its id.
+const CHARTS = [
+  { key: 'profile', tag: 'signal-profile', name: 'Profile' },
+  { key: 'zones', tag: 'signal-zones', name: 'Zones' },
+  { key: 'trades', tag: 'signal-trades', name: 'Trades' },
+  { key: 'health', tag: 'signal-health', name: 'Health' },
+];
+
 const ui = {
   provider: $('provider'), symbol: $('symbol'), symbolLabel: $('symbol-label'), sample: $('sample'), about: $('about'),
-  pageError: $('page-error'), profile: $('profile'), zones: $('zones'), top10: $('top10'), heatmap: $('heatmap'),
+  pageError: $('page-error'), profile: $('profile'), zones: $('zones'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'),
   plug: $('plug'), plugOpen: $('plug-open'),
   addresses: $('feed-addresses'), snippet: $('snippet'), copy: $('copy'), copied: $('copied'), remove: $('remove'),
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
@@ -31,7 +39,7 @@ function readCustom() {
 }
 
 function writeCustom(list) {
-  const plain = list.map(({ id, name, kind, description, ranked, grid, profile, zones, symbols }) => ({ id, name, kind, description, ranked, grid, profile, zones, symbols }));
+  const plain = list.map((p) => Object.fromEntries(['id', 'name', 'kind', 'description', ...FEED_KEYS, 'symbols'].map((key) => [key, p[key]])));
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(plain));
   } catch {
@@ -66,32 +74,30 @@ function choose(id, symbol) {
   ui.sample.hidden = !provider.sample;
   ui.remove.hidden = !provider.custom;
 
-  // The symbol picker serves the profile, the zones and the heat map, which are each drawn one symbol at a time.
+  // The symbol picker serves the charts and the heat map, which are each drawn one symbol at a time.
   const symbols = SYMBOL_KEYS.some((key) => provider[key]) ? provider.symbols : [];
+  const charts = CHARTS.filter(({ key }) => provider[key]);
   ui.symbol.hidden = ui.symbolLabel.hidden = !symbols.length;
-  ui.symbolLabel.textContent = provider.profile || provider.zones ? 'Symbol' : 'Heat map';
+  ui.symbolLabel.textContent = charts.length ? 'Symbol' : 'Heat map';
   ui.symbol.replaceChildren(...symbols.map((s) => new Option(s, s)));
   if (symbols.length) ui.symbol.value = symbols.includes(symbol) ? symbol : symbols[0];
 
-  // Profile and zones. A page with either chart is taller than the window, so it scrolls.
-  ui.profile.hidden = !provider.profile;
-  document.body.classList.toggle('has-chart', Boolean(provider.profile || provider.zones));
-  if (provider.profile) {
-    ui.profile.setAttribute('symbol', ui.symbol.value);
-    point(ui.profile, provider, provider.profile);
-  }
-  if (ui.zones) {
-    ui.zones.hidden = !provider.zones;
-    if (provider.zones) {
-      ui.zones.setAttribute('symbol', ui.symbol.value);
-      point(ui.zones, provider, provider.zones);
+  // The charts. A page with one is taller than the window, so it scrolls. A host page may leave some of them out.
+  document.body.classList.toggle('has-chart', charts.length > 0);
+  for (const { key } of CHARTS) {
+    const view = ui[key];
+    if (!view) continue;
+    view.hidden = !provider[key];
+    if (provider[key]) {
+      view.setAttribute('symbol', ui.symbol.value);
+      point(view, provider, provider[key]);
     }
   }
 
   // Top 10. Rows for symbols the heat map covers can be picked to show that contract there.
   ui.top10.hidden = !provider.ranked;
   ui.top10.linkSymbols = provider.grid ? symbols : [];
-  ui.top10.chartSymbols = provider.profile || provider.zones ? symbols : [];
+  ui.top10.chartSymbols = charts.length ? symbols : [];
   if (provider.ranked) point(ui.top10, provider, provider.ranked);
 
   // Heat map
@@ -122,23 +128,18 @@ function describe() {
   const base = p.custom ? document.baseURI : p.base;
   const show = (template) => resolveTemplate(template, base);
   const lines = [];
-  if (p.profile) lines.push(`Profile   ${show(p.profile)}`);
-  if (p.zones) lines.push(`Zones     ${show(p.zones)}`);
+  for (const { key, name } of CHARTS) if (p[key]) lines.push(`${name.padEnd(10)}${show(p[key])}`);
   if (p.ranked) lines.push(`Top 10    ${show(p.ranked)}`);
   if (p.grid) lines.push(`Heat map  ${show(p.grid)}`);
   ui.addresses.textContent = lines.join('\n');
 
   const script = new URL('./embed.js', import.meta.url).href;
   const tags = [];
-  if (p.profile) {
+  for (const { key, tag } of CHARTS) {
+    if (!p[key]) continue;
     tags.push(p.custom
-      ? `<signal-profile src="${show(p.profile)}" symbol="${ui.symbol.value}"></signal-profile>`
-      : `<signal-profile provider="${p.id}" symbol="${ui.symbol.value}"></signal-profile>`);
-  }
-  if (p.zones) {
-    tags.push(p.custom
-      ? `<signal-zones src="${show(p.zones)}" symbol="${ui.symbol.value}"></signal-zones>`
-      : `<signal-zones provider="${p.id}" symbol="${ui.symbol.value}"></signal-zones>`);
+      ? `<${tag} src="${show(p[key])}" symbol="${ui.symbol.value}"></${tag}>`
+      : `<${tag} provider="${p.id}" symbol="${ui.symbol.value}"></${tag}>`);
   }
   if (p.ranked) tags.push(p.custom ? `<signal-top10 src="${show(p.ranked)}" side="both"></signal-top10>` : `<signal-top10 provider="${p.id}" side="both"></signal-top10>`);
   if (p.grid) {
@@ -162,7 +163,7 @@ function remember() {
 
 // ---------- add your own feed ----------
 
-const fields = ['manifest', 'name', 'ranked', 'grid', 'profile', 'zones', 'symbols'];
+const fields = ['manifest', 'name', 'ranked', ...SYMBOL_KEYS, 'symbols'];
 const input = (name) => $(`add-${name}`);
 const setError = (name, text) => { $(`add-${name}-err`).textContent = text; };
 
@@ -204,7 +205,7 @@ function readForm() {
   const errors = {};
   if (!value.name) errors.name = 'Enter a name for this feed, or give a provider address above.';
   const bySymbol = SYMBOL_KEYS.filter((key) => value[key]);
-  if (!value.ranked && !bySymbol.length) errors.ranked = 'Enter at least one address: top 10, heat map, profile or probability zones.';
+  if (!value.ranked && !bySymbol.length) errors.ranked = 'Enter at least one address: top 10, heat map, profile, probability zones, trades or health.';
   if (value.ranked) errors.ranked = checkAddress(value.ranked, '{side}');
   for (const key of bySymbol) errors[key] = checkAddress(value[key], '{symbol}');
   const symbols = value.symbols.split(',').map((s) => s.trim()).filter(Boolean);
@@ -233,9 +234,9 @@ async function submitForm(event) {
     const provider = read.manifest ? await fromManifest(read.manifest, read.name) : read;
     // Fetch each address once, so a broken feed is caught here and not after it is saved.
     if (provider.ranked) await loadRanked(provider.ranked, 'buy', document.baseURI);
-    if (provider.grid) await loadGrid(provider.grid, provider.symbols[0], document.baseURI);
-    if (provider.profile) await loadProfile(provider.profile, provider.symbols[0], document.baseURI);
-    if (provider.zones) await loadZones(provider.zones, provider.symbols[0], document.baseURI);
+    for (const key of SYMBOL_KEYS) {
+      if (provider[key]) await SYMBOL_FEEDS[key].load(provider[key], provider.symbols[0], document.baseURI);
+    }
     providers.push(provider);
     writeCustom(customOnly());
     fillProviderPicker(provider.id);
@@ -262,13 +263,15 @@ ui.provider.addEventListener('change', () => {
   else choose(ui.provider.value);
 });
 
-ui.symbol.addEventListener('change', () => {
-  if (current?.profile) ui.profile.setAttribute('symbol', ui.symbol.value);
-  if (current?.zones && ui.zones) ui.zones.setAttribute('symbol', ui.symbol.value);
-  if (current?.grid) ui.heatmap.setAttribute('symbol', ui.symbol.value);
+// Show another symbol on every view the provider draws one symbol at a time.
+function showSymbol(symbol) {
+  for (const { key } of CHARTS) if (current?.[key] && ui[key]) ui[key].setAttribute('symbol', symbol);
+  if (current?.grid) ui.heatmap.setAttribute('symbol', symbol);
   describe();
   remember();
-});
+}
+
+ui.symbol.addEventListener('change', () => showSymbol(ui.symbol.value));
 
 fields.forEach((name) => input(name).addEventListener('input', () => setError(name, '')));
 ui.form.addEventListener('submit', submitForm);
@@ -293,16 +296,13 @@ ui.top10.addEventListener('ss-pick', (event) => {
   if (!current?.symbols?.includes(symbol)) return;
   if (ui.symbol.value !== symbol) {
     ui.symbol.value = symbol;
-    if (current.grid) ui.heatmap.setAttribute('symbol', symbol);
-    if (current.profile) ui.profile.setAttribute('symbol', symbol);
-    if (current.zones && ui.zones) ui.zones.setAttribute('symbol', symbol);
-    describe();
-    remember();
+    showSymbol(symbol);
   }
   const onMap = Boolean(current.grid && target);
   if (onMap) ui.heatmap.highlight(target);
   // On a page that scrolls, bring the view into sight so the pick is seen.
-  const view = onMap ? ui.heatmap : current.zones && ui.zones ? ui.zones : ui.profile;
+  const chart = CHARTS.find(({ key }) => current[key] && ui[key]);
+  const view = onMap || !chart ? ui.heatmap : ui[chart.key];
   if (document.documentElement.scrollHeight > innerHeight + 4) view.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 });
 
