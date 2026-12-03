@@ -64,6 +64,7 @@
             font-weight: 500;
             color: #9CA3AF;
             cursor: pointer;
+            text-decoration: none;
             border-bottom: 2px solid transparent;
             transition: all 0.3s ease;
         }
@@ -197,6 +198,40 @@
             color: #60A5FA;
             text-decoration: underline;
         }
+
+        /* Licences for trading desks: the plans, the signals, and what comes with each. */
+        .section-title { color: white; font-size: 1.25rem; font-weight: 600; margin: 36px 0 6px; }
+        .section-sub { color: #9CA3AF; font-size: 0.95rem; margin: 0 0 18px; max-width: 70ch; }
+        .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 18px; }
+        .plan { background-color: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; }
+        .plan.main { border-color: #3B82F6; }
+        .plan h3 { color: white; font-size: 1.05rem; font-weight: 600; margin: 0 0 10px; }
+        .plan .price { color: white; font-size: 1.9rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+        .plan .per { color: #9CA3AF; font-size: 0.875rem; margin: 4px 0 14px; }
+        .plan ul, .gets { list-style: none; margin: 0 0 16px; padding: 0; color: #D1D5DB; font-size: 0.925rem; }
+        .plan li, .gets li { padding-left: 22px; position: relative; margin-bottom: 6px; }
+        .plan li::before, .gets li::before { content: "\2713"; position: absolute; left: 0; color: #34D399; font-weight: 700; }
+        .plan .subscribe-btn { margin-top: auto; }
+        a.subscribe-btn { text-decoration: none; box-sizing: border-box; }
+        .subscribe-btn.quiet { background-color: transparent; border: 1px solid #4B5563; color: #F3F4F6; }
+        .subscribe-btn.quiet:hover { background-color: #374151; }
+        .founding { background-color: #064E3B; border: 1px solid #065F46; border-radius: 8px; color: #D1FAE5; padding: 12px 16px; margin-top: 18px; font-size: 0.95rem; }
+        .founding b { color: white; }
+        .price-row { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+        .price-row .also { color: #9CA3AF; font-size: 0.875rem; }
+        .included-note { color: #A7F3D0; font-size: 0.875rem; margin: 12px 0 0; }
+        .sample-link { display: inline-block; margin-top: 12px; color: #3B82F6; font-size: 0.875rem; font-weight: 500; text-decoration: none; }
+        .sample-link:hover { text-decoration: underline; color: #60A5FA; }
+        .sample-note { display: inline-block; margin-top: 12px; color: #9CA3AF; font-size: 0.875rem; }
+        .badge.included { background-color: #065F46; color: white; }
+        .live-preview { background-color: #111827; border: 1px solid #374151; border-radius: 4px; padding: 10px; margin-bottom: 8px; overflow: hidden; }
+        .live-preview signal-trades, .live-preview signal-health {
+            --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
+            --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
+        }
+        .proof-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 25px; }
+        .fine { color: #9CA3AF; font-size: 0.85rem; margin: 30px 0 10px; max-width: 80ch; }
+        @media (max-width: 480px) { .container { padding: 14px; } }
     </style>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
@@ -218,41 +253,131 @@
         </div>
         
         <div class="store-header">
-            <p class="store-info">Add or request signals on command and only pay for what you request. Your signals agreement can be found <a href="signals-agreement.html" class="agreement-link">here</a>.</p>
+            <p class="store-info">Signals are licensed to a trading desk for a year and delivered by API. Try any of them for 30 days first, with history to back-test. The signals agreement is <a href="signals-agreement.html" class="agreement-link">here</a>.</p>
         </div>
 
+        <h2 class="section-title" style="margin-top: 0">Licences</h2>
+        <p class="section-sub">One price for a desk, whatever its size. A desk is one trading team at one firm.</p>
+        <div class="plan-grid">
+            <div class="plan">
+                <h3>Evaluation</h3>
+                <div class="price">Free</div>
+                <p class="per">30 days, one desk</p>
+                <ul>
+                    <li>Any signal, or all of them</li>
+                    <li>History to back-test</li>
+                    <li>No commitment</li>
+                </ul>
+                <a class="subscribe-btn" href="mailto:info@signalshopper.com?subject=Trial%20request">Request a trial</a>
+            </div>
+            <div class="plan">
+                <h3>Single signal</h3>
+                <div class="price">$24,000</div>
+                <p class="per">a year, per desk</p>
+                <ul>
+                    <li>One signal of your choice</li>
+                    <li>Delivered by API</li>
+                    <li>Its track record and model health</li>
+                </ul>
+                <a class="subscribe-btn" href="mailto:info@signalshopper.com?subject=Trial%20request%3A%20single%20signal">Request a trial</a>
+            </div>
+            <div class="plan main">
+                <h3>Full suite</h3>
+                <div class="price">$60,000</div>
+                <p class="per">a year, per desk</p>
+                <ul>
+                    <li>All four signals</li>
+                    <li>Delivered by API</li>
+                    <li>Every track record and model health</li>
+                </ul>
+                <a class="subscribe-btn" href="mailto:info@signalshopper.com?subject=Trial%20request%3A%20full%20suite">Request a trial</a>
+            </div>
+            <div class="plan">
+                <h3>Firm-wide</h3>
+                <div class="price">Quote</div>
+                <p class="per">several desks at one firm</p>
+                <ul>
+                    <li>Every desk you name</li>
+                    <li>Use in your own systems</li>
+                    <li>Terms to fit your firm</li>
+                </ul>
+                <a class="subscribe-btn quiet" href="mailto:info@signalshopper.com?subject=Firm-wide%20licence">Talk to us</a>
+            </div>
+        </div>
+        <p class="founding"><b>Founding desks.</b> The first five desks to take a licence pay half in their first year.</p>
+
+        <h2 class="section-title">Signals</h2>
+        <p class="section-sub">Each is a feed for the symbols we cover, refreshed through the trading day.</p>
         <div class="signal-grid">
-            <!-- Dealer Gamma Signal -->
+            <!-- Pricing Engine -->
+            <div class="signal-card">
+                <div class="signal-header">
+                    <h2 class="signal-title">
+                        <i class="fas fa-fire"></i>
+                        Pricing Engine
+                    </h2>
+                </div>
+                <div class="signal-body">
+                    <p class="signal-description">
+                        Our model's price for every listed option, next to the market's. The gap between the two is the signal. Where the model is higher the contract looks cheap, and where it is lower it looks rich.
+                    </p>
+                    <ul class="gets">
+                        <li>A heat map by strike and expiry for each symbol</li>
+                        <li>The ten widest gaps on each side, ranked</li>
+                        <li>Model and market price for every contract</li>
+                    </ul>
+
+                    <div class="signal-property">
+                        <span class="property-label">Desk licence</span>
+                        <div class="price-row">
+                            <div class="price-tag highlight">$24,000 a year</div>
+                            <span class="also">or part of the full suite</span>
+                        </div>
+                        <p class="included-note">Comes with its track record and model health</p>
+                    </div>
+
+                    <a class="subscribe-btn" href="mailto:info@signalshopper.com?subject=Trial%20request%3A%20Pricing%20Engine">
+                        <i class="fas fa-flask"></i> Request a trial
+                    </a>
+                    <a class="sample-link" href="live.html?provider=demo-made-up">See a sample in Live Signals →</a>
+                </div>
+            </div>
+
+            <!-- Dealer Gamma -->
             <div class="signal-card">
                 <div class="signal-header">
                     <h2 class="signal-title">
                         <i class="fas fa-chart-line"></i>
                         Dealer Gamma
-                        <span class="badge popular">Popular</span>
                     </h2>
                 </div>
                 <div class="signal-body">
                     <p class="signal-description">
-                        Track market maker hedging flows with our proprietary Dealer Gamma model. Identifies key levels where market makers must adjust hedges, creating potential price inflection points.
+                        An estimate of the gamma options dealers hold at each price level, and the level where it turns from negative to positive. Above that level dealer hedging tends to damp moves. Below it, it tends to amplify them.
                     </p>
+                    <ul class="gets">
+                        <li>Gamma by price level for each symbol</li>
+                        <li>The zero-gamma level against the last price</li>
+                        <li>The same totals split by expiry</li>
+                    </ul>
 
                     <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$29/day</div>
+                        <span class="property-label">Desk licence</span>
+                        <div class="price-row">
+                            <div class="price-tag highlight">$24,000 a year</div>
+                            <span class="also">or part of the full suite</span>
+                        </div>
+                        <p class="included-note">Comes with its track record and model health</p>
                     </div>
 
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$49/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
+                    <a class="subscribe-btn" href="mailto:info@signalshopper.com?subject=Trial%20request%3A%20Dealer%20Gamma">
+                        <i class="fas fa-flask"></i> Request a trial
+                    </a>
+                    <a class="sample-link" href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">See a sample in Live Signals →</a>
                 </div>
             </div>
 
-            <!-- Probability Zones Signal -->
+            <!-- Probability Zones -->
             <div class="signal-card">
                 <div class="signal-header">
                     <h2 class="signal-title">
@@ -262,415 +387,121 @@
                 </div>
                 <div class="signal-body">
                     <p class="signal-description">
-                        See where option prices put each symbol by each coming expiry, as price zones with their odds, next to our model's zones for the same odds. Where the two part is the signal.
+                        Where option prices put each symbol by each coming expiry, as price zones with their odds, next to our model's zones for the same odds. Where the two part is the signal.
                     </p>
+                    <ul class="gets">
+                        <li>Zones for every listed expiry</li>
+                        <li>Model against market, level by level</li>
+                        <li>Symbols ranked by the gap at even odds</li>
+                    </ul>
 
                     <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$29/day</div>
+                        <span class="property-label">Desk licence</span>
+                        <div class="price-row">
+                            <div class="price-tag highlight">$24,000 a year</div>
+                            <span class="also">or part of the full suite</span>
+                        </div>
+                        <p class="included-note">Comes with its track record and model health</p>
                     </div>
 
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$49/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
+                    <a class="subscribe-btn" href="mailto:info@signalshopper.com?subject=Trial%20request%3A%20Probability%20Zones">
+                        <i class="fas fa-flask"></i> Request a trial
+                    </a>
+                    <a class="sample-link" href="live.html?provider=demo-probability-zones&amp;symbol=SPY">See a sample in Live Signals →</a>
                 </div>
             </div>
 
-            <!-- Historical Normalized Profit Signal -->
+            <!-- Volatility Pack -->
+            <div class="signal-card">
+                <div class="signal-header">
+                    <h2 class="signal-title">
+                        <i class="fas fa-wave-square"></i>
+                        Volatility Pack
+                    </h2>
+                </div>
+                <div class="signal-body">
+                    <p class="signal-description">
+                        The volatility measures the pricing model is built on, for each symbol it covers, with their history.
+                    </p>
+                    <ul class="gets">
+                        <li>One-day expected move</li>
+                        <li>Historical realized volatility</li>
+                        <li>Hurst exponent</li>
+                    </ul>
+
+                    <div class="signal-property">
+                        <span class="property-label">Desk licence</span>
+                        <div class="price-row">
+                            <div class="price-tag highlight">$24,000 a year</div>
+                            <span class="also">or part of the full suite</span>
+                        </div>
+                        <p class="included-note">Comes with its model health</p>
+                    </div>
+
+                    <a class="subscribe-btn" href="mailto:info@signalshopper.com?subject=Trial%20request%3A%20Volatility%20Pack">
+                        <i class="fas fa-flask"></i> Request a trial
+                    </a>
+                    <span class="sample-note">Sample file on request</span>
+                </div>
+            </div>
+
+        </div>
+
+        <h2 class="section-title">Included with every signal</h2>
+        <p class="section-sub">You should not have to pay to find out whether a signal works. Each one comes with its record and with a running check on the model behind it.</p>
+        <div class="proof-grid">
+            <!-- Historical Normalized Profit -->
             <div class="signal-card">
                 <div class="signal-header">
                     <h2 class="signal-title">
                         <i class="fas fa-chart-line"></i>
                         Historical Normalized Profit
+                        <span class="badge included">Included</span>
                     </h2>
                 </div>
                 <div class="signal-body">
                     <p class="signal-description">
-                        See how a pricing signal would have done on each symbol: every trade it called, when it went in and came out, and the returns added up trade by trade and month by month. Each trade's profit is divided by what it cost to enter, so symbols can be compared.
+                        Every trade the signal called on each symbol, when it went in and came out, and the returns added up trade by trade and month by month. Each trade's profit is divided by what it cost to enter, so symbols can be compared.
                     </p>
-
                     <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$29/day</div>
+                        <span class="property-label">What it looks like (sample data)</span>
+                        <div class="live-preview">
+                            <signal-trades provider="demo-normalized-profit" symbol="SPY" theme="dark" compact></signal-trades>
+                        </div>
+                        <a class="sample-link" style="margin-top: 0" href="live.html?provider=demo-normalized-profit&amp;symbol=SPY">Open in Live Signals →</a>
                     </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$49/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
                 </div>
             </div>
 
-            <!-- Managed Symbol Health Signal -->
+            <!-- Managed Symbol Health -->
             <div class="signal-card">
                 <div class="signal-header">
                     <h2 class="signal-title">
                         <i class="fas fa-heartbeat"></i>
                         Managed Symbol Health
+                        <span class="badge included">Included</span>
                     </h2>
                 </div>
                 <div class="signal-body">
                     <p class="signal-description">
-                        See whether a pricing model is still holding up on each symbol it covers: its pricing error against the market day by day and the symbol's Hurst exponent, each against the limit that marks it as healthy. A signal is worth less where its model has drifted.
+                        Whether the model is still holding up on each symbol: its pricing error against the market day by day and the symbol's Hurst exponent, each against the limit that marks it as healthy.
                     </p>
-
                     <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$29/day</div>
+                        <span class="property-label">What it looks like (sample data)</span>
+                        <div class="live-preview">
+                            <signal-health provider="demo-symbol-health" symbol="SPY" theme="dark" compact></signal-health>
+                        </div>
+                        <a class="sample-link" style="margin-top: 0" href="live.html?provider=demo-symbol-health&amp;symbol=SPY">Open in Live Signals →</a>
                     </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$49/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
                 </div>
             </div>
 
-            <!-- Pricing Engine Heatmap -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-fire"></i>
-                        Pricing Engine Heatmap
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Visualize market sentiment across sectors with our proprietary heatmap. Color-coded visualization shows relative strength and weakness across major market sectors and industries.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$39/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$59/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Pricing Engine Top 10 -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-trophy"></i>
-                        Pricing Engine Top 10
-                        <span class="badge popular">Popular</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Get our algorithmic top 10 trading opportunities for the day. Multi-factor model combines momentum, value, and sentiment indicators to identify highest probability setups.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$49/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$79/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Pricing Engine 5 Sells -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-arrow-down"></i>
-                        Pricing Engine 5 Sells
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Identify top 5 short opportunities based on our proprietary pricing engine. Combines technical breakdown patterns with fundamental overvaluation metrics and negative sentiment shifts.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$35/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$55/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Pricing Engine 5 Buys -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-arrow-up"></i>
-                        Pricing Engine 5 Buys
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Discover top 5 long opportunities from our proprietary pricing engine. Identifies stocks with bullish technical patterns, fundamental value, and positive sentiment catalysts.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$35/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$55/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Options Flow Analysis -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-exchange-alt"></i>
-                        Options Flow Analysis
-                        <span class="badge new">New</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Track institutional options activity with our options flow analysis. Identifies unusual options activity, large block trades, and significant changes in open interest across major stocks.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$45/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$75/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- One Day Expected Move Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-ruler"></i>
-                        One Day Expected Move
-                        <span class="badge new">New</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Calculate the expected price movement for a stock over a single trading day based on current implied volatility and historical patterns. Essential for setting profit targets and stop losses.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$35/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$65/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-
-
-            <!-- Option Volatility Forecast Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-bar"></i>
-                        Option Volatility Forecast
-                        <span class="badge premium">Premium</span>
-                    </h2>
-                    <p class="signal-subtitle">Historical Realised Volatility</p>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Predict future volatility based on historical realized volatility patterns. This advanced model helps identify potential volatility expansions and contractions before they occur.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$50/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$85/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Trade Entry vs Implied Volatility Rank Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-sort-amount-down"></i>
-                        Trade Entry vs IV Rank
-                        <span class="badge new">New</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Compare current option prices against their historical implied volatility ranking to identify optimal entry points. Perfect for volatility-based strategies and premium sellers.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$45/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$75/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Short 1 Week Long 1 Month Vol Spread Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-compress-alt"></i>
-                        Short 1 Week Long 1 Month Vol Spread
-                        <span class="badge new">New</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Analyze the spread between short-term (1 week) and medium-term (1 month) implied volatility to identify volatility term structure anomalies and potential mean reversion opportunities.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$45/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$75/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Historical Realized Vol Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-history"></i>
-                        Historical Realized Vol
-                        <span class="badge new">New</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Access comprehensive historical volatility data to understand how a stock's price has actually moved over various time periods. Essential for comparing implied vs. realized volatility.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$40/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$65/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
-
-            <!-- Tick Data Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-clock"></i>
-                        Tick Data
-                        <span class="badge premium">Premium</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Access high-frequency trading data with our premium tick-by-tick analysis. Identify microstructure patterns, order flow imbalances, and liquidity events that are invisible on standard charts.
-                    </p>
-
-                    <div class="signal-property">
-                        <span class="property-label">Daily Delivery</span>
-                        <div class="price-tag highlight">$55/day</div>
-                    </div>
-
-                    <div class="signal-property">
-                        <span class="property-label">Instant Generation</span>
-                        <div class="price-tag">$95/signal</div>
-                    </div>
-
-                    <button class="subscribe-btn">
-                        <i class="fas fa-plus-circle"></i> Add to My Signals
-                    </button>
-                </div>
-            </div>
         </div>
+
+        <p class="fine">Prices are in US dollars and billed yearly. The charts on this page use invented sample data, for demonstration only. SignalShopper publishes data and analysis. It is not investment advice, and a record of past trades does not say what comes next.</p>
     </div>
 
+    <script type="module" src="/signals/src/embed.js"></script>
     <script>
         // Simple JavaScript for tab functionality
         document.addEventListener('DOMContentLoaded', function() {
