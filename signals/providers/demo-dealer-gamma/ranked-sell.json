@@ -3,67 +3,121 @@
  "provider": "demo-dealer-gamma",
  "side": "sell",
  "asOf": "2026-12-02T21:00:00Z",
- "label": "Short gamma",
- "meaning": "dealers amplify moves",
- "valueName": "net gamma",
+ "label": "Below zero GEX",
+ "meaning": "dealer hedging amplifies moves",
+ "valueName": "last vs zero GEX",
  "valueFormat": "number",
- "valueUnit": "$M",
+ "valueUnit": "%",
  "items": [
   {
-   "symbol": "QQQ",
-   "edge": -3777,
-   "note": "largest at 505",
+   "symbol": "BAC",
+   "edge": -4.36,
+   "note": "last 46.8, zero GEX 48.84",
    "grid": {
-    "symbol": "QQQ",
+    "symbol": "BAC",
     "panel": "net",
-    "row": 505,
+    "row": 47.5,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "GOOG",
+   "edge": -3.67,
+   "note": "last 176.9, zero GEX 183.4",
+   "grid": {
+    "symbol": "GOOG",
+    "panel": "net",
+    "row": 176,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "TSLA",
+   "edge": -3.18,
+   "note": "last 352.4, zero GEX 363.6",
+   "grid": {
+    "symbol": "TSLA",
+    "panel": "net",
+    "row": 345,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "NDX",
+   "edge": -3.09,
+   "note": "last 21,480.5, zero GEX 22,143.8",
+   "grid": {
+    "symbol": "NDX",
+    "panel": "net",
+    "row": 21600,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "DIS",
+   "edge": -2.73,
+   "note": "last 113.6, zero GEX 116.7",
+   "grid": {
+    "symbol": "DIS",
+    "panel": "net",
+    "row": 113,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "COST",
+   "edge": -2.59,
+   "note": "last 962.3, zero GEX 987.2",
+   "grid": {
+    "symbol": "COST",
+    "panel": "net",
+    "row": 950,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "AMZN",
+   "edge": -2.19,
+   "note": "last 218.7, zero GEX 223.5",
+   "grid": {
+    "symbol": "AMZN",
+    "panel": "net",
+    "row": 216,
     "column": "2026-12-18"
    }
   },
   {
    "symbol": "NVDA",
-   "edge": -3259,
-   "note": "flips at 185"
+   "edge": -1.52,
+   "note": "last 138.6, zero GEX 140.7",
+   "grid": {
+    "symbol": "NVDA",
+    "panel": "net",
+    "row": 138,
+    "column": "2026-12-18"
+   }
   },
   {
-   "symbol": "TSLA",
-   "edge": -2786,
-   "note": "flips at 270"
+   "symbol": "BTC",
+   "edge": -1.51,
+   "note": "last 97,250, zero GEX 98,717.4",
+   "grid": {
+    "symbol": "BTC",
+    "panel": "net",
+    "row": 95000,
+    "column": "2026-12-18"
+   }
   },
   {
    "symbol": "AMD",
-   "edge": -2405,
-   "note": "flips at 260"
-  },
-  {
-   "symbol": "META",
-   "edge": -2117,
-   "note": "flips at 590"
-  },
-  {
-   "symbol": "COIN",
-   "edge": -1753,
-   "note": "flips at 215"
-  },
-  {
-   "symbol": "PLTR",
-   "edge": -1474,
-   "note": "flips at 440"
-  },
-  {
-   "symbol": "SMCI",
-   "edge": -1356,
-   "note": "flips at 60"
-  },
-  {
-   "symbol": "MSTR",
-   "edge": -1165,
-   "note": "flips at 155"
-  },
-  {
-   "symbol": "IWM",
-   "edge": -944,
-   "note": "flips at 560"
+   "edge": -1.27,
+   "note": "last 141.9, zero GEX 143.7",
+   "grid": {
+    "symbol": "AMD",
+    "panel": "net",
+    "row": 141,
+    "column": "2026-12-18"
+   }
   }
  ]
 }

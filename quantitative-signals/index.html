@@ -256,7 +256,7 @@
             margin-bottom: 8px;
             overflow: hidden;
         }
-        .live-preview signal-top10, .live-preview signal-heatmap {
+        .live-preview signal-top10, .live-preview signal-heatmap, .live-preview signal-profile {
             --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
         }
@@ -392,7 +392,7 @@
                     <div class="signal-property">
                         <span class="property-label">Latest Signal (sample data)</span>
                         <div class="live-preview">
-                            <signal-heatmap provider="demo-dealer-gamma" symbol="SPY" theme="dark" compact></signal-heatmap>
+                            <signal-profile provider="demo-dealer-gamma" symbol="SPY" theme="dark" compact></signal-profile>
                         </div>
                         <a class="live-link" href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">Open in Live Signals →</a>
                     </div>

@@ -1,0 +1,111 @@
+{
+ "format": "signalshopper.profile/1",
+ "provider": "demo-dealer-gamma",
+ "symbol": "DIS",
+ "asOf": "2026-12-02T21:00:00Z",
+ "levelLabel": "Price",
+ "legend": {
+  "positive": "Dealers long gamma: their hedging damps moves",
+  "negative": "Dealers short gamma: their hedging amplifies moves"
+ },
+ "valueName": "dealer gamma",
+ "valueFormat": "number",
+ "valueUnit": "$M",
+ "markers": [
+  {
+   "level": 113.6,
+   "label": "Last",
+   "kind": "last"
+  },
+  {
+   "level": 116.7,
+   "label": "Zero GEX"
+  }
+ ],
+ "points": [
+  {
+   "level": 104,
+   "value": 0.0
+  },
+  {
+   "level": 105,
+   "value": 0.0
+  },
+  {
+   "level": 106,
+   "value": 0.0
+  },
+  {
+   "level": 107,
+   "value": 0.0
+  },
+  {
+   "level": 108,
+   "value": -0.4
+  },
+  {
+   "level": 109,
+   "value": -1.7
+  },
+  {
+   "level": 110,
+   "value": -6.3
+  },
+  {
+   "level": 111,
+   "value": -19.3
+  },
+  {
+   "level": 112,
+   "value": -36.5
+  },
+  {
+   "level": 113,
+   "value": -53.3
+  },
+  {
+   "level": 114,
+   "value": -51.6
+  },
+  {
+   "level": 115,
+   "value": -34.2
+  },
+  {
+   "level": 116,
+   "value": -12.9
+  },
+  {
+   "level": 117,
+   "value": 5.2
+  },
+  {
+   "level": 118,
+   "value": 16.1
+  },
+  {
+   "level": 119,
+   "value": 19.7
+  },
+  {
+   "level": 120,
+   "value": 17.5
+  },
+  {
+   "level": 121,
+   "value": 11.0
+  },
+  {
+   "level": 122,
+   "value": 5.6
+  },
+  {
+   "level": 123,
+   "value": 1.9
+  },
+  {
+   "level": 124,
+   "value": 0.7
+  }
+ ]
+}

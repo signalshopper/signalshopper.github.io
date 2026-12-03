@@ -7,6 +7,7 @@
     <meta name="description" content="Press left or right as randomly as you can while a small model bets on your next move. Play money only.">
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!--
       The guessing game on this page is adapted from software released under the MIT License:
@@ -53,6 +54,7 @@
             display: flex; align-items: center; justify-content: space-between; gap: 12px;
             padding: 12px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); border-bottom: 1px solid #1F2937;
         }
+        .top .home { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
         main { max-width: 1080px; margin: 0 auto; padding: 22px max(20px, env(safe-area-inset-right)) 40px max(20px, env(safe-area-inset-left)); }
 
         .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 32px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -231,7 +233,7 @@
 </head>
 <body>
     <header class="top">
-        <a href="/">← SignalShopper</a>
+        <a href="/" class="home">← <img src="/assets/logo-mark.svg" alt="" width="20" height="20"> SignalShopper</a>
         <a href="/quantitative-signals/live.html">Live Signals →</a>
     </header>
 
