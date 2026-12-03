@@ -1,0 +1,176 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://signalshopper.com/signals/schema/zones.schema.json",
+ "title": "Signal Shopper zones feed",
+ "description": "Where the price of one symbol is likely to be on each coming expiry: for each date, the price that has a given chance of being ended above. A provider can add its own model's prices for the same chances, and the daily prices up to today. Dates must rise, chances must rise and prices fall within an expiry, and every expiry in a list must give the same chances; a schema cannot express those, so Signal Shopper checks them when the feed loads.",
+ "type": "object",
+ "required": [
+  "format",
+  "symbol",
+  "expiries"
+ ],
+ "properties": {
+  "format": {
+   "const": "signalshopper.zones/1"
+  },
+  "provider": {
+   "type": "string"
+  },
+  "symbol": {
+   "type": "string",
+   "minLength": 1
+  },
+  "asOf": {
+   "type": "string",
+   "format": "date-time"
+  },
+  "refreshSeconds": {
+   "type": "number",
+   "minimum": 5,
+   "description": "How often the feed changes, in seconds. The page reads it again after this long while it is on screen."
+  },
+  "last": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "The last price, where the zones start from. Without it the close of the newest daily bar is used."
+  },
+  "history": {
+   "type": "array",
+   "maxItems": 400,
+   "description": "Daily prices up to today, oldest first.",
+   "items": {
+    "type": "object",
+    "required": [
+     "date",
+     "open",
+     "high",
+     "low",
+     "close"
+    ],
+    "properties": {
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "open": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "high": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "low": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     },
+     "close": {
+      "type": "number",
+      "exclusiveMinimum": 0
+     }
+    }
+   }
+  },
+  "expiries": {
+   "type": "array",
+   "minItems": 1,
+   "maxItems": 40,
+   "items": {
+    "type": "object",
+    "required": [
+     "date",
+     "levels"
+    ],
+    "properties": {
+     "date": {
+      "type": "string",
+      "format": "date"
+     },
+     "levels": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 9,
+      "items": {
+       "type": "object",
+       "required": [
+        "above",
+        "price"
+       ],
+       "properties": {
+        "above": {
+         "type": "number",
+         "exclusiveMinimum": 0,
+         "exclusiveMaximum": 1,
+         "description": "The chance of the price ending above \"price\" on that date, as a fraction: 0.3 is 30%."
+        },
+        "price": {
+         "type": "number",
+         "exclusiveMinimum": 0
+        }
+       }
+      },
+      "description": "From the lowest chance to the highest, so from the highest price to the lowest."
+     }
+    }
+   },
+   "description": "The market's zones: what option prices imply. Soonest first."
+  },
+  "model": {
+   "type": "object",
+   "required": [
+    "expiries"
+   ],
+   "description": "The provider's own zones, drawn over the market's. It can cover fewer expiries and fewer chances.",
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "description": "What to call it on the chart. \"Model\" unless given."
+    },
+    "expiries": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 40,
+     "items": {
+      "type": "object",
+      "required": [
+       "date",
+       "levels"
+      ],
+      "properties": {
+       "date": {
+        "type": "string",
+        "format": "date"
+       },
+       "levels": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 9,
+        "items": {
+         "type": "object",
+         "required": [
+          "above",
+          "price"
+         ],
+         "properties": {
+          "above": {
+           "type": "number",
+           "exclusiveMinimum": 0,
+           "exclusiveMaximum": 1,
+           "description": "The chance of the price ending above \"price\" on that date, as a fraction: 0.3 is 30%."
+          },
+          "price": {
+           "type": "number",
+           "exclusiveMinimum": 0
+          }
+         }
+        },
+        "description": "From the lowest chance to the highest, so from the highest price to the lowest."
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

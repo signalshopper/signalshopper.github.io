@@ -4,11 +4,12 @@
 export const RANKED_FORMAT = 'signalshopper.ranked/1';
 export const GRID_FORMAT = 'signalshopper.grid/1';
 export const PROFILE_FORMAT = 'signalshopper.profile/1';
+export const ZONES_FORMAT = 'signalshopper.zones/1';
 export const PROVIDERS_FORMAT = 'signalshopper.providers/1';
 export const MANIFEST_FORMAT = 'signalshopper.provider/1';
 export const MIN_REFRESH_SECONDS = 5;
 
-const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12 };
+const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -174,6 +175,107 @@ export function validateProfile(feed) {
   return errors;
 }
 
+// One expiry of a zones feed: a date, and the price at each chance of ending above it.
+function checkExpiries(list, name, errors) {
+  if (!Array.isArray(list) || list.length === 0) return errors.push(`${name} must be a non-empty list.`);
+  if (list.length > LIMITS.expiries) errors.push(`${name} has more than ${LIMITS.expiries} entries.`);
+  let dateBefore = '';
+  list.slice(0, LIMITS.expiries).some((expiry, i) => {
+    const at = `${name}[${i}]`;
+    if (!isObj(expiry)) return errors.push(`${at} is not an object.`);
+    if (!(isStr(expiry.date) && ISO_DATE.test(expiry.date))) return errors.push(`${at}.date must look like "2026-12-18".`);
+    if (expiry.date <= dateBefore) return errors.push(`${at}.date must be later than the one before it.`);
+    dateBefore = expiry.date;
+    const levels = expiry.levels;
+    if (!Array.isArray(levels) || levels.length === 0) return errors.push(`${at}.levels must be a non-empty list.`);
+    if (levels.length > LIMITS.levels) return errors.push(`${at}.levels has more than ${LIMITS.levels} entries.`);
+    // One set of chances for the whole list, so each chance can be followed from one expiry to the next.
+    const first = list[0]?.levels;
+    if (i > 0 && Array.isArray(first) && (levels.length !== first.length || levels.some((level, j) => level?.above !== first[j]?.above))) {
+      return errors.push(`${at}.levels must give the same chances ("above") as the first expiry.`);
+    }
+    let aboveBefore = 0;
+    let priceBefore = Infinity;
+    return levels.some((level, j) => {
+      const here = `${at}.levels[${j}]`;
+      if (!isObj(level) || !isNum(level.above) || !isNum(level.price)) return errors.push(`${here} must give "above" and "price", both numbers.`);
+      if (level.above <= 0 || level.above >= 1) return errors.push(`${here}.above must be a chance between 0 and 1, such as 0.3.`);
+      if (level.price <= 0) return errors.push(`${here}.price must be above zero.`);
+      if (level.above <= aboveBefore) return errors.push(`${here}.above must be higher than the one before it.`);
+      if (level.price >= priceBefore) return errors.push(`${here}.price must be lower than the one before it: a higher chance of ending above goes with a lower price.`);
+      aboveBefore = level.above;
+      priceBefore = level.price;
+      return false;
+    });
+  });
+}
+
+/**
+ * Zones are where the price is likely to be on each coming expiry: for each date, the price that the market gives a
+ * 15%, 30%, 50%... chance of ending above. A provider can add its own model's prices for the same chances, and the
+ * daily prices that led up to today.
+ */
+export function validateZones(feed) {
+  const errors = [];
+  if (!isObj(feed)) return ['The feed is not a JSON object.'];
+  if (feed.format !== ZONES_FORMAT) errors.push(`"format" must be "${ZONES_FORMAT}".`);
+  if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
+  if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
+  if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
+    errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
+  }
+  if (feed.last !== undefined && !(isNum(feed.last) && feed.last > 0)) errors.push('"last" must be a number above zero.');
+  if (feed.history !== undefined) {
+    if (!Array.isArray(feed.history)) errors.push('"history" must be a list.');
+    else {
+      if (feed.history.length > LIMITS.bars) errors.push(`"history" has more than ${LIMITS.bars} entries.`);
+      let before = '';
+      feed.history.slice(0, LIMITS.bars).some((bar, i) => {
+        const at = `history[${i}]`;
+        if (!isObj(bar)) return errors.push(`${at} is not an object.`);
+        if (!(isStr(bar.date) && ISO_DATE.test(bar.date))) return errors.push(`${at}.date must look like "2026-12-01".`);
+        if (bar.date <= before) return errors.push(`${at}.date must be later than the one before it.`);
+        before = bar.date;
+        if (!['open', 'high', 'low', 'close'].every((key) => isNum(bar[key]) && bar[key] > 0)) return errors.push(`${at} must give "open", "high", "low" and "close", all numbers above zero.`);
+        if (bar.high < Math.max(bar.open, bar.close, bar.low) || bar.low > Math.min(bar.open, bar.close)) return errors.push(`${at}: "high" must be the highest of the four prices and "low" the lowest.`);
+        return false;
+      });
+    }
+  }
+  checkExpiries(feed.expiries, '"expiries"', errors);
+  if (feed.model !== undefined) {
+    if (!isObj(feed.model)) errors.push('"model" must be an object.');
+    else {
+      if (feed.model.name !== undefined && !isStr(feed.model.name)) errors.push('"model".name must be text.');
+      checkExpiries(feed.model.expiries, '"model".expiries', errors);
+    }
+  }
+  return errors;
+}
+
+/** The last price a zones feed starts from: its own "last", or the close of its newest daily bar. */
+export function zonesLast(feed) {
+  if (isNum(feed.last)) return feed.last;
+  const bars = Array.isArray(feed.history) ? feed.history : [];
+  return bars.length ? bars[bars.length - 1].close : null;
+}
+
+/** Of an expiry's levels, the one nearest even odds. */
+export function evenLevel(levels) {
+  return levels.reduce((best, level) => (Math.abs(level.above - 0.5) < Math.abs(best.above - 0.5) ? level : best), levels[0]);
+}
+
+/**
+ * How far the model's price sits from the market's at the same date and chance, as a fraction of the market's.
+ * Null when either side does not publish that date and chance.
+ */
+export function zonesGap(feed, date, above) {
+  const find = (list) => list?.find((expiry) => expiry.date === date)?.levels.find((level) => level.above === above);
+  const market = find(feed.expiries);
+  const model = find(feed.model?.expiries);
+  return market && model ? (model.price - market.price) / market.price : null;
+}
+
 /** The value of a profile at any level, read off the straight line between the two points around it. */
 export function profileValueAt(points, level) {
   if (!points.length || level < points[0].level || level > points[points.length - 1].level) return null;
@@ -184,6 +286,10 @@ export function profileValueAt(points, level) {
   }
   return null;
 }
+
+/** The feed addresses a provider can give, and the ones served one symbol at a time. */
+export const FEED_KEYS = ['ranked', 'grid', 'profile', 'zones'];
+export const SYMBOL_KEYS = ['grid', 'profile', 'zones'];
 
 export function validateProviders(list) {
   const errors = [];
@@ -204,12 +310,13 @@ export function validateProvider(p, at = 'provider', ids = new Set()) {
   else ids.add(p.id);
   if (!isStr(p.name)) errors.push(`${at}.name is missing.`);
   if (p.kind !== undefined && !isStr(p.kind)) errors.push(`${at}.kind must be text.`);
-  if (p.ranked === undefined && p.grid === undefined && p.profile === undefined) errors.push(`${at} needs a "ranked", a "grid" or a "profile" address.`);
+  if (FEED_KEYS.every((key) => p[key] === undefined)) errors.push(`${at} needs a "ranked", a "grid", a "profile" or a "zones" address.`);
   if (p.ranked !== undefined && !(isStr(p.ranked) && p.ranked.includes('{side}'))) errors.push(`${at}.ranked must be an address containing {side}.`);
   if (p.grid !== undefined && !(isStr(p.grid) && p.grid.includes('{symbol}'))) errors.push(`${at}.grid must be an address containing {symbol}.`);
   if (p.profile !== undefined && !(isStr(p.profile) && p.profile.includes('{symbol}'))) errors.push(`${at}.profile must be an address containing {symbol}.`);
-  if ((p.grid !== undefined || p.profile !== undefined) && !(Array.isArray(p.symbols) && p.symbols.length > 0 && p.symbols.every(isStr))) {
-    errors.push(`${at}.symbols must list at least one symbol when "grid" or "profile" is given.`);
+  if (p.zones !== undefined && !(isStr(p.zones) && p.zones.includes('{symbol}'))) errors.push(`${at}.zones must be an address containing {symbol}.`);
+  if (SYMBOL_KEYS.some((key) => p[key] !== undefined) && !(Array.isArray(p.symbols) && p.symbols.length > 0 && p.symbols.every(isStr))) {
+    errors.push(`${at}.symbols must list at least one symbol when "grid", "profile" or "zones" is given.`);
   }
   return errors;
 }
@@ -297,6 +404,9 @@ export const loadGrid = (template, symbol, base) =>
 export const loadProfile = (template, symbol, base) =>
   loadChecked(fillTemplate(template, { symbol }, base), validateProfile, 'profile');
 
+export const loadZones = (template, symbol, base) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateZones, 'zones');
+
 /** Load a provider list and return its providers with `base` set to the list's own address. */
 export async function loadProviders(url) {
   const data = await loadChecked(url, validateProviders, 'provider list');
@@ -321,6 +431,7 @@ export async function loadManifest(url) {
   if (data.ranked) provider.ranked = resolveTemplate(data.ranked, address.href);
   if (data.grid) Object.assign(provider, { grid: resolveTemplate(data.grid, address.href), symbols: data.symbols });
   if (data.profile) Object.assign(provider, { profile: resolveTemplate(data.profile, address.href), symbols: data.symbols });
+  if (data.zones) Object.assign(provider, { zones: resolveTemplate(data.zones, address.href), symbols: data.symbols });
   return provider;
 }
 

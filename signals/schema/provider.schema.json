@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "https://signalshopper.com/signals/schema/provider.schema.json",
  "title": "Signal Shopper provider description",
- "description": "A provider's description of itself: its name, the kind of signal, and the addresses of its ranked list and grid. Serving it lets a person plug the provider in with one address.",
+ "description": "A provider's description of itself: its name, the kind of signal, and the addresses of its feeds. Serving it lets a person plug the provider in with one address.",
  "type": "object",
  "required": [
   "format",
@@ -23,6 +23,12 @@
   {
    "required": [
     "profile",
+    "symbols"
+   ]
+  },
+  {
+   "required": [
+    "zones",
     "symbols"
    ]
   }
@@ -59,6 +65,11 @@
    "pattern": "\\{symbol\\}",
    "description": "Address of the profile, with {symbol} where the symbol goes."
   },
+  "zones": {
+   "type": "string",
+   "pattern": "\\{symbol\\}",
+   "description": "Address of the zones, with {symbol} where the symbol goes."
+  },
   "symbols": {
    "type": "array",
    "minItems": 1,
@@ -66,7 +77,7 @@
     "type": "string",
     "minLength": 1
    },
-   "description": "The symbols a grid or a profile is served for. Required with either."
+   "description": "The symbols a grid, a profile or zones are served for. Required with any of them."
   }
  },
  "dependentRequired": {
@@ -74,6 +85,9 @@
    "symbols"
   ],
   "profile": [
+   "symbols"
+  ],
+  "zones": [
    "symbols"
   ]
  }
