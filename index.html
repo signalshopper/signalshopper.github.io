@@ -78,6 +78,26 @@
             margin-bottom: 2.5rem;
             max-width: 48rem;
         }
+        /* The rook in the corner opens the "beat the model" game. On hover or keyboard focus it opens into a label. */
+        .rook {
+            position: fixed; right: 16px; bottom: 16px; z-index: 20;
+            height: 46px; min-width: 46px; padding: 0 10px; display: flex; align-items: center; justify-content: center;
+            border-radius: 9999px; background: #1F2937; border: 1px solid #374151; color: #9CA3AF;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+            transition: color 0.2s, border-color 0.2s, transform 0.2s;
+        }
+        .rook svg { flex: none; width: 24px; height: 24px; }
+        .rook span {
+            max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0;
+            font-size: 14px; font-weight: 500; transition: max-width 0.25s ease, opacity 0.2s, margin 0.25s;
+        }
+        .rook:hover, .rook:focus-visible { color: #FFFFFF; border-color: #3B82F6; transform: translateY(-2px); }
+        .rook:hover span, .rook:focus-visible span { max-width: 140px; opacity: 1; margin: 0 6px 0 8px; }
+        .rook:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+        @media (prefers-reduced-motion: reduce) {
+            .rook, .rook span { transition: none; }
+            .rook:hover, .rook:focus-visible { transform: none; }
+        }
     </style>
 </head>
 <body class="min-h-screen">
@@ -573,5 +593,13 @@
             </div>
         </div>
     </footer>
+    <a class="rook" href="/game/" aria-label="Play a game against the model">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h3v2h2V3h2v2h2V3h3v4l-2 2H8L6 7z"/>
+            <path d="M9 9l-1 9h8l-1-9"/>
+            <path d="M6 18h12v3H6z"/>
+        </svg>
+        <span aria-hidden="true">Beat the model</span>
+    </a>
 </body>
 </html>
