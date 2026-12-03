@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>SignalShopper - Beat the Model</title>
+    <meta name="description" content="Press left or right as randomly as you can while a small model bets on your next move. Play money only.">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!--
+      The guessing game on this page is adapted from software released under the MIT License:
+
+      MIT License
+
+      Copyright (c) 2019 Ilya Perederiy
+
+      Permission is hereby granted, free of charge, to any person obtaining a copy
+      of this software and associated documentation files (the "Software"), to deal
+      in the Software without restriction, including without limitation the rights
+      to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+      copies of the Software, and to permit persons to whom the Software is
+      furnished to do so, subject to the following conditions:
+
+      The above copyright notice and this permission notice shall be included in all
+      copies or substantial portions of the Software.
+
+      THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+      IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+      FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+      AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+      LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+      OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+      SOFTWARE.
+    -->
+    <style>
+        :root {
+            --bg: #111827; --card: #1F2937; --well: #151D2B; --line: #374151; --text: #F3F4F6; --soft: #D1D5DB; --muted: #9CA3AF;
+            --primary: #3B82F6; --up: #4ADE80; --down: #F87171;
+            /* Left and right have their own colours, kept apart from win and loss. */
+            --left: 167, 139, 250; --right: 251, 191, 36;
+        }
+        * { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        body {
+            margin: 0; background: var(--bg); color: var(--text);
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.5;
+        }
+        a { color: var(--primary); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        h1, h2, h3, p, ul { margin: 0; }
+        .top {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 12px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); border-bottom: 1px solid #1F2937;
+        }
+        main { max-width: 1080px; margin: 0 auto; padding: 22px max(20px, env(safe-area-inset-right)) 40px max(20px, env(safe-area-inset-left)); }
+
+        .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 32px; flex-wrap: wrap; margin-bottom: 16px; }
+        .intro > div { flex: 1 1 420px; min-width: 0; }
+        h1 { font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; }
+        .lead { color: var(--soft); margin-top: 6px; max-width: 56ch; }
+        .rules { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+        .rules li { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 13px; color: var(--soft); white-space: nowrap; }
+        .rules b { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+        .up { color: var(--up) !important; }
+        .down { color: var(--down) !important; }
+
+        .board { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 16px; align-items: stretch; }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+
+        /* ---------- the game ---------- */
+        .arena { display: flex; flex-direction: column; }
+        .score { display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; align-items: end; gap: 6px 18px; }
+        .side { position: relative; min-width: 0; }
+        .side.model { text-align: right; }
+        .who { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+        .who svg { width: 15px; height: 15px; }
+        .side strong { display: block; font-size: 30px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+        .side.model strong { color: var(--soft); font-weight: 600; }
+        .delta { display: inline-block; margin-left: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; opacity: 0; pointer-events: none; font-variant-numeric: tabular-nums; }
+        .delta.go { animation: rise 0.8s ease-out; }
+        @keyframes rise { from { opacity: 1; transform: translateY(3px); } to { opacity: 0; transform: translateY(-8px); } }
+        /* The $200 on the table, split between the two sides. */
+        .tug { position: relative; height: 10px; margin-bottom: 11px; border-radius: 999px; background: #4B5563; overflow: hidden; }
+        .tug-you { position: absolute; inset: 0 auto 0 0; width: 50%; background: var(--primary); border-radius: 999px 0 0 999px; transition: width 0.25s ease-out; }
+        .tug-mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(17, 24, 39, 0.85); }
+
+        .chart { flex: 1 1 auto; height: 230px; min-height: 150px; margin: 12px 0 8px; }
+        .chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+        .chart text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+        .ring { transform-box: fill-box; transform-origin: center; animation: ping 0.6s ease-out forwards; }
+        @keyframes ping { from { opacity: 0.7; transform: scale(1); } to { opacity: 0; transform: scale(3.4); } }
+
+        .tape-row { display: flex; align-items: center; gap: 10px; }
+        .tape-row > span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+        .tape { flex: 1; display: flex; justify-content: flex-end; gap: 4px; height: 24px; overflow: hidden; -webkit-mask-image: linear-gradient(to right, transparent, #000 48px); mask-image: linear-gradient(to right, transparent, #000 48px); }
+        .chip { flex: none; width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; line-height: 1; }
+        /* A win is a solid chip and a loss an outlined one, so they differ by more than colour. */
+        .chip.won { background: var(--up); color: #052E16; }
+        .chip.lost { border: 1px solid var(--down); color: var(--down); }
+        .chip:last-child { animation: pop 0.2s ease-out; }
+        @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
+        .tape:empty::after { content: 'Your trades will line up here'; color: var(--muted); font-size: 12px; align-self: center; }
+
+        .dock { margin-top: 12px; }
+        .last { min-height: 1.5em; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+        .keys { display: flex; gap: 12px; }
+        button {
+            font: inherit; color: var(--text); background: var(--well); border: 1px solid var(--line);
+            border-radius: 10px; padding: 8px 16px; cursor: pointer; touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none;
+        }
+        button:hover { border-color: #6B7280; }
+        button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+        button[disabled] { opacity: 0.45; cursor: not-allowed; }
+        button.primary { background: var(--primary); border-color: var(--primary); color: #FFFFFF; font-weight: 600; }
+        .key {
+            flex: 1; height: 72px; display: flex; align-items: center; justify-content: center; gap: 12px;
+            border-radius: 14px; border-width: 1px 1px 4px; -webkit-user-select: none; user-select: none;
+            transition: transform 0.05s;
+        }
+        .key svg { width: 30px; height: 30px; }
+        .key span { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+        .key.left { border-color: rgba(var(--left), 0.75); color: rgb(var(--left)); }
+        .key.right { border-color: rgba(var(--right), 0.75); color: rgb(var(--right)); }
+        .key:active:not([disabled]) { transform: translateY(2px); border-bottom-width: 2px; margin-bottom: 2px; }
+        .key.won { animation: won 0.4s ease-out; }
+        .key.lost { animation: lost 0.4s ease-out; }
+        @keyframes won { from { background: rgba(74, 222, 128, 0.5); } }
+        @keyframes lost { from { background: rgba(248, 113, 113, 0.5); } }
+        .again { width: 100%; height: 72px; font-size: 18px; border-radius: 14px; }
+        .more { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; justify-content: center; margin-top: 12px; font-size: 14px; }
+        .more .hint { color: var(--muted); font-size: 13px; }
+
+        /* ---------- inside the model ---------- */
+        .brain { display: flex; flex-direction: column; gap: 14px; }
+        .brain h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; }
+        .brain h2 svg { width: 20px; height: 20px; color: var(--muted); }
+        .brain h3 { font-size: 13px; font-weight: 600; color: var(--soft); display: flex; justify-content: space-between; gap: 8px; }
+        .brain h3 span { color: var(--muted); font-weight: 400; }
+        .gauge-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+        .gauge-head span { color: var(--soft); font-size: 13px; font-weight: 600; }
+        .gauge-head strong { font-size: 26px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+        .gauge { position: relative; height: 14px; margin-top: 10px; border-radius: 999px; background: var(--well); border: 1px solid var(--line); }
+        .band { position: absolute; top: 0; bottom: 0; background: rgba(156, 163, 175, 0.28); transition: left 0.25s, width 0.25s; }
+        .coin { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--muted); }
+        .needle { position: absolute; top: -5px; bottom: -5px; width: 6px; margin-left: -3px; border-radius: 3px; background: #FFFFFF; box-shadow: 0 0 0 2px var(--card); transition: left 0.25s ease-out; }
+        .gauge-key { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-top: 6px; }
+        .verdict { color: var(--soft); font-size: 13.5px; min-height: 3em; margin-top: 8px; }
+        .memory { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; margin-top: 8px; }
+        .cell { aspect-ratio: 1; max-height: 30px; border-radius: 5px; background: var(--well); border: 1px solid #2B3648; }
+        .cell.left { background: rgba(var(--left), var(--strength, 0.5)); border-color: transparent; }
+        .cell.right { background: rgba(var(--right), var(--strength, 0.5)); border-color: transparent; }
+        .cell.even { background: rgba(156, 163, 175, 0.3); border-color: transparent; }
+        .cell.used { outline: 2px solid #FFFFFF; outline-offset: 1px; }
+        .memory-key { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 12px; margin-top: 8px; }
+        .memory-key i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+        .memory-key .l { background: rgb(var(--left)); }
+        .memory-key .r { background: rgb(var(--right)); }
+        .why { color: var(--soft); font-size: 13.5px; min-height: 4.5em; }
+        .pattern { white-space: nowrap; font-weight: 700; }
+        .pattern .l { color: rgb(var(--left)); }
+        .pattern .r { color: rgb(var(--right)); }
+
+        .brief, .peek { display: none; }
+        details.card { margin-top: 16px; }
+        summary { cursor: pointer; font-weight: 600; }
+        details p { color: var(--soft); margin-top: 10px; max-width: 75ch; }
+        .fine { color: var(--muted); font-size: 13px; margin-top: 16px; }
+
+        /* Tablet: one column, with the model's panel under the game. */
+        @media (max-width: 899.98px) {
+            .board { grid-template-columns: minmax(0, 1fr); }
+            .cell { max-height: 26px; }
+            .memory { max-width: 420px; }
+        }
+        /* Phone (or any short screen): the game fits the first screen, and the arrows stay docked to the
+           bottom wherever the page is scrolled. The long intro gives way to a two-line summary. */
+        @media (max-width: 700px), (max-height: 500px) {
+            .top { padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); font-size: 14px; }
+            main { padding: 12px max(12px, env(safe-area-inset-right)) calc(132px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+            .intro { display: block; margin-bottom: 10px; }
+            h1 { font-size: 21px; }
+            .lead, .rules { display: none; }
+            .brief { display: block; color: var(--soft); font-size: 13.5px; margin-top: 4px; }
+            .brief b { font-weight: 600; }
+            .board { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+            .card { padding: 12px 14px; }
+            .score { grid-template-columns: 1fr 1fr; }
+            .tug { grid-column: 1 / -1; grid-row: 2; height: 8px; margin: 2px 0 0; }
+            .side strong { font-size: 24px; }
+            .chart { height: clamp(112px, 24vh, 200px); min-height: 0; flex: none; margin: 8px 0 6px; }
+            .peek {
+                display: flex; justify-content: space-between; gap: 10px; margin-top: 8px; padding-top: 8px;
+                border-top: 1px solid var(--line); font-size: 13px; color: var(--soft);
+            }
+            .peek:hover { text-decoration: none; }
+            .peek b { color: var(--text); font-variant-numeric: tabular-nums; }
+            .peek .go { color: var(--primary); white-space: nowrap; }
+            .dock {
+                position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; margin: 0;
+                padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+                background: rgba(17, 24, 39, 0.94); border-top: 1px solid var(--line);
+                -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+            }
+            .last { font-size: 14px; margin-bottom: 6px; }
+            .key, .again { height: 64px; }
+            .more { flex-wrap: nowrap; margin-top: 10px; }
+            .more button { padding: 8px 14px; white-space: nowrap; }
+            .more .hint, .more .wide { display: none; }
+        }
+        /* A phone held sideways: the result and the arrows share one slim row. */
+        @media (max-height: 500px) {
+            main { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+            .intro > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+            h1 { font-size: 18px; }
+            .brief { margin: 0; }
+            .score { grid-template-columns: auto minmax(60px, 1fr) auto; }
+            .tug { grid-column: auto; grid-row: auto; margin: 0 0 9px; }
+            .dock { display: flex; align-items: center; gap: 12px; padding-top: 8px; }
+            .last { flex: 1; margin: 0; text-align: left; }
+            .keys, .again { flex: 0 0 58%; width: auto; }
+            .key, .again { height: 52px; }
+        }
+        @media (hover: none) and (pointer: coarse) { .more .hint { display: none; } }
+        @media (prefers-reduced-motion: reduce) {
+            .delta.go, .ring, .chip:last-child, .key.won, .key.lost { animation: none; }
+            .tug-you, .needle, .band { transition: none; }
+        }
+    </style>
+</head>
+<body>
+    <header class="top">
+        <a href="/">← SignalShopper</a>
+        <a href="/quantitative-signals/live.html">Live Signals →</a>
+    </header>
+
+    <main>
+        <div class="intro">
+            <div>
+                <h1>Think you can trade randomly?</h1>
+                <p class="lead">Press left or right as unpredictably as you can. Before every press, a small model bets on which one you'll pick.</p>
+                <p class="brief">A small model bets on your next press. Right: you pay <b class="down">$1.00</b>. Wrong: you win <b class="up">$1.05</b>.</p>
+            </div>
+            <ul class="rules" aria-label="Rules">
+                <li><b class="down">−$1.00</b> when it's right</li>
+                <li><b class="up">+$1.05</b> when it's wrong</li>
+                <li><b>$100</b> of play money each</li>
+            </ul>
+        </div>
+
+        <div class="board">
+            <section class="card arena" aria-label="Game">
+                <div class="score">
+                    <div class="side you">
+                        <span class="who">You</span><span class="delta" id="delta" aria-hidden="true"></span>
+                        <strong id="balance">$100.00</strong>
+                    </div>
+                    <div class="tug" aria-hidden="true"><div class="tug-you" id="tug"></div><i class="tug-mid"></i></div>
+                    <div class="side model">
+                        <span class="who">Model
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3v2h2V3h2v2h2V3h3v4l-2 2H8L6 7z"/><path d="M9 9l-1 9h8l-1-9"/><path d="M6 18h12v3H6z"/></svg>
+                        </span>
+                        <strong id="model">$100.00</strong>
+                    </div>
+                </div>
+
+                <div class="chart"><svg id="chart" role="img" aria-label="Your balance after each trade"></svg></div>
+
+                <div class="tape-row">
+                    <span>Recent trades</span>
+                    <div class="tape" id="tape" aria-hidden="true"></div>
+                </div>
+
+                <a class="peek" href="#brain"><span>Model guessed you right <b id="peek">–</b></span><span class="go">See how ↓</span></a>
+
+                <div class="dock">
+                    <p class="last" id="last" aria-live="polite"></p>
+                    <div class="keys" id="keys">
+                        <button type="button" class="key left" id="left" aria-label="Left">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7"/></svg>
+                            <span>Left</span>
+                        </button>
+                        <button type="button" class="key right" id="right" aria-label="Right">
+                            <span>Right</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15M13 5l7 7-7 7"/></svg>
+                        </button>
+                    </div>
+                    <button type="button" class="primary again" id="again" hidden>Start over</button>
+                </div>
+
+                <div class="more">
+                    <button type="button" id="random"><span class="wide">Make </span>10 random trades<span class="wide"> for me</span></button>
+                    <button type="button" id="reset">Start over</button>
+                    <span class="hint">Arrow keys work too</span>
+                </div>
+            </section>
+
+            <aside class="card brain" id="brain" aria-label="Inside the model">
+                <h2>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h3v2h2V3h2v2h2V3h3v4l-2 2H8L6 7z"/><path d="M9 9l-1 9h8l-1-9"/><path d="M6 18h12v3H6z"/></svg>
+                    Inside the model
+                </h2>
+
+                <div>
+                    <div class="gauge-head"><span>Guessed you right</span><strong id="rate">–</strong></div>
+                    <div class="gauge" aria-hidden="true">
+                        <div class="band" id="band" hidden></div>
+                        <i class="coin"></i>
+                        <i class="needle" id="needle" hidden></i>
+                    </div>
+                    <div class="gauge-key" aria-hidden="true"><span>0%</span><span>coin flip, 50%</span><span>100%</span></div>
+                    <p class="verdict" id="verdict"></p>
+                </div>
+
+                <div>
+                    <h3>Its whole memory <span id="seen">0 of 32 patterns seen</span></h3>
+                    <div class="memory" id="memory" aria-hidden="true"></div>
+                    <div class="memory-key" aria-hidden="true">
+                        <span><i class="l"></i>you usually go left next</span>
+                        <span><i class="r"></i>right next</span>
+                    </div>
+                </div>
+
+                <p class="why" id="why"></p>
+            </aside>
+        </div>
+
+        <details class="card">
+            <summary>How does the model do it?</summary>
+            <p>It only looks at your last five presses. There are 32 possible five-press patterns, and for each one it keeps two counts: how often you went left next, and how often you went right. Its bet is whichever you did more often after the pattern you just made. Each square in "its whole memory" is one of those patterns.</p>
+            <p>That is the whole model: 64 numbers, no neural network. It works because people who try to be random tend to switch sides too often and avoid long runs, and those habits repeat.</p>
+            <p>Against a real coin it is right about half the time, and at these stakes a coin comes out slightly ahead. You make money whenever the model is right less than about 51% of the time. "Make 10 random trades" lets the computer flip the coin for you, so you can see the difference. The shaded part of the gauge is the range luck alone could produce; it narrows as you play.</p>
+        </details>
+
+        <p class="fine">Play money only. Nothing you press leaves this page, and nothing here is investment advice. Game logic © 2019 Ilya Perederiy, used under the MIT License.</p>
+    </main>
+
+    <script>
+    (() => {
+        'use strict';
+        const START = 100;   // both sides start with $100 of play money
+        const LOSS = 1;      // you pay $1 when the model guesses your press
+        const WIN = 1.05;    // you get $1.05 when it guesses wrong
+        const TAPE = 40;     // most recent trades kept on the tape
+        const NAMES = ['left', 'right'];
+        const ARROWS = ['←', '→'];
+        const $ = (id) => document.getElementById(id);
+        const ui = {
+            balance: $('balance'), model: $('model'), delta: $('delta'), tug: $('tug'), chart: $('chart'), tape: $('tape'),
+            last: $('last'), keys: $('keys'), left: $('left'), right: $('right'), again: $('again'), random: $('random'), reset: $('reset'),
+            rate: $('rate'), peek: $('peek'), band: $('band'), needle: $('needle'), verdict: $('verdict'), seen: $('seen'), memory: $('memory'), why: $('why'),
+        };
+        const node = (tag, className, text) => {
+            const made = document.createElement(tag);
+            if (className) made.className = className;
+            if (text !== undefined) made.textContent = text;
+            return made;
+        };
+        const cells = Array.from({ length: 32 }, () => node('div', 'cell'));
+        ui.memory.append(...cells);
+
+        let buffer, counts, prediction, balance, hits, total, history, tape, lastTrade;
+
+        // The last five presses, read as a number from 0 to 31.
+        const pattern = () => buffer.reduce((n, bit) => n * 2 + bit, 0);
+        const over = () => balance <= 0;
+        const money = (n) => `$${Math.abs(n).toFixed(2)}`;
+        const signed = (n) => `${n < 0 ? '−' : '+'}${money(n)}`;
+        const times = (n) => (n === 1 ? 'once' : `${n} times`);
+
+        function reset() {
+            buffer = [0, 1, 0, 1, 0];
+            counts = Array.from({ length: 32 }, () => [0, 0]);
+            prediction = 0;
+            balance = START;
+            hits = 0;
+            total = 0;
+            history = [START];
+            tape = [];
+            lastTrade = null;
+            say('Press left or right to start.', '');
+            render();
+        }
+
+        // One press: settle the model's bet, let it learn from the press, then let it bet on the next one.
+        function trade(key) {
+            const seen = pattern();
+            const before = [...counts[seen]];
+            const presses = [...buffer];
+            const guessed = prediction;
+            const hit = guessed === key;
+            if (hit) hits += 1;
+            balance = Math.round((balance + (hit ? -LOSS : WIN)) * 100) / 100;
+            total += 1;
+            history.push(balance);
+            tape.push({ key, hit });
+            if (tape.length > TAPE) tape.shift();
+            counts[seen][key] += 1;
+            buffer.push(key);
+            buffer.shift();
+            const [lefts, rights] = counts[pattern()];
+            prediction = rights > lefts ? 1 : 0;
+            lastTrade = { key, guessed, hit, seen, before, presses, number: total };
+            return lastTrade;
+        }
+
+        function say(text, tone) {
+            ui.last.className = `last ${tone}`;
+            ui.last.textContent = text;
+        }
+
+        function float(amount) {
+            ui.delta.textContent = signed(amount);
+            ui.delta.className = `delta ${amount < 0 ? 'down' : 'up'}`;
+            void ui.delta.offsetWidth;   // restarts the animation
+            ui.delta.classList.add('go');
+        }
+
+        function flash(button, hit) {
+            button.classList.remove('won', 'lost');
+            void button.offsetWidth;
+            button.classList.add(hit ? 'lost' : 'won');
+        }
+
+        function press(key) {
+            if (over()) return;
+            const { guessed, hit } = trade(key);
+            say(`Model bet ${NAMES[guessed]}, you pressed ${NAMES[key]}. ${signed(hit ? -LOSS : WIN)}`, hit ? 'down' : 'up');
+            float(hit ? -LOSS : WIN);
+            flash(key ? ui.right : ui.left, hit);
+            render();
+        }
+
+        function randomTrades() {
+            if (over()) return;
+            const before = balance;
+            let made = 0;
+            let right = 0;
+            for (const flip of crypto.getRandomValues(new Uint8Array(10))) {
+                if (over()) break;
+                if (trade(flip & 1).hit) right += 1;
+                made += 1;
+            }
+            const net = Math.round((balance - before) * 100) / 100;
+            say(`${made} coin flips: model right on ${right}. ${signed(net)}`, net >= 0 ? 'up' : 'down');
+            float(net);
+            render();
+        }
+
+        // ---------- what the page shows ----------
+
+        function verdict() {
+            if (!total) return 'A real coin would be guessed right half the time. Can you do as well?';
+            const rate = Math.round((hits / total) * 100);
+            if (over()) return `You are out of play money. The model guessed ${rate}% of your ${total} presses.`;
+            if (total < 20) return `The model is still learning you. ${20 - total} more ${total === 19 ? 'trade' : 'trades'} and it will say how it is doing.`;
+            // A coin would be guessed half the time, give or take. Two standard deviations is 100 / sqrt(trades) points.
+            const edge = 100 / Math.sqrt(total);
+            const limit = Math.round(50 + edge);
+            if ((hits / total) * 100 > 50 + edge) return `It is reading you. Luck alone would rarely get it past ${limit}% after ${total} trades.`;
+            if ((hits / total) * 100 < 50 - edge) return 'You are beating it by more than luck would. Nicely unpredictable.';
+            return `Too close to call. After ${total} trades, luck alone could explain anything up to ${limit}%.`;
+        }
+
+        function arrows(bits) {
+            const group = node('span', 'pattern');
+            bits.forEach((bit, i) => group.append(node('span', bit ? 'r' : 'l', ARROWS[bit]), i < bits.length - 1 ? ' ' : ''));
+            return group;
+        }
+
+        // Why the model made the bet that was just settled. It never shows the bet it is about to make.
+        function explain() {
+            ui.why.replaceChildren();
+            if (!lastTrade) {
+                ui.why.textContent = 'Each square is one pattern of five presses. Make a trade and the model will show which one it used, and why it bet the way it did.';
+                return;
+            }
+            const { guessed, before: [lefts, rights], presses, number } = lastTrade;
+            if (number <= 5) {
+                ui.why.textContent = `It needs five of your presses before it has a real pattern to look up, so that bet on ${NAMES[guessed]} was close to a guess.`;
+                return;
+            }
+            ui.why.append('Before that press, your last five were ', arrows(presses), ' (the outlined square). ');
+            if (lefts + rights === 0) ui.why.append('It had never seen that pattern, so it bet left by default.');
+            else if (lefts === rights) ui.why.append(`After it you had gone left ${times(lefts)} and right ${times(rights)}: a tie, so it bet left.`);
+            else if (!lefts || !rights) ui.why.append(`Every time you had made it before (${times(lefts + rights)}) you went ${NAMES[guessed]} next, so it bet ${NAMES[guessed]}.`);
+            else ui.why.append(`After it you had gone left ${times(lefts)} and right ${times(rights)}, so it bet ${NAMES[guessed]}.`);
+        }
+
+        function render() {
+            const out = over();
+            // The last losing trade can take the balance a few cents under zero; an empty account reads $0.00.
+            const shown = Math.max(balance, 0);
+            ui.balance.textContent = money(shown);
+            ui.balance.className = balance > START ? 'up' : balance < START ? 'down' : '';
+            ui.model.textContent = money(START * 2 - shown);
+            ui.tug.style.width = `${Math.min(100, (shown / (START * 2)) * 100)}%`;
+
+            ui.tape.replaceChildren(...tape.map(({ key, hit }) => node('span', `chip ${hit ? 'lost' : 'won'}`, ARROWS[key])));
+
+            ui.keys.hidden = out;
+            ui.again.hidden = !out;
+            ui.random.disabled = out;
+            ui.reset.hidden = out;   // the big button takes over
+            if (out) say('You are out of play money.', 'down');
+
+            const rate = total ? (hits / total) * 100 : 0;
+            ui.rate.textContent = ui.peek.textContent = total ? `${Math.round(rate)}%` : '–';
+            ui.needle.hidden = ui.band.hidden = !total;
+            if (total) {
+                const edge = Math.min(50, 100 / Math.sqrt(total));
+                ui.needle.style.left = `${rate}%`;
+                ui.band.style.left = `${50 - edge}%`;
+                ui.band.style.width = `${edge * 2}%`;
+                ui.band.style.borderRadius = edge >= 50 ? '999px' : '0';
+            }
+            ui.verdict.textContent = verdict();
+
+            let known = 0;
+            counts.forEach(([lefts, rights], i) => {
+                const n = lefts + rights;
+                if (n) known += 1;
+                const lean = n ? (rights > lefts ? ' right' : lefts > rights ? ' left' : ' even') : '';
+                cells[i].className = `cell${lean}${lastTrade?.seen === i ? ' used' : ''}`;
+                // Stronger colour for a stronger habit, and for one seen more often.
+                cells[i].style.setProperty('--strength', n ? (0.3 + 0.7 * (Math.abs(rights - lefts) / n) * Math.min(1, n / 4)).toFixed(2) : '0');
+                const bits = i.toString(2).padStart(5, '0').split('').map((bit) => ARROWS[+bit]).join(' ');
+                cells[i].title = n ? `${bits}  then left ${lefts}, right ${rights}` : `${bits}  not seen yet`;
+            });
+            ui.seen.textContent = `${known} of 32 patterns seen`;
+            explain();
+            draw();
+        }
+
+        // ---------- chart ----------
+
+        const SVG = 'http://www.w3.org/2000/svg';
+        function shape(name, attrs, children) {
+            const made = document.createElementNS(SVG, name);
+            for (const [key, value] of Object.entries(attrs)) made.setAttribute(key, value);
+            if (typeof children === 'string') made.textContent = children;
+            else if (children) made.append(...children);
+            return made;
+        }
+
+        function niceStep(span, lines) {
+            const rough = span / lines;
+            const power = 10 ** Math.floor(Math.log10(rough));
+            const unit = rough / power;
+            return (unit <= 1 ? 1 : unit <= 2 ? 2 : unit <= 5 ? 5 : 10) * power;
+        }
+
+        const stop = (offset, color, opacity) => shape('stop', { offset, 'stop-color': color, 'stop-opacity': opacity });
+
+        function draw() {
+            const width = ui.chart.clientWidth;
+            const height = ui.chart.clientHeight;
+            if (!width || !height) return;
+            const pad = { left: 40, right: 12, top: 10, bottom: 20 };
+            let low = Math.min(START, ...history);
+            let high = Math.max(START, ...history);
+            const room = Math.max((high - low) * 0.12, 2.5);
+            low -= room;
+            high += room;
+            const last = Math.max(history.length - 1, 20);
+            const x = (i) => pad.left + ((width - pad.left - pad.right) * i) / last;
+            const y = (v) => pad.top + ((height - pad.top - pad.bottom) * (high - v)) / (high - low);
+            const base = y(START);
+            const floor = height - pad.bottom;
+
+            // Above the starting $100 the line and its fill are green; below it they are red.
+            const parts = [shape('defs', {}, [
+                shape('clipPath', { id: 'above' }, [shape('rect', { x: 0, y: 0, width, height: base })]),
+                shape('clipPath', { id: 'below' }, [shape('rect', { x: 0, y: base, width, height: Math.max(height - base, 0) })]),
+                shape('linearGradient', { id: 'fill-up', gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: pad.top, y2: base }, [stop(0, '#4ADE80', 0.4), stop(1, '#4ADE80', 0.03)]),
+                shape('linearGradient', { id: 'fill-down', gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: base, y2: floor }, [stop(0, '#F87171', 0.03), stop(1, '#F87171', 0.4)]),
+            ])];
+
+            const step = niceStep(high - low, 4);
+            for (let v = Math.ceil(low / step) * step; v <= high; v += step) {
+                if (Math.abs(v - START) > 0.001) parts.push(shape('line', { x1: pad.left, x2: width - pad.right, y1: y(v), y2: y(v), stroke: 'rgba(255,255,255,0.06)' }));
+                parts.push(shape('text', { x: pad.left - 8, y: y(v) + 4, 'text-anchor': 'end' }, `$${Math.round(v)}`));
+            }
+            parts.push(shape('line', { x1: pad.left, x2: width - pad.right, y1: base, y2: base, stroke: '#6B7280', 'stroke-dasharray': '4 4' }));
+            parts.push(shape('text', { x: pad.left, y: height - 4 }, 'Start'));
+            parts.push(shape('text', { x: width - pad.right, y: height - 4, 'text-anchor': 'end' }, `Trade ${last}`));
+
+            const end = history.length - 1;
+            const points = history.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`);
+            const area = `M${x(0).toFixed(1)},${base.toFixed(1)} L${points.join(' L')} L${x(end).toFixed(1)},${base.toFixed(1)} Z`;
+            const line = { points: points.join(' '), fill: 'none', 'stroke-width': 2.25, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+            parts.push(shape('path', { d: area, fill: 'url(#fill-up)', 'clip-path': 'url(#above)' }));
+            parts.push(shape('path', { d: area, fill: 'url(#fill-down)', 'clip-path': 'url(#below)' }));
+            parts.push(shape('polyline', { ...line, stroke: '#4ADE80', 'clip-path': 'url(#above)' }));
+            parts.push(shape('polyline', { ...line, stroke: '#F87171', 'clip-path': 'url(#below)' }));
+
+            const tone = history[end] >= START ? '#4ADE80' : '#F87171';
+            if (end) parts.push(shape('circle', { class: 'ring', cx: x(end), cy: y(history[end]), r: 4, fill: tone }));
+            parts.push(shape('circle', { cx: x(end), cy: y(history[end]), r: 4, fill: tone, stroke: '#1F2937', 'stroke-width': 2 }));
+            ui.chart.replaceChildren(...parts);
+        }
+
+        // ---------- wiring ----------
+
+        ui.left.addEventListener('click', () => press(0));
+        ui.right.addEventListener('click', () => press(1));
+        ui.random.addEventListener('click', randomTrades);
+        ui.reset.addEventListener('click', reset);
+        ui.again.addEventListener('click', reset);
+        document.addEventListener('keydown', (event) => {
+            if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+            if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+            event.preventDefault();
+            press(event.key === 'ArrowLeft' ? 0 : 1);
+        });
+        new ResizeObserver(draw).observe(ui.chart);
+
+        reset();
+    })();
+    </script>
+</body>
+</html>
