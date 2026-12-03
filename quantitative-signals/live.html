@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SignalShopper - Live Signals</title>
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- The page layout and the two views come from /signals (see signals/docs/feed-format.md). -->
+    <link rel="stylesheet" href="/signals/src/page.css">
+    <style>
+        /* The site's own colours, in place of the light and dark sets in page.css. */
+        :root {
+            --bg: #111827; --card: #1F2937; --text: #F3F4F6; --muted: #9CA3AF;
+            --line: #374151; --soft: rgba(255, 255, 255, 0.07);
+            --danger: #F87171; --warn-bg: #78350F; --warn-text: #FDE68A; --focus: #60A5FA;
+            color-scheme: dark;
+        }
+        body { font-family: 'Inter', sans-serif; }
+        signal-top10, signal-heatmap {
+            --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
+            --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
+            --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
+        }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .back-link { color: #3B82F6; text-decoration: none; font-weight: 500; margin-right: 8px; }
+        .back-link:hover { text-decoration: underline; color: #60A5FA; }
+        .tabs { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); position: relative; }
+        .tab { padding: 8px 18px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; transition: all 0.3s ease; }
+        .tab:hover { color: #3B82F6; }
+        .tab.active { color: #3B82F6; border-bottom-color: #3B82F6; }
+        .tabs select, .tabs button { margin: 4px 0; }
+        .tabs select#provider { max-width: 280px; }
+        dialog a { color: #60A5FA; }
+        /* Up to a small laptop: the controls take a line of their own under the tabs. */
+        @media (max-width: 1180px) {
+            .tabs .grow { flex-basis: 100%; height: 0; }
+        }
+        /* On a phone: the way back (with the sample badge beside it), the tabs, the provider, then the heat map choice. */
+        @media (max-width: 700px) {
+            .tabs { gap: 4px 6px; }
+            .back-link { flex-basis: 100%; padding: 6px 0 2px; }
+            .tabs .badge { position: absolute; top: 6px; right: 0; }
+            .tab { padding: 8px 10px; }
+            .tabs .pick.wide { flex: 1 1 100%; }
+            .tabs .pick.wide select#provider { flex: 1; max-width: none; }
+        }
+        @media (max-width: 400px) {
+            .tab { padding: 8px 6px; font-size: 14px; }
+        }
+    </style>
+    <script type="module" src="/signals/src/app.js"></script>
+</head>
+<body>
+    <!-- One line for the way back, the section's tabs and the controls, so both views fit on a laptop screen. -->
+    <h1 class="sr-only">Quantitative Signals: Live Signals</h1>
+    <nav class="tabs" aria-label="Quantitative signals">
+        <a href="/" class="back-link" title="Back to SignalShopper">← SignalShopper</a>
+        <a href="index.html" class="tab">My Signals</a>
+        <a href="live.html" class="tab active" aria-current="page">Live Signals</a>
+        <a href="store.html" class="tab">Signal Store</a>
+        <span class="grow"></span>
+        <span id="sample" class="badge" hidden>Sample data</span>
+        <span class="pick wide"><label for="provider">Provider</label><select id="provider"></select></span>
+        <span class="pick"><label for="symbol" id="symbol-label">Heat map</label><select id="symbol"></select></span>
+        <button type="button" id="plug-open">Plug in</button>
+    </nav>
+
+    <div id="page-error" class="page-error" role="alert" hidden></div>
+
+    <signal-top10 id="top10" side="both" theme="dark"></signal-top10>
+    <signal-heatmap id="heatmap" panel="all" theme="dark" fill float></signal-heatmap>
+
+    <footer>
+        SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
+    </footer>
+
+    <dialog id="plug" aria-labelledby="plug-title">
+        <div class="dialog-head">
+            <h2 id="plug-title">Plug in</h2>
+            <button type="button" class="close" data-close aria-label="Close"><span aria-hidden="true">×</span></button>
+        </div>
+        <p id="about" class="hint"></p>
+        <h3>Feed a signal</h3>
+        <p class="hint">A provider is an address that returns the ranked list or the grid in the SignalShopper format. This provider's addresses:</p>
+        <pre id="feed-addresses"></pre>
+        <p class="hint"><a href="/signals/docs/">Provider API</a> · <a href="/signals/schema/ranked.schema.json">ranked schema</a> · <a href="/signals/schema/grid.schema.json">grid schema</a></p>
+        <h3>Embed these views</h3>
+        <p class="hint">Paste this into any page to show the same two views there.</p>
+        <pre id="snippet"></pre>
+        <div class="actions">
+            <button type="button" id="copy">Copy snippet</button>
+            <button type="button" id="remove" hidden>Remove this feed</button>
+            <span id="copied" class="hint" aria-live="polite"></span>
+        </div>
+    </dialog>
+
+    <dialog id="add-dialog" aria-labelledby="add-title">
+        <form id="add" novalidate>
+            <div class="dialog-head">
+                <h2 id="add-title">Add your own feed</h2>
+                <button type="button" class="close" id="add-close" aria-label="Close"><span aria-hidden="true">×</span></button>
+            </div>
+            <p class="hint">Point SignalShopper at any address that returns the feed format. It is saved in this browser only.</p>
+            <div class="field">
+              <label for="add-manifest">Provider address</label>
+              <input id="add-manifest" type="url" placeholder="https://api.acme.com/signalshopper/v1/provider" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-manifest-err"></div>
+            </div>
+            <p class="hint">That one address is enough if the provider serves its own description. If not, leave it empty and fill in the rest.</p>
+            <div class="field">
+              <label for="add-name">Name</label>
+              <input id="add-name" type="text" placeholder="Acme volatility desk" autocomplete="off">
+              <div class="err" id="add-name-err"></div>
+            </div>
+            </div>
+            <div class="field">
+                <label for="add-ranked">Top 10 address</label>
+                <input id="add-ranked" type="text" placeholder="https://api.acme.com/v1/ranked?side={side}" autocomplete="off" spellcheck="false">
+                <div class="err" id="add-ranked-err"></div>
+            </div>
+            <div class="field">
+                <label for="add-grid">Heat map address</label>
+                <input id="add-grid" type="text" placeholder="https://api.acme.com/v1/grid?symbol={symbol}" autocomplete="off" spellcheck="false">
+                <div class="err" id="add-grid-err"></div>
+            </div>
+            <div class="field">
+                <label for="add-symbols">Heat map symbols</label>
+                <input id="add-symbols" type="text" placeholder="SPY, QQQ" autocomplete="off" spellcheck="false">
+                <div class="err" id="add-symbols-err"></div>
+            </div>
+            <div class="err" id="add-err" role="alert"></div>
+            <div class="actions">
+                <button type="submit" class="primary" id="add-save">Check and add feed</button>
+                <button type="button" id="add-cancel">Cancel</button>
+            </div>
+        </form>
+    </dialog>
+</body>
+</html>

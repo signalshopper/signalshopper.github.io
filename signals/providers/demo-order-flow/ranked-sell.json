@@ -1,0 +1,132 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-order-flow",
+ "side": "sell",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Net selling",
+ "meaning": "share of volume, last half hour",
+ "valueName": "imbalance",
+ "valueFormat": "percent",
+ "items": [
+  {
+   "symbol": "XLF",
+   "type": "stock",
+   "edge": -0.59,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLF",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLE",
+   "type": "stock",
+   "edge": -0.5,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLE",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLB",
+   "type": "stock",
+   "edge": -0.38,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLB",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "MSFT",
+   "type": "stock",
+   "edge": -0.37,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "MSFT",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLY",
+   "type": "stock",
+   "edge": -0.36,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLY",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLRE",
+   "type": "stock",
+   "edge": -0.34,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLRE",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "TSLA",
+   "type": "stock",
+   "edge": -0.32,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "TSLA",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "GOOGL",
+   "type": "stock",
+   "edge": -0.26,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "GOOGL",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLC",
+   "type": "stock",
+   "edge": -0.15,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLC",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLV",
+   "type": "stock",
+   "edge": -0.1,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLV",
+    "column": "15:30"
+   }
+  }
+ ]
+}

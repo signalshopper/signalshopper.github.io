@@ -1,0 +1,108 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-order-flow",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Net buying",
+ "meaning": "share of volume, last half hour",
+ "valueName": "imbalance",
+ "valueFormat": "percent",
+ "items": [
+  {
+   "symbol": "XLP",
+   "type": "stock",
+   "edge": 0.39,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLP",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "AMZN",
+   "type": "stock",
+   "edge": 0.18,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "AMZN",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "NVDA",
+   "type": "stock",
+   "edge": 0.17,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "NVDA",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "JPM",
+   "type": "stock",
+   "edge": 0.11,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "JPM",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLK",
+   "type": "stock",
+   "edge": 0.1,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLK",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "UNH",
+   "type": "stock",
+   "edge": 0.09,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "UNH",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "LLY",
+   "type": "stock",
+   "edge": 0.07,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Megacaps",
+    "panel": "flow",
+    "row": "LLY",
+    "column": "15:30"
+   }
+  },
+  {
+   "symbol": "XLU",
+   "type": "stock",
+   "edge": 0.05,
+   "note": "from 15:30",
+   "grid": {
+    "symbol": "Sectors",
+    "panel": "flow",
+    "row": "XLU",
+    "column": "15:30"
+   }
+  }
+ ]
+}

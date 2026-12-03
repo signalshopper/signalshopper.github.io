@@ -1,0 +1,12 @@
+{
+ "format": "signalshopper.provider/1",
+ "name": "Demo volatility spread (made-up numbers)",
+ "kind": "Volatility spread",
+ "description": "Forecast volatility minus implied volatility by symbol and tenor, in vol points. Invented numbers.",
+ "ranked": "ranked-{side}.json",
+ "grid": "grid-{symbol}.json",
+ "symbols": [
+  "Megacaps",
+  "Sectors"
+ ]
+}

@@ -1,0 +1,69 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-dealer-gamma",
+ "side": "sell",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Short gamma",
+ "meaning": "dealers amplify moves",
+ "valueName": "net gamma",
+ "valueFormat": "number",
+ "valueUnit": "$M",
+ "items": [
+  {
+   "symbol": "QQQ",
+   "edge": -3777,
+   "note": "largest at 505",
+   "grid": {
+    "symbol": "QQQ",
+    "panel": "net",
+    "row": 505,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "NVDA",
+   "edge": -3259,
+   "note": "flips at 185"
+  },
+  {
+   "symbol": "TSLA",
+   "edge": -2786,
+   "note": "flips at 270"
+  },
+  {
+   "symbol": "AMD",
+   "edge": -2405,
+   "note": "flips at 260"
+  },
+  {
+   "symbol": "META",
+   "edge": -2117,
+   "note": "flips at 590"
+  },
+  {
+   "symbol": "COIN",
+   "edge": -1753,
+   "note": "flips at 215"
+  },
+  {
+   "symbol": "PLTR",
+   "edge": -1474,
+   "note": "flips at 440"
+  },
+  {
+   "symbol": "SMCI",
+   "edge": -1356,
+   "note": "flips at 60"
+  },
+  {
+   "symbol": "MSTR",
+   "edge": -1165,
+   "note": "flips at 155"
+  },
+  {
+   "symbol": "IWM",
+   "edge": -944,
+   "note": "flips at 560"
+  }
+ ]
+}

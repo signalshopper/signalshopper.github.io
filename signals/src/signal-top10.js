@@ -1,0 +1,264 @@
+// <signal-top10 provider="acme" side="both"></signal-top10>
+// Shows the first ten entries of a provider's ranked feed.
+//   side="both"   buys and sells next to each other, for scanning
+//   side="buy"    one list with a Buys / Sells switch (the default)
+//   side="sell"   the same, starting on sells
+//   limit="5"     how many entries to show (10 unless set)
+//   fixed         no Buys / Sells switch: the list stays on the side given
+//   compact       a small version for a card: no frame, no title, no price columns
+//
+// A feed can rename its lists ("Long gamma" in place of "Buys") and say what its values are,
+// so the same element shows signals that are not a price gap.
+
+import { loadRanked, itemEdge, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAsOf } from './feed.js';
+import { resolveSource } from './source.js';
+import { BASE_CSS, el, errorBlock } from './styles.js';
+
+const CSS = `
+${BASE_CSS}
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 10px 28px; }
+.list { min-width: 0; overflow-x: auto; container: list / inline-size; }
+.list h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.list h3 small { font-weight: 400; font-size: 12px; color: var(--_muted); }
+table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+th { font-weight: 400; font-size: 12px; color: var(--_muted); text-align: right; padding: 2px 6px; border-bottom: 1px solid var(--_line); white-space: nowrap; }
+td { text-align: right; padding: 2px 6px; border-bottom: 1px solid var(--_line); white-space: nowrap; line-height: 17px; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+th:nth-child(2), td:nth-child(2) { text-align: left; }
+tr:last-child td { border-bottom: 0; }
+.rank { color: var(--_muted); display: inline-block; min-width: 20px; font-size: 12px; }
+.sym { font-weight: 600; }
+.muted { color: var(--_muted); }
+.buy { color: var(--_buy); }
+.sell { color: var(--_sell); }
+td.gap { position: relative; width: 78px; padding-right: 4px; font-weight: 600; }
+td.gap .bar { position: absolute; right: 0; top: 2px; bottom: 2px; border-radius: 3px; }
+td.gap.buy .bar { background: rgba(var(--_buy-rgb), 0.2); }
+td.gap.sell .bar { background: rgba(var(--_sell-rgb), 0.2); }
+td.gap .num { position: relative; }
+/* A list adapts to the room it is given, not to the screen: the same rules serve a phone, a card and half a tablet. */
+@container list (max-width: 380px) {
+  table { font-size: 12.5px; }
+  th, td { padding-left: 3px; padding-right: 3px; }
+  td:nth-child(2) { white-space: normal; }
+  td.gap { width: 58px; }
+  .rank { min-width: 18px; }
+}
+@container list (max-width: 290px) {
+  .price { display: none; }
+}
+@media (max-width: 480px) {
+  :host(:not([compact])) { padding: 12px 12px; }
+}
+tr.link { cursor: pointer; }
+tr.link:hover td, tr.link:focus-visible td { background: var(--_soft); }
+tr.link:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
+
+:host([compact]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
+:host([compact]) .title, :host([compact]) .sub, :host([compact]) .grow { display: none; }
+:host([compact]) .head { margin-bottom: 4px; }
+:host([compact]) .list h3 small { display: none; }
+:host([compact]) table { font-size: 12px; }
+:host([compact]) th, :host([compact]) td { padding-left: 3px; padding-right: 3px; }
+:host([compact]) td.gap { width: 64px; }
+`;
+
+const SIDES = { buy: ['Buys', 'model above market'], sell: ['Sells', 'model below market'] };
+
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+const hasContract = (item) => item.strike !== undefined || Boolean(item.type) || Boolean(item.expiry);
+const hasPrices = (item) => item.market !== undefined && item.model !== undefined;
+
+// "155 put · Jan 6", followed by the item's note when it has one.
+function contractText(item) {
+  const parts = [];
+  if (item.strike !== undefined) parts.push(String(item.strike));
+  if (item.type) parts.push(item.type);
+  let text = parts.join(' ');
+  if (item.expiry) text += `${text ? ' · ' : ''}${shortDate(item.expiry)}`;
+  if (item.note) text += `${text ? ' · ' : ''}${item.note}`;
+  return text ? capital(text) : '–';
+}
+
+// Where an item sits on its provider's heat map: its own "grid" pointer, or its contract.
+function gridTarget(item) {
+  if (item.grid) return item.grid;
+  if (item.strike === undefined || !item.expiry) return null;
+  return { symbol: item.symbol, panel: item.type, row: item.strike, column: item.expiry };
+}
+
+export class SignalTop10 extends HTMLElement {
+  static observedAttributes = ['provider', 'providers', 'src', 'side', 'limit', 'fixed'];
+
+  #root = this.attachShadow({ mode: 'open' });
+  #note = el('span', { class: 'sub' });
+  #seg = el('span', { class: 'seg', role: 'group', 'aria-label': 'Side' });
+  #title = el('h2', { class: 'title', text: 'Top 10' });
+  #body = el('div');
+  #buttons = new Map();
+  #links = new Set();
+  #feeds = [];
+  #request = 0;
+  #queued = false;
+  #timer = 0;
+
+  constructor() {
+    super();
+    for (const [key, [label]] of Object.entries(SIDES)) {
+      const button = el('button', { type: 'button', text: label });
+      button.addEventListener('click', () => this.setAttribute('side', key));
+      this.#buttons.set(key, button);
+      this.#seg.append(button);
+    }
+    this.#root.append(
+      el('style', { text: CSS }),
+      el('div', { class: 'head' },
+        this.#title,
+        this.#note,
+        el('span', { class: 'grow' }),
+        this.#seg),
+      this.#body,
+    );
+  }
+
+  /** "both", "buy" or "sell". */
+  get side() {
+    const side = this.getAttribute('side');
+    return side === 'both' || side === 'sell' ? side : 'buy';
+  }
+
+  /** How many entries each list shows. */
+  get limit() {
+    const limit = Number.parseInt(this.getAttribute('limit'), 10);
+    return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 10;
+  }
+
+  /**
+   * Heat map symbols whose rows can be picked. Picking a row fires "ss-pick" with the item and its
+   * place on the heat map ({ symbol, panel, row, column }), so a page can show it there.
+   */
+  set linkSymbols(symbols) {
+    this.#links = new Set(symbols || []);
+    if (this.#feeds.length) this.#render();
+  }
+
+  connectedCallback() { this.#schedule(); }
+  disconnectedCallback() { clearTimeout(this.#timer); }
+  attributeChangedCallback() { if (this.isConnected) this.#schedule(); }
+
+  /** Load again from the same feed. */
+  refresh() { this.#schedule(); }
+
+  // A feed that gives "refreshSeconds" is read again after that long. The list on screen stays up
+  // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden.
+  #again(delay) {
+    clearTimeout(this.#timer);
+    if (delay) this.#timer = setTimeout(() => (document.hidden ? this.#again(delay) : this.#load(delay)), delay);
+  }
+
+  // Several attributes often change together; wait a tick so they cause one load, not one each.
+  #schedule() {
+    if (this.#queued) return;
+    this.#queued = true;
+    queueMicrotask(() => {
+      this.#queued = false;
+      this.#load();
+    });
+  }
+
+  async #load(quiet = 0) {
+    const request = ++this.#request;
+    clearTimeout(this.#timer);
+    const mode = this.side;
+    const sides = mode === 'both' ? ['buy', 'sell'] : [mode];
+    this.#seg.hidden = mode === 'both' || this.hasAttribute('fixed');
+    this.#title.textContent = `Top ${this.limit}`;
+    for (const [key, button] of this.#buttons) button.setAttribute('aria-pressed', String(key === mode));
+    if (!quiet) {
+      this.#feeds = [];
+      this.#note.textContent = '';
+      this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
+    }
+    try {
+      const source = await resolveSource(this, 'ranked');
+      const results = await Promise.allSettled(sides.map((side) => loadRanked(source.template, side, source.base)));
+      if (request !== this.#request) return;
+      if (quiet && results.some((result) => result.status === 'rejected')) return this.#again(quiet);
+      this.#feeds = results.map((result, i) => ({
+        side: sides[i],
+        feed: result.status === 'fulfilled' ? result.value : null,
+        error: result.status === 'rejected' ? result.reason : null,
+      }));
+      const asOf = this.#feeds.map((f) => f.feed?.asOf).filter(Boolean).sort().pop();
+      this.#note.textContent = [source.name, asOf ? `as of ${formatAsOf(asOf)}` : ''].filter(Boolean).join(' · ');
+      this.#render();
+      this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'ranked', feeds: this.#feeds.map((f) => f.feed) } }));
+      this.#again(refreshDelay(this.#feeds.map((f) => f.feed)));
+    } catch (error) {
+      if (request !== this.#request) return;
+      if (quiet) return this.#again(quiet);
+      this.#body.replaceChildren(errorBlock(error));
+    }
+  }
+
+  #render() {
+    const lists = this.#feeds.map(({ side, feed, error }) => {
+      const label = feed?.label || SIDES[side][0];
+      const meaning = feed?.meaning || (feed?.label ? '' : SIDES[side][1]);
+      const heading = el('h3', {}, el('span', { class: side, text: label }), meaning ? el('small', { text: meaning }) : null);
+      if (error) return el('div', { class: 'list' }, heading, errorBlock(error));
+      const items = feed.items.slice(0, this.limit);
+      if (!items.length) return el('div', { class: 'list' }, heading, el('div', { class: 'state', text: `Nothing under ${label.toLowerCase()} right now.` }));
+      return el('div', { class: 'list' }, heading, this.#table(items, side, feed, label));
+    });
+    this.#body.replaceChildren(el('div', { class: 'lists' }, ...lists));
+    // The switch carries the feeds' own names for the two sides once they are known.
+    for (const { side, feed } of this.#feeds) {
+      if (feed?.label) this.#buttons.get(side).textContent = feed.label;
+    }
+  }
+
+  #table(items, side, feed, label) {
+    const number = feed.valueFormat === 'number';
+    const prices = !this.hasAttribute('compact') && items.some(hasPrices);
+    const valueHead = capital(feed.valueName || 'gap') + (number && feed.valueUnit ? ` (${feed.valueUnit})` : '');
+    const heads = ['Symbol', items.some(hasContract) ? 'Contract' : 'Detail', ...(prices ? ['Market', 'Model'] : []), valueHead];
+    const head = el('tr', {}, ...heads.map((text) => el('th', { scope: 'col', text, class: text === 'Market' || text === 'Model' ? 'price' : null })));
+    // A percentage fills its bar by its own size; plain numbers are drawn against the largest in the list.
+    const largest = Math.max(...items.map((item) => Math.abs(itemEdge(item) ?? 0)), 0);
+    const rows = items.map((item, index) => {
+      const value = itemEdge(item);
+      const tone = value === null || value === 0 ? '' : value > 0 ? 'buy' : 'sell';
+      const share = value === null ? 0 : number ? (largest ? Math.abs(value) / largest : 0) : Math.min(1, Math.abs(value));
+      const row = el('tr', {},
+        el('td', {}, el('span', { class: 'rank', text: String(index + 1) }), el('span', { class: 'sym', text: item.symbol })),
+        el('td', { class: 'muted', text: contractText(item), title: item.expiry ? longDate(item.expiry) : null }),
+        prices ? el('td', { class: 'price', text: formatMoney(item.market) }) : null,
+        prices ? el('td', { class: 'price', text: formatMoney(item.model) }) : null,
+        el('td', { class: `gap ${tone}` },
+          el('span', { class: 'bar', style: `width: ${Math.round(share * 100)}%` }),
+          el('span', { class: 'num', text: formatValue(value, feed.valueFormat) })));
+      const target = gridTarget(item);
+      if (target && this.#links.has(target.symbol)) {
+        row.classList.add('link');
+        row.tabIndex = 0;
+        row.title = 'Show on the heat map';
+        const pick = () => this.dispatchEvent(new CustomEvent('ss-pick', { bubbles: true, composed: true, detail: { item, side, target } }));
+        row.addEventListener('click', pick);
+        row.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            pick();
+          }
+        });
+      }
+      return row;
+    });
+    return el('table', {},
+      el('caption', { class: 'sr', text: `Top ${items.length}: ${label}` }),
+      el('thead', {}, head),
+      el('tbody', {}, ...rows));
+  }
+}
+
+if (!customElements.get('signal-top10')) customElements.define('signal-top10', SignalTop10);

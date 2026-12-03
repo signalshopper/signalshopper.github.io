@@ -1,0 +1,69 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-dealer-gamma",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Long gamma",
+ "meaning": "dealers damp moves",
+ "valueName": "net gamma",
+ "valueFormat": "number",
+ "valueUnit": "$M",
+ "items": [
+  {
+   "symbol": "SPY",
+   "edge": 4475,
+   "note": "largest at 594",
+   "grid": {
+    "symbol": "SPY",
+    "panel": "net",
+    "row": 594,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "AAPL",
+   "edge": 4114,
+   "note": "flips at 145"
+  },
+  {
+   "symbol": "MSFT",
+   "edge": 3449,
+   "note": "flips at 265"
+  },
+  {
+   "symbol": "JPM",
+   "edge": 2915,
+   "note": "flips at 455"
+  },
+  {
+   "symbol": "XOM",
+   "edge": 2618,
+   "note": "flips at 105"
+  },
+  {
+   "symbol": "KO",
+   "edge": 2159,
+   "note": "flips at 525"
+  },
+  {
+   "symbol": "PG",
+   "edge": 1908,
+   "note": "flips at 390"
+  },
+  {
+   "symbol": "WMT",
+   "edge": 1563,
+   "note": "flips at 355"
+  },
+  {
+   "symbol": "JNJ",
+   "edge": 1392,
+   "note": "flips at 165"
+  },
+  {
+   "symbol": "V",
+   "edge": 1214,
+   "note": "flips at 105"
+  }
+ ]
+}

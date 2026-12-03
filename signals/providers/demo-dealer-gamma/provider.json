@@ -1,0 +1,12 @@
+{
+ "format": "signalshopper.provider/1",
+ "name": "Demo dealer gamma (made-up numbers)",
+ "kind": "Dealer gamma",
+ "description": "Net dealer gamma by strike and expiry, in millions of dollars. Invented numbers.",
+ "ranked": "ranked-{side}.json",
+ "grid": "grid-{symbol}.json",
+ "symbols": [
+  "SPY",
+  "QQQ"
+ ]
+}
