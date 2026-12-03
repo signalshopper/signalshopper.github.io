@@ -184,6 +184,71 @@
      }
     }
    }
+  },
+  "/profile": {
+   "get": {
+    "operationId": "getProfile",
+    "summary": "Profile",
+    "description": "One value at each level of a price axis for one symbol, with marked levels such as the last price. Fills the profile chart.",
+    "parameters": [
+     {
+      "name": "symbol",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "One of the symbols in the provider description, exactly as written there."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The profile for that symbol.",
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "../schema/profile.schema.json"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     },
+     "default": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {

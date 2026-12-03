@@ -1,0 +1,111 @@
+{
+ "format": "signalshopper.profile/1",
+ "provider": "demo-dealer-gamma",
+ "symbol": "NVDA",
+ "asOf": "2026-12-02T21:00:00Z",
+ "levelLabel": "Price",
+ "legend": {
+  "positive": "Dealers long gamma: their hedging damps moves",
+  "negative": "Dealers short gamma: their hedging amplifies moves"
+ },
+ "valueName": "dealer gamma",
+ "valueFormat": "number",
+ "valueUnit": "$M",
+ "markers": [
+  {
+   "level": 138.6,
+   "label": "Last",
+   "kind": "last"
+  },
+  {
+   "level": 140.7,
+   "label": "Zero GEX"
+  }
+ ],
+ "points": [
+  {
+   "level": 129,
+   "value": 0.4
+  },
+  {
+   "level": 130,
+   "value": 1.2
+  },
+  {
+   "level": 131,
+   "value": -0.9
+  },
+  {
+   "level": 132,
+   "value": -4.5
+  },
+  {
+   "level": 133,
+   "value": -24.8
+  },
+  {
+   "level": 134,
+   "value": -99.7
+  },
+  {
+   "level": 135,
+   "value": -273.0
+  },
+  {
+   "level": 136,
+   "value": -522.9
+  },
+  {
+   "level": 137,
+   "value": -758.9
+  },
+  {
+   "level": 138,
+   "value": -783.8
+  },
+  {
+   "level": 139,
+   "value": -502.5
+  },
+  {
+   "level": 140,
+   "value": -199.8
+  },
+  {
+   "level": 141,
+   "value": 74.4
+  },
+  {
+   "level": 142,
+   "value": 240.7
+  },
+  {
+   "level": 143,
+   "value": 296.9
+  },
+  {
+   "level": 144,
+   "value": 279.4
+  },
+  {
+   "level": 145,
+   "value": 177.9
+  },
+  {
+   "level": 146,
+   "value": 80.7
+  },
+  {
+   "level": 147,
+   "value": 29.8
+  },
+  {
+   "level": 148,
+   "value": 6.7
+  },
+  {
+   "level": 149,
+   "value": 1.9
+  }
+ ]
+}

@@ -3,67 +3,132 @@
  "provider": "demo-dealer-gamma",
  "side": "buy",
  "asOf": "2026-12-02T21:00:00Z",
- "label": "Long gamma",
- "meaning": "dealers damp moves",
- "valueName": "net gamma",
+ "label": "Above zero GEX",
+ "meaning": "dealer hedging damps moves",
+ "valueName": "last vs zero GEX",
  "valueFormat": "number",
- "valueUnit": "$M",
+ "valueUnit": "%",
  "items": [
   {
+   "symbol": "JNJ",
+   "edge": 4.11,
+   "note": "last 155.7, zero GEX 149.3",
+   "grid": {
+    "symbol": "JNJ",
+    "panel": "net",
+    "row": 156,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "PG",
+   "edge": 3.45,
+   "note": "last 171.2, zero GEX 165.3",
+   "grid": {
+    "symbol": "PG",
+    "panel": "net",
+    "row": 172,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "SPX",
+   "edge": 3.2,
+   "note": "last 5,921.6, zero GEX 5,732.3",
+   "grid": {
+    "symbol": "SPX",
+    "panel": "net",
+    "row": 5900,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "KO",
+   "edge": 2.46,
+   "note": "last 63.9, zero GEX 62.33",
+   "grid": {
+    "symbol": "KO",
+    "panel": "net",
+    "row": 64.5,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "T",
+   "edge": 2.03,
+   "note": "last 23.2, zero GEX 22.73",
+   "grid": {
+    "symbol": "T",
+    "panel": "net",
+    "row": 23.2,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "XOM",
+   "edge": 1.45,
+   "note": "last 117.4, zero GEX 115.7",
+   "grid": {
+    "symbol": "XOM",
+    "panel": "net",
+    "row": 118,
+    "column": "2026-12-18"
+   }
+  },
+  {
+   "symbol": "HD",
+   "edge": 1.21,
+   "note": "last 428.5, zero GEX 423.3",
+   "grid": {
+    "symbol": "HD",
+    "panel": "net",
+    "row": 445,
+    "column": "2026-12-18"
+   }
+  },
+  {
    "symbol": "SPY",
-   "edge": 4475,
-   "note": "largest at 594",
+   "edge": 1.17,
+   "note": "last 590.42, zero GEX 583.5",
    "grid": {
     "symbol": "SPY",
     "panel": "net",
-    "row": 594,
+    "row": 600,
     "column": "2026-12-18"
    }
   },
   {
    "symbol": "AAPL",
-   "edge": 4114,
-   "note": "flips at 145"
+   "edge": 1.16,
+   "note": "last 232.1, zero GEX 229.4",
+   "grid": {
+    "symbol": "AAPL",
+    "panel": "net",
+    "row": 236,
+    "column": "2026-12-18"
+   }
   },
   {
-   "symbol": "MSFT",
-   "edge": 3449,
-   "note": "flips at 265"
-  },
-  {
-   "symbol": "JPM",
-   "edge": 2915,
-   "note": "flips at 455"
-  },
-  {
-   "symbol": "XOM",
-   "edge": 2618,
-   "note": "flips at 105"
-  },
-  {
-   "symbol": "KO",
-   "edge": 2159,
-   "note": "flips at 525"
-  },
-  {
-   "symbol": "PG",
-   "edge": 1908,
-   "note": "flips at 390"
-  },
-  {
-   "symbol": "WMT",
-   "edge": 1563,
-   "note": "flips at 355"
-  },
-  {
-   "symbol": "JNJ",
-   "edge": 1392,
-   "note": "flips at 165"
+   "symbol": "GLD",
+   "edge": 1.15,
+   "note": "last 268.4, zero GEX 265.3",
+   "grid": {
+    "symbol": "GLD",
+    "panel": "net",
+    "row": 272,
+    "column": "2026-12-18"
+   }
   },
   {
    "symbol": "V",
-   "edge": 1214,
-   "note": "flips at 105"
+   "edge": 0.99,
+   "note": "last 312.5, zero GEX 309.4",
+   "grid": {
+    "symbol": "V",
+    "panel": "net",
+    "row": 316,
+    "column": "2026-12-18"
+   }
   }
  ]
 }

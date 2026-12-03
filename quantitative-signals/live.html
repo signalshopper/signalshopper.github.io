@@ -19,7 +19,7 @@
             color-scheme: dark;
         }
         body { font-family: 'Inter', sans-serif; }
-        signal-top10, signal-heatmap {
+        signal-top10, signal-heatmap, signal-profile {
             --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
             --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
             --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
@@ -70,6 +70,7 @@
 
     <div id="page-error" class="page-error" role="alert" hidden></div>
 
+    <signal-profile id="profile" theme="dark" hidden></signal-profile>
     <signal-top10 id="top10" side="both" theme="dark"></signal-top10>
     <signal-heatmap id="heatmap" panel="all" theme="dark" fill float></signal-heatmap>
 
@@ -86,7 +87,7 @@
         <h3>Feed a signal</h3>
         <p class="hint">A provider is an address that returns the ranked list or the grid in the SignalShopper format. This provider's addresses:</p>
         <pre id="feed-addresses"></pre>
-        <p class="hint"><a href="/signals/docs/">Provider API</a> · <a href="/signals/schema/ranked.schema.json">ranked schema</a> · <a href="/signals/schema/grid.schema.json">grid schema</a></p>
+        <p class="hint"><a href="/host/">Host your signals</a> · <a href="/signals/docs/">Provider API</a> · <a href="/signals/schema/ranked.schema.json">ranked schema</a> · <a href="/signals/schema/grid.schema.json">grid schema</a></p>
         <h3>Embed these views</h3>
         <p class="hint">Paste this into any page to show the same two views there.</p>
         <pre id="snippet"></pre>

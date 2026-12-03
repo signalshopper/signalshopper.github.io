@@ -192,6 +192,14 @@ export class SignalTop10 extends HTMLElement {
       const asOf = this.#feeds.map((f) => f.feed?.asOf).filter(Boolean).sort().pop();
       this.#note.textContent = [source.name, asOf ? `as of ${formatAsOf(asOf)}` : ''].filter(Boolean).join(' · ');
       this.#render();
+      // With one list on show and a feed that names its side, ask the other side for its name too,
+      // so the switch doesn't offer "Sells" for a signal that has no sells.
+      if (!this.#seg.hidden && sides.length === 1 && this.#feeds[0].feed?.label) {
+        const other = mode === 'buy' ? 'sell' : 'buy';
+        loadRanked(source.template, other, source.base).then((feed) => {
+          if (request === this.#request && feed.label) this.#buttons.get(other).textContent = feed.label;
+        }).catch(() => {});
+      }
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'ranked', feeds: this.#feeds.map((f) => f.feed) } }));
       this.#again(refreshDelay(this.#feeds.map((f) => f.feed)));
     } catch (error) {
@@ -213,6 +221,9 @@ export class SignalTop10 extends HTMLElement {
     });
     this.#body.replaceChildren(el('div', { class: 'lists' }, ...lists));
     // The switch carries the feeds' own names for the two sides once they are known.
+    for (const [key, button] of this.#buttons) {
+      if (!this.#feeds.some((entry) => entry.side !== key && entry.feed?.label)) button.textContent = SIDES[key][0];
+    }
     for (const { side, feed } of this.#feeds) {
       if (feed?.label) this.#buttons.get(side).textContent = feed.label;
     }

@@ -1,0 +1,111 @@
+{
+ "format": "signalshopper.profile/1",
+ "provider": "demo-dealer-gamma",
+ "symbol": "AMD",
+ "asOf": "2026-12-02T21:00:00Z",
+ "levelLabel": "Price",
+ "legend": {
+  "positive": "Dealers long gamma: their hedging damps moves",
+  "negative": "Dealers short gamma: their hedging amplifies moves"
+ },
+ "valueName": "dealer gamma",
+ "valueFormat": "number",
+ "valueUnit": "$M",
+ "markers": [
+  {
+   "level": 141.9,
+   "label": "Last",
+   "kind": "last"
+  },
+  {
+   "level": 143.7,
+   "label": "Zero GEX"
+  }
+ ],
+ "points": [
+  {
+   "level": 132,
+   "value": -0.2
+  },
+  {
+   "level": 133,
+   "value": 0.7
+  },
+  {
+   "level": 134,
+   "value": -0.4
+  },
+  {
+   "level": 135,
+   "value": -0.9
+  },
+  {
+   "level": 136,
+   "value": -6.3
+  },
+  {
+   "level": 137,
+   "value": -25.6
+  },
+  {
+   "level": 138,
+   "value": -72.3
+  },
+  {
+   "level": 139,
+   "value": -135.3
+  },
+  {
+   "level": 140,
+   "value": -199.2
+  },
+  {
+   "level": 141,
+   "value": -205.4
+  },
+  {
+   "level": 142,
+   "value": -127.2
+  },
+  {
+   "level": 143,
+   "value": -48.8
+  },
+  {
+   "level": 144,
+   "value": 20.0
+  },
+  {
+   "level": 145,
+   "value": 64.0
+  },
+  {
+   "level": 146,
+   "value": 83.3
+  },
+  {
+   "level": 147,
+   "value": 64.9
+  },
+  {
+   "level": 148,
+   "value": 41.2
+  },
+  {
+   "level": 149,
+   "value": 22.0
+  },
+  {
+   "level": 150,
+   "value": 6.8
+  },
+  {
+   "level": 151,
+   "value": 2.2
+  },
+  {
+   "level": 152,
+   "value": 0.4
+  }
+ ]
+}

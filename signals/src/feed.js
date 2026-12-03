@@ -3,11 +3,12 @@
 
 export const RANKED_FORMAT = 'signalshopper.ranked/1';
 export const GRID_FORMAT = 'signalshopper.grid/1';
+export const PROFILE_FORMAT = 'signalshopper.profile/1';
 export const PROVIDERS_FORMAT = 'signalshopper.providers/1';
 export const MANIFEST_FORMAT = 'signalshopper.provider/1';
 export const MIN_REFRESH_SECONDS = 5;
 
-const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50 };
+const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12 };
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -130,6 +131,60 @@ export function validateGrid(feed) {
   return errors;
 }
 
+/**
+ * A profile is one value at each level of a price axis (the gamma dealers would hold if the price were there, say), with a few
+ * marked levels on that axis: the last price, and whatever else the provider names (a zero-gamma level).
+ */
+export function validateProfile(feed) {
+  const errors = [];
+  if (!isObj(feed)) return ['The feed is not a JSON object.'];
+  if (feed.format !== PROFILE_FORMAT) errors.push(`"format" must be "${PROFILE_FORMAT}".`);
+  if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
+  if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
+  if (feed.levelLabel !== undefined && !isStr(feed.levelLabel)) errors.push('"levelLabel" must be text.');
+  if (feed.legend !== undefined && !(isObj(feed.legend) && isStr(feed.legend.positive) && isStr(feed.legend.negative))) {
+    errors.push('"legend" must have "positive" and "negative" text.');
+  }
+  checkValueFields(feed, errors);
+  if (feed.markers !== undefined) {
+    if (!Array.isArray(feed.markers)) errors.push('"markers" must be a list.');
+    else {
+      if (feed.markers.length > LIMITS.markers) errors.push(`"markers" has more than ${LIMITS.markers} entries.`);
+      feed.markers.slice(0, LIMITS.markers).forEach((marker, i) => {
+        const at = `markers[${i}]`;
+        if (!isObj(marker)) return errors.push(`${at} is not an object.`);
+        if (!isNum(marker.level)) errors.push(`${at}.level must be a number.`);
+        if (!isStr(marker.label)) errors.push(`${at}.label is missing.`);
+        if (marker.kind !== undefined && marker.kind !== 'last') errors.push(`${at}.kind can only be "last".`);
+      });
+      if (feed.markers.filter((marker) => marker?.kind === 'last').length > 1) errors.push('Only one marker can have the kind "last".');
+    }
+  }
+  const points = feed.points;
+  if (!Array.isArray(points) || points.length < 2) return [...errors, '"points" must be a list of at least two entries.'];
+  if (points.length > LIMITS.points) errors.push(`"points" has more than ${LIMITS.points} entries.`);
+  let before = -Infinity;
+  points.slice(0, LIMITS.points).some((point, i) => {
+    const at = `points[${i}]`;
+    if (!isObj(point) || !isNum(point.level) || !isNum(point.value)) return errors.push(`${at} must give a "level" and a "value", both numbers.`);
+    if (point.level <= before) return errors.push(`${at}.level must be higher than the one before it.`);
+    before = point.level;
+    return false;
+  });
+  return errors;
+}
+
+/** The value of a profile at any level, read off the straight line between the two points around it. */
+export function profileValueAt(points, level) {
+  if (!points.length || level < points[0].level || level > points[points.length - 1].level) return null;
+  for (let i = 1; i < points.length; i += 1) {
+    const a = points[i - 1];
+    const b = points[i];
+    if (level <= b.level) return a.value + ((b.value - a.value) * (level - a.level)) / (b.level - a.level);
+  }
+  return null;
+}
+
 export function validateProviders(list) {
   const errors = [];
   if (!isObj(list)) return ['The provider list is not a JSON object.'];
@@ -149,11 +204,12 @@ export function validateProvider(p, at = 'provider', ids = new Set()) {
   else ids.add(p.id);
   if (!isStr(p.name)) errors.push(`${at}.name is missing.`);
   if (p.kind !== undefined && !isStr(p.kind)) errors.push(`${at}.kind must be text.`);
-  if (p.ranked === undefined && p.grid === undefined) errors.push(`${at} needs a "ranked" or a "grid" address.`);
+  if (p.ranked === undefined && p.grid === undefined && p.profile === undefined) errors.push(`${at} needs a "ranked", a "grid" or a "profile" address.`);
   if (p.ranked !== undefined && !(isStr(p.ranked) && p.ranked.includes('{side}'))) errors.push(`${at}.ranked must be an address containing {side}.`);
   if (p.grid !== undefined && !(isStr(p.grid) && p.grid.includes('{symbol}'))) errors.push(`${at}.grid must be an address containing {symbol}.`);
-  if (p.grid !== undefined && !(Array.isArray(p.symbols) && p.symbols.length > 0 && p.symbols.every(isStr))) {
-    errors.push(`${at}.symbols must list at least one symbol when "grid" is given.`);
+  if (p.profile !== undefined && !(isStr(p.profile) && p.profile.includes('{symbol}'))) errors.push(`${at}.profile must be an address containing {symbol}.`);
+  if ((p.grid !== undefined || p.profile !== undefined) && !(Array.isArray(p.symbols) && p.symbols.length > 0 && p.symbols.every(isStr))) {
+    errors.push(`${at}.symbols must list at least one symbol when "grid" or "profile" is given.`);
   }
   return errors;
 }
@@ -238,6 +294,9 @@ export const loadRanked = (template, side, base) =>
 export const loadGrid = (template, symbol, base) =>
   loadChecked(fillTemplate(template, { symbol }, base), validateGrid, 'grid');
 
+export const loadProfile = (template, symbol, base) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateProfile, 'profile');
+
 /** Load a provider list and return its providers with `base` set to the list's own address. */
 export async function loadProviders(url) {
   const data = await loadChecked(url, validateProviders, 'provider list');
@@ -261,6 +320,7 @@ export async function loadManifest(url) {
   for (const key of ['kind', 'description']) if (data[key]) provider[key] = data[key];
   if (data.ranked) provider.ranked = resolveTemplate(data.ranked, address.href);
   if (data.grid) Object.assign(provider, { grid: resolveTemplate(data.grid, address.href), symbols: data.symbols });
+  if (data.profile) Object.assign(provider, { profile: resolveTemplate(data.profile, address.href), symbols: data.symbols });
   return provider;
 }
 

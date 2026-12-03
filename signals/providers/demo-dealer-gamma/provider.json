@@ -2,11 +2,31 @@
  "format": "signalshopper.provider/1",
  "name": "Demo dealer gamma (made-up numbers)",
  "kind": "Dealer gamma",
- "description": "Net dealer gamma by strike and expiry, in millions of dollars. Invented numbers.",
+ "description": "An estimate of the total gamma options dealers would hold if the price were at each level, in millions of dollars, counting calls as dealer-long and puts as dealer-short. The zero-GEX level is the price where that total turns from negative to positive: above it dealer hedging tends to damp moves; below it, to amplify them. Invented numbers.",
+ "profile": "profile-{symbol}.json",
  "ranked": "ranked-{side}.json",
  "grid": "grid-{symbol}.json",
  "symbols": [
   "SPY",
-  "QQQ"
+  "SPX",
+  "NDX",
+  "GLD",
+  "AAPL",
+  "AMZN",
+  "GOOG",
+  "NVDA",
+  "TSLA",
+  "AMD",
+  "KO",
+  "JNJ",
+  "XOM",
+  "T",
+  "HD",
+  "PG",
+  "COST",
+  "V",
+  "BAC",
+  "DIS",
+  "BTC"
  ]
 }

@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>SignalShopper - Host Your Signals</title>
+    <meta name="description" content="Publish a ranked list, a heat map, or a curve by price level on SignalShopper. Your numbers stay on your own server: three small JSON files, no account and no key.">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- The live views and the feed checker come from /signals (see /signals/docs/). -->
+    <style>
+        :root { --bg: #111827; --card: #1F2937; --text: #F3F4F6; --soft: #D1D5DB; --muted: #9CA3AF; --line: #374151; --blue: #3B82F6; --blue-hi: #60A5FA; --green: #4ADE80; --red: #F87171; color-scheme: dark; }
+        * { box-sizing: border-box; }
+        html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 15px; line-height: 1.6; }
+        a { color: var(--blue); text-decoration: none; }
+        a:hover { color: var(--blue-hi); text-decoration: underline; }
+        a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+        h1, h2, h3, p, ul, ol { margin: 0; }
+        code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; background: var(--bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+        .card code { background: #111827; }
+
+        .top { display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap; padding: 12px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); border-bottom: 1px solid #1F2937; }
+        .top .grow { flex: 1; }
+        .top .home { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+        main { max-width: 1080px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) 56px max(20px, env(safe-area-inset-left)); }
+        section { padding-top: 56px; }
+        section > h2 { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: #FFFFFF; }
+        section > .sub { color: var(--muted); margin-top: 6px; max-width: 68ch; }
+        .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; min-width: 0; }
+        .card h3 { font-size: 16px; font-weight: 600; color: #FFFFFF; margin-bottom: 6px; }
+        .card p { color: var(--soft); }
+        .card p + p { margin-top: 8px; }
+        .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+        .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 20px; }
+
+        /* ---------- hero ---------- */
+        .hero { padding-top: 52px; max-width: 760px; }
+        .eyebrow { color: var(--blue-hi); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+        h1 { font-size: 42px; line-height: 1.12; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; margin-top: 10px; }
+        .lead { color: var(--soft); font-size: 18px; margin-top: 14px; max-width: 62ch; }
+        .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 500; border-radius: 8px; padding: 10px 20px; cursor: pointer; border: 1px solid var(--line); color: var(--soft); background: transparent; }
+        .btn:hover { color: #FFFFFF; border-color: #9CA3AF; text-decoration: none; }
+        .btn.primary { background: var(--blue); border-color: var(--blue); color: #FFFFFF; }
+        .btn.primary:hover { background: #2563EB; border-color: #2563EB; }
+        .facts { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+        .facts li { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 4px 14px; font-size: 13px; color: var(--soft); }
+
+        /* ---------- live preview ---------- */
+        .kinds { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+        .kinds button { font: inherit; font-size: 14px; color: var(--soft); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 5px 14px; cursor: pointer; }
+        .kinds button:hover { border-color: #9CA3AF; color: #FFFFFF; }
+        .kinds button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #FFFFFF; }
+        .preview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
+        .preview .card { padding: 12px 14px; }
+        .preview h3 { font-size: 13px; font-weight: 600; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px; }
+        signal-top10, signal-heatmap, signal-profile { display: block; --ss-bg: transparent; }
+        .preview .wide { grid-column: 1 / -1; }
+        .caption { color: var(--muted); font-size: 13px; margin-top: 10px; }
+
+        /* ---------- steps ---------- */
+        .step { display: flex; gap: 14px; }
+        .step .n { flex: none; width: 34px; height: 34px; border-radius: 50%; background: rgba(59, 130, 246, 0.15); color: var(--blue-hi); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+        .tagline { display: inline-block; margin-top: 10px; font-size: 13px; color: var(--muted); }
+
+        /* ---------- example files ---------- */
+        .file { display: flex; flex-direction: column; }
+        .file-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+        .file-head b { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #FFFFFF; font-weight: 600; }
+        .file-head button { font: inherit; font-size: 13px; color: var(--soft); background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+        .file-head button:hover { color: #FFFFFF; border-color: #9CA3AF; }
+        pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.5; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 0; overflow-x: auto; flex: 1; }
+        pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; }
+        .links { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 14px; font-size: 14px; }
+
+        /* ---------- checker ---------- */
+        .check { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+        .check input { flex: 1 1 280px; min-width: 0; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+        .check button { font: inherit; font-weight: 500; color: #FFFFFF; background: var(--blue); border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
+        .check button:hover { background: #2563EB; }
+        .check button[disabled] { opacity: 0.6; cursor: progress; }
+        #check-out { margin: 12px 0 0; padding: 0; list-style: none; font-size: 14px; }
+        #check-out li { padding: 6px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+        #check-out li:last-child { border-bottom: 0; }
+        #check-out .ok::before { content: "Passed  "; color: var(--green); font-weight: 600; }
+        #check-out .bad::before { content: "Failed  "; color: var(--red); font-weight: 600; }
+        #check-out ul { margin: 4px 0 0; padding-left: 20px; color: var(--muted); }
+        #check-out:empty { display: none; }
+
+        .ticks { list-style: none; padding: 0; margin-top: 4px; }
+        .ticks li { position: relative; padding: 9px 0 9px 30px; border-bottom: 1px solid var(--line); color: var(--soft); }
+        .ticks li:last-child { border-bottom: 0; }
+        .ticks li::before { content: ""; position: absolute; left: 4px; top: 15px; width: 12px; height: 6px; border-left: 2px solid var(--green); border-bottom: 2px solid var(--green); transform: rotate(-45deg); }
+        .ticks b { color: #FFFFFF; font-weight: 600; }
+        .plain { padding-left: 20px; color: var(--soft); }
+        .plain li { margin-top: 6px; }
+
+        details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+        details:first-of-type { margin-top: 12px; border-top: 1px solid var(--line); }
+        summary { cursor: pointer; font-weight: 600; color: #FFFFFF; }
+        details p { color: var(--soft); margin-top: 8px; max-width: 75ch; }
+        .fine { color: var(--muted); font-size: 13px; margin-top: 40px; }
+
+        @media (max-width: 860px) {
+            .grid3, .grid2, .preview { grid-template-columns: minmax(0, 1fr); }
+            section { padding-top: 44px; }
+        }
+        @media (max-width: 560px) {
+            .top { padding-top: 10px; padding-bottom: 10px; font-size: 14px; gap: 6px 12px; }
+            .top .grow { display: none; }
+            .top .home { margin-right: auto; gap: 5px; }
+            .top .home img { width: 18px; height: 18px; }
+            main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+            .hero { padding-top: 32px; }
+            h1 { font-size: 31px; }
+            .lead { font-size: 16px; }
+            .cta .btn { flex: 1 1 100%; }
+            section > h2 { font-size: 21px; }
+            .card { padding: 16px; }
+            .check button { flex: 1 1 100%; }
+        }
+        @media (max-width: 380px) { .top .home img { display: none; } }
+    </style>
+</head>
+<body>
+    <header class="top">
+        <a href="/" class="home">← <img src="/assets/logo-mark.svg" alt="" width="20" height="20"> SignalShopper</a>
+        <span class="grow"></span>
+        <a href="/quantitative-signals/live.html">Live Signals</a>
+        <a href="/signals/docs/">API reference</a>
+    </header>
+
+    <main>
+        <div class="hero">
+            <p class="eyebrow">For signal providers</p>
+            <h1>Host your signals on SignalShopper</h1>
+            <p class="lead">Publish a ranked list, a heat map, a curve by price level, or any mix. Your numbers stay on your own server, and our pages draw them for every visitor.</p>
+            <div class="cta">
+                <a class="btn primary" href="#check">Check your feed</a>
+                <a class="btn" href="/signals/docs/">Read the API reference</a>
+            </div>
+            <ul class="facts">
+                <li>Three small JSON files</li>
+                <li>No account or key</li>
+                <li>Static files or a live server</li>
+            </ul>
+        </div>
+
+        <section id="preview">
+            <h2>What visitors see</h2>
+            <p class="sub">Your feed fills these views. They work for any signal that is a ranked list, a table of values, or a value at each price level.</p>
+            <div class="kinds" role="group" aria-label="Example signal">
+                <button type="button" data-provider="demo-made-up" data-symbol="QQQ" aria-pressed="true">Pricing gap</button>
+                <button type="button" data-provider="demo-dealer-gamma" data-symbol="SPY" data-profile aria-pressed="false">Dealer gamma</button>
+                <button type="button" data-provider="demo-vol-spread" data-symbol="Megacaps" aria-pressed="false">Volatility spread</button>
+                <button type="button" data-provider="demo-order-flow" data-symbol="Megacaps" aria-pressed="false">Order flow</button>
+            </div>
+            <div class="preview">
+                <div class="card wide" id="demo-profile-card" hidden>
+                    <h3>Your profile</h3>
+                    <signal-profile id="demo-profile" theme="dark" compact></signal-profile>
+                </div>
+                <div class="card">
+                    <h3>Your ranked list</h3>
+                    <signal-top10 id="demo-top10" provider="demo-made-up" side="buy" limit="5" theme="dark" compact></signal-top10>
+                </div>
+                <div class="card">
+                    <h3>Your grid</h3>
+                    <signal-heatmap id="demo-heatmap" provider="demo-made-up" symbol="QQQ" theme="dark" compact></signal-heatmap>
+                </div>
+            </div>
+            <p class="caption">These are made-up demo providers. A real one appears the same way, under its own name, in <a href="/quantitative-signals/live.html">Live Signals</a>.</p>
+        </section>
+
+        <section id="how">
+            <h2>Three steps</h2>
+            <div class="grid3">
+                <div class="card step"><span class="n">1</span><div><h3>Publish your files</h3><p>A short description of your provider, then a ranked list for each side, a grid for each symbol, a profile for each symbol, or any mix of the three.</p></div></div>
+                <div class="card step"><span class="n">2</span><div><h3>Check them</h3><p>Paste your address into the <a href="#check">checker</a> on this page. It reads your feed the way a visitor's browser will and lists anything to fix.</p></div></div>
+                <div class="card step"><span class="n">3</span><div><h3>Plug in</h3><p>Add your address in Live Signals to see it on screen straight away. When it looks right, <a href="#listed">ask to be listed</a> for everyone.</p></div></div>
+            </div>
+        </section>
+
+        <section id="where">
+            <h2>Where to host</h2>
+            <p class="sub">SignalShopper never receives your data. Each visitor's browser asks your address for it, so anything that can answer a web request over <code>https</code> will do.</p>
+            <div class="grid3">
+                <div class="card">
+                    <h3>Static files</h3>
+                    <p>Write the JSON files on a schedule and upload them. There is no server to run.</p>
+                    <p>GitHub Pages already sends the header browsers need. The demo feeds on this site are hosted that way.</p>
+                    <span class="tagline">Good for end-of-day or every-few-minutes signals</span>
+                </div>
+                <div class="card">
+                    <h3>A small server</h3>
+                    <p>Three routes in any language. The reference has a <a href="/signals/docs/#example">working example</a> in Python with nothing to install.</p>
+                    <span class="tagline">Good for signals that change through the day</span>
+                </div>
+                <div class="card">
+                    <h3>Your existing API</h3>
+                    <p>Add three read-only routes that return what you already calculate, in this shape. Put a cache in front, because every open page asks you directly.</p>
+                    <span class="tagline">Good when you already serve data elsewhere</span>
+                </div>
+            </div>
+        </section>
+
+        <section id="files">
+            <h2>Start from a working example</h2>
+            <p class="sub">These two files are enough for a top 10 list. Copy them, change the numbers, and put them next to each other on your host.</p>
+            <div class="grid2">
+                <div class="card file">
+                    <div class="file-head"><b>provider.json</b><button type="button" data-copy="ex-provider">Copy</button></div>
+<pre><code id="ex-provider" data-format="provider">{
+  "format": "signalshopper.provider/1",
+  "name": "Acme pricing engine",
+  "kind": "Pricing engine",
+  "description": "Model prices for listed equity options, next to the market.",
+  "ranked": "ranked-{side}.json"
+}</code></pre>
+                </div>
+                <div class="card file">
+                    <div class="file-head"><b>ranked-buy.json</b><button type="button" data-copy="ex-ranked">Copy</button></div>
+<pre><code id="ex-ranked" data-format="ranked">{
+  "format": "signalshopper.ranked/1",
+  "side": "buy",
+  "asOf": "2026-12-03T15:30:00Z",
+  "refreshSeconds": 300,
+  "items": [
+    { "symbol": "TSLA", "type": "put", "expiry": "2026-12-18", "strike": 155, "market": 18.15, "model": 49.33 },
+    { "symbol": "UNH", "type": "stock", "edge": 0.12, "note": "earnings Thursday" }
+  ]
+}</code></pre>
+                </div>
+            </div>
+            <p class="caption">Add <code>ranked-sell.json</code> the same way with <code>"side": "sell"</code>. Positive values are the buy side and show green; negative values are the sell side and show red.</p>
+            <div class="links">
+                <span style="color: var(--muted);">A complete provider, with a heat map:</span>
+                <a href="/signals/providers/demo-made-up/provider.json">provider.json</a>
+                <a href="/signals/providers/demo-made-up/ranked-buy.json">ranked-buy.json</a>
+                <a href="/signals/providers/demo-made-up/ranked-sell.json">ranked-sell.json</a>
+                <a href="/signals/providers/demo-made-up/grid-QQQ.json">grid-QQQ.json</a>
+            </div>
+        </section>
+
+        <section id="check">
+            <h2>Check your feed</h2>
+            <p class="sub">Paste the address of your provider description, or of a single list or grid. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing header.</p>
+            <form class="check" id="check-form">
+                <label for="check-url" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Feed address</label>
+                <input id="check-url" type="url" required placeholder="https://example.com/signals/provider.json" autocomplete="off" spellcheck="false">
+                <button type="submit" id="check-go">Check</button>
+            </form>
+            <ul id="check-out" aria-live="polite"></ul>
+            <p class="caption">No feed yet? Try it on a demo: <a href="/signals/providers/demo-made-up/provider.json" id="sample-link">demo-made-up/provider.json</a>.</p>
+        </section>
+
+        <section id="rules">
+            <h2>Before you go live</h2>
+            <div class="grid2">
+                <div class="card">
+                    <h3>Your host must</h3>
+                    <ul class="ticks">
+                        <li><b>Use https.</b> A secure page cannot read a plain <code>http</code> address.</li>
+                        <li><b>Send <code>Access-Control-Allow-Origin: *</code>.</b> Without it the browser refuses to hand your answer to the page.</li>
+                        <li><b>Answer quickly.</b> Calculate ahead and serve the stored result, because every open page waits on you.</li>
+                        <li><b>Stay inside the limits.</b> 100 entries in a list; 60 columns, 200 rows and 6 panels in a grid.</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3>Know before you publish</h3>
+                    <ul class="plain">
+                        <li><b style="color:#fff">Your addresses are public.</b> Anyone can read what you serve there, with or without SignalShopper.</li>
+                        <li><b style="color:#fff">Keep the time current.</b> Each answer says when it was calculated, and visitors see it.</li>
+                        <li><b style="color:#fff">Private and paid feeds are not supported yet.</b> The page sends no key, because a key placed in a web page is public.</li>
+                    </ul>
+                    <p style="margin-top: 12px;">Every rule, field and error is in the <a href="/signals/docs/">API reference</a>.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="listed">
+            <h2>Get listed</h2>
+            <div class="grid2">
+                <div class="card">
+                    <h3>Try it yourself first</h3>
+                    <p>Open <a href="/quantitative-signals/live.html">Live Signals</a>, choose <b>Add your own feed</b> in the provider picker, and paste your provider address. It is saved in your browser only, so nobody else sees it yet.</p>
+                </div>
+                <div class="card">
+                    <h3>Then ask to be listed</h3>
+                    <p>To appear in the picker for every visitor, send your provider address to <a href="mailto:api-support@signalshopper.com">api-support@signalshopper.com</a>. Make sure the checker passes for every list and symbol first.</p>
+                </div>
+            </div>
+        </section>
+
+        <section id="faq">
+            <h2>Questions</h2>
+            <details>
+                <summary>Does SignalShopper store my data?</summary>
+                <p>No. The site is made of static pages. Each visitor's browser reads your address directly, every time a page opens, and nothing is copied to us.</p>
+            </details>
+            <details>
+                <summary>What kinds of signal fit?</summary>
+                <p>Anything you can express as a ranked list of up to 100 entries, as a table of values such as strike by expiry or symbol by time, or as a value at each price level with marked levels, such as dealer gamma by strike. The examples above show pricing gaps, dealer gamma, volatility spreads and order flow. You choose the name and the unit of your value.</p>
+            </details>
+            <details>
+                <summary>How often can it update?</summary>
+                <p>As often as every five seconds. Each answer can carry <code>refreshSeconds</code>, and an open page asks again on that schedule while it is on screen.</p>
+            </details>
+            <details>
+                <summary>Can I show the same views on my own site?</summary>
+                <p>Yes. One script tag and two elements place the top 10 and the heat map on any page, reading your feed directly. The snippet is under <a href="/signals/docs/#listed">Getting listed</a> in the reference.</p>
+            </details>
+            <details>
+                <summary>Can I charge for my feed, or keep it private?</summary>
+                <p>Not yet. A paid or private feed needs a server on our side to check who is asking, and that does not exist yet. Today everything you host is readable by anyone who has the address.</p>
+            </details>
+        </section>
+
+        <p class="fine">SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.</p>
+    </main>
+
+    <script type="module" src="/signals/src/embed.js"></script>
+    <script type="module">
+        import { mountChecker } from '/signals/src/checker.js';
+        const $ = (id) => document.getElementById(id);
+        mountChecker({ form: $('check-form'), input: $('check-url'), button: $('check-go'), out: $('check-out'), samples: [$('sample-link')] });
+
+        // The example switch points both views at another demo provider.
+        const buttons = [...document.querySelectorAll('.kinds button')];
+        for (const button of buttons) {
+            button.addEventListener('click', () => {
+                buttons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
+                $('demo-heatmap').setAttribute('symbol', button.dataset.symbol);
+                $('demo-heatmap').setAttribute('provider', button.dataset.provider);
+                $('demo-top10').setAttribute('provider', button.dataset.provider);
+                // Dealer gamma also has a profile: its curve by price level, with the last price marked.
+                const profile = 'profile' in button.dataset;
+                if (profile) {
+                    $('demo-profile').setAttribute('symbol', button.dataset.symbol);
+                    $('demo-profile').setAttribute('provider', button.dataset.provider);
+                }
+                $('demo-profile-card').hidden = !profile;
+            });
+        }
+
+        for (const button of document.querySelectorAll('[data-copy]')) {
+            button.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText($(button.dataset.copy).textContent);
+                    button.textContent = 'Copied';
+                } catch {
+                    button.textContent = 'Select and copy';
+                }
+                setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+            });
+        }
+    </script>
+</body>
+</html>

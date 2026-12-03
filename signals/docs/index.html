@@ -77,6 +77,7 @@
 <div class="page">
 <nav class="side" aria-label="On this page">
   <a class="back" href="/quantitative-signals/live.html">← Live Signals</a>
+  <a href="/host/" style="color: var(--blue);">New here? Host your signals</a>
   <h2>Start</h2>
   <a href="#how">How it works</a>
   <a href="#quick">Quick start</a>
@@ -84,6 +85,7 @@
   <a href="#provider">Provider description</a>
   <a href="#ranked">Ranked list</a>
   <a href="#grid">Grid</a>
+  <a href="#profile">Profile</a>
   <h2>Rules</h2>
   <a href="#values">Values and signs</a>
   <a href="#server">What your server must do</a>
@@ -99,13 +101,13 @@
 
 <main>
 <h1>Provider API</h1>
-<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists and the heat map on SignalShopper. You serve three small JSON calls. SignalShopper's pages read them.</p>
+<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map and the profile chart on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
 
 <section id="how">
   <h2>How it works</h2>
-  <p>SignalShopper does not receive data from you. A visitor's browser asks <em>your</em> server for it, directly, each time a page opens. So "talking to the front end" means answering three <code>GET</code> requests in the format below.</p>
+  <p>SignalShopper does not receive data from you. A visitor's browser asks <em>your</em> server for it, directly, each time a page opens. So "talking to the front end" means answering a few <code>GET</code> requests in the format below.</p>
   <div class="flow">
-    <div><b>1. Provider description</b>Who you are, which symbols you cover, and the addresses of your two feeds. Asked once, when you are plugged in.</div>
+    <div><b>1. Provider description</b>Who you are, which symbols you cover, and the addresses of your feeds. Asked once, when you are plugged in.</div>
     <div><b>2. Ranked list</b>Your signals in order, strongest first, one list per side. Fills the top 10.</div>
     <div><b>3. Grid</b>One table of values for one symbol, such as strike by expiry. Fills the heat map.</div>
   </div>
@@ -113,8 +115,9 @@
     <thead><tr><th>Call</th><th>Recommended address</th><th>Needed</th><th>Fills</th></tr></thead>
     <tbody>
       <tr><td><a href="#provider">Provider description</a></td><td><code>GET /provider</code></td><td>To plug in with one address</td><td>The provider picker</td></tr>
-      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these two</td><td>Top 10 buys and sells</td></tr>
-      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these two</td><td>Heat map</td></tr>
+      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these three</td><td>Top 10 buys and sells</td></tr>
+      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these three</td><td>Heat map</td></tr>
+      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these three</td><td>Profile chart</td></tr>
     </tbody>
   </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
@@ -154,7 +157,8 @@
       <tr><td><code>description</code></td><td>no</td><td>One line about the signal.</td></tr>
       <tr><td><code>ranked</code></td><td>one of</td><td>Address of the ranked list, with <code>{side}</code> where <code>buy</code> or <code>sell</code> goes.</td></tr>
       <tr><td><code>grid</code></td><td>one of</td><td>Address of the grid, with <code>{symbol}</code> where the symbol goes.</td></tr>
-      <tr><td><code>symbols</code></td><td>with <code>grid</code></td><td>The symbols you serve a grid for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
+      <tr><td><code>profile</code></td><td>one of</td><td>Address of the <a href="#profile">profile</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
+      <tr><td><code>symbols</code></td><td>with <code>grid</code> or <code>profile</code></td><td>The symbols you serve a grid or a profile for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
     </tbody>
   </table></div>
   <p>An address that is not absolute is read relative to the description's own address. In the example above, the ranked list is at <code>https://api.example.com/signalshopper/v1/ranked?side=buy</code>.</p>
@@ -258,6 +262,52 @@
   <p>Colour strength is scaled inside each panel, separately for green and red, against that panel's largest value. You do not need to normalise.</p>
 </section>
 
+<section id="profile">
+  <h2>Profile</h2>
+  <div class="call"><span class="verb">GET</span> https://api.example.com/signalshopper/v1/profile?symbol={symbol}</div>
+  <p>One value at each level of a price axis for one symbol, drawn as a curve around zero, with the levels you mark on it. Use it when the signal is about <em>where the price is</em> on that curve. Dealer gamma is the usual case: the total gamma dealers would hold if the price were at each level, with the last price and the level where that total turns from negative to positive.</p>
+<pre><code>{
+  "format": "signalshopper.profile/1",
+  "symbol": "SPY",
+  "asOf": "2026-12-03T15:30:00Z",
+  "refreshSeconds": 300,
+  "levelLabel": "Price",
+  "valueName": "dealer gamma",
+  "valueFormat": "number",
+  "valueUnit": "$M",
+  "legend": {
+    "positive": "Dealers long gamma: their hedging damps moves",
+    "negative": "Dealers short gamma: their hedging amplifies moves"
+  },
+  "markers": [
+    { "level": 590.42, "label": "Last", "kind": "last" },
+    { "level": 583.5, "label": "Zero GEX" }
+  ],
+  "points": [
+    { "level": 575, "value": -518.5 },
+    { "level": 580, "value": -281.2 },
+    { "level": 585, "value": 120.1 },
+    { "level": 590, "value": 634.4 },
+    { "level": 595, "value": 1027.4 }
+  ]
+}</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code></td><td>yes</td><td>Always <code>signalshopper.profile/1</code>.</td></tr>
+      <tr><td><code>symbol</code></td><td>yes</td><td>The symbol this profile is for.</td></tr>
+      <tr><td><code>points</code></td><td>yes</td><td>Two to 500 entries, each a <code>level</code> and a <code>value</code>, with the levels rising. The chart joins them with straight lines.</td></tr>
+      <tr><td><code>markers</code></td><td>no</td><td>Up to 12 levels to mark, each a <code>level</code> and a <code>label</code>, the most important first. A marker outside the range of <code>points</code> is not drawn.</td></tr>
+      <tr><td><code>markers[].kind</code></td><td>no</td><td><code>"last"</code> on one marker says it is the last price. The line above the chart then gives the value at that level and what its sign means, and the other markers show how far they are from it.</td></tr>
+      <tr><td><code>levelLabel</code></td><td>no</td><td>What the levels are, such as <code>Price</code>. Shown when a visitor reads one level.</td></tr>
+      <tr><td><code>legend</code></td><td>no</td><td><code>{ "positive": "...", "negative": "..." }</code>: what a value above zero and a value below zero mean.</td></tr>
+      <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
+      <tr><td><code>valueName</code><br><code>valueFormat</code><br><code>valueUnit</code></td><td>no</td><td>See <a href="#values">values and signs</a>. <code>valueName</code> is also the chart's title.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The sample <a href="../providers/demo-dealer-gamma/profile-SPY.json">dealer gamma profile</a> is a complete one.</p>
+</section>
+
 <section id="values">
   <h2>Values and signs</h2>
   <p>One rule holds everywhere: <span class="buy"><b>a positive value is drawn green and belongs on the buy side</b></span>, <span class="sell"><b>a negative value is drawn red and belongs on the sell side</b></span>.</p>
@@ -275,9 +325,9 @@
       <tr><td><code>valueUnit</code></td><td>For <code>number</code>: the unit, such as <code>$M</code> or <code>vol pts</code>.</td><td>none</td></tr>
     </tbody>
   </table></div>
-  <p>Rename the two sides to match: <code>label</code> and <code>meaning</code> on a ranked list, <code>legend</code> on a grid. Three sample providers on this site do it, and their files are a working reference:</p>
+  <p>Rename the two sides to match: <code>label</code> and <code>meaning</code> on a ranked list, <code>legend</code> on a grid or a profile. Three sample providers on this site do it, and their files are a working reference:</p>
   <ul>
-    <li><a href="../providers/demo-dealer-gamma/provider.json">Dealer gamma</a>: net gamma in millions of dollars, by strike and expiry, one panel.</li>
+    <li><a href="../providers/demo-dealer-gamma/provider.json">Dealer gamma</a>: a profile of the gamma dealers would hold at each price level, in millions of dollars, with the last price and the zero-GEX level marked, for 21 symbols. Its grid splits the same totals by expiry, and its lists say how far each symbol's last price is above or below its zero-GEX level, in percent.</li>
     <li><a href="../providers/demo-vol-spread/provider.json">Volatility spread</a>: forecast minus implied volatility in vol points, by symbol and tenor.</li>
     <li><a href="../providers/demo-order-flow/provider.json">Order flow</a>: net buying as a share of volume, by symbol and half hour.</li>
   </ul>
@@ -334,7 +384,7 @@ Access-Control-Allow-Origin: *
 
 <section id="check">
   <h2>Check your feed</h2>
-  <p>Paste the address of your provider description, or of a single ranked list or grid. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
+  <p>Paste the address of your provider description, or of a single ranked list, grid or profile. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
   <form class="check" id="check-form">
     <label for="check-url" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Feed address</label>
     <input id="check-url" type="url" required placeholder="https://api.example.com/signalshopper/v1/provider" autocomplete="off" spellcheck="false">
@@ -350,21 +400,22 @@ Access-Control-Allow-Origin: *
   <p>Anyone can add your provider to their own browser with <b>Add your own feed</b>. To appear in the picker for every visitor, your provider has to be added to SignalShopper's own list. Send your provider address to <a href="mailto:api-support@signalshopper.com">api-support@signalshopper.com</a>.</p>
   <p>Before asking, make sure that the check above passes for the description, both sides of the ranked list and every symbol, and that your <code>asOf</code> times are current.</p>
   <h3>Showing your signal on your own site</h3>
-  <p>The same two views can be placed on any page. They read your feeds directly:</p>
+  <p>The same views can be placed on any page. They read your feeds directly:</p>
 <pre><code>&lt;script type="module" src="https://signalshopper.com/signals/src/embed.js"&gt;&lt;/script&gt;
 
 &lt;signal-top10 src="https://api.example.com/signalshopper/v1/ranked?side={side}" side="both"&gt;&lt;/signal-top10&gt;
-&lt;signal-heatmap src="https://api.example.com/signalshopper/v1/grid?symbol={symbol}" symbol="SPY" panel="all"&gt;&lt;/signal-heatmap&gt;</code></pre>
+&lt;signal-heatmap src="https://api.example.com/signalshopper/v1/grid?symbol={symbol}" symbol="SPY" panel="all"&gt;&lt;/signal-heatmap&gt;
+&lt;signal-profile src="https://api.example.com/signalshopper/v1/profile?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-profile&gt;</code></pre>
   <div class="table"><table>
     <thead><tr><th>Attribute</th><th>On</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>src</code></td><td>both</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map.</td></tr>
+      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map and the profile.</td></tr>
       <tr><td><code>provider</code></td><td>both</td><td>In place of <code>src</code>: the id of a listed provider.</td></tr>
       <tr><td><code>provider-name</code></td><td>both</td><td>The name to show under a view that uses <code>src</code>.</td></tr>
       <tr><td><code>side</code></td><td>top 10</td><td><code>both</code> for buys beside sells, or <code>buy</code> / <code>sell</code> for one list with a switch.</td></tr>
       <tr><td><code>limit</code></td><td>top 10</td><td>How many entries to show. 10 unless set.</td></tr>
       <tr><td><code>fixed</code></td><td>top 10</td><td>No switch: the list stays on the side given.</td></tr>
-      <tr><td><code>symbol</code></td><td>heat map</td><td>Required.</td></tr>
+      <tr><td><code>symbol</code></td><td>heat map, profile</td><td>Required.</td></tr>
       <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel side by side, or a panel's <code>key</code> for one panel with a switch.</td></tr>
       <tr><td><code>fill</code></td><td>heat map</td><td>Stretch the rows to the height your page gives the element.</td></tr>
       <tr><td><code>float</code></td><td>heat map</td><td>On a phone, pin the chosen cell's detail to the top of the screen.</td></tr>
@@ -446,8 +497,8 @@ ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()</code></pre>
 <section id="files">
   <h2>Schemas and versions</h2>
   <ul>
-    <li><a href="openapi.json">openapi.json</a>: the three calls as an OpenAPI 3.1 description, for code generators and API tools.</li>
-    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
+    <li><a href="openapi.json">openapi.json</a>: the calls as an OpenAPI 3.1 description, for code generators and API tools.</li>
+    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>, <a href="../schema/profile.schema.json">profile</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
     <li>Sample feeds: every file under <a href="../providers.json">providers.json</a>.</li>
   </ul>
   <p>The number at the end of each <code>format</code> is the version. New optional fields are added without changing it, which is why unknown fields are ignored. A change that would break an existing feed gets a new number, and the old one keeps working alongside it.</p>
@@ -456,110 +507,9 @@ ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()</code></pre>
 </div>
 
 <script type="module">
-  // The feed checker: the same validation the live page runs, pointed at an address the reader gives.
-  import { validateRanked, validateGrid, validateManifest, validateProviders, resolveTemplate, fillTemplate } from '../src/feed.js';
-
-  const KINDS = {
-    'signalshopper.provider/1': ['provider description', validateManifest],
-    'signalshopper.ranked/1': ['ranked list', validateRanked],
-    'signalshopper.grid/1': ['grid', validateGrid],
-    'signalshopper.providers/1': ['provider list', validateProviders],
-  };
-  const out = document.getElementById('check-out');
-  const form = document.getElementById('check-form');
-  const input = document.getElementById('check-url');
-  const go = document.getElementById('check-go');
-
-  function report(ok, text, details = []) {
-    const item = document.createElement('li');
-    item.className = ok ? 'ok' : 'bad';
-    item.append(text);
-    if (details.length) {
-      const list = document.createElement('ul');
-      details.slice(0, 8).forEach((line) => list.append(Object.assign(document.createElement('li'), { textContent: line })));
-      if (details.length > 8) list.append(Object.assign(document.createElement('li'), { textContent: `and ${details.length - 8} more.` }));
-      item.append(list);
-    }
-    out.append(item);
-    return ok;
-  }
-
-  // Fetch one address and check it. Returns the parsed answer when it passed.
-  async function check(url, expected) {
-    let response;
-    try {
-      response = await fetch(url, { cache: 'no-store', credentials: 'omit' });
-    } catch {
-      report(false, `${url}: could not be read. Either the address is wrong, or the answer has no Access-Control-Allow-Origin header.`);
-      return null;
-    }
-    if (!response.ok) {
-      report(false, `${url}: answered ${response.status}.`);
-      return null;
-    }
-    let data;
-    try {
-      data = await response.json();
-    } catch {
-      report(false, `${url}: the answer is not valid JSON.`);
-      return null;
-    }
-    const kind = KINDS[data?.format];
-    if (!kind) {
-      report(false, `${url}: "format" is ${JSON.stringify(data?.format)}, which is not one of the SignalShopper formats.`);
-      return null;
-    }
-    if (expected && data.format !== expected) {
-      report(false, `${url}: expected ${KINDS[expected][0]}, but "format" says ${kind[0]}.`);
-      return null;
-    }
-    const errors = kind[1](data);
-    report(errors.length === 0, `${url} (${kind[0]})`, errors);
-    return errors.length ? null : data;
-  }
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    out.replaceChildren();
-    let address;
-    try {
-      address = new URL(input.value.trim(), location.href);
-      if (address.protocol !== 'http:' && address.protocol !== 'https:') throw new Error();
-    } catch {
-      report(false, 'Enter an address that starts with http or https.');
-      return;
-    }
-    go.disabled = true;
-    try {
-      const first = await check(address.href);
-      // A provider description is followed to both sides of its ranked list and to each of its grids.
-      if (first?.format === 'signalshopper.provider/1') {
-        if (first.ranked) {
-          const template = resolveTemplate(first.ranked, address.href);
-          for (const side of ['buy', 'sell']) {
-            const feed = await check(fillTemplate(template, { side }), 'signalshopper.ranked/1');
-            if (feed && feed.side !== side) report(false, `The answer for side=${side} says "side": "${feed.side}".`);
-          }
-        }
-        if (first.grid) {
-          const template = resolveTemplate(first.grid, address.href);
-          for (const symbol of first.symbols.slice(0, 12)) {
-            const feed = await check(fillTemplate(template, { symbol }), 'signalshopper.grid/1');
-            if (feed && feed.symbol !== symbol) report(false, `The answer for symbol=${symbol} says "symbol": "${feed.symbol}".`);
-          }
-        }
-      }
-    } finally {
-      go.disabled = false;
-    }
-  });
-
-  // The sample link fills the box with its full address.
-  document.getElementById('sample-link').addEventListener('click', (event) => {
-    event.preventDefault();
-    input.value = event.currentTarget.href;
-    form.requestSubmit();
-  });
+  import { mountChecker } from '../src/checker.js';
+  const $ = (id) => document.getElementById(id);
+  mountChecker({ form: $('check-form'), input: $('check-url'), button: $('check-go'), out: $('check-out'), samples: [$('sample-link')] });
 </script>
 </body>
 </html>
