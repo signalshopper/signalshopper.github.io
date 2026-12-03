@@ -1,13 +1,14 @@
 // The feed checker: the same validation the live page runs, pointed at an address the reader gives.
 // Used by the Provider API reference and by the "Host your signals" page.
 
-import { validateRanked, validateGrid, validateProfile, validateManifest, validateProviders, resolveTemplate, fillTemplate } from './feed.js';
+import { validateRanked, validateGrid, validateProfile, validateZones, validateManifest, validateProviders, resolveTemplate, fillTemplate } from './feed.js';
 
 const KINDS = {
   'signalshopper.provider/1': ['provider description', validateManifest],
   'signalshopper.ranked/1': ['ranked list', validateRanked],
   'signalshopper.grid/1': ['grid', validateGrid],
   'signalshopper.profile/1': ['profile', validateProfile],
+  'signalshopper.zones/1': ['zones', validateZones],
   'signalshopper.providers/1': ['provider list', validateProviders],
 };
 
@@ -76,7 +77,7 @@ export function mountChecker({ form, input, button: go, out, samples = [] }) {
     go.disabled = true;
     try {
       const first = await check(address.href);
-      // A provider description is followed to both sides of its ranked list and to each of its grids and profiles.
+      // A provider description is followed to both sides of its ranked list and to each of its grids, profiles and zones.
       if (first?.format === 'signalshopper.provider/1') {
         if (first.ranked) {
           const template = resolveTemplate(first.ranked, address.href);
@@ -96,6 +97,13 @@ export function mountChecker({ form, input, button: go, out, samples = [] }) {
           const template = resolveTemplate(first.profile, address.href);
           for (const symbol of first.symbols.slice(0, 12)) {
             const feed = await check(fillTemplate(template, { symbol }), 'signalshopper.profile/1');
+            if (feed && feed.symbol !== symbol) report(false, `The answer for symbol=${symbol} says "symbol": "${feed.symbol}".`);
+          }
+        }
+        if (first.zones) {
+          const template = resolveTemplate(first.zones, address.href);
+          for (const symbol of first.symbols.slice(0, 12)) {
+            const feed = await check(fillTemplate(template, { symbol }), 'signalshopper.zones/1');
             if (feed && feed.symbol !== symbol) report(false, `The answer for symbol=${symbol} says "symbol": "${feed.symbol}".`);
           }
         }

@@ -20,7 +20,7 @@
             color-scheme: dark;
         }
         body { font-family: 'Inter', sans-serif; }
-        signal-top10, signal-heatmap, signal-profile {
+        signal-top10, signal-heatmap, signal-profile, signal-zones {
             --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
             --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
             --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
@@ -76,6 +76,7 @@
     <div id="page-error" class="page-error" role="alert" hidden></div>
 
     <signal-profile id="profile" theme="dark" hidden></signal-profile>
+    <signal-zones id="zones" theme="dark" hidden></signal-zones>
     <signal-top10 id="top10" side="both" theme="dark"></signal-top10>
     <signal-heatmap id="heatmap" panel="all" theme="dark" fill float></signal-heatmap>
 
@@ -121,7 +122,6 @@
               <input id="add-name" type="text" placeholder="Acme volatility desk" autocomplete="off">
               <div class="err" id="add-name-err"></div>
             </div>
-            </div>
             <div class="field">
                 <label for="add-ranked">Top 10 address</label>
                 <input id="add-ranked" type="text" placeholder="https://api.acme.com/v1/ranked?side={side}" autocomplete="off" spellcheck="false">
@@ -133,7 +133,17 @@
                 <div class="err" id="add-grid-err"></div>
             </div>
             <div class="field">
-                <label for="add-symbols">Heat map symbols</label>
+              <label for="add-profile">Profile address</label>
+              <input id="add-profile" type="text" placeholder="https://api.acme.com/v1/profile?symbol={symbol}" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-profile-err"></div>
+            </div>
+            <div class="field">
+              <label for="add-zones">Probability zones address</label>
+              <input id="add-zones" type="text" placeholder="https://api.acme.com/v1/zones?symbol={symbol}" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-zones-err"></div>
+            </div>
+            <div class="field">
+                <label for="add-symbols">Symbols</label>
                 <input id="add-symbols" type="text" placeholder="SPY, QQQ" autocomplete="off" spellcheck="false">
                 <div class="err" id="add-symbols-err"></div>
             </div>

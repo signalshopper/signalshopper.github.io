@@ -1,0 +1,80 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-probability-zones",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Model above market",
+ "meaning": "the model puts even odds at a higher price",
+ "items": [
+  {
+   "symbol": "JNJ",
+   "expiry": "2026-12-24",
+   "market": 154.7,
+   "model": 158.59,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "NVDA",
+   "expiry": "2026-12-24",
+   "market": 138.16,
+   "model": 141.31,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "T",
+   "expiry": "2026-12-24",
+   "market": 23.16,
+   "model": 23.46,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "PG",
+   "expiry": "2026-12-24",
+   "market": 170.98,
+   "model": 173.04,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "TSLA",
+   "expiry": "2026-12-24",
+   "market": 351.72,
+   "model": 355.93,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "HD",
+   "expiry": "2026-12-24",
+   "market": 427.75,
+   "model": 431.56,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "XOM",
+   "expiry": "2026-12-24",
+   "market": 117.1,
+   "model": 118.14,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "BTC",
+   "expiry": "2026-12-24",
+   "market": 96130.0,
+   "model": 96810.0,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "AMZN",
+   "expiry": "2026-12-24",
+   "market": 217.73,
+   "model": 218.96,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "GLD",
+   "expiry": "2026-12-24",
+   "market": 268.27,
+   "model": 269.25,
+   "note": "even-odds price"
+  }
+ ]
+}

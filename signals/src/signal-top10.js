@@ -97,6 +97,7 @@ export class SignalTop10 extends HTMLElement {
   #body = el('div');
   #buttons = new Map();
   #links = new Set();
+  #charts = new Set();
   #feeds = [];
   #request = 0;
   #queued = false;
@@ -139,6 +140,15 @@ export class SignalTop10 extends HTMLElement {
    */
   set linkSymbols(symbols) {
     this.#links = new Set(symbols || []);
+    if (this.#feeds.length) this.#render();
+  }
+
+  /**
+   * Symbols a chart on the page can show (a profile or probability zones). A row for one of them that has no
+   * place on a heat map can be picked too, and fires "ss-pick" with that symbol and no target.
+   */
+  set chartSymbols(symbols) {
+    this.#charts = new Set(symbols || []);
     if (this.#feeds.length) this.#render();
   }
 
@@ -249,12 +259,14 @@ export class SignalTop10 extends HTMLElement {
         el('td', { class: `gap ${tone}` },
           el('span', { class: 'bar', style: `width: ${Math.round(share * 100)}%` }),
           el('span', { class: 'num', text: formatValue(value, feed.valueFormat) })));
-      const target = gridTarget(item);
-      if (target && this.#links.has(target.symbol)) {
+      const place = gridTarget(item);
+      const target = place && this.#links.has(place.symbol) ? place : null;
+      if (target || this.#charts.has(item.symbol)) {
         row.classList.add('link');
         row.tabIndex = 0;
-        row.title = 'Show on the heat map';
-        const pick = () => this.dispatchEvent(new CustomEvent('ss-pick', { bubbles: true, composed: true, detail: { item, side, target } }));
+        row.title = target ? 'Show on the heat map' : `Show ${item.symbol} on the chart`;
+        const detail = { item, side, target, symbol: target ? target.symbol : item.symbol };
+        const pick = () => this.dispatchEvent(new CustomEvent('ss-pick', { bubbles: true, composed: true, detail }));
         row.addEventListener('click', pick);
         row.addEventListener('keydown', (event) => {
           if (event.key === 'Enter' || event.key === ' ') {

@@ -1,0 +1,80 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-probability-zones",
+ "side": "sell",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Model below market",
+ "meaning": "the model puts even odds at a lower price",
+ "items": [
+  {
+   "symbol": "GOOG",
+   "expiry": "2026-12-24",
+   "market": 175.93,
+   "model": 170.92,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "AAPL",
+   "expiry": "2026-12-24",
+   "market": 230.53,
+   "model": 224.93,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "KO",
+   "expiry": "2026-12-24",
+   "market": 63.5,
+   "model": 62.22,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "AMD",
+   "expiry": "2026-12-24",
+   "market": 141.6,
+   "model": 138.96,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "DIS",
+   "expiry": "2026-12-24",
+   "market": 113.39,
+   "model": 111.63,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "BAC",
+   "expiry": "2026-12-24",
+   "market": 46.72,
+   "model": 46.03,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "V",
+   "expiry": "2026-12-24",
+   "market": 311.46,
+   "model": 307.0,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "NDX",
+   "expiry": "2026-12-24",
+   "market": 21459.79,
+   "model": 21195.88,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "SPX",
+   "expiry": "2026-12-24",
+   "market": 5917.82,
+   "model": 5881.75,
+   "note": "even-odds price"
+  },
+  {
+   "symbol": "SPY",
+   "expiry": "2026-12-24",
+   "market": 589.73,
+   "model": 586.35,
+   "note": "even-odds price"
+  }
+ ]
+}

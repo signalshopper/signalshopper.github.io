@@ -91,6 +91,7 @@
   <a href="#ranked">Ranked list</a>
   <a href="#grid">Grid</a>
   <a href="#profile">Profile</a>
+  <a href="#zones">Zones</a>
   <h2>Rules</h2>
   <a href="#values">Values and signs</a>
   <a href="#server">What your server must do</a>
@@ -106,7 +107,7 @@
 
 <main>
 <h1>Provider API</h1>
-<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map and the profile chart on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
+<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map, the profile chart and the probability zones on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
 
 <section id="how">
   <h2>How it works</h2>
@@ -120,9 +121,10 @@
     <thead><tr><th>Call</th><th>Recommended address</th><th>Needed</th><th>Fills</th></tr></thead>
     <tbody>
       <tr><td><a href="#provider">Provider description</a></td><td><code>GET /provider</code></td><td>To plug in with one address</td><td>The provider picker</td></tr>
-      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these three</td><td>Top 10 buys and sells</td></tr>
-      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these three</td><td>Heat map</td></tr>
-      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these three</td><td>Profile chart</td></tr>
+      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these four</td><td>Top 10 buys and sells</td></tr>
+      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these four</td><td>Heat map</td></tr>
+      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these four</td><td>Profile chart</td></tr>
+      <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these four</td><td>Probability zones chart</td></tr>
     </tbody>
   </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
@@ -163,7 +165,8 @@
       <tr><td><code>ranked</code></td><td>one of</td><td>Address of the ranked list, with <code>{side}</code> where <code>buy</code> or <code>sell</code> goes.</td></tr>
       <tr><td><code>grid</code></td><td>one of</td><td>Address of the grid, with <code>{symbol}</code> where the symbol goes.</td></tr>
       <tr><td><code>profile</code></td><td>one of</td><td>Address of the <a href="#profile">profile</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
-      <tr><td><code>symbols</code></td><td>with <code>grid</code> or <code>profile</code></td><td>The symbols you serve a grid or a profile for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
+      <tr><td><code>zones</code></td><td>one of</td><td>Address of the <a href="#zones">zones</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
+      <tr><td><code>symbols</code></td><td>with <code>grid</code>, <code>profile</code> or <code>zones</code></td><td>The symbols you serve a grid, a profile or zones for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
     </tbody>
   </table></div>
   <p>An address that is not absolute is read relative to the description's own address. In the example above, the ranked list is at <code>https://api.example.com/signalshopper/v1/ranked?side=buy</code>.</p>
@@ -313,6 +316,64 @@
   <p>The sample <a href="../providers/demo-dealer-gamma/profile-SPY.json">dealer gamma profile</a> is a complete one.</p>
 </section>
 
+<section id="zones">
+  <h2>Zones</h2>
+  <div class="call"><span class="verb">GET</span> https://api.example.com/signalshopper/v1/zones?symbol={symbol}</div>
+  <p>Where the price of one symbol is likely to be on each coming expiry. For each date you give a few prices, each with the chance of the symbol ending <em>above</em> it. The chart fans those out from the last price, green above even odds and red below, with the daily prices that led up to today on its left. Add your own model's prices for the same chances and they are drawn over the market's, with the space between the two shaded. That gap is the signal.</p>
+<pre class="json" data-format="zones"><code>{
+  "format": "signalshopper.zones/1",
+  "symbol": "SPY",
+  "asOf": "2026-12-03T15:30:00Z",
+  "last": 590.42,
+  "history": [
+    { "date": "2026-12-01", "open": 584.1, "high": 588.9, "low": 582.75, "close": 586.17 },
+    { "date": "2026-12-02", "open": 586.17, "high": 591.3, "low": 585.02, "close": 590.42 }
+  ],
+  "expiries": [
+    { "date": "2026-12-18", "levels": [
+      { "above": 0.15, "price": 612.06 },
+      { "above": 0.3, "price": 600.82 },
+      { "above": 0.5, "price": 589.88 },
+      { "above": 0.7, "price": 577.84 },
+      { "above": 0.85, "price": 566.31 }
+    ] },
+    { "date": "2027-01-15", "levels": [
+      { "above": 0.15, "price": 632.2 },
+      { "above": 0.3, "price": 610.5 },
+      { "above": 0.5, "price": 589.05 },
+      { "above": 0.7, "price": 565.91 },
+      { "above": 0.85, "price": 544.2 }
+    ] }
+  ],
+  "model": {
+    "name": "Acme model",
+    "expiries": [
+      { "date": "2026-12-18", "levels": [
+        { "above": 0.15, "price": 608.4 },
+        { "above": 0.3, "price": 596.1 },
+        { "above": 0.5, "price": 584.95 },
+        { "above": 0.7, "price": 571.2 },
+        { "above": 0.85, "price": 558.75 }
+      ] }
+    ]
+  }
+}</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code></td><td>yes</td><td>Always <code>signalshopper.zones/1</code>.</td></tr>
+      <tr><td><code>symbol</code></td><td>yes</td><td>The symbol these zones are for.</td></tr>
+      <tr><td><code>expiries</code></td><td>yes</td><td>One to 40 entries, soonest first, each a <code>date</code> and its <code>levels</code>. These are the market's zones: what option prices imply.</td></tr>
+      <tr><td><code>expiries[].levels</code></td><td>yes</td><td>One to nine entries, each an <code>above</code> and a <code>price</code>: the chance, as a fraction, that the symbol ends above that price on that date. Give them from the lowest chance to the highest, so the prices fall. Every expiry gives the same chances. <code>0.15, 0.3, 0.5, 0.7, 0.85</code> is the usual set.</td></tr>
+      <tr><td><code>model</code></td><td>no</td><td>Your own zones: a <code>name</code> for the chart (<code>Model</code> unless given) and <code>expiries</code> in the same shape. It may cover fewer dates than the market's and fewer chances. A dashed line marks where it stops.</td></tr>
+      <tr><td><code>last</code></td><td>no</td><td>The last price, where the zones start from. Without it the close of the newest daily bar is used.</td></tr>
+      <tr><td><code>history</code></td><td>no</td><td>Up to 400 daily bars, oldest first, each a <code>date</code>, <code>open</code>, <code>high</code>, <code>low</code> and <code>close</code>. The newest that fit are drawn.</td></tr>
+      <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Pointing at a zone reads it as a sentence, such as "about a 30% chance SPY ends above 600.82", with your model's price for the same chance and how far it is from the market's. The table under the chart lists one expiry level by level. The sample <a href="../providers/demo-probability-zones/zones-SPY.json">probability zones</a> file is a complete one.</p>
+</section>
+
 <section id="values">
   <h2>Values and signs</h2>
   <p>One rule holds everywhere: <span class="buy"><b>a positive value is drawn green and belongs on the buy side</b></span>, <span class="sell"><b>a negative value is drawn red and belongs on the sell side</b></span>.</p>
@@ -389,7 +450,7 @@ Access-Control-Allow-Origin: *
 
 <section id="check">
   <h2>Check your feed</h2>
-  <p>Paste the address of your provider description, or of a single ranked list, grid or profile. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
+  <p>Paste the address of your provider description, or of a single ranked list, grid, profile or zones feed. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
   <form class="check" id="check-form">
     <label for="check-url" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Feed address</label>
     <input id="check-url" type="url" required placeholder="https://api.example.com/signalshopper/v1/provider" autocomplete="off" spellcheck="false">
@@ -410,17 +471,18 @@ Access-Control-Allow-Origin: *
 
 &lt;signal-top10 src="https://api.example.com/signalshopper/v1/ranked?side={side}" side="both"&gt;&lt;/signal-top10&gt;
 &lt;signal-heatmap src="https://api.example.com/signalshopper/v1/grid?symbol={symbol}" symbol="SPY" panel="all"&gt;&lt;/signal-heatmap&gt;
-&lt;signal-profile src="https://api.example.com/signalshopper/v1/profile?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-profile&gt;</code></pre>
+&lt;signal-profile src="https://api.example.com/signalshopper/v1/profile?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-profile&gt;
+&lt;signal-zones src="https://api.example.com/signalshopper/v1/zones?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-zones&gt;</code></pre>
   <div class="table"><table>
     <thead><tr><th>Attribute</th><th>On</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map and the profile.</td></tr>
+      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map, the profile and the zones.</td></tr>
       <tr><td><code>provider</code></td><td>both</td><td>In place of <code>src</code>: the id of a listed provider.</td></tr>
       <tr><td><code>provider-name</code></td><td>both</td><td>The name to show under a view that uses <code>src</code>.</td></tr>
       <tr><td><code>side</code></td><td>top 10</td><td><code>both</code> for buys beside sells, or <code>buy</code> / <code>sell</code> for one list with a switch.</td></tr>
       <tr><td><code>limit</code></td><td>top 10</td><td>How many entries to show. 10 unless set.</td></tr>
       <tr><td><code>fixed</code></td><td>top 10</td><td>No switch: the list stays on the side given.</td></tr>
-      <tr><td><code>symbol</code></td><td>heat map, profile</td><td>Required.</td></tr>
+      <tr><td><code>symbol</code></td><td>heat map, profile, zones</td><td>Required.</td></tr>
       <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel side by side, or a panel's <code>key</code> for one panel with a switch.</td></tr>
       <tr><td><code>fill</code></td><td>heat map</td><td>Stretch the rows to the height your page gives the element.</td></tr>
       <tr><td><code>float</code></td><td>heat map</td><td>On a phone, pin the chosen cell's detail to the top of the screen.</td></tr>
@@ -503,7 +565,7 @@ ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()</code></pre>
   <h2>Schemas and versions</h2>
   <ul>
     <li><a href="openapi.json">openapi.json</a>: the calls as an OpenAPI 3.1 description, for code generators and API tools.</li>
-    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>, <a href="../schema/profile.schema.json">profile</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
+    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>, <a href="../schema/profile.schema.json">profile</a>, <a href="../schema/zones.schema.json">zones</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
     <li>Sample feeds: every file under <a href="../providers.json">providers.json</a>.</li>
   </ul>
   <p>The number at the end of each <code>format</code> is the version. New optional fields are added without changing it, which is why unknown fields are ignored. A change that would break an existing feed gets a new number, and the old one keeps working alongside it.</p>

@@ -1,0 +1,31 @@
+{
+ "format": "signalshopper.provider/1",
+ "name": "Demo probability zones (made-up numbers)",
+ "kind": "Probability zones",
+ "description": "Where the price is likely to be on each coming expiry: the price options give a 15%, 30%, 50%, 70% and 85% chance of ending above, next to a model's price for the same chances. The gap between the two is the signal. Invented numbers.",
+ "zones": "zones-{symbol}.json",
+ "ranked": "ranked-{side}.json",
+ "symbols": [
+  "SPY",
+  "SPX",
+  "NDX",
+  "GLD",
+  "AAPL",
+  "AMZN",
+  "GOOG",
+  "NVDA",
+  "TSLA",
+  "AMD",
+  "KO",
+  "JNJ",
+  "XOM",
+  "T",
+  "HD",
+  "PG",
+  "COST",
+  "V",
+  "BAC",
+  "DIS",
+  "BTC"
+ ]
+}
