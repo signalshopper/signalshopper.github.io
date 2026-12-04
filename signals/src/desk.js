@@ -7,6 +7,7 @@
 import { NOTES_FORMAT } from './feed.js';
 
 const STORE_KEY = 'signalshopper.desk';
+const GOOGLE_KEY = 'signalshopper.desk.google'; // the secret half of a Google sign-in that is under way
 const EARLY = 60; // seconds before a session runs out at which it is renewed
 
 /** The limits the database holds a desk note to, so the page can say so before sending one. */
@@ -55,11 +56,32 @@ function browserStorage() {
   };
 }
 
+// Bytes as text that is safe in an address: base64 with - and _ and no padding.
+const urlSafe = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+/** What the sign-in service sent back in an address: { code } or { error }, or null when it sent nothing. */
+export function readReturn(address) {
+  const url = new URL(address);
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+  const get = (name) => url.searchParams.get(name) || hash.get(name) || '';
+  if (get('error')) return { error: (get('error_description') || get('error')).replace(/\+/g, ' ') };
+  return get('code') ? { code: get('code') } : null;
+}
+
+/** An address without what the sign-in service added to it, so a reload does not try the sign-in again. */
+export function cleanReturn(address) {
+  const url = new URL(address);
+  for (const name of ['code', 'error', 'error_code', 'error_description']) url.searchParams.delete(name);
+  if (/(^|[#&])(error|code)=/.test(url.hash)) url.hash = '';
+  return url.href;
+}
+
 /** The words of a refusal from Supabase, whichever of its services wrote it. */
 function refusal(status, body) {
   const said = body && (body.msg || body.error_description || body.message || (typeof body.error === 'string' ? body.error : ''));
   if (body?.error_code === 'invalid_credentials' || said === 'Invalid login credentials') return 'That email and password do not match an account.';
   if (said === 'You are not a member of this desk.') return 'This account is not on that desk.';
+  if (String(body?.error_code || '').startsWith('flow_state')) return 'That Google sign-in ran out before it finished. Try it again.';
   if (status === 401 || status === 403) return said || 'You are signed out. Sign in again.';
   if (status === 429) return 'Too many tries. Wait a minute and try again.';
   return said || `The notes service answered ${status}.`;
@@ -69,9 +91,9 @@ function refusal(status, body) {
  * The page's link to the desk service.
  *   url, key   the Supabase project's address and its publishable key (the key is public by design:
  *              it only says which project, and the database decides what a person may see)
- *   fetch, storage, now   stand-ins for tests
+ *   fetch, storage, now, crypto   stand-ins for tests
  */
-export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis), storage = browserStorage(), now = () => Date.now() }) {
+export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis), storage = browserStorage(), now = () => Date.now(), crypto = globalThis.crypto }) {
   const base = String(url || '').replace(/\/+$/, '');
   let renewing = null;
 
@@ -164,6 +186,50 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
     /** Sign in with an email and password, then take up any invitation to a desk that is waiting for that email. */
     async signIn(email, password) {
       const answer = await call('/auth/v1/token?grant_type=password', { method: 'POST', body: { email: String(email).trim(), password } });
+      const current = keep(answer);
+      try {
+        await call('/rest/v1/rpc/ss_join', { method: 'POST', body: {}, token: current.access_token });
+      } catch {
+        // Joining is tried again on the next sign-in. Being signed in does not wait on it.
+      }
+      return current.user;
+    },
+
+    /** The ways to sign in that the service has switched on: { password, google }. Password alone when it cannot be asked. */
+    async ways() {
+      try {
+        const settings = await call('/auth/v1/settings');
+        return { password: Boolean(settings?.external?.email), google: Boolean(settings?.external?.google) };
+      } catch {
+        return { password: true, google: false };
+      }
+    },
+
+    /**
+     * Start a sign-in with Google: the address to send the browser to. Google sends the person back to
+     * `returnTo` with a one-time code, which finishGoogle() trades for a session. The code is useless
+     * without a secret that stays in this browser (PKCE), so reading the address is not enough to sign in.
+     */
+    async googleAddress(returnTo) {
+      const verifier = urlSafe(crypto.getRandomValues(new Uint8Array(32)));
+      const challenge = urlSafe(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+      storage.setItem(GOOGLE_KEY, verifier);
+      const query = new URLSearchParams({ provider: 'google', redirect_to: cleanReturn(returnTo), code_challenge: challenge, code_challenge_method: 's256' });
+      return `${base}/auth/v1/authorize?${query}`;
+    },
+
+    /**
+     * Finish a sign-in with Google, given the address the browser came back to. Answers the signed-in
+     * person, or null when the address holds nothing of ours (no code, or no sign-in under way here).
+     * Throws, in words, when Google or the service refused.
+     */
+    async finishGoogle(address) {
+      const back = readReturn(address);
+      const verifier = storage.getItem(GOOGLE_KEY);
+      if (!back || !verifier) return null;
+      storage.removeItem(GOOGLE_KEY);
+      if (back.error) throw new Error(/denied/i.test(back.error) ? 'The Google sign-in was cancelled.' : `Google sign-in did not finish: ${back.error}`);
+      const answer = await call('/auth/v1/token?grant_type=pkce', { method: 'POST', body: { auth_code: back.code, code_verifier: verifier } });
       const current = keep(answer);
       try {
         await call('/rest/v1/rpc/ss_join', { method: 'POST', body: {}, token: current.access_token });

@@ -10,7 +10,7 @@
 // It fires "ss-desk" with { signedIn } each time that changes, so a page can make room for the notes.
 // For a test or a demonstration, set `element.desk` to something shaped like createDesk()'s answer.
 
-import { createDesk, draftProblem, DESK_LIMITS } from './desk.js';
+import { createDesk, draftProblem, readReturn, cleanReturn, DESK_LIMITS } from './desk.js';
 import { DESK } from './desk-config.js';
 import './signal-notes.js';
 import { BASE_CSS, el } from './styles.js';
@@ -43,6 +43,7 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--_focus); 
 button.link { font: inherit; font-size: 13px; color: var(--_focus); background: transparent; border: 0; padding: 4px 0; cursor: pointer; white-space: nowrap; }
 button.link:hover { text-decoration: underline; }
 .title-in { flex: 1 1 220px; }
+.or { color: var(--_muted); font-size: 13px; }
 .said { font-size: 13px; min-height: 0; margin: 0; }
 .said.bad { color: var(--_sell); }
 .said.good { color: var(--_muted); }
@@ -84,8 +85,11 @@ export class SignalDeskNotes extends HTMLElement {
   #password = el('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: '' });
   #enter = el('button', { type: 'submit', class: 'btn primary', text: 'Sign in' });
   #signInSaid = el('p', { class: 'said bad', role: 'alert' });
+  #google = el('button', { type: 'button', class: 'btn', text: 'Continue with Google' });
+  #googleRow = el('div', { class: 'row', hidden: '' }, this.#google, el('span', { class: 'or', text: 'or use a password' }));
   #signIn = el('form', { hidden: '', novalidate: '' },
-    el('p', { class: 'say', text: 'Notes your desk writes on a symbol. Only the people on your desk see them. SignalShopper sets up your account when your desk subscribes.' }),
+    el('p', { class: 'say', text: 'Notes your desk writes on a symbol. Only the people on your desk see them. Sign in with the email SignalShopper invited to your desk.' }),
+    this.#googleRow,
     el('div', { class: 'row' }, el('label', { text: 'Email' }, this.#email), el('label', { text: 'Password' }, this.#password)),
     this.#signInSaid,
     el('div', { class: 'row' }, this.#enter, el('button', { type: 'button', class: 'btn', text: 'Cancel', 'data-cancel': '' })),
@@ -125,6 +129,7 @@ export class SignalDeskNotes extends HTMLElement {
     this.#open.addEventListener('click', () => this.#ask(true));
     this.#signIn.querySelector('[data-cancel]').addEventListener('click', () => this.#ask(false));
     this.#signIn.addEventListener('submit', (event) => { event.preventDefault(); this.#enterNow(); });
+    this.#google.addEventListener('click', () => this.#toGoogle());
     this.#out.addEventListener('click', () => this.#leave());
     this.#pick.addEventListener('change', () => { this.#deskId = this.#pick.value; this.#pending = null; this.#draw(); this.#load(); });
     this.#lean.addEventListener('click', (event) => {
@@ -171,14 +176,53 @@ export class SignalDeskNotes extends HTMLElement {
     this.#started = true;
     this.toggleAttribute('off', !this.#desk?.configured);
     if (!this.#desk?.configured) return;
+    // Read before anything waits: the page around this view rewrites its own address as it loads.
+    const cameBackTo = location.href;
     this.#draw();
     try {
       this.#who = await this.#desk.who();
     } catch {
       this.#who = null;
     }
+    if (!this.#who) await this.#fromGoogle(cameBackTo);
     if (this.#who) await this.#arrive();
     else this.#draw();
+  }
+
+  // Coming back from Google: trade what it sent for a session, and take its traces out of the address.
+  async #fromGoogle(address) {
+    if (typeof this.#desk.finishGoogle !== 'function') return;
+    if (!readReturn(address)) return;
+    this.#open.hidden = true;
+    this.#sub.textContent = 'Signing you in…';
+    try {
+      const who = await this.#desk.finishGoogle(address);
+      if (who) this.#who = who;
+    } catch (error) {
+      this.#asking = true;
+      this.#signInSaid.textContent = error.message;
+      this.#offerGoogle();
+    }
+    const clean = cleanReturn(location.href);
+    if (clean !== location.href) history.replaceState(history.state, '', clean);
+  }
+
+  // The Google button shows only where the service has Google switched on.
+  async #offerGoogle() {
+    if (typeof this.#desk.ways !== 'function' || typeof this.#desk.googleAddress !== 'function') return;
+    const ways = await this.#desk.ways();
+    this.#googleRow.hidden = !ways.google;
+  }
+
+  async #toGoogle() {
+    this.#google.disabled = true;
+    this.#signInSaid.textContent = '';
+    try {
+      location.assign(await this.#desk.googleAddress(location.href));
+    } catch {
+      this.#signInSaid.textContent = 'Could not start the Google sign-in. Try again, or use a password.';
+      this.#google.disabled = false;
+    }
   }
 
   // Signed in: find the person's desks, then the notes.
@@ -229,8 +273,10 @@ export class SignalDeskNotes extends HTMLElement {
     this.#asking = open;
     this.#signInSaid.textContent = '';
     this.#draw();
-    if (open) this.#email.focus();
-    else this.#open.focus();
+    if (open) {
+      this.#offerGoogle();
+      this.#email.focus();
+    } else this.#open.focus();
   }
 
   async #enterNow() {
