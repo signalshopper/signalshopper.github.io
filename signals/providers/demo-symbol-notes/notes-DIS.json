@@ -1,0 +1,15 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "DIS",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "DIS-2026-11-13-0",
+   "at": "2026-11-13T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Quiet",
+   "text": "Model error on this symbol crept up this week. We would lean on these prices less until it settles. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly."
+  }
+ ]
+}

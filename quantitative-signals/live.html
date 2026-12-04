@@ -20,7 +20,7 @@
             color-scheme: dark;
         }
         body { font-family: 'Inter', sans-serif; }
-        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health {
+        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes {
             --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
             --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
             --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
@@ -75,8 +75,10 @@
 
     <div id="page-error" class="page-error" role="alert" hidden></div>
 
+    <signal-notes id="notes" theme="dark" hidden></signal-notes>
     <signal-profile id="profile" theme="dark" hidden></signal-profile>
     <signal-zones id="zones" theme="dark" hidden></signal-zones>
+    <signal-moves id="moves" theme="dark" hidden></signal-moves>
     <signal-trades id="trades" theme="dark" hidden></signal-trades>
     <signal-health id="health" theme="dark" hidden></signal-health>
     <signal-top10 id="top10" side="both" theme="dark"></signal-top10>
@@ -153,6 +155,16 @@
               <label for="add-health">Symbol health address</label>
               <input id="add-health" type="text" placeholder="https://api.acme.com/v1/health?symbol={symbol}" autocomplete="off" spellcheck="false">
               <div class="err" id="add-health-err"></div>
+            </div>
+            <div class="field">
+              <label for="add-moves">Expected move address</label>
+              <input id="add-moves" type="text" placeholder="https://api.acme.com/v1/moves?symbol={symbol}" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-moves-err"></div>
+            </div>
+            <div class="field">
+              <label for="add-notes">Symbol notes address</label>
+              <input id="add-notes" type="text" placeholder="https://api.acme.com/v1/notes?symbol={symbol}" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-notes-err"></div>
             </div>
             <div class="field">
                 <label for="add-symbols">Symbols</label>

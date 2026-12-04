@@ -43,6 +43,18 @@
     "health",
     "symbols"
    ]
+  },
+  {
+   "required": [
+    "moves",
+    "symbols"
+   ]
+  },
+  {
+   "required": [
+    "notes",
+    "symbols"
+   ]
   }
  ],
  "properties": {
@@ -92,6 +104,16 @@
    "pattern": "\\{symbol\\}",
    "description": "Address of the model's health, with {symbol} where the symbol goes."
   },
+  "moves": {
+   "type": "string",
+   "pattern": "\\{symbol\\}",
+   "description": "Address of the expected move, with {symbol} where the symbol goes."
+  },
+  "notes": {
+   "type": "string",
+   "pattern": "\\{symbol\\}",
+   "description": "Address of the notes, with {symbol} where the symbol goes."
+  },
   "symbols": {
    "type": "array",
    "minItems": 1,
@@ -99,7 +121,7 @@
     "type": "string",
     "minLength": 1
    },
-   "description": "The symbols a grid, a profile, zones, trades or health are served for. Required with any of them."
+   "description": "The symbols a grid, a profile, zones, trades, health, an expected move or notes are served for. Required with any of them."
   }
  },
  "dependentRequired": {
@@ -116,6 +138,12 @@
    "symbols"
   ],
   "health": [
+   "symbols"
+  ],
+  "moves": [
+   "symbols"
+  ],
+  "notes": [
    "symbols"
   ]
  }

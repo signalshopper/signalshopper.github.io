@@ -1,0 +1,135 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "SPX",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "SPX-2026-12-02-0",
+   "at": "2026-12-02T20:45:00Z",
+   "author": "Demo desk, morning letter",
+   "title": "Morning letter: Model above market",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. The one-day expected move is close to what the last month delivered. Size accordingly.\n\nAcross the book this morning: NDX and DIS carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "side": "buy",
+   "contracts": [
+    "SPX 2026-12-04 5940 P"
+   ],
+   "symbols": [
+    "NDX",
+    "DIS"
+   ],
+   "label": "Risk on"
+  },
+  {
+   "id": "SPX-2026-11-24-1",
+   "at": "2026-11-24T13:05:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks underpriced",
+   "text": "Implied volatility came in again while our forecast held, so the options read cheap on our numbers. The back-test on this symbol is ahead over the last quarter. Worth another look before Friday's expiry.",
+   "side": "buy",
+   "contracts": [
+    "SPX 2026-12-04 6060 C"
+   ]
+  },
+  {
+   "id": "SPX-2026-11-09-2",
+   "at": "2026-11-09T13:05:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Options read cheap",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly.",
+   "side": "buy",
+   "contracts": [
+    "SPX 2026-12-04 6000 C"
+   ]
+  },
+  {
+   "id": "SPX-2026-11-06-3",
+   "at": "2026-11-06T13:05:00Z",
+   "author": "Demo desk",
+   "title": "Nothing to do",
+   "text": "A quiet tape. The heat map is close to flat and neither list carries this symbol. Liquidity is thin past the second expiry, so we would keep to the front two. No change to our view from the last note."
+  },
+  {
+   "id": "SPX-2026-11-02-4",
+   "at": "2026-11-02T13:05:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model above market",
+   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. Dealer gamma is positive at this level, which tends to damp moves. Worth another look before Friday's expiry.",
+   "side": "buy",
+   "contracts": [
+    "SPX 2026-12-11 5940 C"
+   ]
+  },
+  {
+   "id": "SPX-2026-10-30-5",
+   "at": "2026-10-30T13:05:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model above market",
+   "text": "Our price for the front-week calls has sat above the market for 6 sessions running. Liquidity is thin past the second expiry, so we would keep to the front two. We will say so here if that changes.",
+   "side": "buy",
+   "contracts": [
+    "SPX 2026-12-04 6060 C"
+   ]
+  },
+  {
+   "id": "SPX-2026-10-22-6",
+   "at": "2026-10-22T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Nothing to do",
+   "text": "A quiet tape. The heat map is close to flat and neither list carries this symbol. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly."
+  },
+  {
+   "id": "SPX-2026-10-19-7",
+   "at": "2026-10-19T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model below market",
+   "text": "The market has paid more for the weekly options than our model will for 5 sessions in a row. The one-day expected move is close to what the last month delivered. Size accordingly.",
+   "side": "sell",
+   "contracts": [
+    "SPX 2026-12-18 5880 P"
+   ]
+  },
+  {
+   "id": "SPX-2026-09-30-8",
+   "at": "2026-09-30T13:05:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model below market",
+   "text": "Our forecast volatility fell again and the market has not followed, so the front expiries read rich. Liquidity is thin past the second expiry, so we would keep to the front two. We will say so here if that changes.",
+   "side": "sell",
+   "contracts": [
+    "SPX 2026-12-04 5940 C"
+   ]
+  },
+  {
+   "id": "SPX-2026-09-22-9",
+   "at": "2026-09-22T20:45:00Z",
+   "author": "Demo desk, morning letter",
+   "title": "Morning letter: Nothing to do",
+   "text": "A quiet tape. The heat map is close to flat and neither list carries this symbol. Liquidity is thin past the second expiry, so we would keep to the front two. We will say so here if that changes.\n\nAcross the book this morning: KO, AMZN and TSLA carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "symbols": [
+    "KO",
+    "AMZN",
+    "TSLA"
+   ],
+   "label": "Risk off"
+  },
+  {
+   "id": "SPX-2026-09-18-10",
+   "at": "2026-09-18T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Options read rich",
+   "text": "Our forecast volatility fell again and the market has not followed, so the front expiries read rich. Dealer gamma is negative at this level, which tends to amplify moves. Worth another look before Friday's expiry.",
+   "side": "sell",
+   "contracts": [
+    "SPX 2026-12-11 5820 P"
+   ]
+  },
+  {
+   "id": "SPX-2026-09-08-11",
+   "at": "2026-09-08T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Model error rising",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. The back-test on this symbol is flat over the last quarter. No change to our view from the last note."
+  }
+ ]
+}

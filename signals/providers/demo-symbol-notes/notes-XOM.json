@@ -1,0 +1,53 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "XOM",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "XOM-2026-12-01-0",
+   "at": "2026-12-01T20:45:00Z",
+   "author": "Demo desk, morning letter",
+   "title": "Morning letter: Front week looks underpriced",
+   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. Dealer gamma is negative at this level, which tends to amplify moves. Size accordingly.\n\nAcross the book this morning: COST and SPY carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "side": "buy",
+   "contracts": [
+    "XOM 2026-12-18 117 P"
+   ],
+   "symbols": [
+    "COST",
+    "SPY"
+   ],
+   "label": "Risk off"
+  },
+  {
+   "id": "XOM-2026-10-07-1",
+   "at": "2026-10-07T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Quiet",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. The one-day expected move is close to what the last month delivered. We will say so here if that changes."
+  },
+  {
+   "id": "XOM-2026-09-10-2",
+   "at": "2026-09-10T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Model above market",
+   "text": "Our price for the front-week calls has sat above the market for 6 sessions running. The back-test on this symbol is flat over the last quarter. We will say so here if that changes.",
+   "side": "buy",
+   "contracts": [
+    "XOM 2026-12-18 119 C"
+   ]
+  },
+  {
+   "id": "XOM-2026-08-28-3",
+   "at": "2026-08-28T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Model below market",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 5 sessions. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly.",
+   "side": "sell",
+   "contracts": [
+    "XOM 2026-12-04 115 P"
+   ]
+  }
+ ]
+}

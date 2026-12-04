@@ -258,7 +258,7 @@
             overflow: hidden;
         }
         .live-preview signal-top10, .live-preview signal-heatmap, .live-preview signal-profile, .live-preview signal-zones,
-        .live-preview signal-trades, .live-preview signal-health {
+        .live-preview signal-trades, .live-preview signal-health, .live-preview signal-moves {
             --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
         }
@@ -803,10 +803,11 @@
                 <div class="signal-body">
 
                     <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Expected+Move+Chart" alt="One Day Expected Move Chart">
+                        <span class="property-label">Latest Signal (sample data)</span>
+                        <div class="live-preview">
+                            <signal-moves provider="demo-expected-move" symbol="SPY" theme="dark" compact></signal-moves>
                         </div>
+                        <a class="live-link" href="live.html?provider=demo-expected-move&amp;symbol=SPY">Open in Live Signals →</a>
                     </div>
 
                     <div class="signal-property">

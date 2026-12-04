@@ -1,0 +1,57 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "AAPL",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "AAPL-2026-11-24-0",
+   "at": "2026-11-24T13:05:00Z",
+   "author": "Demo desk, morning letter",
+   "title": "Morning letter: Options read cheap",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Dealer gamma is negative at this level, which tends to amplify moves. We will say so here if that changes.\n\nAcross the book this morning: GOOG and JNJ carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "side": "buy",
+   "contracts": [
+    "AAPL 2026-12-11 234 P"
+   ],
+   "symbols": [
+    "GOOG",
+    "JNJ"
+   ],
+   "label": "Risk on"
+  },
+  {
+   "id": "AAPL-2026-11-18-1",
+   "at": "2026-11-18T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks overpriced",
+   "text": "The market has paid more for the weekly options than our model will for 6 sessions in a row. The one-day expected move is close to what the last month delivered. Size accordingly.",
+   "side": "sell",
+   "contracts": [
+    "AAPL 2026-12-11 228 P"
+   ]
+  },
+  {
+   "id": "AAPL-2026-10-21-2",
+   "at": "2026-10-21T13:05:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks overpriced",
+   "text": "Our forecast volatility fell again and the market has not followed, so the front expiries read rich. The one-day expected move is close to what the last month delivered. Worth another look before Friday's expiry.",
+   "side": "sell",
+   "contracts": [
+    "AAPL 2026-12-18 230 P"
+   ]
+  },
+  {
+   "id": "AAPL-2026-09-28-3",
+   "at": "2026-09-28T13:05:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model above market",
+   "text": "Our price for the front-week calls has sat above the market for 5 sessions running. Liquidity is thin past the second expiry, so we would keep to the front two. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "AAPL 2026-12-18 234 P"
+   ]
+  }
+ ]
+}

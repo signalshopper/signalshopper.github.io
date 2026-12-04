@@ -1,5 +1,5 @@
 // One script for other sites: loading it registers <signal-top10>, <signal-heatmap>, <signal-profile>, <signal-zones>,
-// <signal-trades> and <signal-health>.
+// <signal-trades>, <signal-health>, <signal-moves> and <signal-notes>.
 //
 //   <script type="module" src="https://YOUR-SITE/src/embed.js"></script>
 //   <signal-top10 provider="acme"></signal-top10>
@@ -8,6 +8,8 @@
 //   <signal-zones provider="acme" symbol="SPY"></signal-zones>
 //   <signal-trades provider="acme" symbol="SPY"></signal-trades>
 //   <signal-health provider="acme" symbol="SPY"></signal-health>
+//   <signal-moves provider="acme" symbol="SPY"></signal-moves>
+//   <signal-notes provider="acme" symbol="SPY"></signal-notes>
 
 export { SignalTop10 } from './signal-top10.js';
 export { SignalHeatmap } from './signal-heatmap.js';
@@ -15,3 +17,5 @@ export { SignalProfile } from './signal-profile.js';
 export { SignalZones } from './signal-zones.js';
 export { SignalTrades } from './signal-trades.js';
 export { SignalHealth } from './signal-health.js';
+export { SignalMoves } from './signal-moves.js';
+export { SignalNotes } from './signal-notes.js';

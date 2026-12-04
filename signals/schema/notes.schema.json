@@ -1,0 +1,112 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "https://signalshopper.com/signals/schema/notes.schema.json",
+ "title": "Signal Shopper notes feed",
+ "description": "What a provider has written about one symbol, newest first: a read on its signal, a warning about its model, the day's letter. Notes are read only: the provider publishes them and stands behind them. Notes must be listed newest first and an \"id\" must not be used twice; a schema cannot express those, so Signal Shopper checks them when the feed loads.",
+ "type": "object",
+ "required": [
+  "format",
+  "symbol",
+  "notes"
+ ],
+ "properties": {
+  "format": {
+   "const": "signalshopper.notes/1"
+  },
+  "provider": {
+   "type": "string"
+  },
+  "symbol": {
+   "type": "string",
+   "minLength": 1
+  },
+  "asOf": {
+   "type": "string",
+   "format": "date-time"
+  },
+  "refreshSeconds": {
+   "type": "number",
+   "minimum": 5,
+   "description": "How often the feed changes, in seconds. The page reads it again after this long while it is on screen."
+  },
+  "notes": {
+   "type": "array",
+   "maxItems": 200,
+   "description": "Newest first. An empty list for a symbol nothing has been written on.",
+   "items": {
+    "type": "object",
+    "required": [
+     "at",
+     "text"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The provider's own name for the note. Not shown; no two notes in a feed share one."
+     },
+     "at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date"
+       },
+       {
+        "type": "string",
+        "format": "date-time"
+       }
+      ],
+      "description": "When the note was written: a date, or a date and time."
+     },
+     "author": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Who wrote it, as the reader should see it."
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A headline of a few words."
+     },
+     "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "The note, as plain text. Line breaks are kept; markup is shown as written, never run."
+     },
+     "side": {
+      "enum": [
+       "buy",
+       "sell"
+      ],
+      "description": "Which way the note leans. Leave it out for a note that leans neither way."
+     },
+     "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40,
+      "description": "A word or two the provider files the note under, such as \"Risk on\"."
+     },
+     "symbols": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "Other symbols the note names."
+     },
+     "contracts": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+       "type": "string",
+       "minLength": 1
+      },
+      "description": "Contracts the note names, as the reader should see them: \"SPY 2026-12-18 600 C\"."
+     }
+    }
+   }
+  }
+ }
+}

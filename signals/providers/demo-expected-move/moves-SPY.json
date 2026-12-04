@@ -1,0 +1,463 @@
+{
+ "format": "signalshopper.moves/1",
+ "provider": "demo-expected-move",
+ "symbol": "SPY",
+ "asOf": "2026-12-02T21:00:00Z",
+ "last": 590.42,
+ "meaning": "This demo provider's number is invented: a volatility forecast that lags the truth by a day and runs a little high on some symbols and a little low on others.",
+ "next": {
+  "date": "2026-12-03",
+  "expected": 5.67
+ },
+ "days": [
+  {
+   "date": "2026-07-30",
+   "close": 587.29
+  },
+  {
+   "date": "2026-07-31",
+   "close": 587.1,
+   "expected": 4.27
+  },
+  {
+   "date": "2026-08-03",
+   "close": 587.42,
+   "expected": 3.98
+  },
+  {
+   "date": "2026-08-04",
+   "close": 586.88,
+   "expected": 3.81
+  },
+  {
+   "date": "2026-08-05",
+   "close": 580.82,
+   "expected": 3.72
+  },
+  {
+   "date": "2026-08-06",
+   "close": 587.8,
+   "expected": 3.68
+  },
+  {
+   "date": "2026-08-07",
+   "close": 588.46,
+   "expected": 4.06
+  },
+  {
+   "date": "2026-08-10",
+   "close": 591.23,
+   "expected": 4.21
+  },
+  {
+   "date": "2026-08-11",
+   "close": 591.33,
+   "expected": 3.87
+  },
+  {
+   "date": "2026-08-12",
+   "close": 590.62,
+   "expected": 3.79
+  },
+  {
+   "date": "2026-08-13",
+   "close": 590.96,
+   "expected": 4.45
+  },
+  {
+   "date": "2026-08-14",
+   "close": 598.5,
+   "expected": 4.45
+  },
+  {
+   "date": "2026-08-17",
+   "close": 609.99,
+   "expected": 4.67
+  },
+  {
+   "date": "2026-08-18",
+   "close": 610.51,
+   "expected": 4.32
+  },
+  {
+   "date": "2026-08-19",
+   "close": 611.32,
+   "expected": 4.27
+  },
+  {
+   "date": "2026-08-20",
+   "close": 609.21,
+   "expected": 4.47
+  },
+  {
+   "date": "2026-08-21",
+   "close": 613.08,
+   "expected": 4.34
+  },
+  {
+   "date": "2026-08-24",
+   "close": 609.54,
+   "expected": 5.1
+  },
+  {
+   "date": "2026-08-25",
+   "close": 615.7,
+   "expected": 4.87
+  },
+  {
+   "date": "2026-08-26",
+   "close": 613.71,
+   "expected": 5.01
+  },
+  {
+   "date": "2026-08-27",
+   "close": 612.13,
+   "expected": 4.78
+  },
+  {
+   "date": "2026-08-28",
+   "close": 617.69,
+   "expected": 4.44
+  },
+  {
+   "date": "2026-08-31",
+   "close": 611.67,
+   "expected": 4.63
+  },
+  {
+   "date": "2026-09-01",
+   "close": 620.07,
+   "expected": 4.26
+  },
+  {
+   "date": "2026-09-02",
+   "close": 615.75,
+   "expected": 4.43
+  },
+  {
+   "date": "2026-09-03",
+   "close": 610.46,
+   "expected": 4.01
+  },
+  {
+   "date": "2026-09-04",
+   "close": 614.41,
+   "expected": 4.19
+  },
+  {
+   "date": "2026-09-07",
+   "close": 618.05,
+   "expected": 4.09
+  },
+  {
+   "date": "2026-09-08",
+   "close": 616.08,
+   "expected": 4.23
+  },
+  {
+   "date": "2026-09-09",
+   "close": 615.53,
+   "expected": 4.16
+  },
+  {
+   "date": "2026-09-10",
+   "close": 615.57,
+   "expected": 3.88
+  },
+  {
+   "date": "2026-09-11",
+   "close": 611.74,
+   "expected": 4.16
+  },
+  {
+   "date": "2026-09-14",
+   "close": 607.31,
+   "expected": 4.28
+  },
+  {
+   "date": "2026-09-15",
+   "close": 603.88,
+   "expected": 4.41
+  },
+  {
+   "date": "2026-09-16",
+   "close": 600.66,
+   "expected": 4.29
+  },
+  {
+   "date": "2026-09-17",
+   "close": 604.01,
+   "expected": 4.16
+  },
+  {
+   "date": "2026-09-18",
+   "close": 602.37,
+   "expected": 4.17
+  },
+  {
+   "date": "2026-09-21",
+   "close": 592.87,
+   "expected": 3.93
+  },
+  {
+   "date": "2026-09-22",
+   "close": 591.39,
+   "expected": 3.85
+  },
+  {
+   "date": "2026-09-23",
+   "close": 585.98,
+   "expected": 3.84
+  },
+  {
+   "date": "2026-09-24",
+   "close": 583.43,
+   "expected": 3.8
+  },
+  {
+   "date": "2026-09-25",
+   "close": 578.86,
+   "expected": 3.79
+  },
+  {
+   "date": "2026-09-28",
+   "close": 578.34,
+   "expected": 3.64
+  },
+  {
+   "date": "2026-09-29",
+   "close": 575.17,
+   "expected": 3.7
+  },
+  {
+   "date": "2026-09-30",
+   "close": 576.62,
+   "expected": 4.19
+  },
+  {
+   "date": "2026-10-01",
+   "close": 579.47,
+   "expected": 3.83
+  },
+  {
+   "date": "2026-10-02",
+   "close": 576.04,
+   "expected": 3.86
+  },
+  {
+   "date": "2026-10-05",
+   "close": 578.04,
+   "expected": 3.7
+  },
+  {
+   "date": "2026-10-06",
+   "close": 579.56,
+   "expected": 4.32
+  },
+  {
+   "date": "2026-10-07",
+   "close": 587.15,
+   "expected": 4.43
+  },
+  {
+   "date": "2026-10-08",
+   "close": 583.57,
+   "expected": 4.28
+  },
+  {
+   "date": "2026-10-09",
+   "close": 580.51,
+   "expected": 4.24
+  },
+  {
+   "date": "2026-10-12",
+   "close": 576.4,
+   "expected": 4.37
+  },
+  {
+   "date": "2026-10-13",
+   "close": 569.3,
+   "expected": 4.62
+  },
+  {
+   "date": "2026-10-14",
+   "close": 573.23,
+   "expected": 4.64
+  },
+  {
+   "date": "2026-10-15",
+   "close": 575.8,
+   "expected": 5.0
+  },
+  {
+   "date": "2026-10-16",
+   "close": 579.34,
+   "expected": 4.86
+  },
+  {
+   "date": "2026-10-19",
+   "close": 577.79,
+   "expected": 4.77
+  },
+  {
+   "date": "2026-10-20",
+   "close": 577.16,
+   "expected": 4.54
+  },
+  {
+   "date": "2026-10-21",
+   "close": 569.06,
+   "expected": 4.82
+  },
+  {
+   "date": "2026-10-22",
+   "close": 571.88,
+   "expected": 4.87
+  },
+  {
+   "date": "2026-10-23",
+   "close": 577.99,
+   "expected": 5.12
+  },
+  {
+   "date": "2026-10-26",
+   "close": 578.33,
+   "expected": 5.21
+  },
+  {
+   "date": "2026-10-27",
+   "close": 578.77,
+   "expected": 4.65
+  },
+  {
+   "date": "2026-10-28",
+   "close": 585.13,
+   "expected": 4.96
+  },
+  {
+   "date": "2026-10-29",
+   "close": 587.08,
+   "expected": 5.12
+  },
+  {
+   "date": "2026-10-30",
+   "close": 585.32,
+   "expected": 4.83
+  },
+  {
+   "date": "2026-11-02",
+   "close": 577.01,
+   "expected": 4.89
+  },
+  {
+   "date": "2026-11-03",
+   "close": 587.96,
+   "expected": 5.12
+  },
+  {
+   "date": "2026-11-04",
+   "close": 587.35,
+   "expected": 5.29
+  },
+  {
+   "date": "2026-11-05",
+   "close": 584.39,
+   "expected": 4.84
+  },
+  {
+   "date": "2026-11-06",
+   "close": 584.74,
+   "expected": 4.65
+  },
+  {
+   "date": "2026-11-09",
+   "close": 591.23,
+   "expected": 4.89
+  },
+  {
+   "date": "2026-11-10",
+   "close": 593.3,
+   "expected": 5.08
+  },
+  {
+   "date": "2026-11-11",
+   "close": 588.45,
+   "expected": 4.79
+  },
+  {
+   "date": "2026-11-12",
+   "close": 591.03,
+   "expected": 4.2
+  },
+  {
+   "date": "2026-11-13",
+   "close": 589.09,
+   "expected": 4.23
+  },
+  {
+   "date": "2026-11-16",
+   "close": 592.35,
+   "expected": 4.55
+  },
+  {
+   "date": "2026-11-17",
+   "close": 595.47,
+   "expected": 4.87
+  },
+  {
+   "date": "2026-11-18",
+   "close": 590.42,
+   "expected": 4.77
+  },
+  {
+   "date": "2026-11-19",
+   "close": 588.68,
+   "expected": 5.19
+  },
+  {
+   "date": "2026-11-20",
+   "close": 589.68,
+   "expected": 5.12
+  },
+  {
+   "date": "2026-11-23",
+   "close": 590.43,
+   "expected": 4.44
+  },
+  {
+   "date": "2026-11-24",
+   "close": 593.02,
+   "expected": 4.85
+  },
+  {
+   "date": "2026-11-25",
+   "close": 597.67,
+   "expected": 4.41
+  },
+  {
+   "date": "2026-11-26",
+   "close": 595.82,
+   "expected": 4.58
+  },
+  {
+   "date": "2026-11-27",
+   "close": 594.34,
+   "expected": 4.72
+  },
+  {
+   "date": "2026-11-30",
+   "close": 584.38,
+   "expected": 4.81
+  },
+  {
+   "date": "2026-12-01",
+   "close": 595.0,
+   "expected": 5.35
+  },
+  {
+   "date": "2026-12-02",
+   "close": 590.42,
+   "expected": 5.74
+  }
+ ]
+}

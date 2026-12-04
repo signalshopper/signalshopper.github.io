@@ -1,0 +1,44 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "KO",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "KO-2026-11-16-0",
+   "at": "2026-11-16T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Quiet",
+   "text": "A quiet tape. The heat map is close to flat and neither list carries this symbol. The back-test on this symbol is flat over the last quarter. Worth another look before Friday's expiry."
+  },
+  {
+   "id": "KO-2026-11-03-1",
+   "at": "2026-11-03T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model error rising",
+   "text": "Model error on this symbol crept up this week. We would lean on these prices less until it settles. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly."
+  },
+  {
+   "id": "KO-2026-10-21-2",
+   "at": "2026-10-21T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks underpriced",
+   "text": "Our price for the front-week calls has sat above the market for 4 sessions running. The one-day expected move is close to what the last month delivered. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "KO 2026-12-11 64 C"
+   ]
+  },
+  {
+   "id": "KO-2026-09-17-3",
+   "at": "2026-09-17T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Front week looks overpriced",
+   "text": "Our forecast volatility fell again and the market has not followed, so the front expiries read rich. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly.",
+   "side": "sell",
+   "contracts": [
+    "KO 2026-12-04 64 C"
+   ]
+  }
+ ]
+}

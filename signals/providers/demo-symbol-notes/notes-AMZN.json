@@ -1,0 +1,30 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "AMZN",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "AMZN-2026-11-10-0",
+   "at": "2026-11-10T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Options read rich",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 4 sessions. The back-test on this symbol is behind over the last quarter. No change to our view from the last note.",
+   "side": "sell",
+   "contracts": [
+    "AMZN 2026-12-04 216 P"
+   ]
+  },
+  {
+   "id": "AMZN-2026-10-02-1",
+   "at": "2026-10-02T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Model above market",
+   "text": "Implied volatility came in again while our forecast held, so the options read cheap on our numbers. Dealer gamma is negative at this level, which tends to amplify moves. Worth another look before Friday's expiry.",
+   "side": "buy",
+   "contracts": [
+    "AMZN 2026-12-11 220 C"
+   ]
+  }
+ ]
+}

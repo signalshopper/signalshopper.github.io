@@ -7,11 +7,15 @@ export const PROFILE_FORMAT = 'signalshopper.profile/1';
 export const ZONES_FORMAT = 'signalshopper.zones/1';
 export const TRADES_FORMAT = 'signalshopper.trades/1';
 export const HEALTH_FORMAT = 'signalshopper.health/1';
+export const NOTES_FORMAT = 'signalshopper.notes/1';
+export const MOVES_FORMAT = 'signalshopper.moves/1';
 export const PROVIDERS_FORMAT = 'signalshopper.providers/1';
 export const MANIFEST_FORMAT = 'signalshopper.provider/1';
 export const MIN_REFRESH_SECONDS = 5;
 
-const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6 };
+const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6, notes: 200, noteText: 4000, noteLabel: 40, mentions: 20 };
+/** The most notes one notes feed may hold. */
+export const NOTES_MAX = LIMITS.notes;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -453,6 +457,216 @@ export function formatMeasure(value, format = 'number', unit = '') {
   return `${text}${unit ? ` ${unit}` : ''}`;
 }
 
+/**
+ * Notes are what a provider has written about one symbol: dated remarks from its desk, newest first. They are
+ * read only here. A note can lean to a side, carry a short label, and name the other symbols and the contracts it mentions.
+ * A symbol nothing has been written on sends an empty list.
+ */
+export function validateNotes(feed) {
+  const errors = [];
+  if (!isObj(feed)) return ['The feed is not a JSON object.'];
+  if (feed.format !== NOTES_FORMAT) errors.push(`"format" must be "${NOTES_FORMAT}".`);
+  if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
+  if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
+  if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
+    errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
+  }
+  if (!Array.isArray(feed.notes)) return [...errors, '"notes" must be a list. Send an empty one for a symbol nothing has been written on.'];
+  if (feed.notes.length > LIMITS.notes) errors.push(`"notes" has more than ${LIMITS.notes} entries.`);
+  const ids = new Set();
+  let before = Infinity;
+  feed.notes.slice(0, LIMITS.notes).some((note, i) => {
+    const at = `notes[${i}]`;
+    if (!isObj(note)) return errors.push(`${at} is not an object.`);
+    if (!isTime(note.at)) return errors.push(`${at}.at must be a date, or a date and time, such as "2026-12-02" or "2026-12-02T20:45:00Z".`);
+    if (Date.parse(note.at) > before) return errors.push(`${at}.at must not be later than the note before it: list notes newest first.`);
+    before = Date.parse(note.at);
+    if (!isStr(note.text)) return errors.push(`${at}.text is missing.`);
+    if (note.text.length > LIMITS.noteText) return errors.push(`${at}.text is longer than ${LIMITS.noteText} characters.`);
+    for (const key of ['author', 'title', 'label']) {
+      if (note[key] !== undefined && !isStr(note[key])) return errors.push(`${at}.${key} must be text.`);
+    }
+    if (isStr(note.label) && note.label.length > LIMITS.noteLabel) return errors.push(`${at}.label is longer than ${LIMITS.noteLabel} characters: it is a word or two, such as "Risk on".`);
+    if (note.id !== undefined) {
+      if (!isStr(note.id)) return errors.push(`${at}.id must be text.`);
+      if (ids.has(note.id)) return errors.push(`${at}.id "${note.id}" is used twice.`);
+      ids.add(note.id);
+    }
+    if (note.side !== undefined && note.side !== 'buy' && note.side !== 'sell') return errors.push(`${at}.side must be "buy" or "sell". Leave it out for a note that leans neither way.`);
+    for (const key of ['symbols', 'contracts']) {
+      if (note[key] === undefined) continue;
+      if (!Array.isArray(note[key]) || !note[key].every(isStr)) return errors.push(`${at}.${key} must be a list of text.`);
+      if (note[key].length > LIMITS.mentions) return errors.push(`${at}.${key} has more than ${LIMITS.mentions} entries.`);
+    }
+    return false;
+  });
+  return errors;
+}
+
+/** When a note was written, as a time. A plain date counts from the start of that day, UTC. */
+export function noteTime(note) {
+  return Date.parse(note.at);
+}
+
+/** How many notes were written after a time. Notes are newest first, so these are the first ones in the list. */
+export function notesSince(notes, time) {
+  return isNum(time) ? notes.filter((note) => noteTime(note) > time).length : 0;
+}
+
+/**
+ * How long ago a time was, in days counted on the calendar (UTC): "today", "yesterday", "3 days ago",
+ * "5 weeks ago", "4 months ago". Empty for a time that is not in the past of `now` or not a time at all.
+ */
+export function agoText(then, now) {
+  if (!isNum(then) || !isNum(now)) return '';
+  const days = Math.floor(now / 86400000) - Math.floor(then / 86400000);
+  if (days < 0) return '';
+  if (days === 0) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 14) return `${days} days ago`;
+  if (days < 61) return `${Math.floor(days / 7)} weeks ago`;
+  if (days < 730) return `${Math.floor(days / 30.44)} months ago`;
+  return `${Math.floor(days / 365.25)} years ago`;
+}
+
+/**
+ * A symbol's notes in a few numbers: how many, how many in the 30 days up to `now` (days counted on the
+ * calendar in UTC, as agoText counts them), how many of those lean
+ * each way, and which way the newest note that leans at all leans (null when none does).
+ */
+export function notesSummary(notes, now) {
+  const today = Math.floor(now / 86400000);
+  const recent = notes.filter((note) => { const days = today - Math.floor(noteTime(note) / 86400000); return days >= 0 && days <= 30; });
+  const leaning = notes.find((note) => note.side);
+  return {
+    count: notes.length,
+    recent: recent.length,
+    buy: recent.filter((note) => note.side === 'buy').length,
+    sell: recent.filter((note) => note.side === 'sell').length,
+    lean: leaning ? leaning.side : null,
+  };
+}
+
+/** Trading days in a year, for turning a one-day move into a yearly rate. */
+export const TRADING_DAYS = 252;
+
+/**
+ * Moves are a provider's one-day expected move for one symbol: one standard deviation of the coming session's
+ * close-to-close move, in the symbol's own price units, with the daily closes behind it and the expected move
+ * it gave for each of those days. The page sets what was expected against what happened.
+ */
+export function validateMoves(feed) {
+  const errors = [];
+  if (!isObj(feed)) return ['The feed is not a JSON object.'];
+  if (feed.format !== MOVES_FORMAT) errors.push(`"format" must be "${MOVES_FORMAT}".`);
+  if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
+  if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
+  if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
+    errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
+  }
+  if (feed.meaning !== undefined && !isStr(feed.meaning)) errors.push('"meaning" must be text.');
+  if (feed.last !== undefined && !(isNum(feed.last) && feed.last > 0)) errors.push('"last" must be a number above zero.');
+  const days = feed.days;
+  if (!Array.isArray(days) || days.length === 0) return [...errors, '"days" must be a non-empty list.'];
+  if (days.length > LIMITS.bars) errors.push(`"days" has more than ${LIMITS.bars} entries.`);
+  let before = '';
+  let expected = 0;
+  days.slice(0, LIMITS.bars).some((one, i) => {
+    const at = `days[${i}]`;
+    if (!isObj(one)) return errors.push(`${at} is not an object.`);
+    if (!(isStr(one.date) && ISO_DATE.test(one.date))) return errors.push(`${at}.date must look like "2026-12-01".`);
+    if (one.date <= before) return errors.push(`${at}.date must be later than the one before it.`);
+    before = one.date;
+    if (!(isNum(one.close) && one.close > 0)) return errors.push(`${at}.close must be a number above zero.`);
+    if (one.expected !== undefined) {
+      if (!(isNum(one.expected) && one.expected > 0)) return errors.push(`${at}.expected must be a number above zero: the size of the move, without a sign.`);
+      expected += 1;
+    }
+    return false;
+  });
+  if (feed.next !== undefined) {
+    const next = feed.next;
+    if (!isObj(next) || !(isNum(next.expected) && next.expected > 0)) errors.push('"next" must give "expected", a number above zero.');
+    else {
+      expected += 1;
+      if (next.date !== undefined && !(isStr(next.date) && ISO_DATE.test(next.date))) errors.push('"next".date must look like "2026-12-04".');
+      else if (next.date !== undefined && before && next.date <= before) errors.push('"next".date must be later than the newest day.');
+    }
+  }
+  if (!errors.length && !expected) errors.push('The feed gives no expected move: set "next".expected, or "expected" on the days.');
+  return errors;
+}
+
+/**
+ * Each day of a moves feed after its first, with what the price did that day (its close less the close before)
+ * and whether that stayed inside the move expected for it. A move the same size as the expected one is inside.
+ * `expected` and `inside` are null on a day the provider gave no expected move for.
+ */
+export function movesDays(feed) {
+  return feed.days.slice(1).map((one, i) => {
+    const previous = feed.days[i].close;
+    const move = one.close - previous;
+    const expected = isNum(one.expected) ? one.expected : null;
+    return { date: one.date, close: one.close, previous, move, expected, inside: expected === null ? null : Math.abs(move) <= expected };
+  });
+}
+
+/** Of the newest `count` days that had an expected move (all of them when no count is given), how many stayed inside it. */
+export function movesRecord(days, count) {
+  const judged = days.filter((one) => one.inside !== null);
+  const taken = count ? judged.slice(-count) : judged;
+  return { judged: taken.length, inside: taken.filter((one) => one.inside).length };
+}
+
+/**
+ * What an expected move is in this format: one standard deviation of the session's close-to-close move.
+ * A move that size or smaller comes on this share of days when the moves follow the normal curve.
+ */
+export const ONE_SIGMA_SHARE = 0.6827;
+
+/**
+ * Whether a record (from movesRecord) is what one standard deviation should give. The share of days inside is
+ * set against 68.27%, give or take two standard errors for that many days. "narrow" means the price left the
+ * expected move more often than that allows, so the number runs small; "wide" means less often, so it runs
+ * large; "in line" is anything between. Null with fewer than 20 days to judge, which is too few to say.
+ */
+export function movesVerdict(record) {
+  if (!record || !(record.judged >= 20)) return null;
+  const share = record.inside / record.judged;
+  const error = Math.sqrt((ONE_SIGMA_SHARE * (1 - ONE_SIGMA_SHARE)) / record.judged);
+  const low = ONE_SIGMA_SHARE - 2 * error;
+  const high = ONE_SIGMA_SHARE + 2 * error;
+  return { share, low, high, verdict: share < low ? 'narrow' : share > high ? 'wide' : 'in line' };
+}
+
+/**
+ * The coming session: the expected move, the price it starts from, the range that gives and the move as a
+ * share of the price. Null when the feed gives no "next".
+ */
+export function movesNext(feed) {
+  if (!isObj(feed.next) || !isNum(feed.next.expected)) return null;
+  const last = isNum(feed.last) ? feed.last : feed.days[feed.days.length - 1].close;
+  const expected = feed.next.expected;
+  return { date: feed.next.date || null, expected, last, low: last - expected, high: last + expected, share: expected / last };
+}
+
+/** A one-day move as a yearly rate: its share of the price, times the square root of the trading days in a year. */
+export function yearlyRate(move, price) {
+  return isNum(move) && isNum(price) && price > 0 ? (move / price) * Math.sqrt(TRADING_DAYS) : null;
+}
+
+/**
+ * Realized volatility as a yearly rate, from daily closes: the root of the mean squared daily log return over
+ * the newest `window` days, times the square root of the trading days in a year. Null with fewer than five days to go on.
+ */
+export function realizedVolatility(closes, window = 20) {
+  const returns = [];
+  for (let i = 1; i < closes.length; i += 1) returns.push(Math.log(closes[i] / closes[i - 1]));
+  const taken = returns.slice(-window);
+  if (taken.length < 5) return null;
+  return Math.sqrt(taken.reduce((sum, r) => sum + r * r, 0) / taken.length) * Math.sqrt(TRADING_DAYS);
+}
+
 /** The value of a profile at any level, read off the straight line between the two points around it. */
 export function profileValueAt(points, level) {
   if (!points.length || level < points[0].level || level > points[points.length - 1].level) return null;
@@ -465,8 +679,8 @@ export function profileValueAt(points, level) {
 }
 
 /** The feed addresses a provider can give, and the ones served one symbol at a time. */
-export const FEED_KEYS = ['ranked', 'grid', 'profile', 'zones', 'trades', 'health'];
-export const SYMBOL_KEYS = ['grid', 'profile', 'zones', 'trades', 'health'];
+export const FEED_KEYS = ['ranked', 'grid', 'profile', 'zones', 'trades', 'health', 'moves', 'notes'];
+export const SYMBOL_KEYS = ['grid', 'profile', 'zones', 'trades', 'health', 'moves', 'notes'];
 
 export function validateProviders(list) {
   const errors = [];
@@ -590,6 +804,12 @@ export const loadTrades = (template, symbol, base) =>
 export const loadHealth = (template, symbol, base) =>
   loadChecked(fillTemplate(template, { symbol }, base), validateHealth, 'health');
 
+export const loadMoves = (template, symbol, base) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateMoves, 'moves');
+
+export const loadNotes = (template, symbol, base) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateNotes, 'notes');
+
 /** The format, the check and the loader of each feed that is served one symbol at a time. */
 export const SYMBOL_FEEDS = {
   grid: { format: GRID_FORMAT, validate: validateGrid, load: loadGrid },
@@ -597,6 +817,8 @@ export const SYMBOL_FEEDS = {
   zones: { format: ZONES_FORMAT, validate: validateZones, load: loadZones },
   trades: { format: TRADES_FORMAT, validate: validateTrades, load: loadTrades },
   health: { format: HEALTH_FORMAT, validate: validateHealth, load: loadHealth },
+  moves: { format: MOVES_FORMAT, validate: validateMoves, load: loadMoves },
+  notes: { format: NOTES_FORMAT, validate: validateNotes, load: loadNotes },
 };
 
 /** Load a provider list and return its providers with `base` set to the list's own address. */

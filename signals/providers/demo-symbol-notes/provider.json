@@ -1,0 +1,31 @@
+{
+ "format": "signalshopper.provider/1",
+ "name": "Demo symbol notes (made-up notes)",
+ "kind": "Symbol notes",
+ "description": "What a provider's desk has written about each symbol, newest first: dated notes that can lean to buying or selling and name the contracts and the other symbols they mention. Read only. Every note here was put together from stock phrases by a random number generator: nobody wrote them about a real market.",
+ "notes": "notes-{symbol}.json",
+ "ranked": "ranked-{side}.json",
+ "symbols": [
+  "SPY",
+  "SPX",
+  "NDX",
+  "GLD",
+  "AAPL",
+  "AMZN",
+  "GOOG",
+  "NVDA",
+  "TSLA",
+  "AMD",
+  "KO",
+  "JNJ",
+  "XOM",
+  "T",
+  "HD",
+  "PG",
+  "COST",
+  "V",
+  "BAC",
+  "DIS",
+  "BTC"
+ ]
+}
