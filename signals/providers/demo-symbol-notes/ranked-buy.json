@@ -1,0 +1,72 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-symbol-notes",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Leans to buying",
+ "meaning": "the newest note with a view on the symbol leans to buying",
+ "valueName": "notes",
+ "valueFormat": "number",
+ "items": [
+  {
+   "symbol": "NVDA",
+   "edge": 13,
+   "note": "Nov 18: Front week looks underpriced",
+   "asOf": "2026-11-18T13:05:00Z"
+  },
+  {
+   "symbol": "SPX",
+   "edge": 12,
+   "note": "Dec 2: Morning letter: Model above market",
+   "asOf": "2026-12-02T20:45:00Z"
+  },
+  {
+   "symbol": "COST",
+   "edge": 5,
+   "note": "Nov 26: Morning letter: Model above market",
+   "asOf": "2026-11-26T14:40:00Z"
+  },
+  {
+   "symbol": "XOM",
+   "edge": 4,
+   "note": "Dec 1: Morning letter: Front week looks underpriced",
+   "asOf": "2026-12-01T20:45:00Z"
+  },
+  {
+   "symbol": "AMD",
+   "edge": 4,
+   "note": "Nov 24: Front week looks underpriced",
+   "asOf": "2026-11-24T14:40:00Z"
+  },
+  {
+   "symbol": "AAPL",
+   "edge": 4,
+   "note": "Nov 24: Morning letter: Options read cheap",
+   "asOf": "2026-11-24T13:05:00Z"
+  },
+  {
+   "symbol": "KO",
+   "edge": 4,
+   "note": "Oct 21: Front week looks underpriced",
+   "asOf": "2026-10-21T14:40:00Z"
+  },
+  {
+   "symbol": "GOOG",
+   "edge": 2,
+   "note": "Nov 19: Model above market",
+   "asOf": "2026-11-19T14:40:00Z"
+  },
+  {
+   "symbol": "BAC",
+   "edge": 1,
+   "note": "Nov 30: Model above market",
+   "asOf": "2026-11-30T20:45:00Z"
+  },
+  {
+   "symbol": "BTC",
+   "edge": 1,
+   "note": "Nov 27: Model above market",
+   "asOf": "2026-11-27T14:40:00Z"
+  }
+ ]
+}

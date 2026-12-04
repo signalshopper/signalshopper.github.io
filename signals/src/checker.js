@@ -1,7 +1,7 @@
 // The feed checker: the same validation the live page runs, pointed at an address the reader gives.
 // Used by the Provider API reference and by the "Host your signals" page.
 
-import { validateRanked, validateGrid, validateProfile, validateZones, validateTrades, validateHealth, validateManifest, validateProviders, resolveTemplate, fillTemplate, SYMBOL_KEYS, SYMBOL_FEEDS } from './feed.js';
+import { validateRanked, validateGrid, validateProfile, validateZones, validateTrades, validateHealth, validateMoves, validateNotes, validateManifest, validateProviders, resolveTemplate, fillTemplate, SYMBOL_KEYS, SYMBOL_FEEDS } from './feed.js';
 
 const KINDS = {
   'signalshopper.provider/1': ['provider description', validateManifest],
@@ -11,6 +11,8 @@ const KINDS = {
   'signalshopper.zones/1': ['zones', validateZones],
   'signalshopper.trades/1': ['trades', validateTrades],
   'signalshopper.health/1': ['health', validateHealth],
+  'signalshopper.moves/1': ['moves', validateMoves],
+  'signalshopper.notes/1': ['notes', validateNotes],
   'signalshopper.providers/1': ['provider list', validateProviders],
 };
 

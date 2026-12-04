@@ -1,0 +1,19 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "BAC",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "BAC-2026-11-30-0",
+   "at": "2026-11-30T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model above market",
+   "text": "Our price for the front-week calls has sat above the market for 5 sessions running. The back-test on this symbol is behind over the last quarter. Size accordingly.",
+   "side": "buy",
+   "contracts": [
+    "BAC 2026-12-11 49 C"
+   ]
+  }
+ ]
+}

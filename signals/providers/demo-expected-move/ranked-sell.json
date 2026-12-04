@@ -1,0 +1,62 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-expected-move",
+ "side": "sell",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Expecting less",
+ "meaning": "the expected move is smaller than the last 20 days",
+ "valueName": "over realized",
+ "valueFormat": "percent",
+ "items": [
+  {
+   "symbol": "AMZN",
+   "edge": -0.3546,
+   "note": "27.4% a year expected, 42.4% realized"
+  },
+  {
+   "symbol": "T",
+   "edge": -0.1686,
+   "note": "34.2% a year expected, 41.1% realized"
+  },
+  {
+   "symbol": "SPX",
+   "edge": -0.1254,
+   "note": "13.3% a year expected, 15.2% realized"
+  },
+  {
+   "symbol": "BTC",
+   "edge": -0.1072,
+   "note": "56.6% a year expected, 63.4% realized"
+  },
+  {
+   "symbol": "XOM",
+   "edge": -0.0895,
+   "note": "25.2% a year expected, 27.6% realized"
+  },
+  {
+   "symbol": "GOOG",
+   "edge": -0.0611,
+   "note": "41.1% a year expected, 43.8% realized"
+  },
+  {
+   "symbol": "JNJ",
+   "edge": -0.0584,
+   "note": "21.0% a year expected, 22.3% realized"
+  },
+  {
+   "symbol": "V",
+   "edge": -0.0445,
+   "note": "22.9% a year expected, 24.0% realized"
+  },
+  {
+   "symbol": "BAC",
+   "edge": -0.0425,
+   "note": "23.7% a year expected, 24.8% realized"
+  },
+  {
+   "symbol": "GLD",
+   "edge": -0.0287,
+   "note": "13.3% a year expected, 13.7% realized"
+  }
+ ]
+}

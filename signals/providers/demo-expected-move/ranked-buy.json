@@ -1,0 +1,62 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-expected-move",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Expecting more",
+ "meaning": "the expected move is larger than the last 20 days",
+ "valueName": "over realized",
+ "valueFormat": "percent",
+ "items": [
+  {
+   "symbol": "NDX",
+   "edge": 0.3028,
+   "note": "21.0% a year expected, 16.2% realized"
+  },
+  {
+   "symbol": "KO",
+   "edge": 0.2581,
+   "note": "32.3% a year expected, 25.7% realized"
+  },
+  {
+   "symbol": "SPY",
+   "edge": 0.2574,
+   "note": "15.2% a year expected, 12.1% realized"
+  },
+  {
+   "symbol": "DIS",
+   "edge": 0.2478,
+   "note": "34.4% a year expected, 27.5% realized"
+  },
+  {
+   "symbol": "PG",
+   "edge": 0.2305,
+   "note": "22.3% a year expected, 18.1% realized"
+  },
+  {
+   "symbol": "COST",
+   "edge": 0.2284,
+   "note": "24.3% a year expected, 19.8% realized"
+  },
+  {
+   "symbol": "AMD",
+   "edge": 0.2254,
+   "note": "24.6% a year expected, 20.1% realized"
+  },
+  {
+   "symbol": "TSLA",
+   "edge": 0.208,
+   "note": "41.7% a year expected, 34.5% realized"
+  },
+  {
+   "symbol": "AAPL",
+   "edge": 0.047,
+   "note": "38.6% a year expected, 36.9% realized"
+  },
+  {
+   "symbol": "HD",
+   "edge": 0.0141,
+   "note": "17.1% a year expected, 16.9% realized"
+  }
+ ]
+}

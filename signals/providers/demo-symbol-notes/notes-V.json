@@ -1,0 +1,19 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "V",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "V-2026-10-19-0",
+   "at": "2026-10-19T13:05:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model below market",
+   "text": "The market has paid more for the weekly options than our model will for 3 sessions in a row. The back-test on this symbol is flat over the last quarter. Worth another look before Friday's expiry.",
+   "side": "sell",
+   "contracts": [
+    "V 2026-12-18 312 C"
+   ]
+  }
+ ]
+}

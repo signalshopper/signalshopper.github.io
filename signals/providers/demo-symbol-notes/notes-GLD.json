@@ -1,0 +1,66 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "GLD",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "GLD-2026-11-30-0",
+   "at": "2026-11-30T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks overpriced",
+   "text": "The market has paid more for the weekly options than our model will for 6 sessions in a row. The one-day expected move is close to what the last month delivered. Size accordingly.",
+   "side": "sell",
+   "contracts": [
+    "GLD 2026-12-18 264 C"
+   ]
+  },
+  {
+   "id": "GLD-2026-11-26-1",
+   "at": "2026-11-26T13:05:00Z",
+   "author": "Demo desk",
+   "title": "Model above market",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. The one-day expected move is close to what the last month delivered. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "GLD 2026-12-04 273 P"
+   ]
+  },
+  {
+   "id": "GLD-2026-11-24-2",
+   "at": "2026-11-24T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Nothing to do",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. Liquidity is thin past the second expiry, so we would keep to the front two. Worth another look before Friday's expiry."
+  },
+  {
+   "id": "GLD-2026-10-22-3",
+   "at": "2026-10-22T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model error rising",
+   "text": "A quiet tape. The heat map is close to flat and neither list carries this symbol. Liquidity is thin past the second expiry, so we would keep to the front two. Worth another look before Friday's expiry."
+  },
+  {
+   "id": "GLD-2026-10-06-4",
+   "at": "2026-10-06T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Options read rich",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 3 sessions. Dealer gamma is negative at this level, which tends to amplify moves. No change to our view from the last note.",
+   "side": "sell",
+   "contracts": [
+    "GLD 2026-12-11 267 P"
+   ]
+  },
+  {
+   "id": "GLD-2026-09-01-5",
+   "at": "2026-09-01T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model below market",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 4 sessions. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly.",
+   "side": "sell",
+   "contracts": [
+    "GLD 2026-12-18 264 P"
+   ]
+  }
+ ]
+}

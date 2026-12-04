@@ -1,0 +1,44 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "AMD",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "AMD-2026-11-24-0",
+   "at": "2026-11-24T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Front week looks underpriced",
+   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. The back-test on this symbol is ahead over the last quarter. We will say so here if that changes.",
+   "side": "buy",
+   "contracts": [
+    "AMD 2026-12-18 144 P"
+   ]
+  },
+  {
+   "id": "AMD-2026-11-13-1",
+   "at": "2026-11-13T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Quiet",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. Liquidity is thin past the second expiry, so we would keep to the front two. No change to our view from the last note."
+  },
+  {
+   "id": "AMD-2026-10-30-2",
+   "at": "2026-10-30T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Quiet",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. Dealer gamma is positive at this level, which tends to damp moves. No change to our view from the last note."
+  },
+  {
+   "id": "AMD-2026-08-31-3",
+   "at": "2026-08-31T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Model above market",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Liquidity is thin past the second expiry, so we would keep to the front two. Worth another look before Friday's expiry.",
+   "side": "buy",
+   "contracts": [
+    "AMD 2026-12-04 143 P"
+   ]
+  }
+ ]
+}

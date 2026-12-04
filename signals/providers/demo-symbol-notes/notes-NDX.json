@@ -1,0 +1,134 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "NDX",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "NDX-2026-12-02-0",
+   "at": "2026-12-02T13:05:00Z",
+   "author": "Demo desk, morning letter",
+   "title": "Morning letter: Options read rich",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 6 sessions. Dealer gamma is negative at this level, which tends to amplify moves. We will say so here if that changes.\n\nAcross the book this morning: XOM and NVDA carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "side": "sell",
+   "contracts": [
+    "NDX 2026-12-18 21500 C"
+   ],
+   "symbols": [
+    "XOM",
+    "NVDA"
+   ],
+   "label": "Risk off"
+  },
+  {
+   "id": "NDX-2026-12-01-1",
+   "at": "2026-12-01T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Front week looks underpriced",
+   "text": "Implied volatility came in again while our forecast held, so the options read cheap on our numbers. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly.",
+   "side": "buy",
+   "contracts": [
+    "NDX 2026-12-18 21930 C"
+   ]
+  },
+  {
+   "id": "NDX-2026-11-06-2",
+   "at": "2026-11-06T13:05:00Z",
+   "author": "Demo desk, morning letter",
+   "title": "Morning letter: Model error rising",
+   "text": "A quiet tape. The heat map is close to flat and neither list carries this symbol. Liquidity is thin past the second expiry, so we would keep to the front two. No change to our view from the last note.\n\nAcross the book this morning: COST and PG carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "symbols": [
+    "COST",
+    "PG"
+   ],
+   "label": "Risk off"
+  },
+  {
+   "id": "NDX-2026-11-03-3",
+   "at": "2026-11-03T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Model error rising",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. Dealer gamma is positive at this level, which tends to damp moves. We will say so here if that changes."
+  },
+  {
+   "id": "NDX-2026-10-26-4",
+   "at": "2026-10-26T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Nothing to do",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. Liquidity is thin past the second expiry, so we would keep to the front two. No change to our view from the last note."
+  },
+  {
+   "id": "NDX-2026-10-20-5",
+   "at": "2026-10-20T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model above market",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Liquidity is thin past the second expiry, so we would keep to the front two. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "NDX 2026-12-11 21930 C"
+   ]
+  },
+  {
+   "id": "NDX-2026-10-19-6",
+   "at": "2026-10-19T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks underpriced",
+   "text": "Implied volatility came in again while our forecast held, so the options read cheap on our numbers. The one-day expected move is close to what the last month delivered. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "NDX 2026-12-18 21715 P"
+   ]
+  },
+  {
+   "id": "NDX-2026-10-13-7",
+   "at": "2026-10-13T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks underpriced",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Dealer gamma is positive at this level, which tends to damp moves. Worth another look before Friday's expiry.",
+   "side": "buy",
+   "contracts": [
+    "NDX 2026-12-04 21715 P"
+   ]
+  },
+  {
+   "id": "NDX-2026-10-08-8",
+   "at": "2026-10-08T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Model below market",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 6 sessions. The one-day expected move is close to what the last month delivered. Size accordingly.",
+   "side": "sell",
+   "contracts": [
+    "NDX 2026-12-11 21500 C"
+   ]
+  },
+  {
+   "id": "NDX-2026-09-23-9",
+   "at": "2026-09-23T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model error rising",
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. The one-day expected move is close to what the last month delivered. We will say so here if that changes."
+  },
+  {
+   "id": "NDX-2026-09-22-10",
+   "at": "2026-09-22T13:05:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks underpriced",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Liquidity is thin past the second expiry, so we would keep to the front two. We will say so here if that changes.",
+   "side": "buy",
+   "contracts": [
+    "NDX 2026-12-11 21715 C"
+   ]
+  },
+  {
+   "id": "NDX-2026-09-02-11",
+   "at": "2026-09-02T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Model above market",
+   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. The back-test on this symbol is flat over the last quarter. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "NDX 2026-12-04 21500 P"
+   ]
+  }
+ ]
+}

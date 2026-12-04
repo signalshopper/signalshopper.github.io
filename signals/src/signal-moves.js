@@ -1,0 +1,405 @@
+// <signal-moves provider="acme" symbol="SPY"></signal-moves>
+// Draws a provider's moves feed: its one-day expected move for one symbol, set against what the price did.
+// The line above the chart gives the coming session: the expected move, the range it makes around the last
+// price, and how often the close has stayed inside it. The chart is one bar a day for what the price did,
+// over the band that was expected for that day: grey where the close stayed inside, red where it broke out.
+//   compact   a small version for a card: no frame, no title, a shorter chart, no table
+
+import { loadMoves, movesDays, movesRecord, movesNext, movesVerdict, ONE_SIGMA_SHARE, yearlyRate, realizedVolatility, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { resolveSource } from './source.js';
+import { BASE_CSS, el, errorBlock } from './styles.js';
+import { svg, px, ticks, monthText, stamper } from './chart.js';
+
+const CSS = `
+${BASE_CSS}
+.read { font-size: 13px; min-height: 20px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.read b { font-weight: 600; }
+.read .big { font-size: 17px; font-weight: 650; }
+.out { color: var(--_sell); }
+.why { color: var(--_muted); }
+.chart { border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
+.chart:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; font-variant-numeric: tabular-nums; }
+.axis text { fill: var(--_muted); font-size: 11px; }
+.axis line { stroke: var(--_line); }
+.axis .zero { stroke: var(--_muted); }
+.band { fill: rgba(var(--_buy-rgb), 0.13); }
+.edge { fill: none; stroke: var(--_muted); stroke-width: 1; stroke-dasharray: 4 3; }
+.next { fill: rgba(var(--_buy-rgb), 0.13); stroke: var(--_focus); stroke-width: 1.5; }
+.axis .next-text { fill: var(--_text); font-weight: 600; }
+.bar.in { fill: var(--_muted); opacity: 0.75; }
+.bar.out { fill: var(--_sell); }
+.bar.plain { fill: var(--_muted); opacity: 0.4; }
+.guide { stroke: var(--_focus); stroke-width: 1; }
+.tablewrap { margin-top: 12px; overflow-x: auto; }
+table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; width: 100%; max-width: 520px; }
+caption { text-align: left; color: var(--_muted); font-size: 12px; padding-bottom: 4px; }
+th, td { text-align: right; padding: 3px 0 3px 16px; border-top: 1px solid var(--_line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+tbody th { font-weight: 500; }
+thead th { border-top: 0; color: var(--_muted); font-weight: 500; font-size: 12px; white-space: normal; vertical-align: bottom; }
+.meaning { color: var(--_muted); font-size: 12px; margin: 10px 0 0; max-width: 78ch; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; background: var(--_muted); opacity: 0.75; }
+.swatch.out { background: var(--_sell); opacity: 1; }
+.swatch.band { background: rgba(var(--_buy-rgb), 0.3); opacity: 1; outline: 1px dashed var(--_muted); }
+.foot { margin-top: 8px; }
+@media (max-width: 640px) {
+  :host(:not([compact])) { padding: 12px 12px; }
+  th, td { padding-left: 10px; }
+}
+:host([compact]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
+:host([compact]) .head, :host([compact]) .tablewrap, :host([compact]) .foot, :host([compact]) .meaning { display: none; }
+:host([compact]) .read { font-size: 12px; line-height: 1.4; min-height: 34px; margin-bottom: 2px; }
+:host([compact]) .read .big { font-size: 14px; }
+`;
+
+/** A price or a move in the symbol's own units: two decimals for small prices, fewer for large ones. */
+function amount(value) {
+  const size = Math.abs(value);
+  const digits = size >= 10000 ? 0 : size >= 1000 ? 1 : 2;
+  return size.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+const signed = (value) => `${value > 0 ? '+' : value < 0 ? '-' : ''}${amount(value)}`;
+// An axis value: whole numbers are written without decimals.
+const tickText = (value) => (value === 0 ? '0' : Number.isInteger(value) ? `${value > 0 ? '+' : '-'}${Math.abs(value).toLocaleString('en-US')}` : signed(value));
+const share = (value, digits = 2) => `${(value * 100).toFixed(digits)}%`;
+// A record against one standard deviation, in a few words, and the same in one word for the table.
+const VERDICT = {
+  'in line': ['in line with one standard deviation', 'In line'],
+  narrow: ['runs narrow for one standard deviation', 'Narrow'],
+  wide: ['runs wide for one standard deviation', 'Wide'],
+};
+const SHOULD = `${Math.round(ONE_SIGMA_SHARE * 100)}%`;
+const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
+
+export class SignalMoves extends HTMLElement {
+  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact'];
+
+  #root = this.attachShadow({ mode: 'open' });
+  #title = el('h2', { class: 'title', text: 'Expected move' });
+  #note = el('span', { class: 'sub' });
+  #read = el('div', { class: 'read', 'aria-live': 'polite' });
+  #chart = el('div', { class: 'chart', tabindex: '0' });
+  #table = el('div', { class: 'tablewrap' });
+  #meaning = el('p', { class: 'meaning' });
+  #foot = el('div', { class: 'foot' });
+  #body = el('div');
+  #feed = null;
+  #days = []; // every day after the first, with its move and whether it stayed inside
+  #next = null;
+  #scale = null;
+  #cursor = null;
+  #picked = null; // a slot while it is being read: an index into the days, or one past them for the coming session
+  #width = 0;
+  #request = 0;
+  #queued = false;
+  #timer = 0;
+  #outside = (event) => {
+    if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
+  };
+  #sizes = new ResizeObserver(() => {
+    const width = Math.round(this.#chart.clientWidth);
+    if (this.#feed && width && width !== this.#width) this.#draw();
+  });
+
+  constructor() {
+    super();
+    this.#root.append(
+      el('style', { text: CSS }),
+      el('div', { class: 'head' }, this.#title, this.#note),
+      this.#body,
+    );
+    this.#chart.addEventListener('pointermove', (event) => this.#point(event));
+    this.#chart.addEventListener('pointerdown', (event) => this.#point(event));
+    // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
+    this.#chart.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'touch') this.#show(null);
+    });
+    this.#chart.addEventListener('blur', () => this.#show(null));
+    this.#chart.addEventListener('keydown', (event) => this.#key(event));
+  }
+
+  connectedCallback() {
+    this.#sizes.observe(this.#chart);
+    document.addEventListener('pointerdown', this.#outside);
+    this.#schedule();
+  }
+
+  disconnectedCallback() {
+    this.#sizes.disconnect();
+    document.removeEventListener('pointerdown', this.#outside);
+    clearTimeout(this.#timer);
+  }
+
+  attributeChangedCallback(name) {
+    if (!this.isConnected) return;
+    if (name === 'compact') {
+      if (this.#feed) this.#draw();
+    } else this.#schedule();
+  }
+
+  /** Load again from the same feed. */
+  refresh() { this.#schedule(); }
+
+  // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
+  // while the new one loads, and stays if that fails; nothing is fetched while the page is hidden.
+  #again(delay) {
+    clearTimeout(this.#timer);
+    if (delay) this.#timer = setTimeout(() => (document.hidden ? this.#again(delay) : this.#load(delay)), delay);
+  }
+
+  #schedule() {
+    if (this.#queued) return;
+    this.#queued = true;
+    queueMicrotask(() => {
+      this.#queued = false;
+      this.#load();
+    });
+  }
+
+  async #load(quiet = 0) {
+    const request = ++this.#request;
+    clearTimeout(this.#timer);
+    const symbol = this.getAttribute('symbol') || '';
+    if (!quiet) {
+      this.#feed = null;
+      this.#note.textContent = symbol;
+      this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
+    }
+    try {
+      if (!symbol) throw new Error('No symbol chosen. Set a "symbol" on this element.');
+      const source = await resolveSource(this, 'moves');
+      const feed = await loadMoves(source.template, symbol, source.base);
+      if (request !== this.#request) return;
+      this.#feed = feed;
+      this.#days = movesDays(feed);
+      this.#next = movesNext(feed);
+      this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+      this.#body.replaceChildren(this.#read, this.#chart, this.#table, this.#meaning, this.#foot);
+      this.#draw();
+      this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'moves', feeds: [feed] } }));
+      this.#again(refreshDelay([feed]));
+    } catch (error) {
+      if (request !== this.#request) return;
+      if (quiet) return this.#again(quiet);
+      this.#body.replaceChildren(errorBlock(error));
+    }
+  }
+
+  // What the line above the chart says when nothing is pointed at: the coming session, then the record.
+  #summary() {
+    const next = this.#next;
+    const compact = this.hasAttribute('compact');
+    const record = movesRecord(this.#days);
+    const words = [];
+    if (next) {
+      words.push(el('b', { class: 'big', text: `±${amount(next.expected)}` }),
+        ` expected ${next.date ? `on ${shortDate(next.date)}` : 'in the coming session'}`,
+        el('span', { class: 'why', text: compact ? ' · ' : ` · ${share(next.share)} of ${amount(next.last)} · ` }),
+        `${amount(next.low)} to ${amount(next.high)}`);
+    } else {
+      words.push(el('span', { class: 'why', text: 'No expected move given for the coming session' }));
+    }
+    if (record.judged) {
+      words.push(el('span', { class: 'why', text: ' · ' }), compact ? 'inside on ' : 'closed inside the expected move on ',
+        el('b', { text: `${record.inside} of ${record.judged} days` }), el('span', { class: 'why', text: ` (${share(record.inside / record.judged, 0)})` }));
+      const judged = movesVerdict(record);
+      if (judged) {
+        words.push(el('span', { class: 'why', text: ' · ' }),
+          el('b', { class: judged.verdict === 'narrow' ? 'out' : '', text: compact ? VERDICT[judged.verdict][1].toLowerCase() : VERDICT[judged.verdict][0] }),
+          el('span', { class: 'why', text: compact ? ` against ${SHOULD}` : ` (${SHOULD})` }));
+      }
+    }
+    if (compact) return words;
+    const realized = realizedVolatility(this.#feed.days.map((one) => one.close));
+    const rate = next ? yearlyRate(next.expected, next.last) : null;
+    if (rate !== null && realized !== null) {
+      words.push(el('br'), el('span', { class: 'why', text: `As a yearly rate the expected move is ${share(rate, 1)}. The last 20 days realized ${share(realized, 1)}.` }));
+    }
+    return words;
+  }
+
+  #draw() {
+    const feed = this.#feed;
+    const days = this.#days;
+    const next = this.#next;
+    const compact = this.hasAttribute('compact');
+    const width = Math.max(220, Math.round(this.#chart.clientWidth) || 640);
+    this.#width = Math.round(this.#chart.clientWidth);
+    const left = 46;
+    const right = 10;
+    const top = 8;
+    const bottom = 20;
+    const height = (compact ? 84 : 190) + top + bottom;
+    const floor = height - bottom;
+    const slots = days.length + (next ? 1 : 0);
+    // The coming session gets the room of three days, so that it can be found at a glance.
+    const wide = next ? 3 : 0;
+    const slot = (width - left - right) / Math.max(1, days.length + wide);
+    const span = (index) => (next && index >= days.length ? slot * wide : slot);
+    const x = (index) => left + slot * Math.min(index, days.length) + span(index) / 2;
+    const sizes = [...days.flatMap((one) => [Math.abs(one.move), one.expected ?? 0]), next ? next.expected : 0];
+    const reach = (Math.max(...sizes) || 1) * 1.08;
+    const y = (value) => top + ((reach - value) / (reach * 2)) * (floor - top);
+
+    const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe() });
+    const axis = svg('g', { class: 'axis' });
+    for (const tick of ticks(-reach, reach, compact ? 2 : 4)) {
+      axis.append(svg('line', { class: tick === 0 ? 'zero' : null, x1: left, x2: width - right, y1: px(y(tick)), y2: px(y(tick)) }));
+      axis.append(svg('text', { x: left - 6, y: px(y(tick)) + 4, 'text-anchor': 'end' }, tickText(tick)));
+    }
+    const stamp = stamper(axis, height - 5);
+    if (next) {
+      stamp(width - right, 'Next', 'end');
+      axis.lastChild.setAttribute('class', 'next-text');
+    }
+    if (days.length) {
+      stamp(left, shortDate(days[0].date), 'start');
+      days.forEach((one, i) => {
+        if (i && one.date.slice(0, 7) !== days[i - 1].date.slice(0, 7)) {
+          const at = x(i) - slot / 2;
+          axis.append(svg('line', { x1: px(at), x2: px(at), y1: floor, y2: floor + 4 }));
+          stamp(at, monthText(one.date.slice(0, 7), one.date.slice(5, 7) === '01'));
+        }
+      });
+    }
+
+    // The band that was expected for each day: a step up and a step down around zero, wherever one was given.
+    const marks = svg('g');
+    let run = [];
+    const flush = () => {
+      if (!run.length) return;
+      const upper = run.map(({ i, expected }) => `${px(x(i) - slot / 2)} ${px(y(expected))} L${px(x(i) + slot / 2)} ${px(y(expected))}`);
+      const lower = [...run].reverse().map(({ i, expected }) => `${px(x(i) + slot / 2)} ${px(y(-expected))} L${px(x(i) - slot / 2)} ${px(y(-expected))}`);
+      marks.append(svg('path', { class: 'band', d: `M${upper.join(' L')} L${lower.join(' L')} Z` }));
+      marks.append(svg('path', { class: 'edge', d: `M${upper.join(' L')}` }), svg('path', { class: 'edge', d: `M${[...lower].reverse().map((part) => part.split(' L').reverse().join(' L')).join(' L')}` }));
+      run = [];
+    };
+    days.forEach((one, i) => {
+      if (one.expected === null) flush();
+      else run.push({ i, expected: one.expected });
+    });
+    flush();
+    if (next) {
+      const from = x(days.length) - span(days.length) / 2 + 2;
+      marks.append(svg('rect', { class: 'next', x: px(from), y: px(y(next.expected)), width: px(Math.max(2, span(days.length) - 3)), height: px(y(-next.expected) - y(next.expected)), rx: 2 }));
+    }
+    const bar = Math.max(1, Math.min(slot * 0.62, 9));
+    days.forEach((one, i) => {
+      const tone = one.inside === null ? 'plain' : one.inside ? 'in' : 'out';
+      const from = Math.min(y(one.move), y(0));
+      marks.append(svg('rect', { class: `bar ${tone}`, x: px(x(i) - bar / 2), y: px(from), width: px(bar), height: px(Math.max(1, Math.abs(y(one.move) - y(0)))) }));
+    });
+
+    this.#cursor = svg('g');
+    chart.append(axis, marks, this.#cursor);
+    this.#scale = { width, left, right, top, floor, slot, slots, x, span };
+    this.#chart.replaceChildren(chart);
+    this.#chart.setAttribute('aria-label', `Expected move on ${feed.symbol} against what the price did. Use the left and right arrow keys to move between days.`);
+    this.#picked = null;
+    this.#read.style.minHeight = '';
+    this.#read.replaceChildren(...this.#summary());
+    this.#fillTable();
+    // What the number is, the same for every provider, then the provider's own words on how it gets there.
+    this.#meaning.textContent = `An expected move is one standard deviation of the day's close-to-close move, so the close should land inside it on about ${SHOULD} of days.${feed.meaning ? ` ${feed.meaning}` : ''}`;
+    this.#foot.replaceChildren(
+      el('span', {}, el('span', { class: 'swatch band' }), 'The move expected for the day'),
+      el('span', {}, el('span', { class: 'swatch' }), 'Closed inside it'),
+      el('span', {}, el('span', { class: 'swatch out' }), 'Closed outside it'),
+    );
+  }
+
+  // Under the chart: the record over the newest 20 days, the newest 60 and all of them.
+  #fillTable() {
+    const days = this.#days;
+    const closes = this.#feed.days.map((one) => one.close);
+    const judged = days.filter((one) => one.inside !== null);
+    if (!judged.length) return this.#table.replaceChildren();
+    const windows = [20, 60].filter((count) => count < judged.length).map((count) => [`Last ${count} days`, count]);
+    windows.push([`All ${judged.length} days`, judged.length]);
+    // One column for each stretch of days and one line for each measure, so the table fits a
+    // phone and the yearly rates read one above the other.
+    const columns = windows.map(([, count]) => {
+      const taken = judged.slice(-count);
+      const record = movesRecord(days, count);
+      const realized = realizedVolatility(closes, count);
+      return [
+        `${record.inside} of ${record.judged}`,
+        share(record.inside / record.judged, 0),
+        movesVerdict(record) ? VERDICT[movesVerdict(record).verdict][1] : '–',
+        `±${amount(mean(taken.map((one) => one.expected)))}`,
+        amount(mean(taken.map((one) => Math.abs(one.move)))),
+        share(mean(taken.map((one) => yearlyRate(one.expected, one.previous))), 1),
+        realized === null ? '–' : share(realized, 1),
+      ];
+    });
+    const measures = ['Closed inside', 'Share of days', `Against ${SHOULD}`, 'Average expected', 'Average move', 'Expected, yearly', 'Realized, yearly'];
+    const rows = measures.map((text, index) => el('tr', {}, el('th', { scope: 'row', text }),
+      ...columns.map((column) => el('td', { text: column[index] }))));
+    const head = ['', ...windows.map(([label]) => label)].map((text) => el('th', { scope: 'col', text }));
+    this.#table.replaceChildren(el('table', {},
+      el('caption', { text: `${longDate(judged[0].date)} to ${longDate(judged[judged.length - 1].date)}` }),
+      el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows)));
+  }
+
+  // The chart in words, for a screen reader.
+  #describe() {
+    const feed = this.#feed;
+    const next = this.#next;
+    const record = movesRecord(this.#days);
+    return `Expected move for ${feed.symbol}. `
+      + (next ? `Plus or minus ${amount(next.expected)} ${next.date ? `on ${longDate(next.date)}` : 'in the coming session'}, from ${amount(next.low)} to ${amount(next.high)}. ` : '')
+      + (record.judged ? `The close stayed inside the expected move on ${record.inside} of ${record.judged} days.` : '');
+  }
+
+  // Read one slot (a day, or the coming session after the last of them), or go back to the summary (null).
+  #show(index) {
+    if (!this.#feed || !this.#scale) return;
+    const { x, top, floor, span } = this.#scale;
+    this.#cursor.replaceChildren();
+    this.#picked = index;
+    if (index === null) {
+      this.#read.style.minHeight = '';
+      this.#read.replaceChildren(...this.#summary());
+      return;
+    }
+    if (!this.#read.style.minHeight) this.#read.style.minHeight = `${this.#read.offsetHeight}px`;
+    this.#cursor.append(svg('rect', { class: 'guide', fill: 'none', x: px(x(index) - span(index) / 2), y: top, width: px(Math.max(1, span(index))), height: floor - top }));
+    if (index >= this.#days.length) {
+      const next = this.#next;
+      this.#read.replaceChildren(`${next.date ? `${shortDate(next.date)}, the` : 'The'} coming session: expected `, el('b', { text: `±${amount(next.expected)}` }),
+        el('span', { class: 'why', text: ` · ${share(next.share)} of ${amount(next.last)} · ` }), `${amount(next.low)} to ${amount(next.high)}`);
+      return;
+    }
+    const one = this.#days[index];
+    const words = [`${shortDate(one.date)}: closed ${amount(one.close)}, moved `, el('b', { text: signed(one.move) }),
+      el('span', { class: 'why', text: ` (${one.move > 0 ? '+' : one.move < 0 ? '-' : ''}${share(Math.abs(one.move) / one.previous)})` })];
+    if (one.expected === null) words.push(el('span', { class: 'why', text: ' · no expected move given' }));
+    else {
+      words.push(el('span', { class: 'why', text: ' · ' }), `expected ±${amount(one.expected)}`, el('span', { class: 'why', text: ' · ' }),
+        el('b', { class: one.inside ? null : 'out', text: one.inside ? 'inside' : 'outside' }));
+    }
+    this.#read.replaceChildren(...words);
+  }
+
+  #point(event) {
+    if (!this.#scale) return;
+    const box = this.#chart.getBoundingClientRect();
+    const { width, left, slot, slots } = this.#scale;
+    const at = ((event.clientX - box.left) / box.width) * width;
+    this.#show(Math.min(slots - 1, Math.max(0, Math.floor((at - left) / slot))));
+  }
+
+  #key(event) {
+    if (!this.#feed || !this.#scale) return;
+    if (event.key === 'Escape') return this.#show(null);
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const last = this.#scale.slots - 1;
+    this.#show(this.#picked === null ? last : Math.min(last, Math.max(0, this.#picked + step)));
+  }
+}
+
+if (!customElements.get('signal-moves')) customElements.define('signal-moves', SignalMoves);

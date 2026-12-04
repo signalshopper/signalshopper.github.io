@@ -1,0 +1,19 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "HD",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "HD-2026-09-24-0",
+   "at": "2026-09-24T14:40:00Z",
+   "author": "Demo desk",
+   "title": "Options read cheap",
+   "text": "Implied volatility came in again while our forecast held, so the options read cheap on our numbers. The one-day expected move is close to what the last month delivered. We will say so here if that changes.",
+   "side": "buy",
+   "contracts": [
+    "HD 2026-12-04 440 C"
+   ]
+  }
+ ]
+}

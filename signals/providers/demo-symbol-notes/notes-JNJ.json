@@ -1,0 +1,65 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "JNJ",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "JNJ-2026-11-04-0",
+   "at": "2026-11-04T20:45:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Front week looks overpriced",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 5 sessions. The back-test on this symbol is flat over the last quarter. We will say so here if that changes.",
+   "side": "sell",
+   "contracts": [
+    "JNJ 2026-12-11 156 C"
+   ]
+  },
+  {
+   "id": "JNJ-2026-10-21-1",
+   "at": "2026-10-21T13:05:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks underpriced",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Liquidity is thin past the second expiry, so we would keep to the front two. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "JNJ 2026-12-04 158 P"
+   ]
+  },
+  {
+   "id": "JNJ-2026-10-12-2",
+   "at": "2026-10-12T14:40:00Z",
+   "author": "Demo desk, morning letter",
+   "title": "Morning letter: Front week looks underpriced",
+   "text": "Implied volatility came in again while our forecast held, so the options read cheap on our numbers. The one-day expected move is close to what the last month delivered. Size accordingly.\n\nAcross the book this morning: COST, AMD and SPY carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "side": "buy",
+   "contracts": [
+    "JNJ 2026-12-18 160 C"
+   ],
+   "symbols": [
+    "COST",
+    "AMD",
+    "SPY"
+   ],
+   "label": "Risk off"
+  },
+  {
+   "id": "JNJ-2026-09-14-3",
+   "at": "2026-09-14T20:45:00Z",
+   "author": "Demo desk",
+   "title": "Model error rising",
+   "text": "Model error on this symbol crept up this week. We would lean on these prices less until it settles. Liquidity is thin past the second expiry, so we would keep to the front two. Worth another look before Friday's expiry."
+  },
+  {
+   "id": "JNJ-2026-09-10-4",
+   "at": "2026-09-10T13:05:00Z",
+   "author": "Demo desk",
+   "title": "Front week looks underpriced",
+   "text": "Our price for the front-week calls has sat above the market for 4 sessions running. Dealer gamma is negative at this level, which tends to amplify moves. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "JNJ 2026-12-18 160 P"
+   ]
+  }
+ ]
+}

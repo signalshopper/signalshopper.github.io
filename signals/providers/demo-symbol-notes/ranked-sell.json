@@ -1,0 +1,54 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-symbol-notes",
+ "side": "sell",
+ "asOf": "2026-12-02T21:00:00Z",
+ "label": "Leans to selling",
+ "meaning": "the newest note with a view on the symbol leans to selling",
+ "valueName": "notes",
+ "valueFormat": "number",
+ "items": [
+  {
+   "symbol": "SPY",
+   "edge": -14,
+   "note": "Dec 2: Options read rich",
+   "asOf": "2026-12-02T20:45:00Z"
+  },
+  {
+   "symbol": "TSLA",
+   "edge": -13,
+   "note": "Dec 2: Front week looks overpriced",
+   "asOf": "2026-12-02T14:40:00Z"
+  },
+  {
+   "symbol": "NDX",
+   "edge": -12,
+   "note": "Dec 2: Morning letter: Options read rich",
+   "asOf": "2026-12-02T13:05:00Z"
+  },
+  {
+   "symbol": "GLD",
+   "edge": -6,
+   "note": "Nov 30: Front week looks overpriced",
+   "asOf": "2026-11-30T20:45:00Z"
+  },
+  {
+   "symbol": "JNJ",
+   "edge": -5,
+   "note": "Nov 4: Front week looks overpriced",
+   "asOf": "2026-11-04T20:45:00Z"
+  },
+  {
+   "symbol": "AMZN",
+   "edge": -2,
+   "note": "Nov 10: Options read rich",
+   "asOf": "2026-11-10T20:45:00Z"
+  },
+  {
+   "symbol": "V",
+   "edge": -1,
+   "note": "Oct 19: Model below market",
+   "asOf": "2026-10-19T13:05:00Z"
+  }
+ ]
+}

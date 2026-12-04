@@ -94,6 +94,8 @@
   <a href="#zones">Zones</a>
   <a href="#trades">Trades</a>
   <a href="#health">Health</a>
+  <a href="#moves">Moves</a>
+  <a href="#notes">Notes</a>
   <h2>Rules</h2>
   <a href="#values">Values and signs</a>
   <a href="#server">What your server must do</a>
@@ -109,7 +111,7 @@
 
 <main>
 <h1>Provider API</h1>
-<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map, the profile chart, the probability zones, the record of trades and the model health charts on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
+<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map, the profile chart, the probability zones, the record of trades, the model health charts, the expected move and the notes on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
 
 <section id="how">
   <h2>How it works</h2>
@@ -123,12 +125,14 @@
     <thead><tr><th>Call</th><th>Recommended address</th><th>Needed</th><th>Fills</th></tr></thead>
     <tbody>
       <tr><td><a href="#provider">Provider description</a></td><td><code>GET /provider</code></td><td>To plug in with one address</td><td>The provider picker</td></tr>
-      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these six</td><td>Top 10 buys and sells</td></tr>
-      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these six</td><td>Heat map</td></tr>
-      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these six</td><td>Profile chart</td></tr>
-      <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these six</td><td>Probability zones chart</td></tr>
-      <tr><td><a href="#trades">Trades</a></td><td><code>GET /trades?symbol={symbol}</code></td><td>At least one of these six</td><td>Historical normalized profit chart</td></tr>
-      <tr><td><a href="#health">Health</a></td><td><code>GET /health?symbol={symbol}</code></td><td>At least one of these six</td><td>Symbol health charts</td></tr>
+      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these eight</td><td>Top 10 buys and sells</td></tr>
+      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these eight</td><td>Heat map</td></tr>
+      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these eight</td><td>Profile chart</td></tr>
+      <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these eight</td><td>Probability zones chart</td></tr>
+      <tr><td><a href="#trades">Trades</a></td><td><code>GET /trades?symbol={symbol}</code></td><td>At least one of these eight</td><td>Historical normalized profit chart</td></tr>
+      <tr><td><a href="#health">Health</a></td><td><code>GET /health?symbol={symbol}</code></td><td>At least one of these eight</td><td>Symbol health charts</td></tr>
+      <tr><td><a href="#moves">Moves</a></td><td><code>GET /moves?symbol={symbol}</code></td><td>At least one of these eight</td><td>Expected move chart</td></tr>
+      <tr><td><a href="#notes">Notes</a></td><td><code>GET /notes?symbol={symbol}</code></td><td>At least one of these eight</td><td>Symbol notes</td></tr>
     </tbody>
   </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
@@ -172,7 +176,9 @@
       <tr><td><code>zones</code></td><td>one of</td><td>Address of the <a href="#zones">zones</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
       <tr><td><code>trades</code></td><td>one of</td><td>Address of the <a href="#trades">trades</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
       <tr><td><code>health</code></td><td>one of</td><td>Address of the <a href="#health">health</a> measures, with <code>{symbol}</code> where the symbol goes.</td></tr>
-      <tr><td><code>symbols</code></td><td>with <code>grid</code>, <code>profile</code>, <code>zones</code>, <code>trades</code> or <code>health</code></td><td>The symbols you serve any of those for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
+      <tr><td><code>moves</code></td><td>one of</td><td>Address of the <a href="#moves">expected move</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
+      <tr><td><code>notes</code></td><td>one of</td><td>Address of the <a href="#notes">notes</a>, with <code>{symbol}</code> where the symbol goes.</td></tr>
+      <tr><td><code>symbols</code></td><td>with <code>grid</code>, <code>profile</code>, <code>zones</code>, <code>trades</code>, <code>health</code>, <code>moves</code> or <code>notes</code></td><td>The symbols you serve any of those for, in the order to offer them. Sent back to you exactly as written, so <code>SPY</code> and <code>spy</code> are different.</td></tr>
     </tbody>
   </table></div>
   <p>An address that is not absolute is read relative to the description's own address. In the example above, the ranked list is at <code>https://api.example.com/signalshopper/v1/ranked?side=buy</code>.</p>
@@ -464,6 +470,77 @@
   <p>Pointing at a day reads every measure on that day. The table under the charts gives each measure's newest reading, its healthy range, and how many of its readings were inside it. The sample <a href="../providers/demo-symbol-health/health-SPY.json">health</a> file is a complete one.</p>
 </section>
 
+<section id="moves">
+  <h2>Moves</h2>
+  <div class="call"><span class="verb">GET</span> https://api.example.com/signalshopper/v1/moves?symbol={symbol}</div>
+  <p>Your one-day expected move for one symbol. <b>An expected move means one thing here: one standard deviation of the session's close-to-close move, in the symbol's own price units.</b> If your number is something else, such as the price of a straddle, turn it into one standard deviation before you send it. Send the daily closes behind it and the move you expected for each of those days, and the page sets what you expected against what happened. A buyer sees the coming session's range first, and next to it how often the close has stayed inside your number.</p>
+<pre class="json" data-format="moves"><code>{
+  "format": "signalshopper.moves/1",
+  "symbol": "SPY",
+  "asOf": "2026-12-02T21:00:00Z",
+  "last": 590.42,
+  "meaning": "From our volatility forecast for the session, made at the close before.",
+  "next": { "date": "2026-12-03", "expected": 5.67 },
+  "days": [
+    { "date": "2026-11-30", "close": 588.10 },
+    { "date": "2026-12-01", "close": 592.35, "expected": 5.20 },
+    { "date": "2026-12-02", "close": 590.42, "expected": 5.74 }
+  ]
+}</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code></td><td>yes</td><td>Always <code>signalshopper.moves/1</code>.</td></tr>
+      <tr><td><code>symbol</code></td><td>yes</td><td>The symbol the move is for.</td></tr>
+      <tr><td><code>days</code></td><td>yes</td><td>One to 400 sessions, oldest first, each a <code>date</code> and a <code>close</code> above zero.</td></tr>
+      <tr><td><code>days[].expected</code></td><td>no</td><td>The move you expected for that day, as it stood before the day began. One standard deviation in price units, above zero, with no sign.</td></tr>
+      <tr><td><code>next</code></td><td>no</td><td>The coming session: <code>expected</code>, and its <code>date</code> when you know it, later than the newest day.</td></tr>
+      <tr><td><code>last</code></td><td>no</td><td>The price the coming session starts from. The newest close unless you say otherwise.</td></tr>
+      <tr><td><code>meaning</code></td><td>no</td><td>How you arrive at your number, in a sentence. Shown under the chart, after the page's own sentence on what an expected move is.</td></tr>
+      <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Give an expected move somewhere: on <code>next</code>, on the days, or both. A day's move is its close less the close before it, so the first day is only a starting price. A day is inside your expected move when the price travelled no further than that.</p>
+  <p>The table under the chart counts the days that stayed inside over the newest 20 days, the newest 60 and all of them. With 20 days or more to go on, it judges that share against the 68% one standard deviation should hold: <b>in line</b>, <b>narrow</b> when the price leaves your number too often, or <b>wide</b> when it almost never does. It also sets your expected move as a yearly rate against the volatility the closes realized over the same days. The sample <a href="../providers/demo-expected-move/moves-SPY.json">moves</a> file is a complete one.</p>
+</section>
+
+<section id="notes">
+  <h2>Notes</h2>
+  <div class="call"><span class="verb">GET</span> https://api.example.com/signalshopper/v1/notes?symbol={symbol}</div>
+  <p>What you have written about one symbol, newest first: a read on your signal, a warning about your model, the day's letter. Notes are read only. You publish them, and nobody posts from the page. A buyer sees how fresh your newest note is, which way it leans, and the note itself.</p>
+<pre class="json" data-format="notes"><code>{
+  "format": "signalshopper.notes/1",
+  "symbol": "SPY",
+  "asOf": "2026-12-02T21:00:00Z",
+  "notes": [
+    { "id": "spy-1202", "at": "2026-12-02T20:45:00Z", "author": "Acme desk",
+      "title": "Front week looks overpriced",
+      "text": "The market has paid more for the weekly options than our model will for four sessions in a row.",
+      "side": "sell", "label": "Risk off",
+      "contracts": ["SPY 2026-12-04 595 C"], "symbols": ["QQQ"] },
+    { "at": "2026-11-24", "text": "Nothing on this symbol clears our threshold today." }
+  ]
+}</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>format</code></td><td>yes</td><td>Always <code>signalshopper.notes/1</code>.</td></tr>
+      <tr><td><code>symbol</code></td><td>yes</td><td>The symbol the notes are about.</td></tr>
+      <tr><td><code>notes</code></td><td>yes</td><td>Up to 200 notes, newest first. Send an empty list for a symbol you have written nothing on.</td></tr>
+      <tr><td><code>notes[].at</code></td><td>yes</td><td>When you wrote it: a date, or a date and time.</td></tr>
+      <tr><td><code>notes[].text</code></td><td>yes</td><td>The note as plain text, up to 4,000 characters. Line breaks are kept. Markup is shown as written and never run.</td></tr>
+      <tr><td><code>notes[].title</code>, <code>author</code></td><td>no</td><td>A headline of a few words, and who wrote it.</td></tr>
+      <tr><td><code>notes[].side</code></td><td>no</td><td><code>buy</code> or <code>sell</code>: which way the note leans. Leave it out for a note that leans neither way.</td></tr>
+      <tr><td><code>notes[].label</code></td><td>no</td><td>A word or two you file the note under, such as <code>Risk on</code>. Up to 40 characters.</td></tr>
+      <tr><td><code>notes[].symbols</code>, <code>contracts</code></td><td>no</td><td>The other symbols and the contracts the note names, up to 20 of each. A named symbol you also serve becomes a button that goes to it.</td></tr>
+      <tr><td><code>notes[].id</code></td><td>no</td><td>Your own name for the note. Not shown. No two notes in a feed share one.</td></tr>
+      <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
+    </tbody>
+  </table></div>
+  <p>The newest note is shown whole. The ones before it are one line each and open when pressed. A note drops off the page when you stop sending it.</p>
+  <p>The page marks the notes that are new since the reader last looked. It keeps that in the reader's own browser and sends it nowhere. The sample <a href="../providers/demo-symbol-notes/notes-SPY.json">notes</a> file is a complete one.</p>
+</section>
+
 <section id="values">
   <h2>Values and signs</h2>
   <p>One rule holds everywhere: <span class="buy"><b>a positive value is drawn green and belongs on the buy side</b></span>, <span class="sell"><b>a negative value is drawn red and belongs on the sell side</b></span>.</p>
@@ -540,7 +617,7 @@ Access-Control-Allow-Origin: *
 
 <section id="check">
   <h2>Check your feed</h2>
-  <p>Paste the address of your provider description, or of a single ranked list, grid, profile, zones, trades or health feed. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
+  <p>Paste the address of your provider description, or of a single ranked list, grid, profile, zones, trades, health, moves or notes feed. The check runs in your browser against your server, with the same rules the live page uses, so it also catches a missing CORS header.</p>
   <form class="check" id="check-form">
     <label for="check-url" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Feed address</label>
     <input id="check-url" type="url" required placeholder="https://api.example.com/signalshopper/v1/provider" autocomplete="off" spellcheck="false">
@@ -564,17 +641,20 @@ Access-Control-Allow-Origin: *
 &lt;signal-profile src="https://api.example.com/signalshopper/v1/profile?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-profile&gt;
 &lt;signal-zones src="https://api.example.com/signalshopper/v1/zones?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-zones&gt;
 &lt;signal-trades src="https://api.example.com/signalshopper/v1/trades?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-trades&gt;
-&lt;signal-health src="https://api.example.com/signalshopper/v1/health?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-health&gt;</code></pre>
+&lt;signal-health src="https://api.example.com/signalshopper/v1/health?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-health&gt;
+&lt;signal-moves src="https://api.example.com/signalshopper/v1/moves?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-moves&gt;
+&lt;signal-notes src="https://api.example.com/signalshopper/v1/notes?symbol={symbol}" symbol="SPY"&gt;&lt;/signal-notes&gt;</code></pre>
   <div class="table"><table>
     <thead><tr><th>Attribute</th><th>On</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map, the profile, the zones, the trades and the health.</td></tr>
+      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map, the profile, the zones, the trades, the health, the moves and the notes.</td></tr>
       <tr><td><code>provider</code></td><td>both</td><td>In place of <code>src</code>: the id of a listed provider.</td></tr>
       <tr><td><code>provider-name</code></td><td>both</td><td>The name to show under a view that uses <code>src</code>.</td></tr>
       <tr><td><code>side</code></td><td>top 10</td><td><code>both</code> for buys beside sells, or <code>buy</code> / <code>sell</code> for one list with a switch.</td></tr>
       <tr><td><code>limit</code></td><td>top 10</td><td>How many entries to show. 10 unless set.</td></tr>
+      <tr><td><code>limit</code></td><td>notes</td><td>How many notes to show before the button that shows the rest. 6 unless set.</td></tr>
       <tr><td><code>fixed</code></td><td>top 10</td><td>No switch: the list stays on the side given.</td></tr>
-      <tr><td><code>symbol</code></td><td>heat map, profile, zones, trades, health</td><td>Required.</td></tr>
+      <tr><td><code>symbol</code></td><td>heat map, profile, zones, trades, health, moves, notes</td><td>Required.</td></tr>
       <tr><td><code>by</code></td><td>trades</td><td><code>month</code> to open on the month-by-month bars. Without it, the running total trade by trade.</td></tr>
       <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel side by side, or a panel's <code>key</code> for one panel with a switch.</td></tr>
       <tr><td><code>fill</code></td><td>heat map</td><td>Stretch the rows to the height your page gives the element.</td></tr>
@@ -658,7 +738,7 @@ ThreadingHTTPServer(("127.0.0.1", 8787), Handler).serve_forever()</code></pre>
   <h2>Schemas and versions</h2>
   <ul>
     <li><a href="openapi.json">openapi.json</a>: the calls as an OpenAPI 3.1 description, for code generators and API tools.</li>
-    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>, <a href="../schema/profile.schema.json">profile</a>, <a href="../schema/zones.schema.json">zones</a>, <a href="../schema/trades.schema.json">trades</a>, <a href="../schema/health.schema.json">health</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
+    <li>JSON Schemas: <a href="../schema/provider.schema.json">provider</a>, <a href="../schema/ranked.schema.json">ranked</a>, <a href="../schema/grid.schema.json">grid</a>, <a href="../schema/profile.schema.json">profile</a>, <a href="../schema/zones.schema.json">zones</a>, <a href="../schema/trades.schema.json">trades</a>, <a href="../schema/health.schema.json">health</a>, <a href="../schema/moves.schema.json">moves</a>, <a href="../schema/notes.schema.json">notes</a>. A schema cannot say that every grid row needs one value per column, so the page checks that itself, and so does the check above.</li>
     <li>Sample feeds: every file under <a href="../providers.json">providers.json</a>.</li>
   </ul>
   <p>The number at the end of each <code>format</code> is the version. New optional fields are added without changing it, which is why unknown fields are ignored. A change that would break an existing feed gets a new number, and the old one keeps working alongside it.</p>

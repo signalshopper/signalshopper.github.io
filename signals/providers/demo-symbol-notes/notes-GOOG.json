@@ -1,0 +1,30 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "GOOG",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "GOOG-2026-11-19-0",
+   "at": "2026-11-19T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model above market",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Dealer gamma is negative at this level, which tends to amplify moves. We will say so here if that changes.",
+   "side": "buy",
+   "contracts": [
+    "GOOG 2026-12-18 176 C"
+   ]
+  },
+  {
+   "id": "GOOG-2026-09-16-1",
+   "at": "2026-09-16T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Front week looks underpriced",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Dealer gamma is positive at this level, which tends to damp moves. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "GOOG 2026-12-04 180 C"
+   ]
+  }
+ ]
+}

@@ -10,15 +10,17 @@ const $ = (id) => document.getElementById(id);
 
 // The charts drawn one symbol at a time, in the order they sit on the page. Each is the element with its key as its id.
 const CHARTS = [
+  { key: 'notes', tag: 'signal-notes', name: 'Notes' },
   { key: 'profile', tag: 'signal-profile', name: 'Profile' },
   { key: 'zones', tag: 'signal-zones', name: 'Zones' },
+  { key: 'moves', tag: 'signal-moves', name: 'Moves' },
   { key: 'trades', tag: 'signal-trades', name: 'Trades' },
   { key: 'health', tag: 'signal-health', name: 'Health' },
 ];
 
 const ui = {
   provider: $('provider'), symbol: $('symbol'), symbolLabel: $('symbol-label'), sample: $('sample'), about: $('about'),
-  pageError: $('page-error'), profile: $('profile'), zones: $('zones'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'),
+  pageError: $('page-error'), notes: $('notes'), profile: $('profile'), zones: $('zones'), moves: $('moves'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'),
   plug: $('plug'), plugOpen: $('plug-open'),
   addresses: $('feed-addresses'), snippet: $('snippet'), copy: $('copy'), copied: $('copied'), remove: $('remove'),
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
@@ -99,6 +101,8 @@ function choose(id, symbol) {
   ui.top10.linkSymbols = provider.grid ? symbols : [];
   ui.top10.chartSymbols = charts.length ? symbols : [];
   if (provider.ranked) point(ui.top10, provider, provider.ranked);
+  // A note that names another symbol this provider covers offers it as a button.
+  if (ui.notes) ui.notes.linkSymbols = provider.notes ? symbols : [];
 
   // Heat map
   ui.heatmap.hidden = !provider.grid;
@@ -163,9 +167,10 @@ function remember() {
 
 // ---------- add your own feed ----------
 
-const fields = ['manifest', 'name', 'ranked', ...SYMBOL_KEYS, 'symbols'];
+// A host page may not have a box for every feed (a page written before a feed was added): those are left out.
+const fields = ['manifest', 'name', 'ranked', ...SYMBOL_KEYS, 'symbols'].filter((name) => $(`add-${name}`));
 const input = (name) => $(`add-${name}`);
-const setError = (name, text) => { $(`add-${name}-err`).textContent = text; };
+const setError = (name, text) => { const box = $(`add-${name}-err`); if (box) box.textContent = text; };
 
 function openForm() {
   fields.forEach((name) => setError(name, ''));
@@ -205,7 +210,7 @@ function readForm() {
   const errors = {};
   if (!value.name) errors.name = 'Enter a name for this feed, or give a provider address above.';
   const bySymbol = SYMBOL_KEYS.filter((key) => value[key]);
-  if (!value.ranked && !bySymbol.length) errors.ranked = 'Enter at least one address: top 10, heat map, profile, probability zones, trades or health.';
+  if (!value.ranked && !bySymbol.length) errors.ranked = 'Enter at least one address: top 10, heat map, profile, probability zones, trades, health, expected move or notes.';
   if (value.ranked) errors.ranked = checkAddress(value.ranked, '{side}');
   for (const key of bySymbol) errors[key] = checkAddress(value[key], '{symbol}');
   const symbols = value.symbols.split(',').map((s) => s.trim()).filter(Boolean);
@@ -289,6 +294,14 @@ for (const dialog of [ui.plug, ui.addDialog]) {
     else dialog.close();
   });
 }
+
+// A symbol named in a note shows that symbol on every view.
+ui.notes?.addEventListener('ss-pick', (event) => {
+  const { symbol } = event.detail;
+  if (!current?.symbols?.includes(symbol) || ui.symbol.value === symbol) return;
+  ui.symbol.value = symbol;
+  showSymbol(symbol);
+});
 
 // Picking a top 10 row shows that contract on the heat map, or that symbol on the chart when there is no heat map cell for it.
 ui.top10.addEventListener('ss-pick', (event) => {

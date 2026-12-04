@@ -1,0 +1,19 @@
+{
+ "format": "signalshopper.notes/1",
+ "provider": "demo-symbol-notes",
+ "symbol": "BTC",
+ "asOf": "2026-12-02T21:00:00Z",
+ "notes": [
+  {
+   "id": "BTC-2026-11-27-0",
+   "at": "2026-11-27T14:40:00Z",
+   "author": "Demo desk, volatility",
+   "title": "Model above market",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Dealer gamma is negative at this level, which tends to amplify moves. No change to our view from the last note.",
+   "side": "buy",
+   "contracts": [
+    "BTC 2026-12-04 97970 C"
+   ]
+  }
+ ]
+}
