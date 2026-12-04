@@ -4,11 +4,15 @@
 // note is shown whole, the ones before it folded to a line each that opens on a click.
 //   limit="6"   how many notes to list before a "Show older" button (6 unless set)
 //   compact     a small version for a card: no frame, no title, the newest note only
+//   bare        no frame and no title, for a page that draws its own around the notes
+//
+// A page that already holds the notes sets them with `element.feed = { ... }` (a notes feed) and nothing is
+// loaded. `element.canRemove = (note) => true` puts a "Take down" button on a note, which fires "ss-remove".
 //
 // A reader's browser remembers the newest note it has shown for each feed, so that a later visit can mark
 // what was written since. Nothing about the reader leaves the browser.
 
-import { loadNotes, noteTime, notesSince, notesSummary, agoText, fillTemplate, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { loadNotes, validateNotes, noteTime, notesSince, notesSummary, agoText, fillTemplate, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
@@ -58,7 +62,9 @@ details[open] > summary .line .rest { display: none; }
   :host(:not([compact])) { padding: 12px 12px; }
   .open { padding-left: 0; }
 }
-:host([compact]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
+:host([compact]), :host([bare]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
+:host([bare]) .head { display: none; }
+button.link.remove { font-size: 12px; color: var(--_muted); padding: 2px 0; }
 :host([compact]) .head, :host([compact]) .older, :host([compact]) .names, :host([compact]) button.link { display: none; }
 :host([compact]) .read { font-size: 12px; margin-bottom: 4px; }
 :host([compact]) .first .text { font-size: 13px; }
@@ -100,7 +106,7 @@ function writeSeen(key, time) {
 }
 
 export class SignalNotes extends HTMLElement {
-  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'limit', 'compact'];
+  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'limit', 'compact', 'bare'];
 
   #root = this.attachShadow({ mode: 'open' });
   #title = el('h2', { class: 'title', text: 'Symbol notes' });
@@ -113,6 +119,8 @@ export class SignalNotes extends HTMLElement {
   #seen = null; // the newest note this browser had shown before this visit, as a time; null on a first visit
   #all = false; // whether "Show older" has been pressed
   #links = new Set();
+  #given = null; // notes the host page set, in place of a feed to load
+  #canRemove = null;
   #request = 0;
   #queued = false;
   #timer = 0;
@@ -135,12 +143,32 @@ export class SignalNotes extends HTMLElement {
     if (this.#feed) this.#draw();
   }
 
-  connectedCallback() { this.#schedule(); }
+  /**
+   * Notes the host page already holds, as a notes feed. They are drawn as they are and nothing is loaded.
+   * Set it again to draw a newer list. The "seen-key" attribute names them for "new since you last looked".
+   */
+  set feed(value) {
+    this.#given = value || null;
+    if (!this.isConnected) return;
+    if (this.#given) this.#showGiven();
+    else this.#schedule();
+  }
+
+  /** A function that says whether the reader may take a note down. Those notes get a button that fires "ss-remove". */
+  set canRemove(test) {
+    this.#canRemove = typeof test === 'function' ? test : null;
+    if (this.#feed) this.#draw();
+  }
+
+  connectedCallback() {
+    if (this.#given) this.#showGiven();
+    else this.#schedule();
+  }
   disconnectedCallback() { clearTimeout(this.#timer); }
 
   attributeChangedCallback(name) {
     if (!this.isConnected) return;
-    if (name === 'compact' || name === 'limit') {
+    if (name === 'compact' || name === 'limit' || name === 'bare' || this.#given) {
       if (this.#feed) this.#draw();
     } else this.#schedule();
   }
@@ -178,26 +206,51 @@ export class SignalNotes extends HTMLElement {
       if (!symbol) throw new Error('No symbol chosen. Set a "symbol" on this element.');
       const source = await resolveSource(this, 'notes');
       const feed = await loadNotes(source.template, symbol, source.base);
-      if (request !== this.#request) return;
-      // What this browser had seen of the feed is read once a feed, so a note stays marked new while the page is open.
-      const key = fillTemplate(source.template, { symbol }, source.base);
-      if (key !== this.#feedKey) {
-        this.#feedKey = key;
-        const seen = readSeen()[key];
-        this.#seen = typeof seen === 'number' ? seen : null;
-      }
-      this.#feed = feed;
-      this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#read, this.#list);
-      this.#draw();
-      if (feed.notes.length && !this.hasAttribute('compact')) writeSeen(key, Math.max(noteTime(feed.notes[0]), this.#seen ?? 0));
-      this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'notes', feeds: [feed] } }));
+      if (request !== this.#request || this.#given) return;
+      this.#show(feed, fillTemplate(source.template, { symbol }, source.base), source.name);
       this.#again(refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
       if (quiet) return this.#again(quiet);
       this.#body.replaceChildren(errorBlock(error));
     }
+  }
+
+  // Put a feed on screen. `key` names it for "new since you last looked"; with no key nothing is remembered.
+  #show(feed, key, name) {
+    // What this browser had seen of the feed is read once a feed, so a note stays marked new while the page is open.
+    if (key !== this.#feedKey) {
+      this.#feedKey = key;
+      const seen = key ? readSeen()[key] : null;
+      this.#seen = typeof seen === 'number' ? seen : null;
+      this.#all = false;
+    }
+    this.#feed = feed;
+    this.#note.textContent = [feed.symbol, name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+    this.#body.replaceChildren(this.#read, this.#list);
+    this.#draw();
+    if (key && feed.notes.length && !this.hasAttribute('compact')) writeSeen(key, Math.max(noteTime(feed.notes[0]), this.#seen ?? 0));
+    this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'notes', feeds: [feed] } }));
+  }
+
+  #showGiven() {
+    this.#request += 1;
+    clearTimeout(this.#timer);
+    const errors = validateNotes(this.#given);
+    if (errors.length) {
+      this.#feed = null;
+      this.#body.replaceChildren(errorBlock(new Error(errors[0])));
+      return;
+    }
+    this.#show(this.#given, this.getAttribute('seen-key') || '', '');
+  }
+
+  // A "Take down" button for a note the reader may remove. The host page does the removing.
+  #remove(note) {
+    if (!this.#canRemove || !this.#canRemove(note)) return null;
+    const button = el('button', { type: 'button', class: 'link remove', text: 'Take down' });
+    button.addEventListener('click', () => this.dispatchEvent(new CustomEvent('ss-remove', { bubbles: true, composed: true, detail: { note } })));
+    return button;
   }
 
   #isNew(note) {
@@ -267,7 +320,7 @@ export class SignalNotes extends HTMLElement {
     return el('article', { class: 'note first' },
       el('div', { class: 'meta' }, el('span', { class: 'when', text: whenText(note.at) }), ago ? el('span', { class: 'why', text: ago }) : null,
         ...this.#chips(note), note.author ? el('span', { class: 'why', text: `by ${note.author}` }) : null),
-      note.title ? el('h3', { text: note.title }) : null, text, more, this.#names(note));
+      note.title ? el('h3', { text: note.title }) : null, text, more, this.#names(note), this.#remove(note));
   }
 
   // An older note: one line that opens to the whole of it.
@@ -278,7 +331,7 @@ export class SignalNotes extends HTMLElement {
     return el('details', { class: 'note' },
       el('summary', {}, el('span', { class: 'when', text: whenText(note.at, false) }), ...this.#chips(note), line),
       el('div', { class: 'open' }, el('div', { class: 'text', text: note.text }), this.#names(note),
-        el('div', { class: 'by', text: [whenText(note.at), note.author ? `by ${note.author}` : ''].filter(Boolean).join(' · ') })));
+        el('div', { class: 'by', text: [whenText(note.at), note.author ? `by ${note.author}` : ''].filter(Boolean).join(' · ') }), this.#remove(note)));
   }
 
   #draw() {
@@ -288,7 +341,7 @@ export class SignalNotes extends HTMLElement {
     if (!notes.length) {
       this.#read.replaceChildren();
       this.#read.hidden = true;
-      this.#list.replaceChildren(el('div', { class: 'none', text: `Nothing has been written on ${feed.symbol}.` }));
+      this.#list.replaceChildren(el('div', { class: 'none', text: this.getAttribute('empty-text') || `Nothing has been written on ${feed.symbol}.` }));
       return;
     }
     this.#read.hidden = false;

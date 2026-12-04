@@ -1,6 +1,7 @@
 // The Signal Shopper page: provider picker, symbol picker, "add your own feed", and the embed snippet.
 
 import './embed.js';
+import './signal-desk-notes.js';
 import { loadProviders, loadManifest, loadRanked, validateProvider, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL } from './source.js';
 
@@ -20,7 +21,7 @@ const CHARTS = [
 
 const ui = {
   provider: $('provider'), symbol: $('symbol'), symbolLabel: $('symbol-label'), sample: $('sample'), about: $('about'),
-  pageError: $('page-error'), notes: $('notes'), profile: $('profile'), zones: $('zones'), moves: $('moves'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'),
+  pageError: $('page-error'), notes: $('notes'), desk: $('desk'), profile: $('profile'), zones: $('zones'), moves: $('moves'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'),
   plug: $('plug'), plugOpen: $('plug-open'),
   addresses: $('feed-addresses'), snippet: $('snippet'), copy: $('copy'), copied: $('copied'), remove: $('remove'),
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
@@ -28,6 +29,7 @@ const ui = {
 
 let providers = [];
 let current = null;
+let deskOpen = false; // whether someone is signed in to their desk's notes, which then take room on the page
 
 // ---------- saved custom providers (this browser only) ----------
 
@@ -67,6 +69,12 @@ function fillProviderPicker(selectedId) {
   ui.provider.value = selectedId;
 }
 
+// A page with a chart, or with a desk's notes open, is taller than the window, so it scrolls.
+function roomy() {
+  const charts = current ? CHARTS.some(({ key }) => current[key]) : false;
+  document.body.classList.toggle('has-chart', charts || (deskOpen && Boolean(ui.desk) && !ui.desk.hidden));
+}
+
 function choose(id, symbol) {
   const provider = providers.find((p) => p.id === id) || providers[0];
   if (!provider) return;
@@ -85,7 +93,7 @@ function choose(id, symbol) {
   if (symbols.length) ui.symbol.value = symbols.includes(symbol) ? symbol : symbols[0];
 
   // The charts. A page with one is taller than the window, so it scrolls. A host page may leave some of them out.
-  document.body.classList.toggle('has-chart', charts.length > 0);
+  roomy();
   for (const { key } of CHARTS) {
     const view = ui[key];
     if (!view) continue;
@@ -95,6 +103,13 @@ function choose(id, symbol) {
       point(view, provider, provider[key]);
     }
   }
+
+  // A desk's own notes are about a symbol, whichever provider is showing. A host page may leave them out.
+  if (ui.desk) {
+    ui.desk.hidden = !symbols.length;
+    if (symbols.length) ui.desk.setAttribute('symbol', ui.symbol.value);
+  }
+  roomy();
 
   // Top 10. Rows for symbols the heat map covers can be picked to show that contract there.
   ui.top10.hidden = !provider.ranked;
@@ -272,11 +287,13 @@ ui.provider.addEventListener('change', () => {
 function showSymbol(symbol) {
   for (const { key } of CHARTS) if (current?.[key] && ui[key]) ui[key].setAttribute('symbol', symbol);
   if (current?.grid) ui.heatmap.setAttribute('symbol', symbol);
+  if (ui.desk && !ui.desk.hidden) ui.desk.setAttribute('symbol', symbol);
   describe();
   remember();
 }
 
 ui.symbol.addEventListener('change', () => showSymbol(ui.symbol.value));
+ui.desk?.addEventListener('ss-desk', (event) => { deskOpen = event.detail.signedIn; roomy(); });
 
 fields.forEach((name) => input(name).addEventListener('input', () => setError(name, '')));
 ui.form.addEventListener('submit', submitForm);
