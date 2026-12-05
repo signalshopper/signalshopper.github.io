@@ -3,9 +3,12 @@
 // with the provider's marked levels drawn on it. Dealer gamma is the usual case: the gamma
 // dealers would hold if the price were at each level, with the last price and the level where that
 // total turns from negative to positive.
-//   compact   a small version for a card: no frame, no title, a shorter chart
+// The full view adds what a reader acts on: the largest value each side of zero, marked as levels to watch;
+// the coming session's expected move, as a band around the last price; how much of the value at the last
+// price sits in the nearest expiry; and how the values were worked out. The last three show when the feed gives them.
+//   compact   a small version for a card: no frame, no title, a shorter chart, and none of those additions
 
-import { loadProfile, profileValueAt, refreshDelay, formatValue, formatAsOf } from './feed.js';
+import { loadProfile, profileValueAt, profilePeaks, profileExpected, profileRollOff, refreshDelay, formatValue, formatAsOf, shortDate } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
@@ -16,6 +19,11 @@ ${BASE_CSS}
 .read .buy { color: var(--_buy); }
 .read .sell { color: var(--_sell); }
 .read .why { color: var(--_muted); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
+.fact { border: 1px solid var(--_line); border-radius: 8px; padding: 8px 10px; }
+.fact .k { font-size: 12px; color: var(--_muted); }
+.fact .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
+.fact .s { font-size: 12.5px; color: var(--_muted); }
 .chart { border-radius: 6px; }
 .chart:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; font-variant-numeric: tabular-nums; cursor: crosshair; }
@@ -27,13 +35,18 @@ svg { display: block; width: 100%; height: auto; overflow: visible; touch-action
 .curve { fill: none; stroke: var(--_text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .mark line { stroke: var(--_muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
 .mark.last line { stroke: var(--_text); stroke-dasharray: none; }
+.mark.peak line { stroke-dasharray: 1 4; }
 .mark text { fill: var(--_text); font-size: 11.5px; font-weight: 600; }
+.band { fill: var(--_focus); opacity: 0.13; }
+.bandedge { stroke: var(--_focus); stroke-width: 1; opacity: 0.6; }
 .guide { stroke: var(--_focus); stroke-width: 1; }
 .dot { fill: var(--_focus); stroke: var(--_bg); stroke-width: 1.5; }
 .levels { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .levels b { font-weight: 600; }
 .levels small { color: var(--_muted); font-size: 12px; }
+.method { font-size: 12.5px; color: var(--_muted); background: var(--_soft); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+.swatch.move { background: var(--_focus); opacity: 0.45; }
 .foot { margin-top: 8px; }
 @media (max-width: 640px) {
   :host(:not([compact])) { padding: 12px 12px; }
@@ -89,8 +102,10 @@ export class SignalProfile extends HTMLElement {
   #title = el('h2', { class: 'title', text: 'Profile' });
   #note = el('span', { class: 'sub' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
+  #facts = el('div', { class: 'facts' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #levels = el('div', { class: 'levels' });
+  #method = el('p', { class: 'method' });
   #foot = el('div', { class: 'foot' });
   #body = el('div');
   #feed = null;
@@ -181,7 +196,7 @@ export class SignalProfile extends HTMLElement {
       this.#feed = feed;
       this.#title.textContent = capital(feed.valueName || 'Profile');
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#read, this.#chart, this.#levels, this.#foot);
+      this.#body.replaceChildren(this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
       this.#draw();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'profile', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
@@ -224,8 +239,18 @@ export class SignalProfile extends HTMLElement {
     const width = Math.max(220, Math.round(this.#chart.clientWidth) || 640);
     this.#width = Math.round(this.#chart.clientWidth);
 
+    // The levels to watch: the largest value each side of zero, marked like the provider's own levels.
+    // One the provider already marks is left to the provider's name for it.
+    const peaks = compact ? {} : profilePeaks(points);
+    const found = [['Largest +', 'Largest positive', peaks.positive], ['Largest −', 'Largest negative', peaks.negative]]
+      .filter(([, , point]) => point && !markers.some((marker) => marker.level === point.level))
+      .map(([label, name, point]) => ({ level: point.level, label, name, value: point.value, kind: 'peak' }));
+    const drawn = [...markers, ...found];
+    const move = compact ? null : profileExpected(feed);
+    const roll = compact ? null : profileRollOff(feed);
+
     // Marker labels sit in rows above the plot.
-    const named = compact ? markers.filter((marker, i) => marker.kind === 'last' || i === markers.findIndex((m) => m.kind !== 'last')) : markers;
+    const named = compact ? markers.filter((marker, i) => marker.kind === 'last' || i === markers.findIndex((m) => m.kind !== 'last')) : drawn;
     const left = 44;
     const right = 12;
     const lowLevel = points[0].level;
@@ -264,7 +289,7 @@ export class SignalProfile extends HTMLElement {
     const y = (value) => top + ((high + span * 0.06 - value) / (span * 1.12)) * (height - top - bottom);
     this.#scale = { x, y, left, right, width, lowLevel, highLevel, top, bottom: height - bottom };
 
-    const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe() });
+    const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe(found, move) });
 
     const axis = svg('g', { class: 'axis' });
     for (const value of new Set([high, 0, low])) {
@@ -281,10 +306,21 @@ export class SignalProfile extends HTMLElement {
     const area = (clamp) => `M${px(x(lowLevel))} ${px(y(0))} ${full.map((p) => `L${px(x(p.level))} ${px(y(clamp(p.value)))}`).join(' ')} L${px(x(highLevel))} ${px(y(0))} Z`;
     const curve = points.map((p, i) => `${i ? 'L' : 'M'}${px(x(p.level))} ${px(y(p.value))}`).join(' ');
 
+    // The expected move: a band either side of the last price, as much of it as the axis covers.
+    const band = svg('g');
+    if (move && move.low < highLevel && move.high > lowLevel) {
+      const from = x(Math.max(move.low, lowLevel));
+      const to = x(Math.min(move.high, highLevel));
+      band.append(svg('rect', { class: 'band', x: px(from), y: top, width: px(to - from), height: height - bottom - top }));
+      for (const [edge, at] of [[move.low, from], [move.high, to]]) {
+        if (edge >= lowLevel && edge <= highLevel) band.append(svg('line', { class: 'bandedge', x1: px(at), x2: px(at), y1: top, y2: height - bottom }));
+      }
+    }
+
     const marks = svg('g');
-    for (const marker of markers) {
+    for (const marker of drawn) {
       const label = labels.find((entry) => entry.marker === marker);
-      const group = svg('g', { class: marker.kind === 'last' ? 'mark last' : 'mark' });
+      const group = svg('g', { class: marker.kind ? `mark ${marker.kind}` : 'mark' });
       const from = label ? 8 + label.row * 15 + (label.anchor === 'middle' ? 12 : 0) : top;
       group.append(svg('line', { x1: px(x(marker.level)), x2: px(x(marker.level)), y1: from, y2: height - bottom }));
       if (label) group.append(svg('text', { x: px(label.at), y: 8 + label.row * 15 + 9, 'text-anchor': label.anchor }, label.text));
@@ -295,7 +331,7 @@ export class SignalProfile extends HTMLElement {
     this.#cursor.style.display = 'none';
     this.#cursor.append(svg('line', { class: 'guide', y1: top, y2: height - bottom }), svg('circle', { class: 'dot', r: 4 }));
 
-    chart.append(axis, svg('path', { class: 'pos', d: area((v) => Math.max(v, 0)) }), svg('path', { class: 'neg', d: area((v) => Math.min(v, 0)) }),
+    chart.append(axis, band, svg('path', { class: 'pos', d: area((v) => Math.max(v, 0)) }), svg('path', { class: 'neg', d: area((v) => Math.min(v, 0)) }),
       svg('path', { class: 'curve', d: curve }), marks, this.#cursor);
     this.#chart.replaceChildren(chart);
     this.#chart.setAttribute('aria-label', `${capital(feed.valueName || 'value')} by ${(feed.levelLabel || 'level').toLowerCase()}. Use the left and right arrow keys to read each level.`);
@@ -303,26 +339,65 @@ export class SignalProfile extends HTMLElement {
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary().filter(Boolean));
 
-    // Under the chart: each marked level, and how far it is from the last price.
-    this.#levels.replaceChildren(...markers.filter((marker) => marker.kind !== 'last').map((marker) => {
+    // Under the chart: each marked level, and how far it is from the last price. A level to watch gives its value too.
+    this.#levels.replaceChildren(...drawn.filter((marker) => marker.kind !== 'last').map((marker) => {
       const away = last && last.level ? (marker.level - last.level) / last.level : null;
       const where = away === null ? '' : away === 0 ? `at ${last.label.toLowerCase()}`
         : `${Math.abs(away * 100).toFixed(1)}% ${away > 0 ? 'above' : 'below'} ${last.label.toLowerCase()}`;
-      return el('span', {}, `${marker.label} `, el('b', { text: levelText(marker.level) }), where ? el('small', { text: ` ${where}` }) : null);
+      const said = [marker.kind === 'peak' ? this.#value(marker.value) : '', where].filter(Boolean).join(' · ');
+      return el('span', {}, `${marker.name || marker.label} `, el('b', { text: levelText(marker.level) }), said ? el('small', { text: ` ${said}` }) : null);
     }));
     this.#levels.hidden = !this.#levels.childElementCount;
 
+    // Above the chart: what the expected move and the nearest expiry say about today.
+    this.#facts.replaceChildren(...[this.#moveFact(move), this.#rollFact(roll)].filter(Boolean));
+    this.#facts.hidden = !this.#facts.childElementCount;
+
+    this.#method.textContent = feed.method ? `How this is estimated: ${feed.method}` : '';
+    this.#method.hidden = !feed.method || compact;
+
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
-    this.#foot.replaceChildren(...(feed.legend ? [swatch('--_buy-rgb', feed.legend.positive), swatch('--_sell-rgb', feed.legend.negative)] : []));
-    this.#foot.hidden = !feed.legend || compact;
+    this.#foot.replaceChildren(
+      ...(feed.legend ? [swatch('--_buy-rgb', feed.legend.positive), swatch('--_sell-rgb', feed.legend.negative)] : []),
+      ...(move ? [el('span', {}, el('span', { class: 'swatch move' }), `Expected move, ${levelText(move.low)} to ${levelText(move.high)}`)] : []),
+    );
+    this.#foot.hidden = !this.#foot.childElementCount || compact;
+  }
+
+  // One of the facts above the chart: what it is about, what it says, and the detail under that.
+  #fact(about, says, detail) {
+    return el('div', { class: 'fact' }, el('div', { class: 'k', text: about }), el('div', { class: 'v', text: says }), el('div', { class: 's', text: detail }));
+  }
+
+  // The provider's first marked level, measured in expected moves from the last price: is it in reach this session?
+  #moveFact(move) {
+    if (!move) return null;
+    const range = `±${levelText(move.expected)}, ${levelText(move.low)} to ${levelText(move.high)}`;
+    const marker = (this.#feed.markers || []).find((entry) => entry.kind !== 'last');
+    if (!marker) return this.#fact('Expected move', `±${levelText(move.expected)}`, `${levelText(move.low)} to ${levelText(move.high)} for the coming session`);
+    const moves = (marker.level - move.last) / move.expected;
+    const size = Math.abs(moves).toFixed(1);
+    const says = size === '0.0' ? `${marker.label} is at the last price`
+      : `${marker.label} is ${size} expected ${size === '1.0' ? 'move' : 'moves'} ${moves > 0 ? 'above' : 'below'}`;
+    return this.#fact('Against the expected move', says, `${Math.abs(moves) <= 1 ? 'Inside' : 'Outside'} the coming session's ${range}`);
+  }
+
+  // How much of the value at the last price goes when the nearest expiry does.
+  #rollFact(roll) {
+    if (!roll) return null;
+    const name = this.#feed.valueName || 'value';
+    const rest = roll.count === 1 ? 'the only expiry' : `the nearest of ${roll.count} expiries`;
+    return this.#fact('Rolling off', `${Math.round(roll.share * 100)}% expires ${shortDate(roll.date)}`, `of the ${name} at the last price, ${rest}`);
   }
 
   // The chart in words, for a screen reader.
-  #describe() {
+  #describe(found = [], move = null) {
     const feed = this.#feed;
     const points = feed.points;
     const parts = [`${capital(feed.valueName || 'value')} for ${feed.symbol} by ${(feed.levelLabel || 'level').toLowerCase()}, from ${levelText(points[0].level)} to ${levelText(points[points.length - 1].level)}.`];
     for (const marker of feed.markers || []) parts.push(`${marker.label}: ${levelText(marker.level)}.`);
+    for (const marker of found) parts.push(`${marker.name}: ${levelText(marker.level)}.`);
+    if (move) parts.push(`Expected move: ${levelText(move.low)} to ${levelText(move.high)}.`);
     return parts.join(' ');
   }
 

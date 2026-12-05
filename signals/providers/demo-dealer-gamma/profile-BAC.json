@@ -11,6 +11,38 @@
  "valueName": "dealer gamma",
  "valueFormat": "number",
  "valueUnit": "$M",
+ "method": "Calls are counted as held long by dealers and puts as held short. That is an assumption about who is on the other side of each contract, not a measurement.",
+ "expectedMove": 0.7,
+ "byExpiry": [
+  {
+   "date": "2026-12-04",
+   "value": -11.1
+  },
+  {
+   "date": "2026-12-11",
+   "value": -8.3
+  },
+  {
+   "date": "2026-12-18",
+   "value": -14.1
+  },
+  {
+   "date": "2026-12-24",
+   "value": -4.5
+  },
+  {
+   "date": "2026-12-31",
+   "value": -6.1
+  },
+  {
+   "date": "2027-01-08",
+   "value": -3.7
+  },
+  {
+   "date": "2027-01-15",
+   "value": -7.7
+  }
+ ],
  "markers": [
   {
    "level": 46.8,

@@ -141,6 +141,8 @@ export function validateGrid(feed) {
 /**
  * A profile is one value at each level of a price axis (the gamma dealers would hold if the price were there, say), with a few
  * marked levels on that axis: the last price, and whatever else the provider names (a zero-gamma level).
+ * A provider can add three things a reader acts on: how the values were worked out ("method"), the coming
+ * session's expected move ("expectedMove"), and the value at the last price split by expiry ("byExpiry").
  */
 export function validateProfile(feed) {
   const errors = [];
@@ -153,6 +155,27 @@ export function validateProfile(feed) {
     errors.push('"legend" must have "positive" and "negative" text.');
   }
   checkValueFields(feed, errors);
+  if (feed.method !== undefined && !isStr(feed.method)) errors.push('"method" must be text.');
+  if (feed.expectedMove !== undefined && !(isNum(feed.expectedMove) && feed.expectedMove > 0)) {
+    errors.push('"expectedMove" must be a number above zero: the size of the move, without a sign.');
+  }
+  if (feed.byExpiry !== undefined) {
+    const list = feed.byExpiry;
+    if (!Array.isArray(list) || list.length === 0) errors.push('"byExpiry" must be a non-empty list.');
+    else {
+      if (list.length > LIMITS.expiries) errors.push(`"byExpiry" has more than ${LIMITS.expiries} entries.`);
+      let dateBefore = '';
+      list.slice(0, LIMITS.expiries).some((expiry, i) => {
+        const at = `byExpiry[${i}]`;
+        if (!isObj(expiry) || !(isStr(expiry.date) && ISO_DATE.test(expiry.date)) || !isNum(expiry.value)) {
+          return errors.push(`${at} must give a "date" such as "2026-12-18" and a "value" that is a number.`);
+        }
+        if (expiry.date <= dateBefore) return errors.push(`${at}.date must be later than the one before it.`);
+        dateBefore = expiry.date;
+        return false;
+      });
+    }
+  }
   if (feed.markers !== undefined) {
     if (!Array.isArray(feed.markers)) errors.push('"markers" must be a list.');
     else {
@@ -676,6 +699,41 @@ export function profileValueAt(points, level) {
     if (level <= b.level) return a.value + ((b.value - a.value) * (level - a.level)) / (b.level - a.level);
   }
   return null;
+}
+
+/**
+ * The levels to watch on a profile: the point with the largest value above zero and the point with the largest
+ * below it. Either is null when the curve never goes that side of zero, and when its largest value sits on the
+ * first or the last level: the curve may go on growing past the end of the axis, so that is not a peak.
+ */
+export function profilePeaks(points) {
+  const peak = (sign) => {
+    const best = points.reduce((found, point, i) => (point.value * sign > 0 && (found < 0 || point.value * sign > points[found].value * sign) ? i : found), -1);
+    return best > 0 && best < points.length - 1 ? points[best] : null;
+  };
+  return { positive: peak(1), negative: peak(-1) };
+}
+
+/**
+ * The coming session's expected move set around a profile's last price: the move, the price it starts from and
+ * the range that gives. Null when the feed gives no "expectedMove" or marks no last price.
+ */
+export function profileExpected(feed) {
+  const last = (feed.markers || []).find((marker) => marker.kind === 'last');
+  if (!last || !isNum(feed.expectedMove) || !(feed.expectedMove > 0)) return null;
+  return { expected: feed.expectedMove, last: last.level, low: last.level - feed.expectedMove, high: last.level + feed.expectedMove };
+}
+
+/**
+ * How much of a profile's value at the last price sits in its nearest expiry: that expiry's date, its share
+ * and how many expiries there are. Each expiry counts by its size whatever its sign, so one long expiry and
+ * one short expiry of the same size are half each. Null when the feed gives no "byExpiry" or they are all zero.
+ */
+export function profileRollOff(feed) {
+  const list = Array.isArray(feed.byExpiry) ? feed.byExpiry : [];
+  const total = list.reduce((sum, expiry) => sum + Math.abs(expiry.value), 0);
+  if (!total) return null;
+  return { date: list[0].date, share: Math.abs(list[0].value) / total, count: list.length };
 }
 
 /** The feed addresses a provider can give, and the ones served one symbol at a time. */
