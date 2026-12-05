@@ -1,0 +1,34 @@
+# The trial request form's other end: the Cloudflare Worker that mails each request to SignalShopper
+# (worker.js; README.md).
+name = "signalshopper-trial"
+main = "worker.js"
+compatibility_date = "2025-07-18"
+
+# The form posts to https://forms.signalshopper.com/trial (assets/trial-request.js). Deploying makes the
+# DNS record and the certificate for this name; the site itself stays on GitHub Pages.
+workers_dev = false
+routes = [{ pattern = "forms.signalshopper.com", custom_domain = true }]
+
+[vars]
+# The address the mail is from: on the domain, and it receives nothing. Never anyone's real inbox.
+NOTIFY_FROM = "forms@signalshopper.com"
+# Pages the Worker accepts requests from (the Origin header).
+ALLOWED_ORIGINS = "https://signalshopper.com,https://www.signalshopper.com"
+
+# Secret, set once with `wrangler secret put NOTIFY_TO`: the inbox the requests are mailed to. Never in
+# this file: this repo is public, and the point of the form is that a visitor does not see that address.
+
+# The mail. Needs Cloudflare Email Routing enabled on the zone, and the NOTIFY_TO address verified there
+# as a destination.
+[[send_email]]
+name = "NOTIFY"
+
+# Optional: at most 5 requests a minute from one address. Needs wrangler 4.36 or later; with it, take the
+# comment marks off and deploy again. Without it the Worker runs the same, with no such limit.
+# [[ratelimits]]
+# name = "LIMIT"
+# namespace_id = "1001"
+#
+#   [ratelimits.simple]
+#   limit = 5
+#   period = 60
