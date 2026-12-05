@@ -299,6 +299,13 @@
     "positive": "Dealers long gamma: their hedging damps moves",
     "negative": "Dealers short gamma: their hedging amplifies moves"
   },
+  "method": "Calls are counted as held long by dealers and puts as held short.",
+  "expectedMove": 5.67,
+  "byExpiry": [
+    { "date": "2026-12-04", "value": 154.7 },
+    { "date": "2026-12-11", "value": 85.6 },
+    { "date": "2026-12-18", "value": 189.7 }
+  ],
   "markers": [
     { "level": 590.42, "label": "Last", "kind": "last" },
     { "level": 583.5, "label": "Zero GEX" }
@@ -319,12 +326,16 @@
       <tr><td><code>points</code></td><td>yes</td><td>Two to 500 entries, each a <code>level</code> and a <code>value</code>, with the levels rising. The chart joins them with straight lines.</td></tr>
       <tr><td><code>markers</code></td><td>no</td><td>Up to 12 levels to mark, each a <code>level</code> and a <code>label</code>, the most important first. A marker outside the range of <code>points</code> is not drawn.</td></tr>
       <tr><td><code>markers[].kind</code></td><td>no</td><td><code>"last"</code> on one marker says it is the last price. The line above the chart then gives the value at that level and what its sign means, and the other markers show how far they are from it.</td></tr>
+      <tr><td><code>method</code></td><td>no</td><td>How the values were worked out, in a sentence or two: the assumption a reader should know before acting on them. Shown under the chart.</td></tr>
+      <tr><td><code>expectedMove</code></td><td>no</td><td>One standard deviation of the coming session's close-to-close move, in the units of the levels: the number a <a href="#moves">moves feed</a> gives as <code>next.expected</code>. Needs a marker of the kind <code>"last"</code>. The chart draws it as a band either side of the last price and says how many expected moves away your first other marker is.</td></tr>
+      <tr><td><code>byExpiry</code></td><td>no</td><td>The value at the last price split by expiry: up to 40 entries, each a <code>date</code> such as <code>2026-12-18</code> and a <code>value</code>, nearest expiry first. Leave out expiries that have passed. The chart says what share sits in the nearest one, counting each expiry by its size whatever its sign.</td></tr>
       <tr><td><code>levelLabel</code></td><td>no</td><td>What the levels are, such as <code>Price</code>. Shown when a visitor reads one level.</td></tr>
       <tr><td><code>legend</code></td><td>no</td><td><code>{ "positive": "...", "negative": "..." }</code>: what a value above zero and a value below zero mean.</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
       <tr><td><code>valueName</code><br><code>valueFormat</code><br><code>valueUnit</code></td><td>no</td><td>See <a href="#values">values and signs</a>. <code>valueName</code> is also the chart's title.</td></tr>
     </tbody>
   </table></div>
+  <p>The chart also marks two levels to watch on its own, from your <code>points</code>: the largest value above zero and the largest below it. One that sits on the first or the last level is not marked, because the curve may go on growing past the end of the axis. One you already mark yourself keeps your name for it.</p>
   <p>The sample <a href="../providers/demo-dealer-gamma/profile-SPY.json">dealer gamma profile</a> is a complete one.</p>
 </section>
 
