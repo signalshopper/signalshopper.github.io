@@ -1,0 +1,285 @@
+// The symbol page: every view the listed providers have of one symbol, on one page, with a watch list.
+//
+// The Live Signals page (app.js) shows one provider at a time. This page turns that round: pick a symbol and
+// it draws each provider's notes, zones, heat map, contract history, profile, expected move, trades and
+// health for it, one panel a view. A chip for each kind of view shows or hides it, a star keeps the symbol on
+// the reader's watch list, and the watched symbols sit in the bar as chips. What is shown and what is watched
+// are kept in the reader's own browser.
+//
+// The host page gives: #symbol (a select), #watch (a button), #move, #show, #panels, #empty, #page-error,
+// and may give #sample, a <signal-watchlist id="watching">, and a <signal-desk-notes id="desk">.
+// On <body>: data-theme ("light" or "dark", for a page with one fixed look) and data-live (the Live Signals
+// page's address, to link each panel to its provider there).
+
+import './embed.js';
+import './signal-desk-notes.js';
+import { loadProviders, loadMoves, movesNext } from './feed.js';
+import { DEFAULT_PROVIDERS_URL } from './source.js';
+import {
+  SECTIONS, symbolList, symbolSections, movesProvider, formatMove,
+  readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
+} from './watch.js';
+
+const PREFS_KEY = 'signalshopper.symbolPage';
+const $ = (id) => document.getElementById(id);
+const ui = {
+  symbol: $('symbol'), watch: $('watch'), move: $('move'), show: $('show'), panels: $('panels'), empty: $('empty'),
+  pageError: $('page-error'), sample: $('sample'), watching: $('watching'), desk: $('desk'),
+};
+const theme = document.body.dataset.theme || '';
+const live = document.body.dataset.live || '';
+
+let providers = [];
+let symbols = [];
+let current = '';
+let sections = [];
+let moveRequest = 0;
+
+// ---------- what the reader has hidden (this browser only) ----------
+
+function readHidden() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    const keys = SECTIONS.map(({ key }) => key);
+    return new Set(Array.isArray(saved?.hidden) ? saved.hidden.filter((key) => keys.includes(key)) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeHidden(hidden) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify({ hidden: [...hidden] }));
+  } catch {
+    // A private window can refuse storage. The choice still holds until the page is closed.
+  }
+}
+
+let hidden = readHidden();
+
+// ---------- building ----------
+
+const make = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+// Built-in providers are looked up by id; a feed the reader added is given to the view as an address.
+function point(view, provider, template) {
+  if (provider.custom) {
+    view.setAttribute('provider-name', provider.name);
+    view.setAttribute('src', template);
+  } else {
+    view.setAttribute('provider', provider.id);
+  }
+}
+
+const panelId = (section) => `${section.key}:${section.provider.id}`;
+
+function buildPanel(section) {
+  const { provider, key, tag, name } = section;
+  const view = document.createElement(tag);
+  if (theme) view.setAttribute('theme', theme);
+  view.setAttribute('symbol', current);
+  view.dataset.provider = provider.id;
+  if (key === 'grid') {
+    view.setAttribute('panel', 'all');
+    view.setAttribute('top', '5');
+  }
+  point(view, provider, provider[key]);
+  // A note that names another symbol on this page's list offers it as a button.
+  if (key === 'notes') view.linkSymbols = symbols;
+
+  const head = make('div', { className: 'panel-head' });
+  head.append(make('span', { className: 'panel-name', textContent: name }), make('span', { className: 'panel-by', textContent: provider.name }));
+  if (live) {
+    const url = new URL(live, document.baseURI);
+    url.searchParams.set('provider', provider.id);
+    url.searchParams.set('symbol', current);
+    head.append(make('a', { className: 'panel-link', href: url.href, textContent: 'Live Signals', title: `Open ${provider.name} in Live Signals` }));
+  }
+  const close = make('button', { type: 'button', className: 'close', title: `Hide ${name}` }, make('span', { textContent: '×' }));
+  close.firstChild.setAttribute('aria-hidden', 'true');
+  close.setAttribute('aria-label', `Hide ${name}`);
+  close.addEventListener('click', () => setShown(key, false));
+  head.append(make('span', { className: 'grow' }), close);
+
+  const panel = make('section', { className: `panel${section.wide ? ' wide' : ''}` }, head, view);
+  panel.dataset.id = panelId(section);
+  panel.dataset.key = key;
+  panel.setAttribute('aria-label', `${name}, ${provider.name}`);
+  return panel;
+}
+
+// The panels of the views on show, in order. One already on the page stays where it is, so its view is not
+// loaded again; a new one goes in before the next panel that is there.
+function drawPanels() {
+  const wanted = sections.filter(({ key }) => !hidden.has(key));
+  const ids = new Set(wanted.map(panelId));
+  for (const panel of [...ui.panels.children]) if (!ids.has(panel.dataset.id)) panel.remove();
+  const have = new Map([...ui.panels.children].map((panel) => [panel.dataset.id, panel]));
+  let next = null;
+  for (const section of [...wanted].reverse()) {
+    const id = panelId(section);
+    if (have.has(id)) {
+      next = have.get(id);
+    } else {
+      const panel = buildPanel(section);
+      ui.panels.insertBefore(panel, next);
+      next = panel;
+    }
+  }
+  if (!sections.length) ui.empty.textContent = `No listed provider has a view of ${current}.`;
+  else if (!wanted.length) ui.empty.textContent = `Every view of ${current} is hidden. Press a chip under "Show" to bring one back.`;
+  ui.empty.hidden = wanted.length > 0;
+}
+
+// One chip for each kind of view some provider has of this symbol. Pressed means shown.
+function drawShow() {
+  const kinds = SECTIONS.filter(({ key }) => sections.some((section) => section.key === key));
+  ui.show.replaceChildren(...kinds.map(({ key, name }) => {
+    const count = sections.filter((section) => section.key === key).length;
+    const chip = make('button', { type: 'button', className: 'chip', textContent: name });
+    chip.setAttribute('aria-pressed', hidden.has(key) ? 'false' : 'true');
+    chip.title = `${hidden.has(key) ? 'Show' : 'Hide'} ${name}${count > 1 ? ` (${count} providers)` : ''}`;
+    chip.addEventListener('click', () => setShown(key, hidden.has(key)));
+    return chip;
+  }));
+  ui.show.parentElement.hidden = kinds.length === 0;
+}
+
+function setShown(key, shown) {
+  if (shown) hidden.delete(key);
+  else hidden.add(key);
+  writeHidden(hidden);
+  drawShow();
+  drawPanels();
+}
+
+function drawWatch() {
+  if (!current) return;
+  const watched = readWatch();
+  const on = watched.includes(current);
+  const full = !on && watchFull(watched);
+  ui.watch.setAttribute('aria-pressed', on ? 'true' : 'false');
+  ui.watch.textContent = on ? '★ Watching' : '☆ Watch';
+  ui.watch.disabled = full;
+  ui.watch.title = full ? `The watch list holds ${WATCH_LIMIT} symbols. Take one off to add another.`
+    : on ? `Take ${current} off the watch list` : `Keep ${current} on the watch list`;
+  ui.watching?.setAttribute('symbol', current);
+}
+
+// The symbol's one-day expected move, from the first provider that gives one.
+async function drawMove() {
+  const request = ++moveRequest;
+  ui.move.replaceChildren();
+  ui.move.hidden = true;
+  const provider = movesProvider(providers, current);
+  if (!provider) return;
+  let next = null;
+  try {
+    next = movesNext(await loadMoves(provider.moves, current, provider.base));
+  } catch {
+    return; // the Moves panel says what went wrong with the feed
+  }
+  if (request !== moveRequest || !next) return;
+  ui.move.replaceChildren(
+    make('span', { className: 'move-label', textContent: '1-day expected move' }),
+    make('b', { textContent: formatMove(next.expected) }),
+    make('span', { className: 'move-label', textContent: `${(next.share * 100).toFixed(2)}% · ${provider.name}` }),
+  );
+  ui.move.hidden = false;
+}
+
+function fillPicker() {
+  const listed = symbols.includes(current) ? symbols : [current, ...symbols];
+  ui.symbol.replaceChildren(...listed.map((symbol) => new Option(symbol, symbol)));
+  ui.symbol.value = current;
+}
+
+function choose(symbol) {
+  current = symbol;
+  sections = symbolSections(providers, symbol);
+  fillPicker();
+  ui.panels.replaceChildren();
+  drawShow();
+  drawPanels();
+  drawWatch();
+  drawMove();
+  if (ui.sample) ui.sample.hidden = !sections.some(({ provider }) => provider.sample);
+  // A desk's own notes are about a symbol, whichever provider is showing. A host page may leave them out.
+  if (ui.desk) {
+    ui.desk.hidden = false;
+    ui.desk.setAttribute('symbol', symbol);
+  }
+  document.title = document.title.replace(/^(?:.* · )?/, `${symbol} · `);
+  const url = new URL(location.href);
+  url.searchParams.set('symbol', symbol);
+  history.replaceState(null, '', url);
+}
+
+// ---------- wiring ----------
+
+ui.symbol.addEventListener('change', () => choose(ui.symbol.value));
+
+ui.watch.addEventListener('click', () => {
+  saveWatch(toggleWatch(readWatch(), current));
+  drawWatch();
+});
+// The list can change in another tab, or from another view of it on this page.
+window.addEventListener('storage', drawWatch);
+window.addEventListener('ss-watch', drawWatch);
+
+ui.watching?.addEventListener('ss-pick', (event) => {
+  if (event.detail.symbol !== current) choose(event.detail.symbol);
+});
+
+// A contract chosen on a provider's heat map is the one its history draws, and one chosen in the history's
+// own pickers is marked on that provider's map. A cell is a contract when its panel is calls or puts and its
+// row a strike.
+const viewOf = (tag, provider) => [...ui.panels.querySelectorAll(tag)].find((view) => view.dataset.provider === provider) || null;
+ui.panels.addEventListener('ss-select', (event) => {
+  const cell = event.detail;
+  if (!cell || !['call', 'put'].includes(cell.panel) || typeof cell.row !== 'number') return;
+  viewOf('signal-contracts', event.target.dataset?.provider)?.show({ type: cell.panel, strike: cell.row, expiry: cell.column });
+});
+ui.panels.addEventListener('ss-pick', (event) => {
+  const view = event.target;
+  if (view.localName === 'signal-contracts') {
+    viewOf('signal-heatmap', view.dataset.provider)?.highlight(event.detail.target);
+  } else if (view.localName === 'signal-notes') {
+    // A symbol named in a note shows that symbol.
+    const { symbol } = event.detail;
+    if (symbols.includes(symbol) && symbol !== current) {
+      choose(symbol);
+      scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+});
+
+async function start() {
+  try {
+    providers = await loadProviders(DEFAULT_PROVIDERS_URL);
+  } catch (error) {
+    ui.pageError.hidden = false;
+    ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;
+    providers = [];
+  }
+  providers.push(...readCustomProviders().map((p) => ({ ...p, base: document.baseURI })));
+  symbols = symbolList(providers);
+    // The symbol in the address, or the first one watched that a provider serves, or the first one served.
+  // A symbol no provider serves is still shown when the reader watches it, so its star can be taken off.
+  const asked = new URLSearchParams(location.search).get('symbol');
+  const known = asked && (symbols.includes(asked) || readWatch().includes(asked)) ? asked : null;
+  const first = known || readWatch().find((symbol) => symbols.includes(symbol)) || symbols[0];
+  if (!first) {
+    ui.empty.hidden = false;
+    ui.empty.textContent = 'No provider on the list draws a view for a symbol.';
+    ui.watch.disabled = true;
+    return;
+  }
+  choose(first);
+}
+
+start();

@@ -1,6 +1,6 @@
 {
  "format": "signalshopper.provider/1",
- "name": "Engine sample (made-up market)",
+ "name": "SignalShopper sample (made-up market)",
  "kind": "Pricing engine",
  "description": "The SignalShopper engine run end to end on an invented market: model prices next to market prices, probability zones, dealer gamma, a record of past trades and model health. Invented numbers.",
  "ranked": "ranked-{side}.json",

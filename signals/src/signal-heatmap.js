@@ -11,6 +11,8 @@
 //                  and not by the feed's own value. Needs both prices too.
 //   table          start in the table view: every cell with a value on a line, to sort by any heading and to save
 //                  as a CSV file. The reader switches between the map and the table with the "Table" switch.
+//   age            write each cell's age in it, in place of its number. Needs a feed that says when its cells
+//                  were calculated (an "asOf" table on a panel); the reader switches with the "Age" switch.
 //   fill           stretch the rows to the height the page gives the element
 //   float          on a narrow or touch screen, pin the detail of the chosen cell to the top of the window,
 //                  and let a finger slide across the cells to read them one after another
@@ -19,14 +21,16 @@
 // One colour scale covers every panel and both colours: the same strength is the same size of gap wherever it
 // is, and the line under the map says what the strongest colour stands for. Cells hold their number where
 // there is room. A dot is a cell with no value, and a dashed line is the last price when the feed gives "last".
+// For a feed that says when each cell was calculated, a cell more than an hour old has a mark in its corner, and
+// the detail of a cell gives its age: how long before the grid's own "asOf" it was calculated.
 //
 // The line over the map reads the cell under the pointer; with nothing pointed at it shows the selected cell,
 // or the largest gap. The reader's own choice of measure, of the top list and of the table view is kept in
 // their browser.
 
 import {
-  loadGrid, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAsOf, formatGap,
-  gridHasPrices, gridMeasure, gridMoney, gridScale, gridTop, gridPlace, gridRows, sortGridRows, gridSheet,
+  loadGrid, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAsOf, formatGap, formatAge,
+  gridHasTimes, gridAge, gridOld, gridHasPrices, gridMeasure, gridMoney, gridScale, gridTop, gridPlace, gridRows, sortGridRows, gridSheet,
 } from './feed.js';
 import { csvCell } from './chart.js';
 import { resolveSource } from './source.js';
@@ -63,7 +67,7 @@ ${BASE_CSS}
 .ptitle { font-size: 13px; font-weight: 600; display: flex; align-items: center; }
 .grid.mirror .lab.row, .grid.mirror .corner { justify-content: center; padding: 0 8px; }
 .cell {
-  min-width: 0; border: 0; padding: 0; border-radius: 3px; cursor: pointer; background: var(--_soft);
+  position: relative; min-width: 0; border: 0; padding: 0; border-radius: 3px; cursor: pointer; background: var(--_soft);
   font: inherit; font-size: 11px; line-height: 1; color: var(--_text); overflow: hidden; white-space: nowrap;
   display: flex; align-items: center; justify-content: center;
 }
@@ -72,6 +76,13 @@ ${BASE_CSS}
 .grid.roomy .cell { justify-content: flex-end; padding: 0 5px; }
 .grid.roomy .cell .num { display: inline; }
 .grid.roomy .cell .rank { margin-right: auto; }
+.grid.ages .cell .num { display: inline; }
+.grid.ages:not(.roomy) .cell .rank { display: none; }
+/* A cell calculated more than an hour before the grid was made: a mark in its corner. */
+.cell.old::before {
+  content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0;
+  border-top: 6px solid var(--_text); border-left: 6px solid transparent; opacity: 0.75;
+}
 .cell.top { box-shadow: inset 0 0 0 1px var(--_text); }
 .cell.none { background: transparent; cursor: default; }
 .cell.none::after { content: ""; width: 3px; height: 3px; border-radius: 50%; background: var(--_muted); opacity: 0.55; }
@@ -91,6 +102,9 @@ ${BASE_CSS}
 .key { display: inline-block; vertical-align: middle; margin-right: 6px; }
 .key.dot { width: 3px; height: 3px; border-radius: 50%; background: var(--_muted); opacity: 0.55; }
 .key.dash { width: 16px; border-top: 1px dashed var(--_text); }
+.key.corner { width: 0; height: 0; border-top: 7px solid var(--_text); border-left: 7px solid transparent; opacity: 0.75; vertical-align: 1px; }
+.tops td.age, .sheet td.age { color: var(--_muted); }
+.d-old, .tops td.old, .sheet td.old { color: var(--_text); font-weight: 600; }
 .key.box { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--_text); vertical-align: -2px; }
 .foot { margin-top: 6px; }
 
@@ -166,6 +180,8 @@ ${BASE_CSS}
   .tops th, .tops td { padding-left: 3px; padding-right: 3px; }
   /* The feed names the measure, and a long name wraps rather than push the two gap columns out of the card. */
   .tops th:nth-last-child(2) { white-space: normal; }
+  /* No room for the age beside the prices: it is in the detail of the cell. */
+  .tops .age, .sheet .age { display: none; }
   .sheet { max-height: 70vh; }
   .sheet table { font-size: 12px; }
   /* The feed names the measure, and a long name wraps rather than push the table out of its frame. */
@@ -211,6 +227,11 @@ const prompt = () => (canHover() ? 'Hover or select a cell for the detail' : 'Ta
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 // An option under a dollar is quoted to more than two places: $0.0052, not $0.01.
 const price = (v) => (v < 1 ? `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : formatMoney(v));
+// An age short enough for a cell: "8m", "3h", "2d".
+const shortAge = (ms) => {
+  const minutes = Math.floor(ms / 60000);
+  return minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
+};
 const level = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
 
 // What the reader chose here before (the measure, whether the top list shows, and the map or the table), kept
@@ -233,7 +254,7 @@ function writePrefs(prefs) {
 }
 
 export class SignalHeatmap extends HTMLElement {
-  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'panel', 'top', 'measure', 'table'];
+  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'panel', 'top', 'measure', 'table', 'age'];
 
   #root = this.attachShadow({ mode: 'open' });
   #seg = el('span', { class: 'seg', role: 'group', 'aria-label': 'Panel' });
@@ -430,6 +451,11 @@ export class SignalHeatmap extends HTMLElement {
     return !this.hasAttribute('compact') && Boolean(this.#prefs.table ?? this.hasAttribute('table'));
   }
 
+  // Each cell's age written in it, in place of its number: for a feed that gives the times, on the map only.
+  #aged() {
+    return !this.hasAttribute('compact') && gridHasTimes(this.#feed) && Boolean(this.#prefs.age ?? this.hasAttribute('age'));
+  }
+
   #topSize() {
     const asked = Number.parseInt(this.getAttribute('top'), 10);
     return asked > 0 ? Math.min(asked, 20) : 5;
@@ -454,7 +480,9 @@ export class SignalHeatmap extends HTMLElement {
     const tops = count ? gridTop(feed, measure, count) : {};
     const ranks = new Map();
     for (const [key, list] of Object.entries(tops)) list.forEach((top, i) => ranks.set(`${key}:${top.r}:${top.c}`, i + 1));
-    const ctx = { measure, scale, ranks, allCells: [] };
+    const timed = !compact && gridHasTimes(feed);
+    const aged = !tabled && this.#aged();
+    const ctx = { measure, scale, ranks, timed, aged, allCells: [] };
     this.#symbol.textContent = feed.symbol;
     this.#cells.clear();
 
@@ -466,7 +494,7 @@ export class SignalHeatmap extends HTMLElement {
       button.addEventListener('click', () => this.setAttribute('panel', p.key));
       this.#seg.append(button);
     }
-    this.#options(measure, count, tabled);
+    this.#options(measure, count, tabled, aged);
 
     if (tabled) {
       this.#mirrorable = false;
@@ -475,7 +503,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#tops.replaceChildren();
       this.#sheet(shown, measure);
       this.#readLargest(shown, measure);
-      this.#legend(legend, scale, measure, 0, null, true);
+      this.#legend(legend, scale, measure, 0, null, true, timed);
       return;
     }
 
@@ -525,7 +553,7 @@ export class SignalHeatmap extends HTMLElement {
 
     this.#readLargest(shown, measure);
     this.#topLists(shown, tops, measure);
-    this.#legend(legend, scale, measure, count, shared);
+    this.#legend(legend, scale, measure, count, shared, false, timed);
   }
 
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
@@ -541,7 +569,7 @@ export class SignalHeatmap extends HTMLElement {
 
   // The reader's switches: the top list and what the colours measure, for a feed that gives both prices, and
   // the map or the table.
-  #options(measure, count, tabled) {
+  #options(measure, count, tabled, aged) {
     this.#opts.replaceChildren();
     const feed = this.#feed;
     if (this.hasAttribute('compact')) return;
@@ -554,8 +582,19 @@ export class SignalHeatmap extends HTMLElement {
       this.#opts.querySelector('.chip.view')?.focus();
     });
     view.classList.add('view');
+    // The age switch is for the map: the table has the age as a column of its own.
+    const age = el('button', {
+      type: 'button', class: 'chip', text: 'Age', 'aria-pressed': String(aged),
+      title: aged ? 'Back to the numbers' : 'Write in each cell how long before this grid was made it was calculated',
+    });
+    age.addEventListener('click', () => {
+      this.#choose({ age: !aged });
+      this.#opts.querySelector('.chip.age')?.focus();
+    });
+    age.classList.add('age');
+    const ages = gridHasTimes(feed) && !tabled ? [age] : [];
     if (!gridHasPrices(feed)) {
-      this.#opts.append(view);
+      this.#opts.append(...ages, view);
       return;
     }
     const size = this.#topSize();
@@ -575,7 +614,7 @@ export class SignalHeatmap extends HTMLElement {
       button.addEventListener('click', () => this.#choose({ measure: key }));
       by.append(button);
     }
-    this.#opts.append(...(tabled ? [] : [top]), by, view);
+    this.#opts.append(...(tabled ? [] : [top]), by, ...ages, view);
   }
 
   // The table view: every cell with a value of the panels on show, a line each. A heading orders the lines by
@@ -593,6 +632,7 @@ export class SignalHeatmap extends HTMLElement {
       prices ? ['model', 'Model', ''] : null,
       ['value', name.charAt(0).toUpperCase() + name.slice(1), ''],
       prices ? ['money', '$', '', `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}`, each] : null,
+      gridHasTimes(feed) ? ['age', 'Age', 'age', 'How long before this grid was made the cell was calculated'] : null,
     ].filter(Boolean);
     const chosen = this.#sort && columns.some(([field]) => field === this.#sort.field) ? this.#sort : null;
     const sort = chosen || { field: measure === 'money' ? 'money' : 'value', order: 'size' };
@@ -631,6 +671,7 @@ export class SignalHeatmap extends HTMLElement {
         model: () => el('td', { text: line.model === null ? '–' : price(line.model) }),
         value: () => el('td', { class: `${tone(line.value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(line.value, feed.valueFormat, feed.valueUnit) }),
         money: () => el('td', { class: `${tone(line.money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(line.money) }),
+        age: () => el('td', { class: gridOld(line.age) ? 'age old' : 'age', title: line.asOf ? `Calculated ${formatAsOf(line.asOf)}` : undefined, text: formatAge(line.age) }),
       };
       const row = el('tr', { class: this.#isSelected(panel, line.r, line.c) ? 'on' : '' }, ...columns.map(([field]) => cells[field]()));
       row.addEventListener('click', () => this.#select(panel, line.r, line.c));
@@ -648,7 +689,8 @@ export class SignalHeatmap extends HTMLElement {
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
     const what = shown.length < feed.panels.length ? ` of ${shown[0].label.toLowerCase()}` : '';
-    const order = sort.order === 'size' ? 'largest first' : sort.order === 'up' ? 'lowest first' : 'highest first';
+    const order = sort.field === 'age' ? (sort.order === 'up' ? 'newest first' : 'oldest first')
+      : sort.order === 'size' ? 'largest first' : sort.order === 'up' ? 'lowest first' : 'highest first';
     const sorted = columns.find(([field]) => field === sort.field);
     const by = `${sorted[1]}${sorted[4] || ''}`;
     this.#body.replaceChildren(
@@ -751,7 +793,13 @@ export class SignalHeatmap extends HTMLElement {
       cell.classList.add('top');
       cell.append(el('span', { class: 'rank', text: String(rank) }));
     }
-    if (isNumber(size)) cell.append(el('span', { class: 'num', text: this.#short(size, ctx.measure) }));
+    const age = ctx.timed && r >= 0 && value !== null ? gridAge(feed, panel, r, c) : null;
+    if (gridOld(age)) cell.classList.add('old');
+    if (ctx.aged) {
+      if (age !== null) cell.append(el('span', { class: 'num', text: shortAge(age) }));
+    } else if (isNumber(size)) {
+      cell.append(el('span', { class: 'num', text: this.#short(size, ctx.measure) }));
+    }
     const selected = this.#selected;
     cell.setAttribute('aria-pressed', String(Boolean(selected && selected.key === panel.key && selected.r === r && selected.c === c)));
     this.#info.set(cell, { panel, r, c, value, detail });
@@ -776,7 +824,11 @@ export class SignalHeatmap extends HTMLElement {
   #roomy() {
     const cell = this.#body.querySelector('.cell');
     const roomy = !this.hasAttribute('compact') && Boolean(cell) && cell.getBoundingClientRect().width >= ROOM_FOR_NUMBER;
-    this.#body.querySelectorAll('.grid').forEach((grid) => grid.classList.toggle('roomy', roomy));
+    const aged = this.#aged();
+    this.#body.querySelectorAll('.grid').forEach((grid) => {
+      grid.classList.toggle('roomy', roomy);
+      grid.classList.toggle('ages', aged);
+    });
   }
 
   // The element changed size: two panels become one map or part again, and the numbers come and go.
@@ -795,6 +847,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#topRows.clear();
     this.#tops.replaceChildren();
     const each = feed.contractSize ? ' a contract' : '';
+    const timed = gridHasTimes(feed);
     const valueHead = feed.valueName || 'Gap';
     for (const panel of shown) {
       const list = tops[panel.key];
@@ -806,13 +859,16 @@ export class SignalHeatmap extends HTMLElement {
         el('th', { text: 'Market' }),
         el('th', { text: 'Model' }),
         el('th', { text: valueHead.charAt(0).toUpperCase() + valueHead.slice(1) }),
-        el('th', { text: `$${each}`, title: `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}` }));
+        el('th', { text: `$${each}`, title: `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}` }),
+        timed ? el('th', { class: 'age', text: 'Age', title: 'How long before this grid was made the cell was calculated' }) : null);
       const body = el('tbody');
       list.forEach((top, i) => {
         const key = `${panel.key}:${top.r}:${top.c}`;
         const detail = this.#detail(panel, panel.rows[top.r], top.r, top.c);
         const value = panel.values[top.r][top.c];
         const money = gridMoney(feed, panel, top.r, top.c);
+        const age = gridAge(feed, panel, top.r, top.c);
+        const stamp = panel.asOf?.[top.r]?.[top.c];
         const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
         const pick = el('button', { type: 'button', text: String(i + 1), 'aria-label': `${i + 1}: ${detail.text}` });
         const row = el('tr', { class: this.#isSelected(panel, top.r, top.c) ? 'on' : '' },
@@ -822,7 +878,8 @@ export class SignalHeatmap extends HTMLElement {
           el('td', { text: price(panel.market[top.r][top.c]) }),
           el('td', { text: price(panel.model[top.r][top.c]) }),
           el('td', { class: `${tone(value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(value, feed.valueFormat, feed.valueUnit) }),
-          el('td', { class: `${tone(money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(money) }));
+          el('td', { class: `${tone(money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(money) }),
+          timed ? el('td', { class: gridOld(age) ? 'age old' : 'age', title: stamp ? `Calculated ${formatAsOf(stamp)}` : undefined, text: formatAge(age) }) : null);
         row.addEventListener('click', () => this.#select(panel, top.r, top.c));
         row.addEventListener('mouseenter', () => {
           this.#cool();
@@ -845,7 +902,7 @@ export class SignalHeatmap extends HTMLElement {
   }
 
   // Under the map: what green and red mean, what the strongest colour stands for, and the marks.
-  #legend(legend, scale, measure, count, shared, tabled = false) {
+  #legend(legend, scale, measure, count, shared, tabled = false, timed = false) {
     const feed = this.#feed;
     const source = [this.#providerName, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
     if (tabled) {
@@ -875,6 +932,7 @@ export class SignalHeatmap extends HTMLElement {
       if (empty) parts.push(el('span', {}, el('span', { class: 'key dot' }), 'no value'));
       if (shared && gridPlace(shared, feed.last) !== null) parts.push(el('span', {}, el('span', { class: 'key dash' }), `last price ${level(feed.last)}`));
       if (count) parts.push(el('span', {}, el('span', { class: 'key box' }), `top ${count}`));
+      if (timed) parts.push(el('span', { title: 'Calculated more than an hour before this grid was made' }, el('span', { class: 'key corner' }), 'over 1h old'));
     }
     this.#foot.replaceChildren(...parts, el('span', { class: 'grow' }), el('span', { class: 'source', text: source }));
   }
@@ -887,13 +945,14 @@ export class SignalHeatmap extends HTMLElement {
    *   value   "gap -98%"
    *   money   "-$25 a contract", when the feed gives both prices
    *   prices  "market $0.26, model $0.01", when the feed gives them
+   *   age     "12m old", when the feed says when the cell was calculated; `old` is true past an hour
    *   text    all of it on one line
    */
   #detail(panel, rowLabel, r, c) {
     const feed = this.#feed;
     const kind = feed.panels.length > 1 ? ` ${panel.label.toLowerCase().replace(/s$/, '')}` : '';
     const subject = typeof rowLabel === 'number' ? `${feed.symbol} ${rowLabel}${kind}` : `${rowLabel}${kind}`;
-    const detail = { name: `${subject}, ${shortDate(feed.columns[c])}`, tone: '', label: '', value: '', money: '', prices: '' };
+    const detail = { name: `${subject}, ${shortDate(feed.columns[c])}`, tone: '', label: '', value: '', money: '', prices: '', age: '', old: false };
     const value = r < 0 ? null : panel.values[r][c];
     if (value === null) {
       detail.label = 'No value';
@@ -910,8 +969,13 @@ export class SignalHeatmap extends HTMLElement {
         detail.money = `${formatGap(gridMoney(feed, panel, r, c))}${feed.contractSize ? ' a contract' : ''}`;
         detail.prices = `market ${price(market)}, model ${price(model)}`;
       }
+      const age = this.hasAttribute('compact') ? null : gridAge(feed, panel, r, c);
+      if (age !== null) {
+        detail.age = `${formatAge(age)} old`;
+        detail.old = gridOld(age);
+      }
     }
-    detail.text = [detail.name, detail.label, detail.value, detail.money, detail.prices].filter(Boolean).join(' · ');
+    detail.text = [detail.name, detail.label, detail.value, detail.money, detail.prices, detail.age].filter(Boolean).join(' · ');
     return detail;
   }
 
@@ -924,6 +988,7 @@ export class SignalHeatmap extends HTMLElement {
       d.value ? el('span', { class: 'd-part', text: d.value }) : null,
       d.money ? el('span', { class: 'd-part', text: d.money }) : null,
       d.prices ? el('span', { class: 'd-part', text: d.prices }) : null,
+      d.age ? el('span', { class: d.old ? 'd-part d-old' : 'd-part', text: d.age }) : null,
     ].filter(Boolean);
     const read = detail || this.#largest;
     this.#read.classList.toggle('idle', !read);

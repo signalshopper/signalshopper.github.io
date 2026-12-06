@@ -1,0 +1,437 @@
+// <signal-contracts provider="acme" symbol="SPY" type="call" strike="595" expiry="2026-12-11"></signal-contracts>
+// Draws one contract from a provider's contracts feed: the market's price and the model's price over time,
+// with the room between them shaded green where the model is above the market and red where it is below.
+//   type, strike, expiry   the contract to open on. Without them the view opens on the contract whose newest
+//                          gap is the largest. A contract the feed does not hold is said so, with the picker
+//                          still there.
+// Where the feed holds more than one contract, three pickers (calls or puts, the expiry, the strike) choose
+// among them. Choosing one fires "ss-pick", so a page can show the same contract on its heat map.
+// The line above the chart reads the newest point, how often the model has been above the market, and the
+// widest gap. Pointing, tapping or the arrow keys read one point.
+
+import {
+  loadContracts, findContract, contractPoints, contractSummary, contractDefault, contractIntraday,
+  CONTRACT_TYPES, refreshDelay, shortDate, longDate, formatAsOf, formatGap, formatPercent,
+} from './feed.js';
+import { resolveSource } from './source.js';
+import { BASE_CSS, el, errorBlock } from './styles.js';
+import { svg, px, ticks, stamper } from './chart.js';
+
+const CSS = `
+${BASE_CSS}
+.picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 8px; font-size: 13px; }
+.picks label { display: inline-flex; align-items: center; gap: 6px; color: var(--_muted); }
+.picks select {
+  font: inherit; font-size: 13px; color: var(--_text); background: var(--_bg);
+  border: 1px solid var(--_line); border-radius: 8px; padding: 3px 6px; max-width: 100%;
+}
+.read { font-size: 13px; min-height: 20px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.read b { font-weight: 600; }
+.read .name { font-weight: 600; }
+.why { color: var(--_muted); }
+.buy { color: var(--_buy); }
+.sell { color: var(--_sell); }
+.chart { border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
+.chart:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
+svg { display: block; width: 100%; height: auto; overflow: visible; font-variant-numeric: tabular-nums; }
+.axis text { fill: var(--_muted); font-size: 11px; }
+.axis line { stroke: var(--_line); }
+.above { fill: rgba(var(--_buy-rgb), 0.22); }
+.below { fill: rgba(var(--_sell-rgb), 0.22); }
+.market { fill: none; stroke: var(--_muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.model { fill: none; stroke: var(--_focus); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dot.market { fill: var(--_muted); stroke: none; }
+.dot.model { fill: var(--_focus); stroke: none; }
+.guide { stroke: var(--_text); stroke-width: 1; opacity: 0.5; }
+.key { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--_muted); vertical-align: middle; margin-right: 6px; }
+.key.model { border-top-color: var(--_focus); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; background: rgba(var(--_buy-rgb), 0.4); }
+.swatch.below { background: rgba(var(--_sell-rgb), 0.4); }
+.foot { margin-top: 8px; }
+@media (max-width: 640px) {
+  :host { padding: 12px 12px; }
+}
+`;
+
+const TYPE_NAMES = { call: 'Calls', put: 'Puts' };
+// An option under a dollar is quoted to more than two places: $0.0052, not $0.01.
+const price = (v) => (v === null ? '–' : v < 1
+  ? `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+  : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+const axisPrice = (v) => `$${v.toLocaleString('en-US', { minimumFractionDigits: v < 10 && !Number.isInteger(v) ? 2 : 0, maximumFractionDigits: 2 })}`;
+const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
+const nearest = (list, value) => list.reduce((best, one) => (Math.abs(one - value) < Math.abs(best - value) ? one : best), list[0]);
+const isDay = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+
+export class SignalContracts extends HTMLElement {
+  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'type', 'strike', 'expiry'];
+
+  #root = this.attachShadow({ mode: 'open' });
+  #note = el('span', { class: 'sub' });
+  #picks = el('div', { class: 'picks' });
+  #read = el('div', { class: 'read', 'aria-live': 'polite' });
+  #chart = el('div', { class: 'chart', tabindex: '0' });
+  #foot = el('div', { class: 'foot' });
+  #body = el('div');
+  #feed = null;
+  #providerName = '';
+  #contract = null; // the contract on show, or null when the one asked for is not in the feed
+  #points = [];
+  #intraday = false;
+  #scale = null;
+  #cursor = null;
+  #picked = null; // the index of the point being read
+  #width = 0;
+  #loadedKey = '';
+  #request = 0;
+  #queued = false;
+  #timer = 0;
+  #outside = (event) => {
+    if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
+  };
+  #sizes = new ResizeObserver(() => {
+    const width = Math.round(this.#chart.clientWidth);
+    if (this.#contract && width && width !== this.#width) this.#draw();
+  });
+
+  constructor() {
+    super();
+    this.#root.append(
+      el('style', { text: CSS }),
+      el('div', { class: 'head' }, el('h2', { class: 'title', text: 'Contract history' }), this.#note),
+      this.#body,
+    );
+    this.#chart.addEventListener('pointermove', (event) => this.#point(event));
+    this.#chart.addEventListener('pointerdown', (event) => this.#point(event));
+    // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
+    this.#chart.addEventListener('pointerleave', (event) => {
+      if (event.pointerType !== 'touch') this.#show(null);
+    });
+    this.#chart.addEventListener('blur', () => this.#show(null));
+    this.#chart.addEventListener('keydown', (event) => this.#key(event));
+  }
+
+  connectedCallback() {
+    this.#sizes.observe(this.#chart);
+    document.addEventListener('pointerdown', this.#outside);
+    this.#schedule();
+  }
+
+  disconnectedCallback() {
+    this.#sizes.disconnect();
+    document.removeEventListener('pointerdown', this.#outside);
+    clearTimeout(this.#timer);
+  }
+
+  attributeChangedCallback() { if (this.isConnected) this.#schedule(); }
+
+  /** Load again from the same feed. */
+  refresh() {
+    this.#loadedKey = '';
+    this.#schedule();
+  }
+
+  /**
+   * Show one contract, for example { type: "call", strike: 595, expiry: "2026-12-11" }. A contract the feed
+   * does not hold is said so. With nothing given, the view goes back to the contract with the largest gap.
+   */
+  show(target) {
+    for (const name of ['type', 'strike', 'expiry']) {
+      const value = target?.[name];
+      if (value === undefined || value === null) this.removeAttribute(name);
+      else this.setAttribute(name, String(value));
+    }
+  }
+
+  // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
+  // while the new one loads, and stays if that fails; nothing is fetched while the page is hidden.
+  #again(key, delay) {
+    clearTimeout(this.#timer);
+    if (delay) this.#timer = setTimeout(() => (document.hidden ? this.#again(key, delay) : this.#load(key, delay)), delay);
+  }
+
+  #schedule() {
+    if (this.#queued) return;
+    this.#queued = true;
+    queueMicrotask(() => {
+      this.#queued = false;
+      this.#update();
+    });
+  }
+
+  // Changing only the contract redraws from the feed already loaded; anything else fetches again.
+  #update() {
+    const key = ['provider', 'providers', 'src', 'symbol'].map((name) => this.getAttribute(name) ?? '').join('|');
+    if (key === this.#loadedKey && this.#feed) this.#render();
+    else this.#load(key);
+  }
+
+  async #load(key, quiet = 0) {
+    const request = ++this.#request;
+    clearTimeout(this.#timer);
+    const symbol = this.getAttribute('symbol') || '';
+    if (!quiet) {
+      this.#feed = null;
+      this.#contract = null;
+      this.#note.textContent = symbol;
+      this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
+    }
+    try {
+      if (!symbol) throw new Error('No symbol chosen. Set a "symbol" on this element.');
+      const source = await resolveSource(this, 'contracts');
+      const feed = await loadContracts(source.template, symbol, source.base);
+      if (request !== this.#request) return;
+      this.#feed = feed;
+      this.#providerName = source.name;
+      this.#loadedKey = key;
+      this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+      this.#render();
+      this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'contracts', feeds: [feed] } }));
+      this.#again(key, refreshDelay([feed]));
+    } catch (error) {
+      if (request !== this.#request) return;
+      if (quiet) return this.#again(key, quiet);
+      this.#loadedKey = '';
+      this.#body.replaceChildren(errorBlock(error));
+    }
+  }
+
+  // The contract asked for by the attributes, or null when they ask for none.
+  #wanted() {
+    const want = { type: this.getAttribute('type'), strike: this.getAttribute('strike'), expiry: this.getAttribute('expiry') };
+    return want.type || want.strike || want.expiry ? want : null;
+  }
+
+  #name(contract) {
+    const kind = CONTRACT_TYPES.includes(contract.type) ? ` ${contract.type}` : '';
+    return `${this.#feed.symbol} ${contract.strike ?? ''}${kind}, ${contract.expiry ? shortDate(contract.expiry) : ''}`.replace(/\s+,/, ',').replace(/, $/, '');
+  }
+
+  #render() {
+    const feed = this.#feed;
+    const want = this.#wanted();
+    this.#contract = want ? findContract(feed, want) : contractDefault(feed);
+    this.#fillPicks(this.#contract || want);
+    if (!this.#contract) {
+      this.#points = [];
+      this.#scale = null;
+      this.#body.replaceChildren(this.#picks, el('div', { class: 'state', text: `This feed has no history for the ${this.#name(want)}.${feed.contracts.length > 1 ? ' Pick another contract above.' : ''}` }));
+      return;
+    }
+    this.#points = contractPoints(feed, this.#contract);
+    this.#intraday = contractIntraday(this.#points);
+    this.#body.replaceChildren(this.#picks, this.#read, this.#chart, this.#foot);
+    this.#draw();
+  }
+
+  // The pickers: calls or puts, then the expiries that kind has, then the strikes that expiry has.
+  #fillPicks(shown) {
+    const contracts = this.#feed.contracts;
+    this.#picks.replaceChildren();
+    this.#picks.hidden = contracts.length < 2;
+    if (contracts.length < 2) return;
+    const types = CONTRACT_TYPES.filter((type) => contracts.some((one) => one.type === type));
+    const type = types.includes(shown?.type) ? shown.type : types[0];
+    const expiries = [...new Set(contracts.filter((one) => one.type === type).map((one) => one.expiry))].sort();
+    const expiry = expiries.includes(shown?.expiry) ? shown.expiry : expiries[0];
+    const strikes = contracts.filter((one) => one.type === type && one.expiry === expiry).map((one) => one.strike).sort((a, b) => a - b);
+    const asked = Number(shown?.strike);
+    const strike = strikes.includes(asked) ? asked : Number.isFinite(asked) ? nearest(strikes, asked) : strikes[0];
+
+    // Each picker keeps what it can of the other two: the same expiry if the new kind has it, the nearest strike.
+    const go = (next) => {
+      const ofType = contracts.filter((one) => one.type === next.type);
+      const days = [...new Set(ofType.map((one) => one.expiry))].sort();
+      const day = days.includes(next.expiry) ? next.expiry : days[0];
+      const levels = ofType.filter((one) => one.expiry === day).map((one) => one.strike);
+      const target = { type: next.type, strike: nearest(levels, next.strike), expiry: day };
+      this.show(target);
+      this.dispatchEvent(new CustomEvent('ss-pick', {
+        bubbles: true,
+        composed: true,
+        detail: { symbol: this.#feed.symbol, ...target, target: { symbol: this.#feed.symbol, panel: target.type, row: target.strike, column: target.expiry } },
+      }));
+    };
+    const select = (label, options, value, onChange) => {
+      const box = el('select', { 'aria-label': label });
+      for (const [key, text] of options) box.append(Object.assign(document.createElement('option'), { value: String(key), textContent: text }));
+      box.value = String(value);
+      box.addEventListener('change', () => onChange(box.value));
+      return el('label', {}, label, box);
+    };
+    this.#picks.append(
+      select('Type', types.map((one) => [one, TYPE_NAMES[one]]), type, (value) => go({ type: value, strike, expiry })),
+      select('Expiry', expiries.map((one) => [one, shortDate(one)]), expiry, (value) => go({ type, strike, expiry: value })),
+      select('Strike', strikes.map((one) => [one, String(one)]), strike, (value) => go({ type, strike: Number(value), expiry })),
+    );
+  }
+
+  // A point's time in words: the day, and the time of day when the points fall inside a few days.
+  #when(point, long = false) {
+    if (isDay(point.time)) return long ? longDate(point.time) : shortDate(point.time);
+    const options = this.#intraday
+      ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+      : { month: 'short', day: 'numeric', ...(long ? { year: 'numeric' } : {}) };
+    return new Date(point.at).toLocaleString('en-US', options);
+  }
+
+  #gapWords(point) {
+    const each = this.#feed.contractSize ? ' a contract' : '';
+    if (point.money === null) return [el('span', { class: 'why', text: point.market === null ? 'no market price' : 'no model price' })];
+    const side = point.money > 0 ? 'above' : point.money < 0 ? 'below' : 'level with';
+    const size = point.gap === null ? '' : `${formatPercent(Math.abs(point.gap)).replace(/^[+-]/, '')} `;
+    return [el('b', { class: tone(point.money), text: `model ${size}${side} the market` }), el('span', { class: 'why', text: ` (${formatGap(point.money)}${each})` })];
+  }
+
+  // What the line above the chart says when nothing is pointed at.
+  #summary() {
+    const sum = contractSummary(this.#points);
+    const dot = () => el('span', { class: 'why', text: ' · ' });
+    const words = [el('span', { class: 'name', text: this.#name(this.#contract) })];
+    const newest = sum.latest || this.#points[this.#points.length - 1];
+    words.push(dot(), `${this.#when(newest)}: market ${price(newest.market)}, model ${price(newest.model)}`, dot(), ...this.#gapWords(newest));
+    if (sum.both > 1) {
+      const each = this.#feed.contractSize ? ' a contract' : '';
+      words.push(el('br'), el('span', { class: 'why', text: `Model above the market at ${sum.above} of ${sum.both} points, below at ${sum.below}. Widest gap ${formatGap(sum.widest.money)}${each}, ${this.#when(sum.widest)}.` }));
+    }
+    return words;
+  }
+
+  #draw() {
+    const points = this.#points;
+    const width = Math.max(220, Math.round(this.#chart.clientWidth) || 640);
+    this.#width = Math.round(this.#chart.clientWidth);
+    const values = points.flatMap((point) => [point.market, point.model]).filter((value) => value !== null);
+    let low = Math.min(...values);
+    let high = Math.max(...values);
+    const room = (high - low || Math.max(high, 1) * 0.1) * 0.08;
+    low = Math.max(0, low - room);
+    high += room;
+    const left = Math.max(40, axisPrice(high).length * 6.6 + 12);
+    const right = 12;
+    const top = 8;
+    const bottom = 20;
+    const height = (width < 480 ? 170 : 220) + top + bottom;
+    const floor = height - bottom;
+    const slot = (width - left - right) / Math.max(1, points.length - 1);
+    const x = (index) => (points.length === 1 ? (left + width - right) / 2 : left + slot * index);
+    const y = (value) => top + ((high - value) / (high - low)) * (floor - top);
+
+    const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe() });
+    const axis = svg('g', { class: 'axis' });
+    for (const tick of ticks(low, high, 4)) {
+      axis.append(svg('line', { x1: left, x2: width - right, y1: px(y(tick)), y2: px(y(tick)) }));
+      axis.append(svg('text', { x: left - 6, y: px(y(tick)) + 4, 'text-anchor': 'end' }, axisPrice(tick)));
+    }
+    // Along the bottom: the first and the last point, then about six more spread evenly between them. A label
+    // that would run into one already written is left out.
+    const stamp = stamper(axis, height - 5);
+    const label = (point) => {
+      if (isDay(point.time)) return shortDate(point.time);
+      const options = this.#intraday ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric' };
+      return new Date(point.at).toLocaleString('en-US', options);
+    };
+    stamp(x(0), label(points[0]), 'start');
+    if (points.length > 1) stamp(x(points.length - 1), label(points[points.length - 1]), 'end');
+    const every = Math.max(1, Math.ceil(points.length / 7));
+    points.forEach((point, i) => {
+      if (!i || i === points.length - 1 || i % every) return;
+      if (stamp(x(i), label(point))) axis.append(svg('line', { x1: px(x(i)), x2: px(x(i)), y1: floor, y2: floor + 4 }));
+    });
+
+    // The room between the two prices, a piece for each step from one point to the next that has both at each end.
+    const marks = svg('g');
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const a = points[i];
+      const b = points[i + 1];
+      if (a.money === null || b.money === null) continue;
+      const side = a.money + b.money >= 0 ? 'above' : 'below';
+      marks.append(svg('path', { class: side, d: `M${px(x(i))} ${px(y(a.market))} L${px(x(i + 1))} ${px(y(b.market))} L${px(x(i + 1))} ${px(y(b.model))} L${px(x(i))} ${px(y(a.model))} Z` }));
+    }
+    const dots = points.length <= 60;
+    for (const kind of ['market', 'model']) {
+      let d = '';
+      let pen = false;
+      points.forEach((point, i) => {
+        const value = point[kind];
+        if (value === null) { pen = false; return; }
+        d += `${pen ? 'L' : 'M'}${px(x(i))} ${px(y(value))} `;
+        pen = true;
+        if (dots) marks.append(svg('circle', { class: `dot ${kind}`, cx: px(x(i)), cy: px(y(value)), r: kind === 'model' ? 2.4 : 2 }));
+      });
+      if (d) marks.append(svg('path', { class: kind, d: d.trim() }));
+    }
+
+    this.#cursor = svg('g');
+    chart.append(axis, marks, this.#cursor);
+    this.#scale = { width, left, right, top, floor, slot, x, y };
+    this.#chart.replaceChildren(chart);
+    this.#chart.setAttribute('aria-label', `${this.#name(this.#contract)}: the market's price and the model's price over time. Use the left and right arrow keys to move between points.`);
+    this.#picked = null;
+    this.#read.style.minHeight = '';
+    this.#read.replaceChildren(...this.#summary());
+    const source = [this.#providerName, this.#feed.asOf ? `as of ${formatAsOf(this.#feed.asOf)}` : ''].filter(Boolean).join(' · ');
+    this.#foot.replaceChildren(
+      el('span', {}, el('span', { class: 'key' }), 'Market'),
+      el('span', {}, el('span', { class: 'key model' }), 'Model'),
+      el('span', {}, el('span', { class: 'swatch' }), 'Model above market'),
+      el('span', {}, el('span', { class: 'swatch below' }), 'Model below market'),
+      el('span', { class: 'grow' }),
+      el('span', { text: source }),
+    );
+  }
+
+  // The chart in words, for a screen reader.
+  #describe() {
+    const sum = contractSummary(this.#points);
+    const points = this.#points;
+    const each = this.#feed.contractSize ? ' a contract' : '';
+    return `History of the ${this.#name(this.#contract)}: ${points.length} ${points.length === 1 ? 'point' : 'points'} from ${this.#when(points[0], true)} to ${this.#when(points[points.length - 1], true)}. `
+      + (sum.latest ? `At the newest the market's price is ${price(sum.latest.market)} and the model's ${price(sum.latest.model)}, a gap of ${formatGap(sum.latest.money)}${each}. ` : '')
+      + (sum.both > 1 ? `The model was above the market at ${sum.above} of ${sum.both} points.` : '');
+  }
+
+  // Read one point, or go back to the summary (null).
+  #show(index) {
+    if (!this.#contract || !this.#scale) return;
+    const { x, y, top, floor } = this.#scale;
+    this.#cursor.replaceChildren();
+    this.#picked = index;
+    if (index === null) {
+      this.#read.style.minHeight = '';
+      this.#read.replaceChildren(...this.#summary());
+      return;
+    }
+    if (!this.#read.style.minHeight) this.#read.style.minHeight = `${this.#read.offsetHeight}px`;
+    const point = this.#points[index];
+    this.#cursor.append(svg('line', { class: 'guide', x1: px(x(index)), x2: px(x(index)), y1: top, y2: floor }));
+    for (const kind of ['market', 'model']) {
+      if (point[kind] !== null) this.#cursor.append(svg('circle', { class: `dot ${kind}`, cx: px(x(index)), cy: px(y(point[kind])), r: 4 }));
+    }
+    this.#read.replaceChildren(
+      el('span', { class: 'name', text: this.#when(point) }),
+      el('span', { class: 'why', text: ' · ' }), `market ${price(point.market)}, model ${price(point.model)}`,
+      el('span', { class: 'why', text: ' · ' }), ...this.#gapWords(point));
+  }
+
+  #point(event) {
+    if (!this.#scale) return;
+    const box = this.#chart.getBoundingClientRect();
+    const { width, left, slot } = this.#scale;
+    const at = ((event.clientX - box.left) / box.width) * width;
+    const last = this.#points.length - 1;
+    this.#show(last < 1 ? 0 : Math.min(last, Math.max(0, Math.round((at - left) / slot))));
+  }
+
+  #key(event) {
+    if (!this.#contract || !this.#scale) return;
+    if (event.key === 'Escape') return this.#show(null);
+    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const last = this.#points.length - 1;
+    this.#show(this.#picked === null ? last : Math.min(last, Math.max(0, this.#picked + step)));
+  }
+}
+
+if (!customElements.get('signal-contracts')) customElements.define('signal-contracts', SignalContracts);

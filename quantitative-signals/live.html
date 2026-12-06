@@ -20,7 +20,7 @@
             color-scheme: dark;
         }
         body { font-family: 'Inter', sans-serif; }
-        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes {
+        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts {
             --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
             --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
             --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
@@ -35,6 +35,7 @@
         .tabs select, .tabs button { margin: 4px 0; }
         .tabs select#provider { max-width: 280px; }
         dialog a { color: #60A5FA; }
+        .symbol-link { color: #60A5FA; font-size: 13px; white-space: nowrap; }
         /* Up to a small laptop: the controls take a line of their own under the tabs. */
         @media (max-width: 1180px) {
             .tabs .grow { flex-basis: 100%; height: 0; }
@@ -48,8 +49,9 @@
             .tabs .pick.wide { flex: 1 1 100%; }
             .tabs .pick.wide select#provider { flex: 1; max-width: none; }
         }
-        @media (max-width: 400px) {
-            .tab { padding: 8px 6px; font-size: 14px; }
+        /* Four tabs on one line of a phone. */
+        @media (max-width: 480px) {
+            .tab { padding: 8px 5px; font-size: 14px; }
         }
     </style>
     <script type="module" src="/signals/src/app.js"></script>
@@ -65,11 +67,13 @@
         <a href="/" class="back-link" title="Back to SignalShopper">← SignalShopper</a>
         <a href="index.html" class="tab">My Signals</a>
         <a href="live.html" class="tab active" aria-current="page">Live Signals</a>
+        <a href="symbol.html" class="tab">Symbols</a>
         <a href="store.html" class="tab">Signal Store</a>
         <span class="grow"></span>
         <span id="sample" class="badge" hidden>Sample data</span>
         <span class="pick wide"><label for="provider">Provider</label><select id="provider"></select></span>
         <span class="pick"><label for="symbol" id="symbol-label">Heat map</label><select id="symbol"></select></span>
+        <a id="symbol-page" class="symbol-link" data-href="symbol.html?symbol={symbol}" href="symbol.html" hidden>All views</a>
         <button type="button" id="plug-open">Plug in</button>
     </nav>
 
@@ -84,6 +88,7 @@
     <signal-health id="health" theme="dark" hidden></signal-health>
     <signal-top10 id="top10" side="both" theme="dark"></signal-top10>
     <signal-heatmap id="heatmap" panel="all" theme="dark" top="5" fill float></signal-heatmap>
+    <signal-contracts id="contracts" theme="dark" hidden></signal-contracts>
 
     <footer>
         SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
@@ -166,6 +171,11 @@
               <label for="add-notes">Symbol notes address</label>
               <input id="add-notes" type="text" placeholder="https://api.acme.com/v1/notes?symbol={symbol}" autocomplete="off" spellcheck="false">
               <div class="err" id="add-notes-err"></div>
+            </div>
+            <div class="field">
+              <label for="add-contracts">Contract history address</label>
+              <input id="add-contracts" type="text" placeholder="https://api.acme.com/v1/contracts?symbol={symbol}" autocomplete="off" spellcheck="false">
+              <div class="err" id="add-contracts-err"></div>
             </div>
             <div class="field">
                 <label for="add-symbols">Symbols</label>

@@ -23,7 +23,7 @@ function providerList(url) {
 
 /**
  * @param {HTMLElement} element the component
- * @param {'ranked'|'grid'|'profile'|'zones'|'trades'|'health'|'moves'|'notes'} kind which feed address to return
+ * @param {'ranked'|'grid'|'profile'|'zones'|'trades'|'health'|'moves'|'notes'|'contracts'} kind which feed address to return
  * @returns {Promise<{template: string, base: string, name: string}>}
  */
 export async function resolveSource(element, kind) {

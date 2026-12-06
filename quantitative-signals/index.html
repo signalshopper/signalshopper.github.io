@@ -243,9 +243,9 @@
             max-height: 100%;
             object-fit: contain;
         }
-        /* Three tabs on a small phone */
+        /* Four tabs on a small phone */
         @media (max-width: 480px) {
-            .tabs .tab { padding: 10px 8px !important; font-size: 14px; white-space: nowrap; }
+            .tabs .tab { padding: 10px 6px !important; font-size: 14px; white-space: nowrap; }
             .container { padding: 14px; }
         }
         /* A live view of the signal, in place of the preview image (see /signals). */
@@ -261,6 +261,12 @@
         .live-preview signal-trades, .live-preview signal-health, .live-preview signal-moves {
             --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
+        }
+        /* The watch list, under the tabs. */
+        signal-watchlist.watching {
+            --ss-bg: #1F2937; --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
+            --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
+            border-radius: 8px; margin-bottom: 20px;
         }
         .live-link {
             display: inline-block;
@@ -378,11 +384,15 @@
             <p class="subtitle">Access and manage your data-driven trading signals</p>
         </header>
 
-        <div class="tabs" style="display: flex; border-bottom: 1px solid #374151; margin-bottom: 30px;">
+        <div class="tabs" style="display: flex; flex-wrap: wrap; border-bottom: 1px solid #374151; margin-bottom: 16px;">
             <a href="index.html" class="tab active" style="padding: 12px 24px; font-weight: 500; color: #3B82F6; cursor: pointer; border-bottom: 2px solid #3B82F6; transition: all 0.3s ease; text-decoration: none;">My Signals</a>
             <a href="live.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Live Signals</a>
+            <a href="symbol.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Symbols</a>
             <a href="store.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Signal Store</a>
         </div>
+
+        <!-- The symbols this reader has starred on the Symbols page, each a link to that symbol there. Kept in their browser. -->
+        <signal-watchlist class="watching" href="symbol.html?symbol={symbol}" theme="dark"></signal-watchlist>
 
         <div class="signal-grid">
             <!-- Dealer Gamma Signal -->
