@@ -9,8 +9,11 @@
 //
 // A feed can rename its lists ("Long gamma" in place of "Buys") and say what its values are,
 // so the same element shows signals that are not a price gap.
+// Every bar is drawn against the largest value on show, across both lists, so a bar's length means the
+// same thing on either side (a percent stops at 100%). Entries that give their own time ("asOf") get an Age column: how long before
+// the list's time each was calculated.
 
-import { loadRanked, itemEdge, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAsOf } from './feed.js';
+import { loadRanked, itemEdge, itemAge, rankedLargest, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
@@ -36,13 +39,17 @@ td.gap .bar { position: absolute; right: 0; top: 2px; bottom: 2px; border-radius
 td.gap.buy .bar { background: rgba(var(--_buy-rgb), 0.2); }
 td.gap.sell .bar { background: rgba(var(--_sell-rgb), 0.2); }
 td.gap .num { position: relative; }
+td.age { color: var(--_muted); font-size: 12px; }
 /* A list adapts to the room it is given, not to the screen: the same rules serve a phone, a card and half a tablet. */
 @container list (max-width: 380px) {
   table { font-size: 12.5px; }
   th, td { padding-left: 3px; padding-right: 3px; }
   td:nth-child(2) { white-space: normal; }
+  /* A provider can name its value at length ("gap to the forecast's price"). Kept on one line it pushes the figures out of sight. */
+  th:last-child { white-space: normal; }
   td.gap { width: 58px; }
   .rank { min-width: 18px; }
+  .age { display: none; }
 }
 @container list (max-width: 290px) {
   .price { display: none; }
@@ -220,6 +227,8 @@ export class SignalTop10 extends HTMLElement {
   }
 
   #render() {
+    // One scale for every bar on show, so the lists can be compared with each other.
+    const largest = rankedLargest(this.#feeds.map((entry) => entry.feed), this.limit);
     const lists = this.#feeds.map(({ side, feed, error }) => {
       const label = feed?.label || SIDES[side][0];
       const meaning = feed?.meaning || (feed?.label ? '' : SIDES[side][1]);
@@ -227,7 +236,7 @@ export class SignalTop10 extends HTMLElement {
       if (error) return el('div', { class: 'list' }, heading, errorBlock(error));
       const items = feed.items.slice(0, this.limit);
       if (!items.length) return el('div', { class: 'list' }, heading, el('div', { class: 'state', text: `Nothing under ${label.toLowerCase()} right now.` }));
-      return el('div', { class: 'list' }, heading, this.#table(items, side, feed, label));
+      return el('div', { class: 'list' }, heading, this.#table(items, side, feed, label, largest));
     });
     this.#body.replaceChildren(el('div', { class: 'lists' }, ...lists));
     // The switch carries the feeds' own names for the two sides once they are known.
@@ -239,18 +248,21 @@ export class SignalTop10 extends HTMLElement {
     }
   }
 
-  #table(items, side, feed, label) {
+  #table(items, side, feed, label, largest) {
     const number = feed.valueFormat === 'number';
     const prices = !this.hasAttribute('compact') && items.some(hasPrices);
+    // Entries that say when they were calculated get a column for how old each is.
+    const aged = !this.hasAttribute('compact') && items.some((item) => itemAge(item, feed) !== null);
+    const against = feed.asOf ? "before the list's time" : 'ago';
     const valueHead = capital(feed.valueName || 'gap') + (number && feed.valueUnit ? ` (${feed.valueUnit})` : '');
     const heads = ['Symbol', items.some(hasContract) ? 'Contract' : 'Detail', ...(prices ? ['Market', 'Model'] : []), valueHead];
-    const head = el('tr', {}, ...heads.map((text) => el('th', { scope: 'col', text, class: text === 'Market' || text === 'Model' ? 'price' : null })));
-    // A percentage fills its bar by its own size; plain numbers are drawn against the largest in the list.
-    const largest = Math.max(...items.map((item) => Math.abs(itemEdge(item) ?? 0)), 0);
+    const head = el('tr', {}, ...heads.map((text) => el('th', { scope: 'col', text, class: text === 'Market' || text === 'Model' ? 'price' : null })),
+      aged ? el('th', { scope: 'col', class: 'age', text: 'Age', title: `How long ${against} each entry was calculated` }) : null);
     const rows = items.map((item, index) => {
       const value = itemEdge(item);
       const tone = value === null || value === 0 ? '' : value > 0 ? 'buy' : 'sell';
-      const share = value === null ? 0 : number ? (largest ? Math.abs(value) / largest : 0) : Math.min(1, Math.abs(value));
+      const share = barShare(value, largest);
+      const age = aged ? itemAge(item, feed) : null;
       const row = el('tr', {},
         el('td', {}, el('span', { class: 'rank', text: String(index + 1) }), el('span', { class: 'sym', text: item.symbol })),
         el('td', { class: 'muted', text: contractText(item), title: item.expiry ? longDate(item.expiry) : null }),
@@ -258,7 +270,8 @@ export class SignalTop10 extends HTMLElement {
         prices ? el('td', { class: 'price', text: formatMoney(item.model) }) : null,
         el('td', { class: `gap ${tone}` },
           el('span', { class: 'bar', style: `width: ${Math.round(share * 100)}%` }),
-          el('span', { class: 'num', text: formatValue(value, feed.valueFormat) })));
+          el('span', { class: 'num', text: formatValue(value, feed.valueFormat) })),
+        aged ? el('td', { class: 'age', text: age === null ? '' : formatAge(age), title: age === null ? null : `Calculated ${formatAsOf(item.asOf)}` }) : null);
       const place = gridTarget(item);
       const target = place && this.#links.has(place.symbol) ? place : null;
       if (target || this.#charts.has(item.symbol)) {

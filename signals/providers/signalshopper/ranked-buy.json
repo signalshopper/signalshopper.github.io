@@ -1,0 +1,89 @@
+{
+ "format": "signalshopper.ranked/1",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "meaning": "the model, priced on the engine's volatility forecast, is above the market",
+ "valueName": "gap to the forecast's price",
+ "items": [
+  {
+   "symbol": "TSLA",
+   "type": "call",
+   "expiry": "2026-12-04",
+   "strike": 390,
+   "market": 0.12,
+   "model": 1.0846
+  },
+  {
+   "symbol": "TSLA",
+   "type": "call",
+   "expiry": "2026-12-11",
+   "strike": 410,
+   "market": 1.06,
+   "model": 4.1817
+  },
+  {
+   "symbol": "TSLA",
+   "type": "put",
+   "expiry": "2026-12-04",
+   "strike": 330,
+   "market": 0.6,
+   "model": 1.9341
+  },
+  {
+   "symbol": "TSLA",
+   "type": "call",
+   "expiry": "2026-12-18",
+   "strike": 430,
+   "market": 1.345,
+   "model": 3.2978
+  },
+  {
+   "symbol": "TSLA",
+   "type": "call",
+   "expiry": "2026-12-25",
+   "strike": 440,
+   "market": 1.715,
+   "model": 3.7097
+  },
+  {
+   "symbol": "TSLA",
+   "type": "put",
+   "expiry": "2026-12-11",
+   "strike": 330,
+   "market": 5.455,
+   "model": 9.5348
+  },
+  {
+   "symbol": "SPY",
+   "type": "put",
+   "expiry": "2026-12-18",
+   "strike": 540,
+   "market": 0.1,
+   "model": 0.1643
+  },
+  {
+   "symbol": "AAPL",
+   "type": "put",
+   "expiry": "2026-12-04",
+   "strike": 235,
+   "market": 0.11,
+   "model": 0.1748
+  },
+  {
+   "symbol": "SPY",
+   "type": "call",
+   "expiry": "2026-12-04",
+   "strike": 605,
+   "market": 0.12,
+   "model": 0.1695
+  },
+  {
+   "symbol": "TSLA",
+   "type": "put",
+   "expiry": "2026-12-18",
+   "strike": 340,
+   "market": 12.61,
+   "model": 15.9851
+  }
+ ]
+}

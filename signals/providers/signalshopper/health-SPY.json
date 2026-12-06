@@ -1,0 +1,464 @@
+{
+ "format": "signalshopper.health/1",
+ "symbol": "SPY",
+ "asOf": "2026-12-02T21:00:00Z",
+ "measures": [
+  {
+   "key": "hurst",
+   "label": "Hurst exponent",
+   "meaning": "How rough the symbol's volatility is. The pricing model is built for rough volatility, a low exponent.",
+   "healthyBelow": 0.1,
+   "points": [
+    {
+     "date": "2026-09-10",
+     "value": 0.1073
+    },
+    {
+     "date": "2026-09-11",
+     "value": 0.107
+    },
+    {
+     "date": "2026-09-14",
+     "value": 0.1067
+    },
+    {
+     "date": "2026-09-15",
+     "value": 0.1064
+    },
+    {
+     "date": "2026-09-16",
+     "value": 0.1061
+    },
+    {
+     "date": "2026-09-17",
+     "value": 0.1058
+    },
+    {
+     "date": "2026-09-18",
+     "value": 0.1056
+    },
+    {
+     "date": "2026-09-21",
+     "value": 0.1054
+    },
+    {
+     "date": "2026-09-22",
+     "value": 0.1052
+    },
+    {
+     "date": "2026-09-23",
+     "value": 0.105
+    },
+    {
+     "date": "2026-09-24",
+     "value": 0.1048
+    },
+    {
+     "date": "2026-09-25",
+     "value": 0.1047
+    },
+    {
+     "date": "2026-09-28",
+     "value": 0.1045
+    },
+    {
+     "date": "2026-09-29",
+     "value": 0.1044
+    },
+    {
+     "date": "2026-09-30",
+     "value": 0.1043
+    },
+    {
+     "date": "2026-10-01",
+     "value": 0.1043
+    },
+    {
+     "date": "2026-10-02",
+     "value": 0.1043
+    },
+    {
+     "date": "2026-10-05",
+     "value": 0.1043
+    },
+    {
+     "date": "2026-10-06",
+     "value": 0.1045
+    },
+    {
+     "date": "2026-10-07",
+     "value": 0.1047
+    },
+    {
+     "date": "2026-10-08",
+     "value": 0.1047
+    },
+    {
+     "date": "2026-10-09",
+     "value": 0.1048
+    },
+    {
+     "date": "2026-10-12",
+     "value": 0.105
+    },
+    {
+     "date": "2026-10-13",
+     "value": 0.1047
+    },
+    {
+     "date": "2026-10-14",
+     "value": 0.1045
+    },
+    {
+     "date": "2026-10-15",
+     "value": 0.1044
+    },
+    {
+     "date": "2026-10-16",
+     "value": 0.1041
+    },
+    {
+     "date": "2026-10-19",
+     "value": 0.1041
+    },
+    {
+     "date": "2026-10-20",
+     "value": 0.104
+    },
+    {
+     "date": "2026-10-21",
+     "value": 0.104
+    },
+    {
+     "date": "2026-10-22",
+     "value": 0.1041
+    },
+    {
+     "date": "2026-10-23",
+     "value": 0.1043
+    },
+    {
+     "date": "2026-10-26",
+     "value": 0.1045
+    },
+    {
+     "date": "2026-10-27",
+     "value": 0.104
+    },
+    {
+     "date": "2026-10-28",
+     "value": 0.1036
+    },
+    {
+     "date": "2026-10-29",
+     "value": 0.1033
+    },
+    {
+     "date": "2026-10-30",
+     "value": 0.1029
+    },
+    {
+     "date": "2026-11-02",
+     "value": 0.1027
+    },
+    {
+     "date": "2026-11-03",
+     "value": 0.1026
+    },
+    {
+     "date": "2026-11-04",
+     "value": 0.1026
+    },
+    {
+     "date": "2026-11-05",
+     "value": 0.1025
+    },
+    {
+     "date": "2026-11-06",
+     "value": 0.1025
+    },
+    {
+     "date": "2026-11-09",
+     "value": 0.1026
+    },
+    {
+     "date": "2026-11-10",
+     "value": 0.1027
+    },
+    {
+     "date": "2026-11-11",
+     "value": 0.1027
+    },
+    {
+     "date": "2026-11-12",
+     "value": 0.1028
+    },
+    {
+     "date": "2026-11-13",
+     "value": 0.103
+    },
+    {
+     "date": "2026-11-16",
+     "value": 0.1028
+    },
+    {
+     "date": "2026-11-17",
+     "value": 0.1025
+    },
+    {
+     "date": "2026-11-18",
+     "value": 0.1026
+    },
+    {
+     "date": "2026-11-19",
+     "value": 0.1028
+    },
+    {
+     "date": "2026-11-20",
+     "value": 0.1032
+    },
+    {
+     "date": "2026-11-23",
+     "value": 0.1034
+    },
+    {
+     "date": "2026-11-24",
+     "value": 0.1035
+    },
+    {
+     "date": "2026-11-25",
+     "value": 0.1035
+    },
+    {
+     "date": "2026-11-26",
+     "value": 0.1038
+    },
+    {
+     "date": "2026-11-27",
+     "value": 0.1041
+    },
+    {
+     "date": "2026-11-30",
+     "value": 0.1045
+    },
+    {
+     "date": "2026-12-01",
+     "value": 0.1048
+    },
+    {
+     "date": "2026-12-02",
+     "value": 0.1046
+    }
+   ]
+  },
+  {
+   "key": "forecast-error",
+   "label": "Forecast error",
+   "meaning": "How far the 30-day volatility forecast landed from what happened, on 30 days held back from it, as a share of what happened.",
+   "valueFormat": "percent",
+   "healthyBelow": 0.3,
+   "points": [
+    {
+     "date": "2026-05-22",
+     "value": 0.4026
+    },
+    {
+     "date": "2026-07-23",
+     "value": 0.409
+    },
+    {
+     "date": "2026-09-18",
+     "value": 0.805
+    },
+    {
+     "date": "2026-11-13",
+     "value": 0.1787
+    }
+   ]
+  },
+  {
+   "key": "gap",
+   "label": "Average price gap",
+   "meaning": "The average distance between the model's price and the market's, as a share of the market's, across the contracts priced that day.",
+   "valueFormat": "percent",
+   "points": [
+    {
+     "date": "2026-05-22",
+     "value": 0.2973
+    },
+    {
+     "date": "2026-05-29",
+     "value": 0.3982
+    },
+    {
+     "date": "2026-06-05",
+     "value": 0.4214
+    },
+    {
+     "date": "2026-06-12",
+     "value": 0.4243
+    },
+    {
+     "date": "2026-06-19",
+     "value": 0.3887
+    },
+    {
+     "date": "2026-06-26",
+     "value": 0.4108
+    },
+    {
+     "date": "2026-07-03",
+     "value": 0.3143
+    },
+    {
+     "date": "2026-07-10",
+     "value": 0.1798
+    },
+    {
+     "date": "2026-07-17",
+     "value": 0.0635
+    },
+    {
+     "date": "2026-07-24",
+     "value": 0.9352
+    },
+    {
+     "date": "2026-07-31",
+     "value": 0.1791
+    },
+    {
+     "date": "2026-08-07",
+     "value": 3.151
+    },
+    {
+     "date": "2026-08-14",
+     "value": 2.1405
+    },
+    {
+     "date": "2026-08-21",
+     "value": 3.885
+    },
+    {
+     "date": "2026-08-28",
+     "value": 1.0296
+    },
+    {
+     "date": "2026-09-04",
+     "value": 0.1426
+    },
+    {
+     "date": "2026-09-11",
+     "value": 0.1056
+    },
+    {
+     "date": "2026-09-18",
+     "value": 0.2426
+    },
+    {
+     "date": "2026-09-25",
+     "value": 0.1374
+    },
+    {
+     "date": "2026-10-02",
+     "value": 0.361
+    },
+    {
+     "date": "2026-10-09",
+     "value": 0.341
+    },
+    {
+     "date": "2026-10-16",
+     "value": 0.3749
+    },
+    {
+     "date": "2026-10-23",
+     "value": 0.3567
+    },
+    {
+     "date": "2026-10-30",
+     "value": 0.4148
+    },
+    {
+     "date": "2026-11-06",
+     "value": 0.2863
+    },
+    {
+     "date": "2026-11-13",
+     "value": 0.259
+    }
+   ]
+  },
+  {
+   "key": "flat-guess-error",
+   "label": "Flat guess error",
+   "meaning": "The same test for the plainest guess: the average of the 30 days before the ones held back. The forecast earns its place only when its error is below this.",
+   "valueFormat": "percent",
+   "points": [
+    {
+     "date": "2026-05-22",
+     "value": 0.3149
+    },
+    {
+     "date": "2026-07-23",
+     "value": 0.3487
+    },
+    {
+     "date": "2026-09-18",
+     "value": 1.0109
+    },
+    {
+     "date": "2026-11-13",
+     "value": 0.1625
+    }
+   ]
+  },
+  {
+   "key": "rough-forecast-error",
+   "label": "Rough forecast error",
+   "meaning": "The same test for the forecast of the paper \"Volatility is rough\": a weighted average of the past, with nothing fitted but the Hurst exponent.",
+   "valueFormat": "percent",
+   "points": [
+    {
+     "date": "2026-05-22",
+     "value": 0.376
+    },
+    {
+     "date": "2026-07-23",
+     "value": 0.1999
+    },
+    {
+     "date": "2026-09-18",
+     "value": 0.6174
+    },
+    {
+     "date": "2026-11-13",
+     "value": 0.1392
+    }
+   ]
+  },
+  {
+   "key": "implied-error",
+   "label": "Implied volatility error",
+   "meaning": "The same test for the option market's own 30-day implied volatility, brought down from the whole day to the trading session.",
+   "valueFormat": "percent",
+   "points": [
+    {
+     "date": "2026-05-22",
+     "value": 0.5728
+    },
+    {
+     "date": "2026-07-23",
+     "value": 0.1274
+    },
+    {
+     "date": "2026-09-18",
+     "value": 0.486
+    },
+    {
+     "date": "2026-11-13",
+     "value": 0.2346
+    }
+   ]
+  }
+ ]
+}

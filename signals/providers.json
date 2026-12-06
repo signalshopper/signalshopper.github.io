@@ -2,6 +2,24 @@
  "format": "signalshopper.providers/1",
  "providers": [
   {
+   "id": "signalshopper",
+   "name": "Engine sample (made-up market)",
+   "kind": "Pricing engine",
+   "description": "The SignalShopper engine run end to end on an invented market: model prices next to market prices, probability zones, dealer gamma, a record of past trades and model health. Invented numbers.",
+   "sample": true,
+   "ranked": "providers/signalshopper/ranked-{side}.json",
+   "grid": "providers/signalshopper/grid-{symbol}.json",
+   "profile": "providers/signalshopper/profile-{symbol}.json",
+   "zones": "providers/signalshopper/zones-{symbol}.json",
+   "trades": "providers/signalshopper/trades-{symbol}.json",
+   "health": "providers/signalshopper/health-{symbol}.json",
+   "symbols": [
+    "SPY",
+    "AAPL",
+    "TSLA"
+   ]
+  },
+  {
    "id": "demo-made-up",
    "name": "Demo pricing provider (made-up numbers)",
    "kind": "Pricing engine",

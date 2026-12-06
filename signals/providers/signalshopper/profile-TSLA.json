@@ -1,0 +1,136 @@
+{
+ "format": "signalshopper.profile/1",
+ "symbol": "TSLA",
+ "asOf": "2026-12-02T21:00:00Z",
+ "levelLabel": "Price",
+ "valueName": "dealer gamma",
+ "valueFormat": "number",
+ "legend": {
+  "positive": "Dealers long gamma: their hedging damps moves",
+  "negative": "Dealers short gamma: their hedging amplifies moves"
+ },
+ "method": "Calls are counted as held long by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement.",
+ "byExpiry": [
+  {
+   "date": "2026-12-04",
+   "value": 0.074
+  },
+  {
+   "date": "2026-12-11",
+   "value": -0.079
+  },
+  {
+   "date": "2026-12-18",
+   "value": -0.045
+  },
+  {
+   "date": "2026-12-25",
+   "value": -0.045
+  }
+ ],
+ "markers": [
+  {
+   "level": 355.3,
+   "label": "Last",
+   "kind": "last"
+  }
+ ],
+ "points": [
+  {
+   "level": 295,
+   "value": -0.056
+  },
+  {
+   "level": 300,
+   "value": -0.066
+  },
+  {
+   "level": 305,
+   "value": -0.075
+  },
+  {
+   "level": 310,
+   "value": -0.083
+  },
+  {
+   "level": 315,
+   "value": -0.09
+  },
+  {
+   "level": 320,
+   "value": -0.096
+  },
+  {
+   "level": 325,
+   "value": -0.099
+  },
+  {
+   "level": 330,
+   "value": -0.1
+  },
+  {
+   "level": 335,
+   "value": -0.099
+  },
+  {
+   "level": 340,
+   "value": -0.096
+  },
+  {
+   "level": 345,
+   "value": -0.093
+  },
+  {
+   "level": 350,
+   "value": -0.092
+  },
+  {
+   "level": 355,
+   "value": -0.094
+  },
+  {
+   "level": 360,
+   "value": -0.1
+  },
+  {
+   "level": 365,
+   "value": -0.109
+  },
+  {
+   "level": 370,
+   "value": -0.119
+  },
+  {
+   "level": 375,
+   "value": -0.126
+  },
+  {
+   "level": 380,
+   "value": -0.13
+  },
+  {
+   "level": 385,
+   "value": -0.13
+  },
+  {
+   "level": 390,
+   "value": -0.125
+  },
+  {
+   "level": 395,
+   "value": -0.116
+  },
+  {
+   "level": 400,
+   "value": -0.105
+  },
+  {
+   "level": 405,
+   "value": -0.094
+  },
+  {
+   "level": 410,
+   "value": -0.082
+  }
+ ]
+}

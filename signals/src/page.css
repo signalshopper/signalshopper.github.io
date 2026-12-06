@@ -72,11 +72,12 @@ signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signa
 signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes { flex: none; }
 footer { color: var(--muted); font-size: 12px; }
 
-/* On a screen with room, the whole page is one view: nothing scrolls, and the heat map takes the height that is left. */
+/* On a screen with room, the whole page is one view: the heat map takes the height that is left.
+   It never gets less than its rows need, so a tall map with its top lists makes the page scroll. */
 @media (min-width: 900px) and (min-height: 700px) {
-  body { height: 100dvh; overflow: hidden; }
+  body { min-height: 100dvh; }
   signal-top10 { flex: none; }
-  signal-heatmap { flex: 1; }
+  signal-heatmap { flex: 1 0 auto; }
 }
 /* A provider with a chart (a profile, zones, trades, health, expected move or notes), or a desk's own notes open, shows more than one window holds: that page scrolls. */
 @media (min-width: 900px) and (min-height: 700px) {
