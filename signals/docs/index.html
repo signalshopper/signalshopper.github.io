@@ -219,12 +219,14 @@
       <tr><td><code>items[].strike</code></td><td>no</td><td>A number.</td></tr>
       <tr><td><code>items[].note</code></td><td>no</td><td>A few words shown beside the contract.</td></tr>
       <tr><td><code>items[].grid</code></td><td>no</td><td>Where this entry sits on your heat map: <code>{ "symbol", "panel", "row", "column" }</code>. Clicking the row then selects that cell. An option with a <code>strike</code> and an <code>expiry</code> is found without it.</td></tr>
+      <tr><td><code>items[].asOf</code></td><td>no</td><td>When this entry was calculated, as an ISO 8601 time with a zone. A list whose entries give it gets an Age column: how long before the list's <code>asOf</code> each entry was calculated ("8m", "1h 05m", "3d"), or how long ago when the list gives no <code>asOf</code>.</td></tr>
       <tr><td><code>asOf</code></td><td>no</td><td>When the list was calculated, as an ISO 8601 time with a zone.</td></tr>
       <tr><td><code>refreshSeconds</code></td><td>no</td><td>How often the list changes. See <a href="#refresh">freshness</a>.</td></tr>
       <tr><td><code>label</code>, <code>meaning</code></td><td>no</td><td>Your own name for this list and a few words on it, in place of "Buys · model above market".</td></tr>
       <tr><td><code>valueName</code><br><code>valueFormat</code><br><code>valueUnit</code></td><td>no</td><td>For a signal that is not a price gap. See <a href="#values">values and signs</a>.</td></tr>
     </tbody>
   </table></div>
+  <p>Each value has a bar behind it. Every bar is drawn against the largest value on show, across the buys and the sells together, so a bar's length means the same thing in both lists. A percent value stops at 100%, so one very large gap does not flatten the rest.</p>
 </section>
 
 <section id="grid">
@@ -244,6 +246,8 @@
   "refreshSeconds": 60,
   "rowLabel": "Strike",
   "columnLabel": "Expiry",
+  "last": 593.20,
+  "contractSize": 100,
   "columns": ["2026-12-04", "2026-12-11"],
   "panels": [
     {
@@ -268,18 +272,20 @@
       <tr><td><code>format</code></td><td>yes</td><td>Always <code>signalshopper.grid/1</code>.</td></tr>
       <tr><td><code>symbol</code></td><td>yes</td><td>The symbol this grid is for.</td></tr>
       <tr><td><code>columns</code></td><td>yes</td><td>Column labels, left to right, up to 60. A date written <code>YYYY-MM-DD</code> is shown as "Dec 4". Any other text is shown as it is.</td></tr>
-      <tr><td><code>panels</code></td><td>yes</td><td>One to six tables that share the columns.</td></tr>
+      <tr><td><code>panels</code></td><td>yes</td><td>One to six tables that share the columns. Two panels with numeric rows are drawn as one map: the first, the rows, the second, so a strike is one row across calls and puts.</td></tr>
       <tr><td><code>panels[].key</code><br><code>panels[].label</code></td><td>yes</td><td>A short id, unique in the grid, and the panel's title.</td></tr>
       <tr><td><code>panels[].rows</code></td><td>yes</td><td>Row labels, up to 200. Numbers (strikes) are shown highest first, and panels are lined up on them. Text keeps your order.</td></tr>
       <tr><td><code>panels[].values</code></td><td>yes</td><td>One list per row, one entry per column. A number, or <code>null</code> where there is no value.</td></tr>
-      <tr><td><code>panels[].market</code><br><code>panels[].model</code></td><td>no</td><td>Same shape as <code>values</code>. When both are given, the two prices appear in a cell's detail.</td></tr>
+      <tr><td><code>panels[].market</code><br><code>panels[].model</code></td><td>no</td><td>Same shape as <code>values</code>. When both are given, the two prices appear in a cell's detail with the gap between them in money, the reader can colour the map by that gap, and the five largest gaps of each panel can be numbered on the map and listed under it.</td></tr>
+      <tr><td><code>last</code></td><td>no</td><td>The symbol's last price, a number above zero. When the rows are numbers and it falls among them, a dashed line is drawn there with the price beside it.</td></tr>
+      <tr><td><code>contractSize</code></td><td>no</td><td>How many units of the symbol one contract covers: <code>100</code> for a listed US equity option. The gap in money is the model's price less the market's, times this, and reads "a contract". Without it the gap is in the price's own units.</td></tr>
       <tr><td><code>rowLabel</code>, <code>columnLabel</code></td><td>no</td><td>Names for the two axes.</td></tr>
       <tr><td><code>legend</code></td><td>no</td><td><code>{ "positive": "...", "negative": "..." }</code>: what green and red mean, when it is not "model above market" and "model below market".</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
       <tr><td><code>valueName</code><br><code>valueFormat</code><br><code>valueUnit</code></td><td>no</td><td>See <a href="#values">values and signs</a>.</td></tr>
     </tbody>
   </table></div>
-  <p>Colour strength is scaled inside each panel, separately for green and red, against that panel's largest value. You do not need to normalise.</p>
+  <p>One colour scale covers the whole grid: the same strength of colour is the same size of value in every panel and in both colours. The strongest colour stands for your largest value rounded up to a round number, and the line under the map says what it is. A percent value stops at 100%, so one very large gap on a penny option does not wash out the rest. You do not need to normalise. A cell holds its number where it is wide enough, and a cell with <code>null</code> is a dot.</p>
 </section>
 
 <section id="profile">
@@ -301,6 +307,7 @@
   },
   "method": "Calls are counted as held long by dealers and puts as held short.",
   "expectedMove": 5.67,
+  "forecastMove": 4.32,
   "byExpiry": [
     { "date": "2026-12-04", "value": 154.7 },
     { "date": "2026-12-11", "value": 85.6 },
@@ -327,7 +334,8 @@
       <tr><td><code>markers</code></td><td>no</td><td>Up to 12 levels to mark, each a <code>level</code> and a <code>label</code>, the most important first. A marker outside the range of <code>points</code> is not drawn.</td></tr>
       <tr><td><code>markers[].kind</code></td><td>no</td><td><code>"last"</code> on one marker says it is the last price. The line above the chart then gives the value at that level and what its sign means, and the other markers show how far they are from it.</td></tr>
       <tr><td><code>method</code></td><td>no</td><td>How the values were worked out, in a sentence or two: the assumption a reader should know before acting on them. Shown under the chart.</td></tr>
-      <tr><td><code>expectedMove</code></td><td>no</td><td>One standard deviation of the coming session's close-to-close move, in the units of the levels: the number a <a href="#moves">moves feed</a> gives as <code>next.expected</code>. Needs a marker of the kind <code>"last"</code>. The chart draws it as a band either side of the last price and says how many expected moves away your first other marker is.</td></tr>
+      <tr><td><code>expectedMove</code></td><td>no</td><td>One standard deviation of the coming session's close-to-close move, in the units of the levels: the number a <a href="#moves">moves feed</a> gives as <code>next.expected</code>. Needs a marker of the kind <code>"last"</code>. The chart draws it as a band either side of the last price and says how many expected moves away your first other marker is. If you also give <code>forecastMove</code>, put here the move the options market prices in.</td></tr>
+      <tr><td><code>forecastMove</code></td><td>no</td><td>Your own forecast of the same move: one standard deviation of the coming session's close-to-close move, in the units of the levels, from your model and not from option prices. Above zero, and it needs a marker of the kind <code>"last"</code>. The chart draws it as an outlined band and calls it the model's forecast. Given with <code>expectedMove</code>, the chart shows both bands, names one the market's and the other the model's, and says how far your first other marker is in each.</td></tr>
       <tr><td><code>byExpiry</code></td><td>no</td><td>The value at the last price split by expiry: up to 40 entries, each a <code>date</code> such as <code>2026-12-18</code> and a <code>value</code>, nearest expiry first. Leave out expiries that have passed. The chart says what share sits in the nearest one, counting each expiry by its size whatever its sign.</td></tr>
       <tr><td><code>levelLabel</code></td><td>no</td><td>What the levels are, such as <code>Price</code>. Shown when a visitor reads one level.</td></tr>
       <tr><td><code>legend</code></td><td>no</td><td><code>{ "positive": "...", "negative": "..." }</code>: what a value above zero and a value below zero mean.</td></tr>
@@ -390,11 +398,11 @@
       <tr><td><code>expiries[].levels</code></td><td>yes</td><td>One to nine entries, each an <code>above</code> and a <code>price</code>: the chance, as a fraction, that the symbol ends above that price on that date. Give them from the lowest chance to the highest, so the prices fall. Every expiry gives the same chances. <code>0.15, 0.3, 0.5, 0.7, 0.85</code> is the usual set.</td></tr>
       <tr><td><code>model</code></td><td>no</td><td>Your own zones: a <code>name</code> for the chart (<code>Model</code> unless given) and <code>expiries</code> in the same shape. It may cover fewer dates than the market's and fewer chances. A dashed line marks where it stops.</td></tr>
       <tr><td><code>last</code></td><td>no</td><td>The last price, where the zones start from. Without it the close of the newest daily bar is used.</td></tr>
-      <tr><td><code>history</code></td><td>no</td><td>Up to 400 daily bars, oldest first, each a <code>date</code>, <code>open</code>, <code>high</code>, <code>low</code> and <code>close</code>. The newest that fit are drawn.</td></tr>
+      <tr><td><code>history</code></td><td>no</td><td>Up to 400 daily bars, oldest first, each a <code>date</code>, <code>open</code>, <code>high</code>, <code>low</code> and <code>close</code>. The reader picks about one, three or six months of them beside the zones, where you send more than a month (21 bars); the newest are the ones drawn.</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
     </tbody>
   </table></div>
-  <p>Pointing at a zone reads it as a sentence, such as "about a 30% chance SPY ends above 600.82", with your model's price for the same chance and how far it is from the market's. The table under the chart lists one expiry level by level. The sample <a href="../providers/demo-probability-zones/zones-SPY.json">probability zones</a> file is a complete one.</p>
+  <p>Pointing at a zone reads it as a sentence, such as "about a 30% chance SPY ends above 600.82", with your model's price for the same chance and how far it is from the market's. The line over the chart also names the largest gap between your model and the market anywhere on it, in the units of the price, and the chart labels it. The table under the chart lists every expiry, with your model's price less the market's under each, or one expiry level by level: the reader chooses, and the choice is kept in their browser with the length of history. "Explain" opens a sheet over the page with the same chart, what each part of it is, and a question to try on it: the chance of ending above a price on an expiry, read off the straight line between the two levels around that price, for the market and for your model. None of this needs anything more in the feed. The sample <a href="../providers/demo-probability-zones/zones-SPY.json">probability zones</a> file is a complete one.</p>
 </section>
 
 <section id="trades">
@@ -667,7 +675,10 @@ Access-Control-Allow-Origin: *
       <tr><td><code>fixed</code></td><td>top 10</td><td>No switch: the list stays on the side given.</td></tr>
       <tr><td><code>symbol</code></td><td>heat map, profile, zones, trades, health, moves, notes</td><td>Required.</td></tr>
       <tr><td><code>by</code></td><td>trades</td><td><code>month</code> to open on the month-by-month bars. Without it, the running total trade by trade.</td></tr>
-      <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel side by side, or a panel's <code>key</code> for one panel with a switch.</td></tr>
+      <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel together (calls and puts become one map on one strike axis), or a panel's <code>key</code> for one panel with a switch.</td></tr>
+      <tr><td><code>top</code></td><td>heat map</td><td><code>top="5"</code> numbers the five largest gaps of each panel on the map and lists them under it. Needs <code>market</code> and <code>model</code> in the feed.</td></tr>
+      <tr><td><code>measure</code></td><td>heat map</td><td><code>measure="money"</code> colours and ranks by the gap in money, not by the feed's own value. The visitor can switch. Needs <code>market</code> and <code>model</code> too.</td></tr>
+      <tr><td><code>table</code></td><td>heat map</td><td>Start in the table view: every cell with a value on a line, to order by any heading and to save as a CSV file. Without it the visitor gets there with the "Table" switch. Works for any grid feed.</td></tr>
       <tr><td><code>fill</code></td><td>heat map</td><td>Stretch the rows to the height your page gives the element.</td></tr>
       <tr><td><code>float</code></td><td>heat map</td><td>On a phone, pin the chosen cell's detail to the top of the screen.</td></tr>
       <tr><td><code>compact</code></td><td>both</td><td>A small version for a card.</td></tr>

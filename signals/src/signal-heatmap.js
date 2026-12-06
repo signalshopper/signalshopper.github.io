@@ -1,16 +1,34 @@
 // <signal-heatmap provider="acme" symbol="SPY" panel="all"></signal-heatmap>
 // Shows a provider's grid feed as a heat map: rows by columns (strike by expiry for options),
 // green where the value is positive and red where it is negative.
-//   panel="all"    every panel next to each other (calls beside puts), rows lined up
+//   panel="all"    every panel on screen. Two panels with numeric rows (calls and puts) are drawn as one map:
+//                  calls, the strikes, puts, so a strike is one row across both. On a screen too narrow for
+//                  that, one panel sits over the other.
 //   panel="call"   one panel with a switch; without the attribute the first panel shows
+//   top="5"        number the five largest gaps of each panel on the map and list them under it. Needs a feed
+//                  that gives both prices ("market" and "model").
+//   measure="money" colour and rank by the gap in money (model less market, times the feed's "contractSize")
+//                  and not by the feed's own value. Needs both prices too.
+//   table          start in the table view: every cell with a value on a line, to sort by any heading and to save
+//                  as a CSV file. The reader switches between the map and the table with the "Table" switch.
 //   fill           stretch the rows to the height the page gives the element
 //   float          on a narrow or touch screen, pin the detail of the chosen cell to the top of the window,
 //                  and let a finger slide across the cells to read them one after another
-//   compact        a small version for a card: no frame, no title, short rows
+//   compact        a small version for a card: no frame, no title, short rows, no numbers or lists
 //
-// The detail of the cell under the pointer (or of the selected cell) is shown in the title line.
+// One colour scale covers every panel and both colours: the same strength is the same size of gap wherever it
+// is, and the line under the map says what the strongest colour stands for. Cells hold their number where
+// there is room. A dot is a cell with no value, and a dashed line is the last price when the feed gives "last".
+//
+// The line over the map reads the cell under the pointer; with nothing pointed at it shows the selected cell,
+// or the largest gap. The reader's own choice of measure, of the top list and of the table view is kept in
+// their browser.
 
-import { loadGrid, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAsOf } from './feed.js';
+import {
+  loadGrid, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAsOf, formatGap,
+  gridHasPrices, gridMeasure, gridMoney, gridScale, gridTop, gridPlace, gridRows, sortGridRows, gridSheet,
+} from './feed.js';
+import { csvCell } from './chart.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
@@ -20,10 +38,18 @@ ${BASE_CSS}
 .head .title, .head .sub { flex: none; }
 .read { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .read.idle { color: var(--_muted); }
+.d-lead { color: var(--_muted); }
 .d-name { font-weight: 600; }
 .d-tone.buy { color: var(--_buy); }
 .d-tone.sell { color: var(--_sell); }
 .d-part + .d-part::before { content: " · "; color: var(--_muted); font-weight: 400; }
+.opts { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.chip {
+  font: inherit; font-size: 13px; color: var(--_text); background: transparent;
+  border: 1px solid var(--_line); border-radius: 8px; padding: 3px 10px; cursor: pointer;
+}
+.chip:hover { background: var(--_soft); }
+.chip[aria-pressed="true"] { border-color: var(--_focus); background: var(--_soft); font-weight: 600; }
 .body { min-height: 0; }
 .panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px 28px; }
 .panel { min-width: 0; display: flex; flex-direction: column; }
@@ -34,12 +60,82 @@ ${BASE_CSS}
 .col { justify-content: center; padding: 0 2px; }
 .col.last { justify-content: flex-end; padding-right: 0; }
 .corner { font-size: 11px; }
-.cell { min-width: 26px; border: 0; padding: 0; border-radius: 3px; cursor: pointer; background: var(--_soft); font: inherit; }
-.cell.none { background: transparent; border: 1px dashed var(--_line); cursor: default; }
+.ptitle { font-size: 13px; font-weight: 600; display: flex; align-items: center; }
+.grid.mirror .lab.row, .grid.mirror .corner { justify-content: center; padding: 0 8px; }
+.cell {
+  min-width: 0; border: 0; padding: 0; border-radius: 3px; cursor: pointer; background: var(--_soft);
+  font: inherit; font-size: 11px; line-height: 1; color: var(--_text); overflow: hidden; white-space: nowrap;
+  display: flex; align-items: center; justify-content: center;
+}
+.cell .num { display: none; }
+.cell .rank { font-weight: 700; }
+.grid.roomy .cell { justify-content: flex-end; padding: 0 5px; }
+.grid.roomy .cell .num { display: inline; }
+.grid.roomy .cell .rank { margin-right: auto; }
+.cell.top { box-shadow: inset 0 0 0 1px var(--_text); }
+.cell.none { background: transparent; cursor: default; }
+.cell.none::after { content: ""; width: 3px; height: 3px; border-radius: 50%; background: var(--_muted); opacity: 0.55; }
 .cell[aria-pressed="true"] { outline: 2px solid var(--_text); outline-offset: 0; }
 .cell.hot { outline: 2px solid var(--_focus); outline-offset: 0; }
+/* The last price: a dashed line across the strikes, with the price at its right end. */
+.lastline { position: relative; pointer-events: none; min-width: 0; }
+.lastline i { position: absolute; left: 0; right: 0; top: calc(var(--at) * 100%); border-top: 1px dashed var(--_text); }
+.lastline span {
+  position: absolute; left: 3px; top: calc(var(--at) * 100%); transform: translateY(-50%);
+  background: var(--_text); color: var(--_bg); border-radius: 3px; padding: 0 4px;
+  font-size: 11px; line-height: 15px; white-space: nowrap;
+}
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
+.ramp .swatch { margin-right: 1px; }
+.ramp .swatch:last-of-type { margin-right: 6px; }
+.key { display: inline-block; vertical-align: middle; margin-right: 6px; }
+.key.dot { width: 3px; height: 3px; border-radius: 50%; background: var(--_muted); opacity: 0.55; }
+.key.dash { width: 16px; border-top: 1px dashed var(--_text); }
+.key.box { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--_text); vertical-align: -2px; }
 .foot { margin-top: 6px; }
+
+.tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 6px 28px; margin-top: 10px; }
+.tops h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
+.tops h3 span { color: var(--_muted); font-weight: 400; }
+.tops .scroll { overflow-x: auto; }
+.tops table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tops th { color: var(--_muted); font-size: 11px; font-weight: 400; text-align: right; padding: 1px 6px; white-space: nowrap; }
+.tops td { text-align: right; padding: 2px 6px; border-top: 1px solid var(--_line); white-space: nowrap; }
+.tops th.l, .tops td.l { text-align: left; }
+.tops th:first-child, .tops td:first-child { padding-left: 0; }
+.tops th:last-child, .tops td:last-child { padding-right: 0; }
+.tops tbody tr { cursor: pointer; }
+.tops tbody tr:hover, .tops tbody tr.on { background: var(--_soft); }
+.tops tbody tr.on td:first-child button { background: var(--_text); color: var(--_bg); }
+.tops td button {
+  font: inherit; font-size: 11px; font-weight: 700; color: var(--_text); background: transparent; cursor: pointer;
+  border: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--_text); min-width: 18px; height: 18px; padding: 0 4px;
+}
+.tops .buy { color: var(--_buy); }
+.tops .sell { color: var(--_sell); }
+.tops .used { font-weight: 600; }
+
+/* The table view: every cell on a line, in a frame that scrolls under headings that stay put. */
+.sheet { overflow: auto; max-height: 560px; border: 1px solid var(--_line); border-radius: 8px; }
+.sheet table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sheet th { position: sticky; top: 0; z-index: 1; background: var(--_bg); padding: 0; text-align: right; white-space: nowrap; box-shadow: inset 0 -1px 0 var(--_line); }
+.sheet th button {
+  font: inherit; font-size: 12px; color: var(--_muted); background: transparent; border: 0; cursor: pointer;
+  width: 100%; padding: 6px 8px; text-align: inherit; white-space: nowrap;
+}
+.sheet th button:hover { color: var(--_text); }
+.sheet th[aria-sort] button { color: var(--_text); font-weight: 600; }
+.sheet td { text-align: right; padding: 3px 8px; border-top: 1px solid var(--_line); white-space: nowrap; }
+.sheet th.l, .sheet th.l button, .sheet td.l { text-align: left; }
+.sheet tbody tr { cursor: pointer; }
+.sheet tbody tr:hover, .sheet tbody tr.on { background: var(--_soft); }
+.sheet tbody tr.on td:first-child { box-shadow: inset 2px 0 0 var(--_text); }
+.sheet .buy { color: var(--_buy); }
+.sheet .sell { color: var(--_sell); }
+.sheet .used { font-weight: 600; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: 12px; color: var(--_muted); }
+.swatch.buy { background: var(--_buy); }
+.swatch.sell { background: var(--_sell); }
 
 .float {
   position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
@@ -61,11 +157,27 @@ ${BASE_CSS}
 @media (max-width: 700px) {
   :host(:not([compact])) { padding: 12px 12px; }
   .head { flex-wrap: wrap; }
-  .read { flex-basis: 100%; white-space: normal; min-height: 2.7em; }
+  .read { flex-basis: 100%; white-space: normal; min-height: 2.7em; order: 3; }
   .col { font-size: 10px; }
   /* Rows a finger can hit, at their own height: a phone page scrolls, so there is no height to fill. */
   :host(:not([compact])) .grid, :host([fill]:not([compact])) .grid { height: auto; grid-auto-rows: 24px; }
   :host([fill]) .panels { grid-auto-rows: auto; }
+  .tops table { font-size: 12px; }
+  .tops th, .tops td { padding-left: 3px; padding-right: 3px; }
+  /* The feed names the measure, and a long name wraps rather than push the two gap columns out of the card. */
+  .tops th:nth-last-child(2) { white-space: normal; }
+  .sheet { max-height: 70vh; }
+  .sheet table { font-size: 12px; }
+  /* The feed names the measure, and a long name wraps rather than push the table out of its frame. */
+  .sheet th button { padding: 6px 2px; font-size: 11px; white-space: normal; }
+  .sheet th { vertical-align: bottom; }
+  .sheet td { padding: 3px 2px; }
+  .sheet th:first-child button, .sheet td:first-child { padding-left: 4px; }
+  .sheet th:last-child button, .sheet td:last-child { padding-right: 4px; }
+  .sheet .long { display: none; }
+}
+@media (max-width: 400px) {
+  .sheet table { font-size: 11.5px; }
 }
 
 :host([fill]) { display: flex; flex-direction: column; min-height: 0; }
@@ -73,39 +185,75 @@ ${BASE_CSS}
 :host([fill]) .panels { flex: 1; min-height: 0; grid-auto-rows: minmax(0, 1fr); }
 :host([fill]) .panel { min-height: 0; }
 :host([fill]) .wrap { flex: 1; min-height: 0; }
-:host([fill]) .grid { height: 100%; grid-auto-rows: minmax(12px, 1fr); }
+:host([fill]) .grid { height: 100%; grid-auto-rows: minmax(16px, 1fr); }
+/* The table takes the height the page gives the element, and no more than its own limit where the page gives none. */
+:host([fill]) .sheet { flex: 0 1 auto; min-height: 0; }
 
 :host([compact]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
-:host([compact]) .title, :host([compact]) .sub, :host([compact]) .source { display: none; }
+:host([compact]) .title, :host([compact]) .sub, :host([compact]) .source, :host([compact]) .opts, :host([compact]) .full { display: none; }
 :host([compact]) .head { flex-wrap: wrap; min-height: 36px; align-items: flex-start; margin-bottom: 4px; }
 :host([compact]) .read { flex-basis: 100%; white-space: normal; font-size: 12px; line-height: 1.4; }
 :host([compact]) .panels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 8px 10px; }
 :host([compact]) .panel h3 { font-size: 12px; }
 :host([compact]) .grid { grid-auto-rows: 11px; font-size: 10px; gap: 1px; }
-:host([compact]) .cell { min-width: 12px; border-radius: 2px; }
+:host([compact]) .cell { border-radius: 2px; }
 :host([compact]) .foot { font-size: 11px; gap: 4px 10px; }
 `;
 
 const DEFAULT_LEGEND = { positive: 'Model above market', negative: 'Model below market' };
+const PREFS_KEY = 'signalshopper.heatmap';
+const STRONGEST = 0.85; // the fullest colour still leaves the number on it readable
+const FAINTEST = 0.08; // the smallest gap still shows which side it is on
+const ROOM_FOR_NUMBER = 44; // a cell this wide holds its number
 const sameRow = (a, b) => String(a) === String(b);
 const canHover = () => typeof matchMedia !== 'function' || matchMedia('(hover: hover)').matches;
 const prompt = () => (canHover() ? 'Hover or select a cell for the detail' : 'Tap a cell for the detail');
+const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
+// An option under a dollar is quoted to more than two places: $0.0052, not $0.01.
+const price = (v) => (v < 1 ? `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : formatMoney(v));
+const level = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+
+// What the reader chose here before (the measure, whether the top list shows, and the map or the table), kept
+// in their own browser.
+function readPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePrefs(prefs) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Private windows can refuse storage. The choice still holds until the page is closed.
+  }
+}
 
 export class SignalHeatmap extends HTMLElement {
-  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'panel'];
+  static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'panel', 'top', 'measure', 'table'];
 
   #root = this.attachShadow({ mode: 'open' });
   #seg = el('span', { class: 'seg', role: 'group', 'aria-label': 'Panel' });
+  #opts = el('span', { class: 'opts' });
   #symbol = el('span', { class: 'sub' });
   #read = el('span', { class: 'read idle', 'aria-live': 'polite', text: prompt() });
   #body = el('div', { class: 'body' });
+  #tops = el('div', { class: 'tops' });
   #foot = el('div', { class: 'foot' });
   #floatText = el('div', { class: 'f-text' });
   #float = el('div', { class: 'float', role: 'status' });
   #info = new WeakMap(); // cell -> { panel, r, c, value, detail }
+  #cells = new Map(); // "panel:r:c" -> the cell on screen
+  #topRows = new Map(); // "panel:r:c" -> its row in the top list
+  #prefs = readPrefs();
   #feed = null;
   #providerName = '';
+  #sort = null; // { field, order }: the heading the reader ordered the table by; none yet, largest gap first
   #selected = null; // { key, r, c }: panel key and indexes into that panel's rows and the feed's columns
+  #largest = null; // the detail of the largest gap on screen, read out when nothing else is
   #pending = null;
   #hot = null; // the cell a sliding finger is on
   #slidAt = 0;
@@ -113,6 +261,10 @@ export class SignalHeatmap extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
+  #mirrorable = false; // two numeric panels are on screen, so they can be one map
+  #mirrored = false; // they are drawn as one
+  #need = 0; // the width one map needs
+  #watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#sized()) : null;
 
   constructor() {
     super();
@@ -125,15 +277,25 @@ export class SignalHeatmap extends HTMLElement {
         el('h2', { class: 'title', text: 'Heat map' }),
         this.#symbol,
         this.#read,
+        this.#opts,
         this.#seg),
       this.#body,
+      this.#tops,
       this.#foot,
       this.#float,
     );
   }
 
-  connectedCallback() { this.#schedule(); }
-  disconnectedCallback() { clearTimeout(this.#timer); }
+  connectedCallback() {
+    this.#watch?.observe(this.#body);
+    this.#schedule();
+  }
+
+  disconnectedCallback() {
+    this.#watch?.disconnect();
+    clearTimeout(this.#timer);
+  }
+
   attributeChangedCallback() { if (this.isConnected) this.#schedule(); }
 
   // A feed that gives "refreshSeconds" is read again after that long. The grid on screen stays up
@@ -168,7 +330,7 @@ export class SignalHeatmap extends HTMLElement {
     });
   }
 
-  // Changing only the panel redraws from the feed already loaded; anything else fetches again.
+  // Changing only the panel, the measure, the top list or the view redraws from the feed already loaded; anything else fetches again.
   #update() {
     const key = ['provider', 'providers', 'src', 'symbol'].map((name) => this.getAttribute(name) ?? '').join('|');
     if (key === this.#loadedKey && this.#feed) {
@@ -186,8 +348,11 @@ export class SignalHeatmap extends HTMLElement {
     if (!quiet) {
       this.#feed = null;
       this.#selected = null;
+      this.#largest = null;
       this.#symbol.textContent = symbol;
       this.#seg.replaceChildren();
+      this.#opts.replaceChildren();
+      this.#tops.replaceChildren();
       this.#foot.replaceChildren();
       this.#show(null);
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
@@ -246,12 +411,52 @@ export class SignalHeatmap extends HTMLElement {
     return [this.#feed.panels.find((p) => p.key === wanted) || this.#feed.panels[0]];
   }
 
+  // The measure in use: money only for a feed that gives both prices. A card follows its attribute alone.
+  #measure() {
+    if (!gridHasPrices(this.#feed)) return 'value';
+    const chosen = this.hasAttribute('compact') ? null : this.#prefs.measure;
+    return (chosen ?? this.getAttribute('measure')) === 'money' ? 'money' : 'value';
+  }
+
+  // How many of each panel's largest gaps to number and list: none unless asked, and none on a card.
+  #topCount() {
+    if (this.hasAttribute('compact') || !gridHasPrices(this.#feed)) return 0;
+    const on = this.#prefs.top ?? this.hasAttribute('top');
+    return on ? this.#topSize() : 0;
+  }
+
+  // The table and not the map: the reader's choice, else the attribute. A card is always a map.
+  #tabled() {
+    return !this.hasAttribute('compact') && Boolean(this.#prefs.table ?? this.hasAttribute('table'));
+  }
+
+  #topSize() {
+    const asked = Number.parseInt(this.getAttribute('top'), 10);
+    return asked > 0 ? Math.min(asked, 20) : 5;
+  }
+
+  #choose(change) {
+    Object.assign(this.#prefs, change);
+    writePrefs(this.#prefs);
+    this.#render();
+  }
+
   #render() {
     const feed = this.#feed;
     const shown = this.#shown();
     const all = this.getAttribute('panel') === 'all';
+    const compact = this.hasAttribute('compact');
     const legend = feed.legend || DEFAULT_LEGEND;
+    const measure = this.#measure();
+    const scale = gridScale(feed, measure);
+    const tabled = this.#tabled();
+    const count = tabled ? 0 : this.#topCount();
+    const tops = count ? gridTop(feed, measure, count) : {};
+    const ranks = new Map();
+    for (const [key, list] of Object.entries(tops)) list.forEach((top, i) => ranks.set(`${key}:${top.r}:${top.c}`, i + 1));
+    const ctx = { measure, scale, ranks, allCells: [] };
     this.#symbol.textContent = feed.symbol;
+    this.#cells.clear();
 
     // Panel switch (Calls / Puts). Not needed when every panel is on screen or there is only one.
     this.#seg.replaceChildren();
@@ -261,21 +466,53 @@ export class SignalHeatmap extends HTMLElement {
       button.addEventListener('click', () => this.setAttribute('panel', p.key));
       this.#seg.append(button);
     }
+    this.#options(measure, count, tabled);
+
+    if (tabled) {
+      this.#mirrorable = false;
+      this.#mirrored = false;
+      this.#topRows.clear();
+      this.#tops.replaceChildren();
+      this.#sheet(shown, measure);
+      this.#readLargest(shown, measure);
+      this.#legend(legend, scale, measure, 0, null, true);
+      return;
+    }
 
     // Numeric rows (strikes) read highest at the top, like an option chain. When several panels are
     // shown they share one list of rows, so the same strike sits on the same line in each.
     const numeric = shown.every((p) => p.rows.every((row) => typeof row === 'number'));
     const shared = numeric ? [...new Set(shown.flatMap((p) => p.rows))].sort((a, b) => b - a) : null;
 
-    const allCells = [];
-    const blocks = shown.map((panel) => {
-      const grid = this.#grid(panel, shared || panel.rows, allCells);
-      const block = el('div', { class: 'panel' });
-      if (shown.length > 1) block.append(el('h3', { text: panel.label }));
-      block.append(el('div', { class: 'wrap' }, grid));
-      return block;
-    });
+    // Two numeric panels are one map when there is room: the first panel, the rows, the second panel.
+    const longest = Math.max(3, ...(shared || []).map((row) => String(row).length));
+    const tag = shared && gridPlace(shared, feed.last) !== null ? level(feed.last).length * 6.6 + 12 : 0;
+    this.#mirrorable = !compact && Boolean(shared) && shown.length === 2;
+    this.#need = longest * 7 + 20 + tag + 2 * feed.columns.length * 24;
+    const width = this.#body.clientWidth;
+    this.#mirrored = this.#mirrorable && (!width || width >= this.#need);
 
+    // Where the element is stretched to a height ("fill"), the map still keeps the height its rows need,
+    // up to two dozen of them; past that it scrolls inside its own frame.
+    const wrap = (grid, lines) => {
+      const frame = el('div', { class: 'wrap' }, grid);
+      if (this.hasAttribute('fill') && !compact) frame.style.minHeight = `${Math.min(lines, 24) * 18 + 6}px`;
+      return frame;
+    };
+    let blocks;
+    if (this.#mirrored) {
+      blocks = [el('div', { class: 'panel' }, wrap(this.#grid(shown, shared, ctx), shared.length + 2))];
+    } else {
+      blocks = shown.map((panel) => {
+        const labels = shared || panel.rows;
+        const block = el('div', { class: 'panel' });
+        if (shown.length > 1) block.append(el('h3', { text: panel.label }));
+        block.append(wrap(this.#grid([panel], labels, ctx), labels.length + 1));
+        return block;
+      });
+    }
+
+    const allCells = ctx.allCells;
     const start = allCells.find((cell) => cell.getAttribute('aria-pressed') === 'true') || allCells.find((cell) => !cell.classList.contains('none'));
     if (start) start.tabIndex = 0;
     const panels = el('div', { class: 'panels' }, ...blocks);
@@ -284,71 +521,362 @@ export class SignalHeatmap extends HTMLElement {
     panels.addEventListener('pointerup', (event) => this.#slideEnd(event));
     panels.addEventListener('pointercancel', () => this.#cool());
     this.#body.replaceChildren(panels);
-    this.#show(this.#selectedDetail());
+    this.#roomy();
 
-    const swatch = (rgb, label) => el('span', {},
-      el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
-    const source = [this.#providerName, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-    this.#foot.replaceChildren(
-      swatch('--_buy-rgb', legend.positive), swatch('--_sell-rgb', legend.negative),
-      el('span', { class: 'grow' }), el('span', { class: 'source', text: source }));
+    this.#readLargest(shown, measure);
+    this.#topLists(shown, tops, measure);
+    this.#legend(legend, scale, measure, count, shared);
   }
 
-  #grid(panel, labels, allCells) {
+  // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
+  #readLargest(shown, measure) {
+    const firsts = gridTop(this.#feed, measure, 1);
+    const first = shown
+      .map((panel) => ({ panel, top: firsts[panel.key][0] }))
+      .filter((one) => one.top)
+      .sort((a, b) => Math.abs(b.top.size) - Math.abs(a.top.size))[0];
+    this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
+    this.#show(this.#selectedDetail());
+  }
+
+  // The reader's switches: the top list and what the colours measure, for a feed that gives both prices, and
+  // the map or the table.
+  #options(measure, count, tabled) {
+    this.#opts.replaceChildren();
     const feed = this.#feed;
-    const compact = this.hasAttribute('compact');
-    // Each sign is scaled against the panel's own largest value, so a panel that is mostly one colour still shows detail.
-    let maxPos = 0;
-    let maxNeg = 0;
-    for (const line of panel.values) {
-      for (const v of line) {
-        if (v > 0) maxPos = Math.max(maxPos, v);
-        if (v < 0) maxNeg = Math.max(maxNeg, -v);
-      }
+    if (this.hasAttribute('compact')) return;
+    const view = el('button', {
+      type: 'button', class: 'chip', text: 'Table', 'aria-pressed': String(tabled),
+      title: tabled ? 'Back to the map' : 'Every cell on a line, to sort and to save as a CSV file',
+    });
+    view.addEventListener('click', () => {
+      this.#choose({ table: !tabled });
+      this.#opts.querySelector('.chip.view')?.focus();
+    });
+    view.classList.add('view');
+    if (!gridHasPrices(feed)) {
+      this.#opts.append(view);
+      return;
+    }
+    const size = this.#topSize();
+    const top = el('button', {
+      type: 'button', class: 'chip', text: `Top ${size}`, 'aria-pressed': String(count > 0),
+      title: `Number the ${size} largest gaps of each panel on the map and list them under it`,
+    });
+    top.addEventListener('click', () => this.#choose({ top: !count }));
+    const each = feed.contractSize ? ' a contract' : '';
+    const by = el('span', { class: 'seg', role: 'group', 'aria-label': 'Colour by' });
+    const choices = [
+      ['value', feed.valueFormat === 'number' ? feed.valueUnit || '#' : '%', `Colour and rank by the ${feed.valueName || 'gap'}`],
+      ['money', '$', `Colour and rank by the gap in dollars${each}`],
+    ];
+    for (const [key, text, title] of choices) {
+      const button = el('button', { type: 'button', text, title, 'aria-label': title, 'aria-pressed': String(measure === key) });
+      button.addEventListener('click', () => this.#choose({ measure: key }));
+      by.append(button);
+    }
+    this.#opts.append(...(tabled ? [] : [top]), by, view);
+  }
+
+  // The table view: every cell with a value of the panels on show, a line each. A heading orders the lines by
+  // its column; until the reader picks one, the largest gap under the measure in use comes first.
+  #sheet(shown, measure) {
+    const feed = this.#feed;
+    const prices = gridHasPrices(feed);
+    const each = feed.contractSize ? ' a contract' : '';
+    const name = feed.valueName || 'gap';
+    const columns = [
+      shown.length > 1 ? ['panel', 'Panel', 'l'] : null,
+      ['column', feed.columnLabel || 'Column', 'l'],
+      ['row', feed.rowLabel || 'Row', ''],
+      prices ? ['market', 'Market', ''] : null,
+      prices ? ['model', 'Model', ''] : null,
+      ['value', name.charAt(0).toUpperCase() + name.slice(1), ''],
+      prices ? ['money', '$', '', `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}`, each] : null,
+    ].filter(Boolean);
+    const chosen = this.#sort && columns.some(([field]) => field === this.#sort.field) ? this.#sort : null;
+    const sort = chosen || { field: measure === 'money' ? 'money' : 'value', order: 'size' };
+    const lines = sortGridRows(gridRows(feed, shown.map((panel) => panel.key)), sort.field, sort.order);
+
+    const head = el('tr');
+    // A heading's longer wording ("a contract") is dropped on a narrow screen, where it would push its column out of the frame.
+    for (const [field, label, side, title, long] of columns) {
+      const on = sort.field === field;
+      const how = !on ? '' : sort.order === 'size' ? 'largest first, either side' : sort.order === 'up' ? 'lowest first' : 'highest first';
+      const button = el('button', {
+        type: 'button', title: [title, on ? `Ordered by this column, ${how}` : 'Order by this column'].filter(Boolean).join('. '),
+      }, label, long ? el('span', { class: 'long', text: long }) : null, on ? ` ${sort.order === 'up' ? '↑' : '↓'}` : null);
+      button.addEventListener('click', () => {
+        const text = field === 'panel' || field === 'column';
+        const order = this.#sort?.field === field ? (this.#sort.order === 'down' ? 'up' : 'down') : on && sort.order === 'size' ? 'down' : text ? 'up' : 'down';
+        this.#sort = { field, order };
+        this.#render();
+        this.#body.querySelector('th[aria-sort] button')?.focus();
+      });
+      const th = el('th', { scope: 'col', class: side }, button);
+      if (on) th.setAttribute('aria-sort', sort.order === 'up' ? 'ascending' : 'descending');
+      head.append(th);
     }
 
-    const every = compact ? Math.ceil(feed.columns.length / 7) : 1;
-    const grid = el('div', { class: 'grid', role: 'grid', 'aria-label': `${feed.symbol} ${panel.label}` });
-    grid.style.gridTemplateColumns = `max-content repeat(${feed.columns.length}, minmax(${compact ? 12 : 26}px, 1fr))`;
+    const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
+    const body = el('tbody');
+    for (const line of lines) {
+      const panel = feed.panels.find((p) => p.key === line.panel);
+      const key = `${line.panel}:${line.r}:${line.c}`;
+      const cells = {
+        panel: () => el('td', { class: 'l', text: line.label }),
+        column: () => el('td', { class: 'l', title: longDate(line.column), text: shortDate(line.column) }),
+        row: () => el('td', { text: String(line.row) }),
+        market: () => el('td', { text: line.market === null ? '–' : price(line.market) }),
+        model: () => el('td', { text: line.model === null ? '–' : price(line.model) }),
+        value: () => el('td', { class: `${tone(line.value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(line.value, feed.valueFormat, feed.valueUnit) }),
+        money: () => el('td', { class: `${tone(line.money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(line.money) }),
+      };
+      const row = el('tr', { class: this.#isSelected(panel, line.r, line.c) ? 'on' : '' }, ...columns.map(([field]) => cells[field]()));
+      row.addEventListener('click', () => this.#select(panel, line.r, line.c));
+      row.addEventListener('mouseenter', () => this.#show(this.#detail(panel, line.row, line.r, line.c)));
+      this.#topRows.set(key, row);
+      body.append(row);
+    }
+    body.addEventListener('mouseleave', () => this.#show(this.#selectedDetail()));
+
+    const save = el('button', { type: 'button', class: 'chip', text: 'Download as CSV' });
+    save.addEventListener('click', () => {
+      const text = gridSheet(feed, lines).map((line) => line.map(csvCell).join(',')).join('\n');
+      const link = el('a', { href: URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/csv' })), download: `${feed.symbol} heat map.csv` });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+    const what = shown.length < feed.panels.length ? ` of ${shown[0].label.toLowerCase()}` : '';
+    const order = sort.order === 'size' ? 'largest first' : sort.order === 'up' ? 'lowest first' : 'highest first';
+    const sorted = columns.find(([field]) => field === sort.field);
+    const by = `${sorted[1]}${sorted[4] || ''}`;
+    this.#body.replaceChildren(
+      el('div', { class: 'sheet', tabindex: '0', role: 'region', 'aria-label': `${feed.symbol} heat map as a table` },
+        el('table', {}, el('thead', {}, head), body)),
+      el('div', { class: 'tools' },
+        el('span', { text: `${lines.length.toLocaleString('en-US')} ${lines.length === 1 ? 'line' : 'lines'}${what}, by ${by.toLowerCase()}, ${order}` }),
+        el('span', { class: 'grow' }),
+        save));
+  }
+
+  // One grid: a single panel with its row labels on the left, or two panels either side of shared row labels.
+  #grid(panels, labels, ctx) {
+    const feed = this.#feed;
+    const compact = this.hasAttribute('compact');
+    const mirror = panels.length === 2;
+    const columns = feed.columns.length;
+    const track = `repeat(${columns}, minmax(${compact ? 12 : mirror ? 22 : 26}px, 1fr))`;
+    const starts = mirror ? [1, columns + 2] : [2];
+    const labelColumn = mirror ? columns + 1 : 1;
+    const headRows = mirror ? 2 : 1;
+    const at = (node, row, column, span = 1) => {
+      node.style.gridRow = String(row);
+      node.style.gridColumn = span > 1 ? `${column} / span ${span}` : String(column);
+      return node;
+    };
+
+    // The last price, when the rows are numbers and it falls among them.
+    const numeric = labels.every((label) => typeof label === 'number');
+    const place = numeric ? gridPlace(labels, feed.last) : null;
+    const tagText = place !== null && !compact ? level(feed.last) : '';
+    const tagColumn = starts[starts.length - 1] + columns;
+
+    const grid = el('div', {
+      class: mirror ? 'grid mirror' : 'grid', role: 'grid',
+      'aria-label': `${feed.symbol} ${panels.map((panel) => panel.label).join(' and ')}`,
+    });
+    grid.style.gridTemplateColumns = (mirror ? `${track} max-content ${track}` : `max-content ${track}`)
+      + (tagText ? ` ${Math.round(tagText.length * 6.6 + 12)}px` : '');
+
+    if (mirror) {
+      grid.append(el('div', { role: 'row', style: 'display: contents' },
+        ...panels.map((panel, b) => at(el('div', { class: 'ptitle', role: 'columnheader', 'aria-colspan': String(columns), text: panel.label }), 1, starts[b], columns))));
+    }
+    // In a card there is no room for a label over every narrow column, so only every second or third is written out.
+    const every = compact ? Math.ceil(columns / 7) : 1;
+    const heads = (b) => feed.columns.map((c, i) => at(el('div', {
+      class: every > 1 && i === columns - 1 ? 'lab col last' : 'lab col', role: 'columnheader', title: longDate(c), 'aria-label': longDate(c), text: i % every === 0 ? shortDate(c) : '',
+    }), headRows, starts[b] + i));
+    const corner = at(el('div', { class: 'lab corner', role: 'columnheader', text: feed.rowLabel || '' }), headRows, labelColumn);
     grid.append(el('div', { role: 'row', style: 'display: contents' },
-      el('div', { class: 'lab corner', role: 'columnheader', text: feed.rowLabel || '' }),
-      // In a card there is no room for a label over every narrow column, so only every second or third is written out.
-      ...feed.columns.map((c, i) => el('div', {
-        class: every > 1 && i === feed.columns.length - 1 ? 'lab col last' : 'lab col', role: 'columnheader', title: longDate(c), 'aria-label': longDate(c), text: i % every === 0 ? shortDate(c) : '',
-      }))));
+      ...(mirror ? [...heads(0), corner, ...heads(1)] : [corner, ...heads(0)])));
 
     const cells = [];
     labels.forEach((label, line) => {
-      const r = panel.rows.findIndex((row) => sameRow(row, label));
-      const row = el('div', { role: 'row', style: 'display: contents' }, el('div', { class: 'lab', role: 'rowheader', text: String(label) }));
+      const gridRow = headRows + 1 + line;
+      const rowHead = at(el('div', { class: 'lab row', role: 'rowheader', text: String(label) }), gridRow, labelColumn);
       cells.push([]);
-      feed.columns.forEach((column, c) => {
-        const value = r < 0 ? null : panel.values[r][c];
-        const detail = this.#detail(panel, label, r, c);
-        const cell = el('button', { type: 'button', class: 'cell', role: 'gridcell', 'aria-label': detail.text, tabindex: '-1' });
-        if (value === null) {
-          cell.classList.add('none');
-        } else if (value > 0) {
-          cell.style.background = `rgba(var(--_buy-rgb), ${(0.12 + 0.88 * (value / maxPos)).toFixed(2)})`;
-        } else if (value < 0) {
-          cell.style.background = `rgba(var(--_sell-rgb), ${(0.12 + 0.88 * (-value / maxNeg)).toFixed(2)})`;
-        }
-        const selected = this.#selected;
-        cell.setAttribute('aria-pressed', String(Boolean(selected && selected.key === panel.key && selected.r === r && selected.c === c)));
-        this.#info.set(cell, { panel, r, c, value, detail });
-        cell.addEventListener('mouseenter', () => this.#show(detail));
-        cell.addEventListener('focus', () => this.#show(detail));
-        cell.addEventListener('click', () => {
-          if (value !== null && performance.now() - this.#slidAt > 400) this.#select(panel, r, c, cell);
+      const made = panels.map((panel, b) => {
+        const r = panel.rows.findIndex((row) => sameRow(row, label));
+        return feed.columns.map((_, c) => {
+          const cell = at(this.#cell(panel, label, r, c, ctx), gridRow, starts[b] + c);
+          const index = cells[line].length;
+          cell.addEventListener('keydown', (event) => this.#move(event, cells, line, index));
+          cells[line].push(cell);
+          ctx.allCells.push(cell);
+          return cell;
         });
-        cell.addEventListener('keydown', (event) => this.#move(event, cells, line, c));
-        cells[line].push(cell);
-        allCells.push(cell);
-        row.append(cell);
       });
-      grid.append(row);
+      grid.append(el('div', { role: 'row', style: 'display: contents' },
+        ...(mirror ? [...made[0], rowHead, ...made[1]] : [rowHead, ...made[0]])));
     });
+
+    if (place !== null) {
+      const row = Math.min(labels.length - 1, Math.floor(place));
+      const style = `--at: ${(place - row).toFixed(3)}`;
+      for (const start of starts) {
+        grid.append(at(el('div', { class: 'lastline', 'aria-hidden': 'true', style }, el('i')), headRows + 1 + row, start, columns));
+      }
+      if (tagText) grid.append(at(el('div', { class: 'lastline', 'aria-hidden': 'true', style }, el('span', { text: tagText })), headRows + 1 + row, tagColumn));
+    }
     return grid;
+  }
+
+  #cell(panel, label, r, c, ctx) {
+    const feed = this.#feed;
+    const value = r < 0 ? null : panel.values[r][c];
+    const size = r < 0 ? null : gridMeasure(feed, panel, r, c, ctx.measure);
+    const detail = this.#detail(panel, label, r, c);
+    const cell = el('button', { type: 'button', class: 'cell', role: 'gridcell', 'aria-label': detail.text, tabindex: '-1' });
+    if (value === null) {
+      cell.classList.add('none');
+    } else if (size) {
+      const strength = FAINTEST + (STRONGEST - FAINTEST) * Math.min(1, Math.abs(size) / ctx.scale.full);
+      cell.style.background = `rgba(var(${size > 0 ? '--_buy-rgb' : '--_sell-rgb'}), ${strength.toFixed(2)})`;
+    }
+    const key = `${panel.key}:${r}:${c}`;
+    const rank = ctx.ranks.get(key);
+    if (rank) {
+      cell.classList.add('top');
+      cell.append(el('span', { class: 'rank', text: String(rank) }));
+    }
+    if (isNumber(size)) cell.append(el('span', { class: 'num', text: this.#short(size, ctx.measure) }));
+    const selected = this.#selected;
+    cell.setAttribute('aria-pressed', String(Boolean(selected && selected.key === panel.key && selected.r === r && selected.c === c)));
+    this.#info.set(cell, { panel, r, c, value, detail });
+    if (r >= 0) this.#cells.set(key, cell);
+    cell.addEventListener('mouseenter', () => this.#show(detail));
+    cell.addEventListener('focus', () => this.#show(detail));
+    cell.addEventListener('click', () => {
+      if (value !== null && performance.now() - this.#slidAt > 400) this.#select(panel, r, c);
+    });
+    return cell;
+  }
+
+  // A size as it is written in a cell: no sign (the colour says which side), and as few figures as will do.
+  #short(size, measure) {
+    const abs = Math.abs(size);
+    if (measure === 'money') return `$${abs.toFixed(abs < 10 ? 1 : 0)}`;
+    if (this.#feed.valueFormat === 'number') return abs.toLocaleString('en-US', { maximumFractionDigits: abs < 10 ? 1 : 0 });
+    return `${Math.round(abs * 100)}%`;
+  }
+
+  // Cells hold their number where there is room for it.
+  #roomy() {
+    const cell = this.#body.querySelector('.cell');
+    const roomy = !this.hasAttribute('compact') && Boolean(cell) && cell.getBoundingClientRect().width >= ROOM_FOR_NUMBER;
+    this.#body.querySelectorAll('.grid').forEach((grid) => grid.classList.toggle('roomy', roomy));
+  }
+
+  // The element changed size: two panels become one map or part again, and the numbers come and go.
+  #sized() {
+    if (!this.#feed || !this.#body.querySelector('.grid')) return;
+    const width = this.#body.clientWidth;
+    // A little slack, so that a scroll bar coming and going does not flip the layout back and forth.
+    const fits = this.#mirrored ? width >= this.#need : width >= this.#need + 16;
+    if (this.#mirrorable && width && fits !== this.#mirrored) this.#render();
+    else this.#roomy();
+  }
+
+  // The largest gaps of each panel on screen, as a table a panel. Choosing a row selects its cell.
+  #topLists(shown, tops, measure) {
+    const feed = this.#feed;
+    this.#topRows.clear();
+    this.#tops.replaceChildren();
+    const each = feed.contractSize ? ' a contract' : '';
+    const valueHead = feed.valueName || 'Gap';
+    for (const panel of shown) {
+      const list = tops[panel.key];
+      if (!list?.length) continue;
+      const head = el('tr', {},
+        el('th', { class: 'l', text: '#' }),
+        el('th', { class: 'l', text: feed.columnLabel || 'Column' }),
+        el('th', { text: feed.rowLabel || 'Row' }),
+        el('th', { text: 'Market' }),
+        el('th', { text: 'Model' }),
+        el('th', { text: valueHead.charAt(0).toUpperCase() + valueHead.slice(1) }),
+        el('th', { text: `$${each}`, title: `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}` }));
+      const body = el('tbody');
+      list.forEach((top, i) => {
+        const key = `${panel.key}:${top.r}:${top.c}`;
+        const detail = this.#detail(panel, panel.rows[top.r], top.r, top.c);
+        const value = panel.values[top.r][top.c];
+        const money = gridMoney(feed, panel, top.r, top.c);
+        const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
+        const pick = el('button', { type: 'button', text: String(i + 1), 'aria-label': `${i + 1}: ${detail.text}` });
+        const row = el('tr', { class: this.#isSelected(panel, top.r, top.c) ? 'on' : '' },
+          el('td', { class: 'l' }, pick),
+          el('td', { class: 'l', title: longDate(feed.columns[top.c]), text: shortDate(feed.columns[top.c]) }),
+          el('td', { text: String(panel.rows[top.r]) }),
+          el('td', { text: price(panel.market[top.r][top.c]) }),
+          el('td', { text: price(panel.model[top.r][top.c]) }),
+          el('td', { class: `${tone(value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(value, feed.valueFormat, feed.valueUnit) }),
+          el('td', { class: `${tone(money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(money) }));
+        row.addEventListener('click', () => this.#select(panel, top.r, top.c));
+        row.addEventListener('mouseenter', () => {
+          this.#cool();
+          this.#hot = this.#cells.get(key) || null;
+          this.#hot?.classList.add('hot');
+          this.#show(detail);
+        });
+        row.addEventListener('mouseleave', () => {
+          this.#cool();
+          this.#show(this.#selectedDetail());
+        });
+        this.#topRows.set(key, row);
+        body.append(row);
+      });
+      const by = measure === 'money' ? `by $${each}` : `by ${feed.valueName || 'gap'}`;
+      this.#tops.append(el('div', {},
+        el('h3', {}, `Top ${list.length} ${panel.label.toLowerCase()} `, el('span', { text: by })),
+        el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, head), body))));
+    }
+  }
+
+  // Under the map: what green and red mean, what the strongest colour stands for, and the marks.
+  #legend(legend, scale, measure, count, shared, tabled = false) {
+    const feed = this.#feed;
+    const source = [this.#providerName, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+    if (tabled) {
+      // A table has no strengths of colour: the two colours of its figures are all there is to explain.
+      this.#foot.replaceChildren(
+        el('span', {}, el('span', { class: 'swatch buy' }), legend.positive),
+        el('span', {}, el('span', { class: 'swatch sell' }), legend.negative),
+        el('span', { class: 'grow' }), el('span', { class: 'source', text: source }));
+      return;
+    }
+    const ramp = (rgb, label, steps) => el('span', { class: 'ramp' },
+      ...steps.map((step) => el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), ${(FAINTEST + (STRONGEST - FAINTEST) * step).toFixed(2)})` })), label);
+    const strongest = measure === 'money'
+      ? `$${scale.full.toLocaleString('en-US')}${feed.contractSize ? ' a contract' : ''}`
+      : formatValue(scale.full, feed.valueFormat, feed.valueUnit).replace(/^\+/, '');
+    const more = scale.largest > scale.full ? ' or more' : '';
+    const parts = [
+      ramp('--_buy-rgb', legend.positive, [1, 0.6, 0.25]),
+      ramp('--_sell-rgb', legend.negative, [0.25, 0.6, 1]),
+    ];
+    if (scale.largest > 0) {
+      parts.push(el('span', { class: 'full', title: 'The same strength of colour is the same size in every panel and in both colours', text: `Strongest colour: ${strongest}${more}` }));
+    }
+    if (!this.hasAttribute('compact')) {
+      const empty = feed.panels.some((panel) => panel.values.some((line) => line.includes(null)))
+        || this.#body.querySelector('.cell.none');
+      if (empty) parts.push(el('span', {}, el('span', { class: 'key dot' }), 'no value'));
+      if (shared && gridPlace(shared, feed.last) !== null) parts.push(el('span', {}, el('span', { class: 'key dash' }), `last price ${level(feed.last)}`));
+      if (count) parts.push(el('span', {}, el('span', { class: 'key box' }), `top ${count}`));
+    }
+    this.#foot.replaceChildren(...parts, el('span', { class: 'grow' }), el('span', { class: 'source', text: source }));
   }
 
   /**
@@ -357,6 +885,7 @@ export class SignalHeatmap extends HTMLElement {
    *   tone    "buy" or "sell" (the colour of the cell), or "" for none
    *   label   what that colour means, from the feed's legend
    *   value   "gap -98%"
+   *   money   "-$25 a contract", when the feed gives both prices
    *   prices  "market $0.26, model $0.01", when the feed gives them
    *   text    all of it on one line
    */
@@ -364,40 +893,48 @@ export class SignalHeatmap extends HTMLElement {
     const feed = this.#feed;
     const kind = feed.panels.length > 1 ? ` ${panel.label.toLowerCase().replace(/s$/, '')}` : '';
     const subject = typeof rowLabel === 'number' ? `${feed.symbol} ${rowLabel}${kind}` : `${rowLabel}${kind}`;
-    const detail = { name: `${subject}, ${shortDate(feed.columns[c])}`, tone: '', label: '', value: '', prices: '' };
+    const detail = { name: `${subject}, ${shortDate(feed.columns[c])}`, tone: '', label: '', value: '', money: '', prices: '' };
     const value = r < 0 ? null : panel.values[r][c];
     if (value === null) {
       detail.label = 'No value';
     } else {
       const legend = feed.legend || DEFAULT_LEGEND;
-      detail.tone = value > 0 ? 'buy' : value < 0 ? 'sell' : '';
-      detail.label = value > 0 ? legend.positive : value < 0 ? legend.negative : 'Neutral';
+      // The colour follows the measure in use, as the cell's does.
+      const size = gridMeasure(feed, panel, r, c, this.#measure()) ?? value;
+      detail.tone = size > 0 ? 'buy' : size < 0 ? 'sell' : '';
+      detail.label = size > 0 ? legend.positive : size < 0 ? legend.negative : 'Neutral';
       detail.value = `${feed.valueName || 'gap'} ${formatValue(value, feed.valueFormat, feed.valueUnit)}`;
       const market = panel.market?.[r]?.[c];
       const model = panel.model?.[r]?.[c];
-      if (typeof market === 'number' && typeof model === 'number') detail.prices = `market ${formatMoney(market)}, model ${formatMoney(model)}`;
+      if (isNumber(market) && isNumber(model)) {
+        detail.money = `${formatGap(gridMoney(feed, panel, r, c))}${feed.contractSize ? ' a contract' : ''}`;
+        detail.prices = `market ${price(market)}, model ${price(model)}`;
+      }
     }
-    detail.text = [detail.name, detail.label, detail.value, detail.prices].filter(Boolean).join(' · ');
+    detail.text = [detail.name, detail.label, detail.value, detail.money, detail.prices].filter(Boolean).join(' · ');
     return detail;
   }
 
   // Put a detail in the title line and in the bar that a narrow screen pins to the top of the window.
+  // With no detail the title line reads the largest gap on screen; the pinned bar is for a chosen cell only.
   #show(detail) {
     const parts = (d) => [
       el('span', { class: 'd-part d-name', text: d.name }),
       el('span', { class: `d-part d-tone ${d.tone}`, text: d.label }),
       d.value ? el('span', { class: 'd-part', text: d.value }) : null,
+      d.money ? el('span', { class: 'd-part', text: d.money }) : null,
       d.prices ? el('span', { class: 'd-part', text: d.prices }) : null,
     ].filter(Boolean);
-    this.#read.classList.toggle('idle', !detail);
-    if (detail) {
-      this.#read.replaceChildren(...parts(detail));
-      this.#read.title = detail.text;
-      this.#floatText.replaceChildren(...parts(detail));
+    const read = detail || this.#largest;
+    this.#read.classList.toggle('idle', !read);
+    if (read) {
+      this.#read.replaceChildren(...(detail ? [] : [el('span', { class: 'd-lead', text: 'Largest: ' })]), ...parts(read));
+      this.#read.title = read.text;
     } else {
       this.#read.textContent = prompt();
       this.#read.removeAttribute('title');
     }
+    if (detail) this.#floatText.replaceChildren(...parts(detail));
     this.#float.classList.toggle('on', Boolean(detail));
   }
 
@@ -407,13 +944,24 @@ export class SignalHeatmap extends HTMLElement {
     return panel ? this.#detail(panel, panel.rows[selected.r], selected.r, selected.c) : null;
   }
 
-  #select(panel, r, c, cell) {
-    const feed = this.#feed;
+  #isSelected(panel, r, c) {
     const selected = this.#selected;
-    const again = selected && selected.key === panel.key && selected.r === r && selected.c === c;
-    this.#root.querySelectorAll('.cell[aria-pressed="true"]').forEach((other) => other.setAttribute('aria-pressed', 'false'));
+    return Boolean(selected && selected.key === panel.key && selected.r === r && selected.c === c);
+  }
+
+  // Show which cell is selected, on the map and in the top lists.
+  #mark() {
+    const key = this.#selected ? `${this.#selected.key}:${this.#selected.r}:${this.#selected.c}` : '';
+    this.#root.querySelectorAll('.cell[aria-pressed="true"]').forEach((cell) => cell.setAttribute('aria-pressed', 'false'));
+    this.#cells.get(key)?.setAttribute('aria-pressed', 'true');
+    this.#topRows.forEach((row, rowKey) => row.classList.toggle('on', rowKey === key));
+  }
+
+  #select(panel, r, c) {
+    const feed = this.#feed;
+    const again = this.#isSelected(panel, r, c);
     this.#selected = again ? null : { key: panel.key, r, c };
-    cell.setAttribute('aria-pressed', String(!again));
+    this.#mark();
     // Choosing the selected cell again lets go of it. With a mouse the pointer is still on it, so its detail stays.
     this.#show(again && !canHover() ? null : this.#detail(panel, panel.rows[r], r, c));
     if (again) return;
@@ -423,13 +971,14 @@ export class SignalHeatmap extends HTMLElement {
       detail: {
         symbol: feed.symbol, panel: panel.key, row: panel.rows[r], column: feed.columns[c],
         value: panel.values[r][c], market: panel.market?.[r]?.[c] ?? null, model: panel.model?.[r]?.[c] ?? null,
+        money: gridMoney(feed, panel, r, c),
       },
     }));
   }
 
   #clear() {
     this.#selected = null;
-    this.#root.querySelectorAll('.cell[aria-pressed="true"]').forEach((cell) => cell.setAttribute('aria-pressed', 'false'));
+    this.#mark();
     this.#show(null);
   }
 
@@ -454,7 +1003,7 @@ export class SignalHeatmap extends HTMLElement {
     if (info.value === null) {
       this.#show(this.#selectedDetail());
     } else if (cell.getAttribute('aria-pressed') !== 'true') {
-      this.#select(info.panel, info.r, info.c, cell);
+      this.#select(info.panel, info.r, info.c);
     }
   }
 

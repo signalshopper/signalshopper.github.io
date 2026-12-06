@@ -1,0 +1,151 @@
+{
+ "format": "signalshopper.trades/1",
+ "symbol": "AAPL",
+ "asOf": "2026-12-02T21:00:00Z",
+ "method": "For each weekly expiry, two weeks out: the call and the put where the model's price, worked out on the engine's volatility forecast, sat furthest from the market's, at least 20% apart, held until the day before expiry. Mid prices, no costs.",
+ "trades": [
+  {
+   "contract": "AAPL 2026-06-05 285 C",
+   "type": "call",
+   "side": "sell",
+   "entered": "2026-05-22",
+   "exited": "2026-06-04",
+   "entry": 4.08,
+   "exit": 2.82,
+   "modelEntry": 3.0482,
+   "modelExit": 3.1574
+  },
+  {
+   "contract": "AAPL 2026-06-19 290 C",
+   "type": "call",
+   "side": "buy",
+   "entered": "2026-06-05",
+   "exited": "2026-06-18",
+   "entry": 4.04,
+   "exit": 0.72,
+   "modelEntry": 5.6047,
+   "modelExit": 0.8575
+  },
+  {
+   "contract": "AAPL 2026-06-19 290 P",
+   "type": "put",
+   "side": "buy",
+   "entered": "2026-06-05",
+   "exited": "2026-06-18",
+   "entry": 7.26,
+   "exit": 3.575,
+   "modelEntry": 9.4153,
+   "modelExit": 3.7685
+  },
+  {
+   "contract": "AAPL 2026-07-10 280 P",
+   "type": "put",
+   "side": "buy",
+   "entered": "2026-06-26",
+   "exited": "2026-07-09",
+   "entry": 2.525,
+   "exit": 23.07,
+   "modelEntry": 3.3275,
+   "modelExit": 23.093
+  },
+  {
+   "contract": "AAPL 2026-07-31 265 C",
+   "type": "call",
+   "side": "sell",
+   "entered": "2026-07-17",
+   "exited": "2026-07-30",
+   "entry": 5.2,
+   "exit": 0.01,
+   "modelEntry": 4.1107,
+   "modelExit": 0.0292
+  },
+  {
+   "contract": "AAPL 2026-07-31 255 P",
+   "type": "put",
+   "side": "sell",
+   "entered": "2026-07-17",
+   "exited": "2026-07-30",
+   "entry": 4.115,
+   "exit": 1.25,
+   "modelEntry": 3.1278,
+   "modelExit": 1.365
+  },
+  {
+   "contract": "AAPL 2026-09-04 240 P",
+   "type": "put",
+   "side": "buy",
+   "entered": "2026-08-21",
+   "exited": "2026-09-03",
+   "entry": 5.795,
+   "exit": 14.385,
+   "modelEntry": 7.2548,
+   "modelExit": 14.4522
+  },
+  {
+   "contract": "AAPL 2026-09-18 225 C",
+   "type": "call",
+   "side": "buy",
+   "entered": "2026-09-04",
+   "exited": "2026-09-17",
+   "entry": 2.03,
+   "exit": 0.72,
+   "modelEntry": 2.8816,
+   "modelExit": 0.7315
+  },
+  {
+   "contract": "AAPL 2026-09-18 225 P",
+   "type": "put",
+   "side": "buy",
+   "entered": "2026-09-04",
+   "exited": "2026-09-17",
+   "entry": 5.375,
+   "exit": 2.21,
+   "modelEntry": 6.5802,
+   "modelExit": 2.2313
+  },
+  {
+   "contract": "AAPL 2026-10-23 220 C",
+   "type": "call",
+   "side": "sell",
+   "entered": "2026-10-09",
+   "exited": "2026-10-22",
+   "entry": 4.96,
+   "exit": 0.4,
+   "modelEntry": 2.5733,
+   "modelExit": 0.57
+  },
+  {
+   "contract": "AAPL 2026-10-23 220 P",
+   "type": "put",
+   "side": "sell",
+   "entered": "2026-10-09",
+   "exited": "2026-10-22",
+   "entry": 7.565,
+   "exit": 2.02,
+   "modelEntry": 5.4786,
+   "modelExit": 2.203
+  },
+  {
+   "contract": "AAPL 2026-11-06 205 P",
+   "type": "put",
+   "side": "sell",
+   "entered": "2026-10-23",
+   "exited": "2026-11-05",
+   "entry": 1.175,
+   "exit": 0.03,
+   "modelEntry": 0.8591,
+   "modelExit": 0.0275
+  },
+  {
+   "contract": "AAPL 2026-11-13 230 C",
+   "type": "call",
+   "side": "buy",
+   "entered": "2026-10-30",
+   "exited": "2026-11-12",
+   "entry": 0.98,
+   "exit": 2.12,
+   "modelEntry": 1.4541,
+   "modelExit": 2.538
+  }
+ ]
+}

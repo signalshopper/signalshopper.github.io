@@ -74,7 +74,12 @@
   "expectedMove": {
    "type": "number",
    "exclusiveMinimum": 0,
-   "description": "One standard deviation of the coming session's close-to-close move, in the units of the levels: what a moves feed gives as \"next\".expected. Drawn as a band either side of the last price."
+   "description": "One standard deviation of the coming session's close-to-close move, in the units of the levels: what a moves feed gives as \"next\".expected. Drawn as a band either side of the last price. When \"forecastMove\" is given too, this is the move the options market prices in."
+  },
+  "forecastMove": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "The provider's own forecast of the same move: one standard deviation of the coming session's close-to-close move, in the units of the levels, from its model and not from option prices. Drawn as a second, outlined band either side of the last price. Given with \"expectedMove\", the chart shows both, each named as the market's or the model's."
   },
   "byExpiry": {
    "type": "array",

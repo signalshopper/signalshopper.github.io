@@ -3,9 +3,13 @@
 // run up to today on the left. To the right the chart fans out from the last price: each line is the price
 // the market gives a set chance of ending above (15%, 30%, 50%...), green above even odds and red below.
 // A provider's own model is drawn over it in blue, with the space between the two filled where they part.
-//   compact   a small version for a card: no frame, no title, a shorter chart, no table
+// Above the chart the reader picks how much price history sits beside the fan (1, 3 or 6 months, where the feed
+// has that much), whether the table lists every expiry or the one pointed at, and can open "Explain": a sheet
+// over the page with this same chart, what each part of it is, and a question to try on it (the chance of
+// ending above a price on an expiry, for the market and for the model). The two choices are kept in the browser.
+//   compact   a small version for a card: no frame, no title, a shorter chart, no table and none of those controls
 
-import { loadZones, zonesLast, evenLevel, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { loadZones, zonesLast, evenLevel, zonesLargestGap, zonesChanceAbove, zonesRanges, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
@@ -27,7 +31,7 @@ ${BASE_CSS}
 svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; font-variant-numeric: tabular-nums; cursor: crosshair; }
 .axis text { fill: var(--_muted); font-size: 11px; }
 .axis line { stroke: var(--_line); }
-.axis .now { stroke: var(--_muted); }
+.now { stroke: var(--_muted); }
 .up { fill: var(--_buy); stroke: var(--_buy); }
 .down { fill: var(--_sell); stroke: var(--_sell); }
 .edge { fill: none; stroke: var(--_bg); stroke-width: 1; stroke-opacity: 0.55; }
@@ -38,6 +42,19 @@ svg { display: block; width: 100%; height: auto; overflow: visible; touch-action
 .model { fill: none; stroke: var(--_model); stroke-width: 1.5; stroke-linejoin: round; }
 .model.main { stroke-width: 2.25; }
 .stop { stroke: var(--_model); stroke-width: 1; stroke-dasharray: 5 5; }
+.widest text { fill: var(--_model); font-size: 11.5px; font-weight: 600; paint-order: stroke; stroke: var(--_bg); stroke-width: 3px; }
+.widest circle { fill: var(--_model); stroke: var(--_bg); stroke-width: 1; }
+.probe line { stroke: var(--_text); stroke-width: 1; stroke-dasharray: 5 3; }
+.probe circle { fill: var(--_bg); stroke: var(--_text); stroke-width: 2; }
+[data-part], .probe { transition: opacity 0.12s; }
+.opts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+.opts .label { color: var(--_muted); font-size: 12px; }
+.chip {
+  font: inherit; font-size: 13px; color: var(--_text); background: transparent;
+  border: 1px solid var(--_line); border-radius: 8px; padding: 3px 10px; cursor: pointer;
+}
+.chip:hover { background: var(--_soft); }
+.chip[aria-pressed="true"] { border-color: var(--_focus); background: var(--_soft); font-weight: 600; }
 .guide { stroke: var(--_focus); stroke-width: 1; }
 .pick { fill: none; stroke: var(--_text); stroke-width: 2; }
 .dot { fill: var(--_bg); stroke: var(--_text); stroke-width: 1.5; }
@@ -50,15 +67,63 @@ th:first-child, td:first-child { text-align: left; padding-left: 0; white-space:
 thead th { border-top: 0; color: var(--_muted); font-weight: 500; font-size: 12px; }
 td.buy { color: var(--_buy); }
 td.sell { color: var(--_sell); }
+thead .over { text-align: center; }
+tr.theirs > * { border-top: 0; padding-top: 0; color: var(--_model); font-size: 12px; font-weight: 400; }
+td.most { font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+tr.on > * { background: var(--_soft); }
+.rowpick { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+td.in { color: var(--_muted); }
+dialog.sheet {
+  font: inherit; color: var(--_text); background: var(--_bg); border: 1px solid var(--_line); border-radius: 12px; padding: 0;
+  width: min(980px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+}
+dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
+.sheet .in { padding: 14px 18px 18px; }
+.sheet .head { align-items: center; }
+.sheet .cols { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 24px; }
+.sheet h3 { font-size: 13px; font-weight: 600; margin: 14px 0 6px; }
+.sheet h3 small { color: var(--_muted); font-weight: 400; margin-left: 6px; }
+.sheet .cols > div > h3:first-child { margin-top: 4px; }
+.x {
+  font: inherit; font-size: 18px; line-height: 1; width: 30px; height: 30px; color: var(--_text); background: transparent;
+  border: 1px solid var(--_line); border-radius: 8px; cursor: pointer;
+}
+.x:hover { background: var(--_soft); }
+.sheet input[type="range"] { flex: 1; min-width: 120px; accent-color: var(--_focus); }
+.tryread { font-size: 14px; margin: 8px 0 4px; font-variant-numeric: tabular-nums; }
+.tryread .model { color: var(--_model); }
+.tryread .why { color: var(--_muted); }
+.small { font-size: 12px; color: var(--_muted); margin: 0; }
+.parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.part {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; width: 100%; text-align: left; font: inherit; color: inherit;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 5px 6px; cursor: pointer;
+}
+.part:hover, .part[aria-pressed="true"] { background: var(--_soft); }
+.part[aria-pressed="true"] { border-color: var(--_focus); }
+.part svg { width: 26px; height: 14px; grid-row: 1 / span 2; margin-top: 3px; cursor: inherit; }
+.part .name { font-weight: 600; font-size: 13px; }
+.part .text { grid-column: 2; color: var(--_muted); font-size: 12.5px; }
+.controls { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 12.5px; }
+.controls dt { font-weight: 600; }
+.controls dd { margin: 0; color: var(--_muted); }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
 .swatch.line { height: 0; border-radius: 0; border-top: 2px solid var(--_model); vertical-align: 3px; }
 .foot { margin-top: 8px; }
+@media (max-width: 760px) {
+  .sheet .cols { grid-template-columns: minmax(0, 1fr); }
+  .sheet .in { padding: 12px; }
+}
 @media (max-width: 640px) {
   :host(:not([compact])) { padding: 12px 12px; }
   th, td { padding-left: 10px; }
+  table.all { font-size: 11.5px; }
+  table.all th, table.all td { padding-left: 7px; }
+  table.all th:first-child { padding-left: 0; }
+  table.all tr.theirs > * { font-size: 11px; }
 }
 :host([compact]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
-:host([compact]) .title, :host([compact]) .sub, :host([compact]) .head, :host([compact]) .tablewrap { display: none; }
+:host([compact]) .title, :host([compact]) .sub, :host([compact]) .head, :host([compact]) .tablewrap, :host([compact]) .opts { display: none; }
 :host([compact]) .read { font-size: 12px; line-height: 1.4; min-height: 34px; }
 :host([compact]) .foot { font-size: 11px; gap: 4px 10px; margin-top: 4px; }
 `;
@@ -79,6 +144,67 @@ const priceText = (value) => value.toLocaleString('en-US', value >= 10000 ? { ma
 const tickText = (value) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const chanceText = (value) => `${Math.round(value * 100)}%`;
 const gapText = (value) => `${value > 0 ? '+' : ''}${(value * 100).toFixed(1)}%`;
+// A difference between two prices, without a sign: written to as many decimals as prices of that size are.
+const sizeText = (value, price) => Math.abs(value).toLocaleString('en-US', price >= 10000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const diffText = (value, price) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${sizeText(value, price)}`;
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+const PREFS_KEY = 'signalshopper.zones';
+
+// What the reader chose here before: { range: "1m" | "3m" | "6m", all: true | false }. Kept in this browser only.
+function readPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+    return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+function writePrefs(prefs) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // Private windows can refuse storage. The choice still holds until the page is closed.
+  }
+}
+
+/** A chance in words: "about 62%", or "more than 85%" and "less than 15%" past the outer lines. */
+function chanceWords(found) {
+  const text = chanceText(found.chance);
+  return found.edge === 'more' ? `more than ${text}` : found.edge === 'less' ? `less than ${text}` : `about ${text}`;
+}
+
+/** The small picture beside a part's name in the Explain sheet. */
+function partPicture(key) {
+  const picture = svg('svg', { viewBox: '0 0 26 14', 'aria-hidden': 'true' });
+  const add = (tag, attrs, style) => {
+    const node = svg(tag, attrs);
+    Object.assign(node.style, style);
+    picture.append(node);
+  };
+  if (key === 'candles') {
+    add('rect', { x: 5, y: 1, width: 1, height: 12 }, { fill: 'var(--_buy)' });
+    add('rect', { x: 3, y: 4, width: 5, height: 6 }, { fill: 'var(--_buy)' });
+    add('rect', { x: 18, y: 1, width: 1, height: 12 }, { fill: 'var(--_sell)' });
+    add('rect', { x: 16, y: 3, width: 5, height: 7 }, { fill: 'var(--_sell)' });
+  } else if (key === 'today') {
+    add('line', { x1: 18, x2: 18, y1: 0, y2: 14 }, { stroke: 'var(--_muted)' });
+    add('line', { x1: 1, x2: 18, y1: 7, y2: 7 }, { stroke: 'var(--_text)', strokeDasharray: '2 3' });
+  } else if (key === 'lines') {
+    for (const [to, heavy] of [[2, false], [7, true], [12, false]]) {
+      add('line', { x1: 1, x2: 25, y1: 7, y2: to }, { stroke: 'var(--_text)', strokeWidth: heavy ? 1.5 : 1, opacity: heavy ? 1 : 0.5 });
+    }
+  } else if (key === 'fan') {
+    add('polygon', { points: '1,7 25,1 25,7' }, { fill: 'rgba(var(--_buy-rgb), 0.5)' });
+    add('polygon', { points: '1,7 25,7 25,13' }, { fill: 'rgba(var(--_sell-rgb), 0.5)' });
+  } else if (key === 'model') {
+    add('polyline', { points: '1,9 10,5 18,6 25,3' }, { fill: 'none', stroke: 'var(--_model)', strokeWidth: 1.75 });
+  } else if (key === 'gap') {
+    add('polygon', { points: '1,8 25,2 25,11' }, { fill: 'rgba(var(--_model-rgb), 0.4)' });
+  }
+  return picture;
+}
 
 /** Round axis values: a step of 1, 2 or 5 times a power of ten that gives at most `most` ticks. */
 function ticks(low, high, most) {
@@ -110,6 +236,7 @@ export class SignalZones extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #title = el('h2', { class: 'title', text: 'Probability zones' });
   #note = el('span', { class: 'sub' });
+  #opts = el('div', { class: 'opts' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -120,6 +247,9 @@ export class SignalZones extends HTMLElement {
   #cursor = null;
   #picked = null; // { e, k } while a zone is being read with the keyboard
   #chosen = ''; // the expiry the table is showing
+  #prefs = readPrefs();
+  #rows = null; // in the table of every expiry: date -> its rows and its button
+  #sheet = null; // the Explain sheet while it is open: its parts and what is being tried on it
   #width = 0;
   #request = 0;
   #queued = false;
@@ -159,6 +289,7 @@ export class SignalZones extends HTMLElement {
     this.#sizes.disconnect();
     document.removeEventListener('pointerdown', this.#outside);
     clearTimeout(this.#timer);
+    this.#sheet?.dialog.close();
   }
 
   attributeChangedCallback(name) {
@@ -204,8 +335,9 @@ export class SignalZones extends HTMLElement {
       this.#feed = feed;
       if (!feed.expiries.some((expiry) => expiry.date === this.#chosen)) this.#chosen = '';
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#read, this.#chart, this.#table, this.#foot);
+      this.#body.replaceChildren(this.#opts, this.#read, this.#chart, this.#table, this.#foot);
       this.#draw();
+      if (this.#sheet) this.#sheetFill();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'zones', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
     } catch (error) {
@@ -253,14 +385,64 @@ export class SignalZones extends HTMLElement {
       const bottom = levels[levels.length - 1];
       parts.push(el('span', { class: 'why', text: ` · ${chanceText(bottom.above - top.above)} chance between ${priceText(bottom.price)} and ${priceText(top.price)}` }));
     }
+    // The largest gap between the model and the market anywhere on the chart, in the units of the price.
+    const widest = this.hasAttribute('compact') ? null : zonesLargestGap(feed);
+    if (widest && widest.diff) {
+      parts.push(el('span', { class: 'why', text: ` · Largest gap: ${shortDate(widest.date)}, ${chanceText(widest.above)} line, ` }),
+        el('span', { class: 'model', text: `${this.#modelName()} ` }),
+        el('b', { text: `${sizeText(widest.diff, widest.market)} ${widest.diff > 0 ? 'above' : 'below'}` }),
+        el('span', { class: 'why', text: ` the market (${Math.abs(widest.share * 100).toFixed(1)}%)` }));
+    }
     return parts;
   }
 
-  #draw() {
+  // How much history the chart shows: the reader's choice where the feed has that much, or three months
+  // (one on a narrow chart, so the fan keeps its room). Null when the feed has too little to offer a choice.
+  #range() {
+    const offered = zonesRanges((this.#feed.history || []).length);
+    if (!offered.length) return null;
+    const narrow = (Math.round(this.#chart.clientWidth) || 640) < 520;
+    return offered.find((range) => range.key === this.#prefs.range) || offered[narrow ? 0 : 1];
+  }
+
+  // The table lists every expiry unless the reader has turned that off.
+  #all() {
+    return this.#prefs.all !== false;
+  }
+
+  #choose(change) {
+    this.#prefs = { ...this.#prefs, ...change };
+    writePrefs(this.#prefs);
+    this.#draw();
+  }
+
+  // The controls above the chart: how much history, which table, and the Explain sheet.
+  #options() {
     const feed = this.#feed;
-    const compact = this.hasAttribute('compact');
-    const width = Math.max(220, Math.round(this.#chart.clientWidth) || 640);
-    this.#width = Math.round(this.#chart.clientWidth);
+    const offered = zonesRanges((feed.history || []).length);
+    const now = this.#range();
+    const chips = offered.map((range) => {
+      const chip = el('button', { type: 'button', class: 'chip', text: range.label, 'aria-pressed': String(range === now),
+        title: `Show about ${range.label.replace(' mo', range.bars > 21 ? ' months' : ' month')} of daily prices beside the zones` });
+      chip.addEventListener('click', () => this.#choose({ range: range.key }));
+      return chip;
+    });
+    const all = el('button', { type: 'button', class: 'chip', text: 'All expiries', 'aria-pressed': String(this.#all()),
+      title: 'List every expiry under the chart. Off, the table shows the one expiry last pointed at' });
+    all.addEventListener('click', () => this.#choose({ all: !this.#all() }));
+    const explain = el('button', { type: 'button', class: 'chip', text: 'Explain', 'aria-haspopup': 'dialog',
+      title: 'What am I looking at? Opens a walk-through of this chart that you can try things on' });
+    explain.addEventListener('click', () => this.#explain());
+    this.#opts.replaceChildren(...(chips.length ? [el('span', { class: 'label', text: 'History' }), ...chips] : []), all, explain);
+  }
+
+  /**
+   * The chart at a width: its picture, the group a reading is drawn in and what is needed to place things on it.
+   * Each part of the picture is a group named in "data-part", so the Explain sheet can leave one standing alone.
+   * `range` is how much history to show (null: all that fits) and `tall` the height of the plot.
+   */
+  #plot(width, { compact = false, range = null, tall = compact ? 120 : 280 } = {}) {
+    const feed = this.#feed;
     const expiries = feed.expiries;
     const model = feed.model?.expiries || [];
     const last = zonesLast(feed);
@@ -269,14 +451,18 @@ export class SignalZones extends HTMLElement {
     const right = 14;
     const top = 8;
     const bottom = 22;
-    const height = (compact ? 120 : 280) + top + bottom;
+    const height = tall + top + bottom;
     const plot = width - left - right;
 
-    // The daily bars take the left of the chart, at four pixels or more each; the newest are kept when there is less room.
+    // The daily bars take the left of the chart. With no range asked for they are four pixels or more each and
+    // as many as fit; a range may draw them thinner, and six months takes more of the chart. The newest are
+    // kept when there is less room than that.
     const all = feed.history || [];
-    const room = Math.floor((plot * (compact ? 0.38 : 0.46)) / 4);
-    const bars = all.slice(-Math.max(0, Math.min(all.length, room)));
-    const past = bars.length ? Math.min(plot * (compact ? 0.38 : 0.46), bars.length * 9) : 0;
+    const wanted = range ? Math.min(all.length, range.bars) : all.length;
+    const share = compact ? 0.38 : wanted > 63 ? 0.6 : 0.46;
+    const room = Math.floor((plot * share) / (range ? 1.2 : 4));
+    const bars = all.slice(all.length - Math.max(0, Math.min(wanted, room)));
+    const past = bars.length ? Math.min(plot * share, bars.length * 9) : 0;
     const slot = bars.length ? past / bars.length : 0;
     const now = left + past;
 
@@ -298,7 +484,6 @@ export class SignalZones extends HTMLElement {
     const pad = (high - low || high * 0.02) * 0.05;
     const y = (price) => top + ((high + pad - price) / (high - low + pad * 2)) * (height - top - bottom);
     const floor = height - bottom;
-    this.#scale = { left, right, top, floor, width, now, slot, bars, xDate, xBar, y, high: high + pad, low: low - pad };
 
     const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe() });
 
@@ -322,10 +507,10 @@ export class SignalZones extends HTMLElement {
     if (bars.length) stamp(left, shortDate(bars[0].date), 'start');
     for (const expiry of expiries.slice(0, -1)) stamp(xDate(expiry.date), shortDate(expiry.date));
     for (const expiry of expiries) axis.append(svg('line', { x1: px(xDate(expiry.date)), x2: px(xDate(expiry.date)), y1: floor, y2: floor + 4 }));
-    if (bars.length) axis.append(svg('line', { class: 'now', x1: px(now), x2: px(now), y1: top, y2: floor }));
 
     // The zones. Each chance is a line from the last price out through every expiry; the bands are what lies between.
-    const zones = svg('g');
+    const fan = svg('g', { 'data-part': 'fan' });
+    const lines = svg('g', { 'data-part': 'lines' });
     const count = expiries[0].levels.length;
     const start = last === null ? [] : [[now, y(last)]];
     const line = (k) => (k < 0 ? [[start.length ? now : xDate(expiries[0].date), top], [width - right, top]]
@@ -338,13 +523,14 @@ export class SignalZones extends HTMLElement {
       const rgb = band.side > 0 ? 'var(--_buy-rgb)' : band.side < 0 ? 'var(--_sell-rgb)' : '128, 128, 128';
       const shape = svg('path', { d: `${path(upper)} ${path([...lower].reverse()).replace('M', 'L')} Z` });
       shape.style.fill = `rgba(${rgb}, ${(0.5 - band.away * 0.8).toFixed(2)})`;
-      zones.append(shape);
+      fan.append(shape);
     }
     const even = evenLevel(expiries[0].levels);
-    expiries[0].levels.forEach((level, k) => zones.append(svg('path', { class: level === even ? 'even' : 'edge', d: path(line(k)) })));
+    expiries[0].levels.forEach((level, k) => lines.append(svg('path', { class: level === even ? 'even' : 'edge', d: path(line(k)) })));
 
     // The model: its lines for the same chances, and the space between each and the market's line filled.
-    const over = svg('g');
+    const gaps = svg('g', { 'data-part': 'gap' });
+    const theirs = svg('g', { 'data-part': 'model' });
     if (model.length) {
       const marketAt = (date, above) => {
         const exact = expiries.find((expiry) => expiry.date === date)?.levels.find((level) => level.above === above);
@@ -360,54 +546,138 @@ export class SignalZones extends HTMLElement {
       };
       const modelEven = evenLevel(model[0].levels);
       model[0].levels.forEach((level, k) => {
-        const theirs = [...start, ...model.map((expiry) => [xDate(expiry.date), y(expiry.levels[k].price)])];
+        const own = [...start, ...model.map((expiry) => [xDate(expiry.date), y(expiry.levels[k].price)])];
         const market = model.map((expiry) => marketAt(expiry.date, level.above));
         if (market.every((price) => price !== null)) {
           const ours = [...start, ...model.map((expiry, i) => [xDate(expiry.date), y(market[i])])];
-          over.append(svg('path', { class: 'gap', d: `${path(theirs)} ${path([...ours].reverse()).replace('M', 'L')} Z` }));
+          gaps.append(svg('path', { class: 'gap', d: `${path(own)} ${path([...ours].reverse()).replace('M', 'L')} Z` }));
         }
-        over.append(svg('path', { class: level === modelEven ? 'model main' : 'model', d: path(theirs) }));
+        theirs.append(svg('path', { class: level === modelEven ? 'model main' : 'model', d: path(own) }));
       });
       // Where the model stops looking ahead, when that is before the options do.
       const end = xDate(model[model.length - 1].date);
-      if (end < width - right - 2) over.append(svg('line', { class: 'stop', x1: px(end), x2: px(end), y1: top, y2: floor }));
+      if (end < width - right - 2) theirs.append(svg('line', { class: 'stop', x1: px(end), x2: px(end), y1: top, y2: floor }));
+      // The largest gap is named on the chart in the units of the price, on the side of the model's line away from the market's.
+      const widest = compact ? null : zonesLargestGap(feed);
+      if (widest && widest.diff) {
+        const x = xDate(widest.date);
+        const at = y(widest.model);
+        const near = x > width - right - 64;
+        const mark = svg('g', { class: 'widest' });
+        mark.append(svg('circle', { cx: px(x), cy: px(at), r: 3 }),
+          svg('text', { x: px(near ? x - 6 : x + 6), y: px(Math.min(floor - 4, Math.max(top + 10, at + (widest.diff > 0 ? -6 : 14)))), 'text-anchor': near ? 'end' : 'start' }, diffText(widest.diff, widest.market)));
+        gaps.append(mark);
+      }
     }
 
     // The daily bars: a thin line from low to high and a body from open to close.
-    const candles = svg('g');
+    const candles = svg('g', { 'data-part': 'candles' });
     bars.forEach((bar, i) => {
       const group = svg('g', { class: bar.close < bar.open ? 'down' : 'up' });
-      const body = Math.max(1.5, Math.min(9, slot * 0.68));
+      const body = Math.max(1, Math.min(9, slot * 0.68));
       group.append(svg('line', { x1: px(xBar(i)), x2: px(xBar(i)), y1: px(y(bar.high)), y2: px(y(bar.low)), 'stroke-width': 1 }));
       const from = y(Math.max(bar.open, bar.close));
       group.append(svg('rect', { x: px(xBar(i) - body / 2), y: px(from), width: px(body), height: px(Math.max(1, y(Math.min(bar.open, bar.close)) - from)), 'stroke-width': 0 }));
       candles.append(group);
     });
-    const mark = svg('g', { class: 'last' });
+    // Today and the last price, where every line of the fan starts.
+    const here = svg('g', { 'data-part': 'today' });
+    if (bars.length) here.append(svg('line', { class: 'now', x1: px(now), x2: px(now), y1: top, y2: floor }));
     if (last !== null && bars.length) {
+      const mark = svg('g', { class: 'last' });
       mark.append(svg('line', { x1: left, x2: px(now), y1: px(y(last)), y2: px(y(last)) }));
       mark.append(svg('text', { x: left + 4, y: px(y(last)) - 5 }, `Last ${priceText(last)}`));
+      here.append(mark);
     }
 
-    this.#cursor = svg('g');
-    chart.append(axis, zones, over, candles, mark, this.#cursor);
+    const cursor = svg('g');
+    chart.append(axis, fan, lines, gaps, theirs, candles, here, cursor);
+    return { chart, cursor, scale: { left, right, top, floor, width, height, now, slot, bars, xDate, xBar, y, high: high + pad, low: low - pad } };
+  }
+
+  #draw() {
+    const feed = this.#feed;
+    const compact = this.hasAttribute('compact');
+    const width = Math.max(220, Math.round(this.#chart.clientWidth) || 640);
+    this.#width = Math.round(this.#chart.clientWidth);
+    const { chart, cursor, scale } = this.#plot(width, { compact, range: compact ? null : this.#range() });
+    this.#scale = scale;
+    this.#cursor = cursor;
     this.#chart.replaceChildren(chart);
     this.#chart.setAttribute('aria-label', `Probability zones for ${feed.symbol}. Use the left and right arrow keys to move between expiries, and up and down between zones.`);
     this.#picked = null;
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
+    this.#options();
+    this.#rows = null;
     this.#fillTable(this.#chosen || this.#defaultDate());
 
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
       swatch('--_buy-rgb', 'Above even odds'), swatch('--_sell-rgb', 'Below even odds'),
-      model.length ? el('span', {}, el('span', { class: 'swatch line' }), `${this.#modelName()}, shaded where it parts from the market`) : null,
+      feed.model?.expiries.length ? el('span', {}, el('span', { class: 'swatch line' }), `${this.#modelName()}, shaded where it parts from the market`) : null,
     );
     this.#foot.hidden = compact;
   }
 
-  // Under the chart: one expiry, level by level, the market's price against the model's.
+  // How many days an expiry is from the newest daily bar, or from today when the feed gives no bars.
+  #daysOut(date) {
+    const history = this.#feed.history;
+    return Math.round((day(date) - (history?.length ? day(history[history.length - 1].date) : day(new Date().toISOString().slice(0, 10)))) / DAY);
+  }
+
+  // Under the chart: every expiry, or the one pointed at, as the reader chose.
   #fillTable(date) {
+    if (!this.#all()) return this.#fillOne(date);
+    if (!this.#rows) this.#fillAll();
+    for (const [key, { rows, pick }] of this.#rows) {
+      for (const row of rows) row.classList.toggle('on', key === date);
+      pick.setAttribute('aria-pressed', String(key === date));
+    }
+  }
+
+  // Every expiry: the market's price at each chance, and under it how far the model's price is from it.
+  #fillAll() {
+    const feed = this.#feed;
+    const widest = zonesLargestGap(feed);
+    const name = this.#modelName();
+    const chances = feed.expiries[0].levels;
+    this.#rows = new Map();
+    const body = el('tbody');
+    feed.expiries.forEach((expiry, e) => {
+      const days = this.#daysOut(expiry.date);
+      const pick = el('button', { type: 'button', class: 'rowpick', text: shortDate(expiry.date), title: `${longDate(expiry.date)}: mark this expiry on the chart` });
+      pick.addEventListener('click', () => {
+        this.#picked = { e, k: chances.indexOf(evenLevel(chances)) };
+        this.#show(this.#picked);
+      });
+      const rows = [el('tr', {}, el('th', { scope: 'row' }, pick), el('td', { class: 'in', text: days > 0 ? `${days}d` : '' }),
+        ...expiry.levels.map((level) => el('td', { text: priceText(level.price) })))];
+      const model = this.#modelAt(expiry.date);
+      if (model.length) {
+        rows.push(el('tr', { class: 'theirs' }, el('th', { scope: 'row', colspan: '2', text: `${name} vs market` }),
+          ...expiry.levels.map((level) => {
+            const own = model.find((entry) => entry.above === level.above);
+            if (!own) return el('td', { text: '–' });
+            const diff = own.price - level.price;
+            const most = widest && widest.date === expiry.date && widest.above === level.above;
+            return el('td', { class: most ? 'most' : null, text: diffText(diff, level.price),
+              title: `${name} ${priceText(own.price)}, ${Math.abs((diff / level.price) * 100).toFixed(2)}% ${diff >= 0 ? 'above' : 'below'} the market's ${priceText(level.price)}${most ? '. The largest gap on the chart' : ''}` });
+          })));
+      }
+      this.#rows.set(expiry.date, { rows, pick });
+      body.append(...rows);
+    });
+    this.#table.replaceChildren(el('table', { class: 'all' },
+      el('caption', { text: `Every expiry: the price with each chance of ending above it${feed.model ? `, and ${name}'s price less the market's under it` : ''}` }),
+      el('thead', {},
+        el('tr', {}, el('th', { colspan: '2' }), el('th', { class: 'over', scope: 'colgroup', colspan: String(chances.length), text: 'Chance of ending above' })),
+        el('tr', {}, el('th', { scope: 'col', text: 'Expires' }), el('th', { scope: 'col', text: 'In' }), ...chances.map((level) => el('th', { scope: 'col', text: chanceText(level.above) })))),
+      body));
+  }
+
+  // Under the chart: one expiry, level by level, the market's price against the model's.
+  #fillOne(date) {
     const feed = this.#feed;
     const expiry = feed.expiries.find((entry) => entry.date === date);
     if (!expiry) return;
@@ -422,10 +692,196 @@ export class SignalZones extends HTMLElement {
         has ? el('td', { text: theirs ? priceText(theirs.price) : '–' }) : null,
         has ? el('td', { class: gap > 0 ? 'buy' : gap < 0 ? 'sell' : '', text: gap === null ? '–' : gapText(gap) }) : null);
     });
-    const days = Math.round((day(date) - (feed.history?.length ? day(feed.history[feed.history.length - 1].date) : day(new Date().toISOString().slice(0, 10)))) / DAY);
+    const days = this.#daysOut(date);
     this.#table.replaceChildren(el('table', {},
       el('caption', { text: `${longDate(date)}${days > 0 ? ` · ${days} day${days === 1 ? '' : 's'} out` : ''}${has ? '' : feed.model ? ` · ${this.#modelName()} does not reach this date` : ''}` }),
       el('thead', {}, head), el('tbody', {}, ...rows)));
+  }
+
+  // What the Explain sheet says of each part of this feed's chart. A part the feed does not have is left out.
+  #partsText() {
+    const feed = this.#feed;
+    const chances = feed.expiries[0].levels.map((level) => chanceText(level.above));
+    const listed = chances.length > 1 ? `${chances.slice(0, -1).join(', ')} and ${chances[chances.length - 1]}` : chances[0];
+    const name = this.#modelName();
+    const model = feed.model?.expiries || [];
+    const stops = model.length && model[model.length - 1].date < feed.expiries[feed.expiries.length - 1].date;
+    const bars = (feed.history || []).length > 0;
+    return [
+      bars ? { key: 'candles', name: 'The price', text: 'One bar for each trading day: green closed higher than it opened, red lower.' } : null,
+      bars ? { key: 'today', name: 'Today and the last price', text: 'The upright line is the newest trading day and the dotted line is the last price. Every line of the fan starts from that point.' } : null,
+      { key: 'lines', name: 'The lines', text: `For each expiry, the prices the market gives a ${listed} chance of ending above. The heavier line is the one nearest even odds. Between expiries the lines are drawn straight.` },
+      { key: 'fan', name: 'The zones', text: 'The space between the lines: green above even odds, red below. The colour is strongest next to even odds and fades away from it.' },
+      model.length ? { key: 'model', name: `${name}'s lines`, text: `The same chances from ${name}'s own prices, in blue, for the expiries it prices.${stops ? ' The dashed blue line is where they stop.' : ''}` } : null,
+      model.length ? { key: 'gap', name: 'The gap', text: `The blue fill is the distance between ${name}'s line and the market's. Where it is wide the two disagree. The largest gap is labelled with its size.` } : null,
+    ].filter(Boolean);
+  }
+
+  // Open the Explain sheet: this chart again, what each part of it is, what the controls do, and a question to try.
+  #explain() {
+    if (this.#sheet || !this.#feed) return;
+    const feed = this.#feed;
+    const widest = zonesLargestGap(feed);
+    const last = zonesLast(feed);
+    const start = widest ? feed.expiries.findIndex((expiry) => expiry.date === widest.date) : Math.min(feed.expiries.length - 1, 2);
+    const wrap = el('div', { class: 'chart' });
+    const chips = el('div', { class: 'opts' });
+    const slider = el('input', { type: 'range', 'aria-label': 'Price to try' });
+    const value = el('b');
+    const read = el('p', { class: 'tryread', 'aria-live': 'polite' });
+    const list = el('ul', { class: 'parts' });
+    const controls = el('dl', { class: 'controls' });
+    const close = el('button', { type: 'button', class: 'x', title: 'Close', 'aria-label': 'Close', text: '×' });
+    const dialog = el('dialog', { class: 'sheet', 'aria-label': 'Probability zones, explained' }, el('div', { class: 'in' },
+      el('div', { class: 'head' }, el('h2', { class: 'title', text: 'Probability zones, explained' }),
+        el('span', { class: 'sub', text: `${feed.symbol}, the chart on this page` }), el('span', { class: 'grow' }), close),
+      el('div', { class: 'cols' },
+        el('div', {}, wrap, el('h3', { text: 'Try it: the chance of ending above a price' }), chips,
+          el('div', { class: 'opts' }, el('span', { class: 'label', text: 'Price' }), slider, value, el('span', { class: 'label', text: 'or click the chart' })),
+          read,
+          el('p', { class: 'small', text: 'Read off the straight line between the two lines around that price. Past the outer lines the chart can only say more than the highest chance or less than the lowest.' })),
+        el('div', {}, el('h3', {}, 'What each part is', el('small', { text: 'point at one, or click to keep it' })), list,
+          el('h3', { text: 'What the controls do' }), controls))));
+    const sizes = new ResizeObserver(() => {
+      const width = Math.round(wrap.clientWidth);
+      if (this.#sheet && width && width !== this.#sheet.width) this.#sheetDraw();
+    });
+    this.#sheet = { dialog, wrap, chips, slider, value, read, list, controls, sizes, parts: new Map(), scale: null, width: 0,
+      e: Math.max(0, start), price: Math.round((last ?? evenLevel(feed.expiries[Math.max(0, start)].levels).price) * 100) / 100, pointed: null, kept: null };
+
+    close.addEventListener('click', () => dialog.close());
+    // A click on the dark surround lands on the dialog itself; one inside the sheet lands on something in it.
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      sizes.disconnect();
+      dialog.remove();
+      this.#sheet = null;
+    });
+    slider.addEventListener('input', () => this.#try({ price: Number(slider.value) }));
+    wrap.addEventListener('click', (event) => {
+      const scale = this.#sheet?.scale;
+      if (!scale) return;
+      const box = wrap.getBoundingClientRect();
+      const at = ((event.clientX - box.left) / box.width) * scale.width;
+      const down = Math.min(scale.floor, Math.max(scale.top, ((event.clientY - box.top) / box.height) * scale.height));
+      const price = scale.high - ((down - scale.top) / (scale.floor - scale.top)) * (scale.high - scale.low);
+      const expiries = this.#feed.expiries;
+      // Right of today the click also picks the nearest expiry.
+      const e = at < scale.now ? this.#sheet.e
+        : expiries.reduce((best, expiry, i) => (Math.abs(scale.xDate(expiry.date) - at) < Math.abs(scale.xDate(expiries[best].date) - at) ? i : best), 0);
+      this.#try({ e, price: Math.round(price / scale.step) * scale.step });
+    });
+
+    this.#root.append(dialog);
+    dialog.showModal();
+    sizes.observe(wrap);
+    this.#sheetFill();
+  }
+
+  // Change what is being tried on the Explain sheet: the expiry, the price, or both.
+  #try(change) {
+    Object.assign(this.#sheet, change);
+    this.#sheetDraw();
+    this.#sheetRead();
+  }
+
+  // Fill the Explain sheet from the feed on screen: the expiries to try, the parts and the controls, then the chart and the reading.
+  #sheetFill() {
+    const sheet = this.#sheet;
+    const feed = this.#feed;
+    const name = this.#modelName();
+    sheet.e = Math.min(sheet.e, feed.expiries.length - 1);
+    sheet.chips.replaceChildren(el('span', { class: 'label', text: 'On' }), ...feed.expiries.map((expiry, i) => {
+      const chip = el('button', { type: 'button', class: 'chip', text: shortDate(expiry.date), title: longDate(expiry.date) });
+      chip.addEventListener('click', () => this.#try({ e: i }));
+      return chip;
+    }));
+    const point = (key) => {
+      if (!this.#sheet) return;
+      this.#sheet.pointed = key;
+      this.#sheetFocus();
+    };
+    sheet.parts = new Map();
+    sheet.list.replaceChildren(...this.#partsText().map((part) => {
+      const button = el('button', { type: 'button', class: 'part', 'aria-pressed': 'false' }, partPicture(part.key),
+        el('span', { class: 'name', text: part.name }), el('span', { class: 'text', text: part.text }));
+      button.addEventListener('pointerenter', (event) => { if (event.pointerType !== 'touch') point(part.key); });
+      button.addEventListener('pointerleave', () => point(null));
+      button.addEventListener('focus', () => point(part.key));
+      button.addEventListener('blur', () => point(null));
+      button.addEventListener('click', () => {
+        sheet.kept = sheet.kept === part.key ? null : part.key;
+        this.#sheetFocus();
+      });
+      sheet.parts.set(part.key, button);
+      return el('li', {}, button);
+    }));
+    if (!sheet.parts.has(sheet.kept)) sheet.kept = null;
+    const offered = zonesRanges((feed.history || []).length);
+    sheet.controls.replaceChildren(...[
+      offered.length ? [offered.map((range) => range.label).join(' / '), 'How much price history sits beside the fan. Less history gives the fan more room.'] : null,
+      ['All expiries', `Lists every expiry under the chart${feed.model ? `, with ${name}'s price less the market's under each` : ''}. Off, the table shows one expiry: the one last pointed at.`],
+      ['Pointing', "Reads a day's open, high, low and close, or a zone's chance, in the line over the chart."],
+      ['A date in the table', 'Marks that expiry on the chart.'],
+      ['Arrow keys', 'With the chart in focus, left and right move between expiries, and up and down between zones.'],
+    ].filter(Boolean).flatMap(([term, text]) => [el('dt', { text: term }), el('dd', { text })]));
+    this.#sheetDraw();
+    this.#sheetRead();
+  }
+
+  // The sheet's own chart: a month of history where there is a choice, and the price being tried marked on its expiry.
+  #sheetDraw() {
+    const sheet = this.#sheet;
+    const feed = this.#feed;
+    const width = Math.max(220, Math.round(sheet.wrap.clientWidth) || 560);
+    sheet.width = Math.round(sheet.wrap.clientWidth);
+    const { chart, scale } = this.#plot(width, { range: zonesRanges((feed.history || []).length)[0] || null, tall: Math.max(200, Math.min(300, Math.round(width * 0.5))) });
+    // The slider moves in round steps, about 400 of them from the bottom of the chart to the top.
+    const step = 10 ** Math.floor(Math.log10((scale.high - scale.low) / 400));
+    const places = Math.max(0, -Math.floor(Math.log10(step)));
+    sheet.scale = { ...scale, step };
+    sheet.slider.min = (Math.ceil(scale.low / step) * step).toFixed(places);
+    sheet.slider.max = (Math.floor(scale.high / step) * step).toFixed(places);
+    sheet.slider.step = String(step);
+    sheet.price = Math.min(scale.high, Math.max(scale.low, sheet.price));
+    sheet.slider.value = String(sheet.price);
+    const x = px(scale.xDate(feed.expiries[sheet.e].date));
+    const at = px(scale.y(sheet.price));
+    const probe = svg('g', { class: 'probe' });
+    probe.append(svg('line', { x1: scale.left, x2: width - scale.right, y1: at, y2: at }), svg('line', { x1: x, x2: x, y1: scale.top, y2: scale.floor }),
+      svg('circle', { cx: x, cy: at, r: 4.5 }));
+    chart.append(probe);
+    sheet.wrap.replaceChildren(chart);
+    this.#sheetFocus();
+  }
+
+  // The sentence under the sheet's chart: the chance of ending above the price being tried, for the market and for the model.
+  #sheetRead() {
+    const sheet = this.#sheet;
+    const feed = this.#feed;
+    const expiry = feed.expiries[sheet.e];
+    [...sheet.chips.querySelectorAll('.chip')].forEach((chip, i) => chip.setAttribute('aria-pressed', String(i === sheet.e)));
+    sheet.value.textContent = priceText(sheet.price);
+    const market = zonesChanceAbove(expiry.levels, sheet.price);
+    if (!market) {
+      sheet.read.replaceChildren(`${longDate(expiry.date)} gives one line, so there is nothing to read between.`);
+      return;
+    }
+    const theirs = zonesChanceAbove(this.#modelAt(expiry.date), sheet.price);
+    sheet.read.replaceChildren(el('b', { text: capital(chanceWords(market)) }), ` chance ${feed.symbol} ends above `, el('b', { text: priceText(sheet.price) }),
+      ' on ', el('b', { text: longDate(expiry.date) }), market.edge ? '.' : `, about ${chanceText(1 - market.chance)} below.`,
+      theirs ? el('span', { class: 'model', text: ` ${this.#modelName()}'s lines say ${chanceWords(theirs)}.` })
+        : feed.model ? el('span', { class: 'why', text: ` ${this.#modelName()} does not reach this date.` }) : null);
+  }
+
+  // Leave one part standing on the sheet's chart: the one pointed at, or else the one kept by a click.
+  #sheetFocus() {
+    const sheet = this.#sheet;
+    const focus = sheet.pointed || sheet.kept;
+    for (const node of sheet.wrap.querySelectorAll('[data-part], .probe')) node.style.opacity = focus && node.dataset.part !== focus ? '0.12' : '';
+    for (const [key, button] of sheet.parts) button.setAttribute('aria-pressed', String(sheet.kept === key));
   }
 
   // The chart in words, for a screen reader.

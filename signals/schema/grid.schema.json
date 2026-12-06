@@ -72,6 +72,16 @@
    "minLength": 1,
    "description": "The unit of a \"number\" value, for example \"$M\"."
   },
+  "last": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "The symbol's last price. When the rows are numbers (strikes) and it falls among them, the heat map draws a dashed line there."
+  },
+  "contractSize": {
+   "type": "number",
+   "exclusiveMinimum": 0,
+   "description": "How many units of the symbol one contract covers: 100 for a listed US equity option. With market and model it lets the heat map give each gap in dollars a contract."
+  },
   "columns": {
    "type": "array",
    "minItems": 1,
@@ -118,10 +128,12 @@
       "description": "The value per cell: positive is drawn green, negative red, null is left empty. A fraction unless valueFormat is \"number\"."
      },
      "market": {
-      "$ref": "#/$defs/matrix"
+      "$ref": "#/$defs/matrix",
+      "description": "The market's price per cell, in the same shape as values."
      },
      "model": {
-      "$ref": "#/$defs/matrix"
+      "$ref": "#/$defs/matrix",
+      "description": "The model's price per cell, in the same shape as values. With market it gives the heat map its top lists and its money measure."
      }
     }
    }

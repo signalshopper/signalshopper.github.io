@@ -10,7 +10,8 @@
    "expiry": "2026-12-11",
    "strike": 330,
    "market": 6.82,
-   "model": 9.73
+   "model": 9.73,
+   "asOf": "2026-12-02T20:42:00Z"
   },
   {
    "symbol": "MSFT",
@@ -18,12 +19,14 @@
    "expiry": "2026-12-11",
    "strike": 470,
    "market": 8.47,
-   "model": 11.76
+   "model": 11.76,
+   "asOf": "2026-12-02T20:47:00Z"
   },
   {
    "symbol": "JPM",
    "type": "stock",
-   "edge": 0.354
+   "edge": 0.354,
+   "asOf": "2026-12-02T20:17:00Z"
   },
   {
    "symbol": "UNH",
@@ -31,7 +34,8 @@
    "expiry": "2026-12-24",
    "strike": 60,
    "market": 7.97,
-   "model": 10.51
+   "model": 10.51,
+   "asOf": "2026-12-02T20:39:00Z"
   },
   {
    "symbol": "HD",
@@ -39,12 +43,14 @@
    "expiry": "2026-12-18",
    "strike": 245,
    "market": 8.7,
-   "model": 11.21
+   "model": 11.21,
+   "asOf": "2026-12-02T20:09:00Z"
   },
   {
    "symbol": "DIS",
    "type": "stock",
-   "edge": 0.253
+   "edge": 0.253,
+   "asOf": "2026-12-02T20:25:00Z"
   },
   {
    "symbol": "PFE",
@@ -52,7 +58,8 @@
    "expiry": "2026-12-24",
    "strike": 100,
    "market": 12.36,
-   "model": 14.99
+   "model": 14.99,
+   "asOf": "2026-12-02T20:07:00Z"
   },
   {
    "symbol": "CAT",
@@ -60,12 +67,14 @@
    "expiry": "2026-12-18",
    "strike": 115,
    "market": 6.88,
-   "model": 8.09
+   "model": 8.09,
+   "asOf": "2026-12-02T20:56:00Z"
   },
   {
    "symbol": "XOM",
    "type": "stock",
-   "edge": 0.146
+   "edge": 0.146,
+   "asOf": "2026-12-02T20:15:00Z"
   },
   {
    "symbol": "INTC",
@@ -73,7 +82,8 @@
    "expiry": "2026-12-24",
    "strike": 450,
    "market": 5.17,
-   "model": 5.76
+   "model": 5.76,
+   "asOf": "2026-12-02T20:24:00Z"
   }
  ]
 }

@@ -6,11 +6,14 @@
 // The full view adds what a reader acts on: the largest value each side of zero, marked as levels to watch;
 // the coming session's expected move, as a band around the last price; how much of the value at the last
 // price sits in the nearest expiry; and how the values were worked out. The last three show when the feed gives them.
+// A feed that gives the provider's own forecast of the move as well gets two bands: the market's filled, the
+// model's outlined, each named as the market's or the model's, with the first marked level counted in each.
 //   compact   a small version for a card: no frame, no title, a shorter chart, and none of those additions
 
-import { loadProfile, profileValueAt, profilePeaks, profileExpected, profileRollOff, refreshDelay, formatValue, formatAsOf, shortDate } from './feed.js';
+import { loadProfile, profileValueAt, profilePeaks, profileMoves, profileReach, profileRollOff, refreshDelay, formatValue, formatAsOf, shortDate } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { labelSpot } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -39,6 +42,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; touch-action
 .mark text { fill: var(--_text); font-size: 11.5px; font-weight: 600; }
 .band { fill: var(--_focus); opacity: 0.13; }
 .bandedge { stroke: var(--_focus); stroke-width: 1; opacity: 0.6; }
+.forecast { fill: none; stroke: var(--_focus); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .guide { stroke: var(--_focus); stroke-width: 1; }
 .dot { fill: var(--_focus); stroke: var(--_bg); stroke-width: 1.5; }
 .levels { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
@@ -47,6 +51,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; touch-action
 .method { font-size: 12.5px; color: var(--_muted); background: var(--_soft); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
 .swatch.move { background: var(--_focus); opacity: 0.45; }
+.swatch.forecast { box-sizing: border-box; border: 1.5px dashed var(--_focus); }
 .foot { margin-top: 8px; }
 @media (max-width: 640px) {
   :host(:not([compact])) { padding: 12px 12px; }
@@ -70,6 +75,18 @@ function svg(tag, attrs = {}, text) {
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const levelText = (value) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const px = (value) => Math.round(value * 10) / 10;
+
+/**
+ * What each move is called and counted in. A feed with one expected move keeps the plain name; with the
+ * provider's own forecast beside it, each says whose it is.
+ */
+function titled(moves) {
+  return moves.map((move) => (move.source === 'model'
+    ? { ...move, name: "Model's forecast", against: "Against the model's forecast", unit: 'forecast' }
+    : moves.length > 1
+      ? { ...move, name: "Market's expected move", against: "Against the market's expected move", unit: 'expected' }
+      : { ...move, name: 'Expected move', against: 'Against the expected move', unit: 'expected' }));
+}
 
 /** Round axis values: a step of 1, 2 or 5 times a power of ten that gives at most `most` ticks. */
 function ticks(low, high, most) {
@@ -246,7 +263,7 @@ export class SignalProfile extends HTMLElement {
       .filter(([, , point]) => point && !markers.some((marker) => marker.level === point.level))
       .map(([label, name, point]) => ({ level: point.level, label, name, value: point.value, kind: 'peak' }));
     const drawn = [...markers, ...found];
-    const move = compact ? null : profileExpected(feed);
+    const moves = compact ? [] : titled(profileMoves(feed));
     const roll = compact ? null : profileRollOff(feed);
 
     // Marker labels sit in rows above the plot.
@@ -268,14 +285,16 @@ export class SignalProfile extends HTMLElement {
         let side = !last || marker.kind === 'last' ? 0 : marker.level < last.level ? -1 : 1;
         if (side < 0 && line - 5 - size < 2) side = 1;
         if (side > 0 && line + 5 + size > width - 2) side = -1;
-        const from = side === 0 ? Math.min(width - 2 - size, Math.max(2, line - size / 2)) : side < 0 ? line - 5 - size : line + 5;
-        const to = from + size;
-        let row = 0;
-        while (placed.some((other) => (other.row === row && from < other.to + 4 && to > other.from - 4)
-          || (other.row < row && other.line > from && other.line < to)
-          || (other.row > row && line > other.from && line < other.to))) row += 1;
+        const spot = (way) => {
+          const from = way === 0 ? Math.min(width - 2 - size, Math.max(2, line - size / 2)) : way < 0 ? line - 5 - size : line + 5;
+          return { way, from, to: from + size };
+        };
+        // On a narrow chart a label can sit across another marker's line whichever row it takes.
+        // It is then tried on its other side, where that fits, and last over its own line.
+        const spots = side === 0 ? [spot(0)] : [spot(side), spot(-side), spot(0)].filter((one, i) => i !== 1 || (one.from >= 2 && one.to <= width - 2));
+        const { spot: { way, from, to }, row } = labelSpot(placed, spots, line);
         placed.push({ from, to, row, line });
-        return { marker, text, row, at: side === 0 ? (from + to) / 2 : side < 0 ? to : from, anchor: side === 0 ? 'middle' : side < 0 ? 'end' : 'start' };
+        return { marker, text, row, at: way === 0 ? (from + to) / 2 : way < 0 ? to : from, anchor: way === 0 ? 'middle' : way < 0 ? 'end' : 'start' };
       });
     const rows = { length: Math.max(0, ...labels.map((label) => label.row + 1)) };
     const top = 8 + rows.length * 15;
@@ -289,7 +308,7 @@ export class SignalProfile extends HTMLElement {
     const y = (value) => top + ((high + span * 0.06 - value) / (span * 1.12)) * (height - top - bottom);
     this.#scale = { x, y, left, right, width, lowLevel, highLevel, top, bottom: height - bottom };
 
-    const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe(found, move) });
+    const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe(found, moves) });
 
     const axis = svg('g', { class: 'axis' });
     for (const value of new Set([high, 0, low])) {
@@ -306,14 +325,21 @@ export class SignalProfile extends HTMLElement {
     const area = (clamp) => `M${px(x(lowLevel))} ${px(y(0))} ${full.map((p) => `L${px(x(p.level))} ${px(y(clamp(p.value)))}`).join(' ')} L${px(x(highLevel))} ${px(y(0))} Z`;
     const curve = points.map((p, i) => `${i ? 'L' : 'M'}${px(x(p.level))} ${px(y(p.value))}`).join(' ');
 
-    // The expected move: a band either side of the last price, as much of it as the axis covers.
+    // Each move: a band either side of the last price, as much of it as the axis covers.
+    // The market's is filled. The model's own forecast is an outline, so the two read apart where they overlap.
     const band = svg('g');
-    if (move && move.low < highLevel && move.high > lowLevel) {
+    for (const move of moves) {
+      if (!(move.low < highLevel && move.high > lowLevel)) continue;
       const from = x(Math.max(move.low, lowLevel));
       const to = x(Math.min(move.high, highLevel));
-      band.append(svg('rect', { class: 'band', x: px(from), y: top, width: px(to - from), height: height - bottom - top }));
-      for (const [edge, at] of [[move.low, from], [move.high, to]]) {
-        if (edge >= lowLevel && edge <= highLevel) band.append(svg('line', { class: 'bandedge', x1: px(at), x2: px(at), y1: top, y2: height - bottom }));
+      const edges = [[move.low, from], [move.high, to]].filter(([edge]) => edge >= lowLevel && edge <= highLevel);
+      if (move.source === 'model') {
+        const lines = [top + 1, height - bottom - 1].map((at) => `M${px(from)} ${at} H${px(to)}`);
+        for (const [, at] of edges) lines.push(`M${px(at)} ${top + 1} V${height - bottom - 1}`);
+        band.append(svg('path', { class: 'forecast', d: lines.join(' ') }));
+      } else {
+        band.append(svg('rect', { class: 'band', x: px(from), y: top, width: px(to - from), height: height - bottom - top }));
+        for (const [, at] of edges) band.append(svg('line', { class: 'bandedge', x1: px(at), x2: px(at), y1: top, y2: height - bottom }));
       }
     }
 
@@ -349,8 +375,8 @@ export class SignalProfile extends HTMLElement {
     }));
     this.#levels.hidden = !this.#levels.childElementCount;
 
-    // Above the chart: what the expected move and the nearest expiry say about today.
-    this.#facts.replaceChildren(...[this.#moveFact(move), this.#rollFact(roll)].filter(Boolean));
+    // Above the chart: what each move and the nearest expiry say about today.
+    this.#facts.replaceChildren(...[...moves.map((move) => this.#moveFact(move)), this.#rollFact(roll)].filter(Boolean));
     this.#facts.hidden = !this.#facts.childElementCount;
 
     this.#method.textContent = feed.method ? `How this is estimated: ${feed.method}` : '';
@@ -359,7 +385,8 @@ export class SignalProfile extends HTMLElement {
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
       ...(feed.legend ? [swatch('--_buy-rgb', feed.legend.positive), swatch('--_sell-rgb', feed.legend.negative)] : []),
-      ...(move ? [el('span', {}, el('span', { class: 'swatch move' }), `Expected move, ${levelText(move.low)} to ${levelText(move.high)}`)] : []),
+      ...moves.map((move) => el('span', {}, el('span', { class: move.source === 'model' ? 'swatch forecast' : 'swatch move' }),
+        `${move.name}, ${levelText(move.low)} to ${levelText(move.high)}`)),
     );
     this.#foot.hidden = !this.#foot.childElementCount || compact;
   }
@@ -369,17 +396,16 @@ export class SignalProfile extends HTMLElement {
     return el('div', { class: 'fact' }, el('div', { class: 'k', text: about }), el('div', { class: 'v', text: says }), el('div', { class: 's', text: detail }));
   }
 
-  // The provider's first marked level, measured in expected moves from the last price: is it in reach this session?
+  // The provider's first marked level, measured in one of the moves from the last price: is it in reach this session?
   #moveFact(move) {
-    if (!move) return null;
     const range = `±${levelText(move.expected)}, ${levelText(move.low)} to ${levelText(move.high)}`;
     const marker = (this.#feed.markers || []).find((entry) => entry.kind !== 'last');
-    if (!marker) return this.#fact('Expected move', `±${levelText(move.expected)}`, `${levelText(move.low)} to ${levelText(move.high)} for the coming session`);
-    const moves = (marker.level - move.last) / move.expected;
-    const size = Math.abs(moves).toFixed(1);
+    if (!marker) return this.#fact(move.name, `±${levelText(move.expected)}`, `${levelText(move.low)} to ${levelText(move.high)} for the coming session`);
+    const reach = profileReach(move, marker.level);
+    const size = reach.moves.toFixed(1);
     const says = size === '0.0' ? `${marker.label} is at the last price`
-      : `${marker.label} is ${size} expected ${size === '1.0' ? 'move' : 'moves'} ${moves > 0 ? 'above' : 'below'}`;
-    return this.#fact('Against the expected move', says, `${Math.abs(moves) <= 1 ? 'Inside' : 'Outside'} the coming session's ${range}`);
+      : `${marker.label} is ${size} ${move.unit} ${size === '1.0' ? 'move' : 'moves'} ${reach.side}`;
+    return this.#fact(move.against, says, `${reach.inside ? 'Inside' : 'Outside'} the coming session's ${range}`);
   }
 
   // How much of the value at the last price goes when the nearest expiry does.
@@ -391,13 +417,13 @@ export class SignalProfile extends HTMLElement {
   }
 
   // The chart in words, for a screen reader.
-  #describe(found = [], move = null) {
+  #describe(found = [], moves = []) {
     const feed = this.#feed;
     const points = feed.points;
     const parts = [`${capital(feed.valueName || 'value')} for ${feed.symbol} by ${(feed.levelLabel || 'level').toLowerCase()}, from ${levelText(points[0].level)} to ${levelText(points[points.length - 1].level)}.`];
     for (const marker of feed.markers || []) parts.push(`${marker.label}: ${levelText(marker.level)}.`);
     for (const marker of found) parts.push(`${marker.name}: ${levelText(marker.level)}.`);
-    if (move) parts.push(`Expected move: ${levelText(move.low)} to ${levelText(move.high)}.`);
+    for (const move of moves) parts.push(`${move.name}: ${levelText(move.low)} to ${levelText(move.high)}.`);
     return parts.join(' ');
   }
 

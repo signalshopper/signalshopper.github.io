@@ -29,6 +29,26 @@ export function ticks(low, high, most) {
   return out;
 }
 
+/**
+ * Where a marker's label goes among the labels already placed above a chart, in rows counted down from the top.
+ * `spots` are the places it could sit, best first, each `{ from, to }` along the chart; `line` is where its own
+ * marker's line runs. A label takes the first row where it does not run into another label, sit across the line
+ * of a marker labelled above it, or have its own line cross a label below it. A spot that sits across such a line
+ * has no row to go to, so the next spot is tried. With no spot free it takes a new row under the rest: it always answers.
+ */
+export function labelSpot(placed, spots, line) {
+  const clash = (spot, row) => placed.some((other) => (other.row === row && spot.from < other.to + 4 && spot.to > other.from - 4)
+    || (other.row < row && other.line > spot.from && other.line < spot.to)
+    || (other.row > row && line > other.from && line < other.to));
+  // In the row under every label so far, only a line from above can be in the way, and it is in the way of
+  // every row below too. So a spot with no row by then has none.
+  const under = Math.max(-1, ...placed.map((other) => other.row)) + 1;
+  for (const spot of spots) {
+    for (let row = 0; row <= under; row += 1) if (!clash(spot, row)) return { spot, row };
+  }
+  return { spot: spots[0], row: under };
+}
+
 /** Every month from one "2026-03" to another, both included. */
 export function monthsBetween(first, last) {
   const out = [];

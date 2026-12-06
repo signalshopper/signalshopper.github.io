@@ -47,6 +47,39 @@ export function itemEdge(item) {
   return isNum(item.edge) ? item.edge : edge(item.market, item.model);
 }
 
+/**
+ * How old a ranked entry is, in milliseconds: from its own "asOf" to the list's "asOf", so it says how long
+ * before the list was made the entry was calculated. A list that gives no time is measured to `now`.
+ * Null when the entry gives no time. An entry timed after that moment counts as zero.
+ */
+export function itemAge(item, feed, now = Date.now()) {
+  const at = Date.parse(item?.asOf);
+  if (Number.isNaN(at)) return null;
+  const until = Date.parse(feed?.asOf);
+  return Math.max(0, (Number.isNaN(until) ? now : until) - at);
+}
+
+/**
+ * The value that fills a bar in ranked lists: the largest among the entries on show, whatever its sign, taking
+ * the first `limit` of each list. A percent value stops at 100%, as on the heat map, so one entry of +800% does
+ * not flatten every other bar. Lists that failed to load (null) are passed over. Zero when there is nothing to measure.
+ */
+export function rankedLargest(feeds, limit = 10) {
+  const shown = feeds.filter(Boolean);
+  const sizes = shown.flatMap((feed) => feed.items.slice(0, limit).map((item) => Math.abs(itemEdge(item) ?? 0)));
+  const largest = Math.max(0, ...sizes);
+  return shown.some((feed) => feed.valueFormat === 'number') ? largest : Math.min(1, largest);
+}
+
+/**
+ * How much of its bar a value fills when the largest value on show fills it: a share from 0 to 1.
+ * A value that is not zero keeps at least 3%, so the smallest entry still shows which list it is in.
+ */
+export function barShare(value, largest) {
+  if (!isNum(value) || value === 0 || !(largest > 0)) return 0;
+  return Math.min(1, Math.max(0.03, Math.abs(value) / largest));
+}
+
 export function validateRanked(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
@@ -112,6 +145,8 @@ export function validateGrid(feed) {
     errors.push('"legend" must have "positive" and "negative" text.');
   }
   checkValueFields(feed, errors);
+  if (feed.last !== undefined && !(isNum(feed.last) && feed.last > 0)) errors.push('"last" must be a number above zero.');
+  if (feed.contractSize !== undefined && !(isNum(feed.contractSize) && feed.contractSize > 0)) errors.push('"contractSize" must be a number above zero, such as 100.');
   const cols = feed.columns;
   if (!Array.isArray(cols) || cols.length === 0 || !cols.every(isStr)) return [...errors, '"columns" must be a non-empty list of text labels.'];
   if (cols.length > LIMITS.columns) errors.push(`"columns" has more than ${LIMITS.columns} entries.`);
@@ -138,11 +173,174 @@ export function validateGrid(feed) {
   return errors;
 }
 
+/** The next round number at or above a size: 0.43 becomes 0.5, 228 becomes 250, 368 becomes 400, 98 becomes 100. */
+export function niceCeil(size) {
+  if (!(size > 0)) return 1;
+  const power = 10 ** Math.floor(Math.log10(size));
+  // The division is redone on the steps themselves so that 0.5 stays 0.5 and not 0.5000000000000001.
+  return [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((step) => Number((step * power).toPrecision(12))).find((step) => step >= size) ?? size;
+}
+
+/** What a grid can be coloured and ranked by: its own values, or the gap between its two prices in money. */
+export const GRID_MEASURES = ['value', 'money'];
+
+/** Whether every panel of a grid gives both prices, so that its gaps can also be read in money. */
+export function gridHasPrices(feed) {
+  return feed.panels.every((panel) => Array.isArray(panel.market) && Array.isArray(panel.model));
+}
+
+/**
+ * The gap between a cell's two prices in money: the model's price less the market's, times the feed's
+ * "contractSize" when it gives one (100 for a listed US equity option, so the gap is in dollars a contract).
+ * Null when the cell has no value or lacks either price.
+ */
+export function gridMoney(feed, panel, r, c) {
+  const market = panel.market?.[r]?.[c];
+  const model = panel.model?.[r]?.[c];
+  if (!isNum(panel.values[r]?.[c]) || !isNum(market) || !isNum(model)) return null;
+  return Math.round((model - market) * (isNum(feed.contractSize) ? feed.contractSize : 1) * 100) / 100;
+}
+
+/** The number that colours one cell: the feed's own value, or the money gap when the measure is "money". */
+export function gridMeasure(feed, panel, r, c, measure = 'value') {
+  if (measure === 'money') return gridMoney(feed, panel, r, c);
+  const value = panel.values[r]?.[c];
+  return isNum(value) ? value : null;
+}
+
+/**
+ * One colour scale for a whole grid: "full" is the size that gets the strongest colour, in every panel and in
+ * both colours, so the same strength is the same size wherever it is. It is the grid's largest size rounded up
+ * to a round number. A percent value stops at 100%: a gap of several hundred percent on a penny option would
+ * otherwise wash out every other cell. "largest" is the largest size itself.
+ */
+export function gridScale(feed, measure = 'value') {
+  let largest = 0;
+  for (const panel of feed.panels) {
+    panel.values.forEach((line, r) => line.forEach((_, c) => {
+      const size = gridMeasure(feed, panel, r, c, measure);
+      if (size !== null) largest = Math.max(largest, Math.abs(size));
+    }));
+  }
+  const percent = measure === 'value' && feed.valueFormat !== 'number';
+  const full = niceCeil(largest);
+  return { full: percent ? Math.min(1, full) : full, largest };
+}
+
+/**
+ * The largest gaps of each panel under a measure, largest first: { call: [{ r, c, size }, ...], put: [...] }.
+ * `r` and `c` index the panel's rows and the feed's columns; `size` keeps its sign. Cells of the same size keep
+ * the feed's order. Cells of size zero are left out.
+ */
+export function gridTop(feed, measure = 'value', count = 5) {
+  const tops = {};
+  for (const panel of feed.panels) {
+    const cells = [];
+    panel.values.forEach((line, r) => line.forEach((_, c) => {
+      const size = gridMeasure(feed, panel, r, c, measure);
+      if (size) cells.push({ r, c, size });
+    }));
+    tops[panel.key] = cells.sort((a, b) => Math.abs(b.size) - Math.abs(a.size)).slice(0, count);
+  }
+  return tops;
+}
+
+/**
+ * Every cell of a grid that has a value, one a line, for a table: the panels asked for by key (all of them by
+ * default), and in each the feed's columns in order with the panel's rows under each. A line is
+ * { panel, label, row, column, value, market, model, money, r, c }: `panel` is the panel's key and `label` its
+ * name, `market`, `model` and `money` are null where the feed does not give them, and `r` and `c` index the
+ * panel's rows and the feed's columns.
+ */
+export function gridRows(feed, keys = null) {
+  const lines = [];
+  for (const panel of feed.panels) {
+    if (keys && !keys.includes(panel.key)) continue;
+    feed.columns.forEach((column, c) => panel.rows.forEach((row, r) => {
+      const value = panel.values[r]?.[c];
+      if (!isNum(value)) return;
+      const market = panel.market?.[r]?.[c];
+      const model = panel.model?.[r]?.[c];
+      lines.push({
+        panel: panel.key, label: panel.label, row, column, value,
+        market: isNum(market) ? market : null, model: isNum(model) ? model : null,
+        money: gridMoney(feed, panel, r, c), r, c,
+      });
+    }));
+  }
+  return lines;
+}
+
+/** The ways a grid's table can be ordered by a field: largest first whichever side it is on, highest first, lowest first. */
+export const GRID_ORDERS = ['size', 'down', 'up'];
+
+/**
+ * The lines of `gridRows` in a new order, by one of their fields ("panel" orders by the panel's name). Numbers
+ * go by `order`; text goes A to Z for "up" and Z to A otherwise, with the numbers in it read as numbers. Lines
+ * without the field come last, and lines that tie keep the order they came in.
+ */
+export function sortGridRows(lines, field = 'value', order = 'size') {
+  const read = (line) => line[field === 'panel' ? 'label' : field];
+  const missing = (v) => v === null || v === undefined;
+  return [...lines].sort((a, b) => {
+    const x = read(a);
+    const y = read(b);
+    if (missing(x) || missing(y)) return Number(missing(x)) - Number(missing(y));
+    if (isNum(x) && isNum(y)) return order === 'size' ? Math.abs(y) - Math.abs(x) : order === 'up' ? x - y : y - x;
+    const text = String(x).localeCompare(String(y), 'en', { numeric: true });
+    return order === 'up' ? text : -text;
+  });
+}
+
+/**
+ * The lines of `gridRows` as a sheet to save: a line of headings, then one line of plain values a cell, in the
+ * order given. A percent value is written as a percentage (0.125 is 12.5), so the column reads the same as on
+ * screen. The prices and the money gap are there only for a feed that gives both prices.
+ */
+export function gridSheet(feed, lines) {
+  const prices = gridHasPrices(feed);
+  const many = feed.panels.length > 1;
+  const percent = feed.valueFormat !== 'number';
+  const name = feed.valueName || 'gap';
+  const unit = percent ? '%' : feed.valueUnit || '';
+  const head = [
+    'Symbol', many ? 'Panel' : null, feed.columnLabel || 'Column', feed.rowLabel || 'Row',
+    prices ? 'Market' : null, prices ? 'Model' : null,
+    `${name.charAt(0).toUpperCase()}${name.slice(1)}${unit ? ` (${unit})` : ''}`,
+    prices ? `Model less market ($${isNum(feed.contractSize) ? ' a contract' : ''})` : null,
+  ];
+  const body = lines.map((line) => [
+    feed.symbol, many ? line.label : null, line.column, line.row,
+    prices ? line.market : null, prices ? line.model : null,
+    percent ? Number((line.value * 100).toFixed(4)) : line.value,
+    prices ? line.money : null,
+  ]);
+  const kept = head.map((heading) => heading !== null);
+  return [head, ...body].map((line) => line.filter((_, i) => kept[i]));
+}
+
+/**
+ * Where a level (the last price) sits among a list of numbers in the order they are drawn (strikes, highest
+ * first or lowest first), counted in rows from the top edge of the first row, so the middle of row 0 is 0.5.
+ * Null when the level is outside the list.
+ */
+export function gridPlace(rows, level) {
+  if (!isNum(level)) return null;
+  for (let i = 0; i < rows.length - 1; i += 1) {
+    const a = rows[i];
+    const b = rows[i + 1];
+    if ((a <= level && level <= b) || (a >= level && level >= b)) return i + 0.5 + (a === b ? 0 : (level - a) / (b - a));
+  }
+  return null;
+}
+
 /**
  * A profile is one value at each level of a price axis (the gamma dealers would hold if the price were there, say), with a few
  * marked levels on that axis: the last price, and whatever else the provider names (a zero-gamma level).
  * A provider can add three things a reader acts on: how the values were worked out ("method"), the coming
  * session's expected move ("expectedMove"), and the value at the last price split by expiry ("byExpiry").
+ * A provider with a forecast of its own gives that as "forecastMove": the same measure, from its model, so
+ * "expectedMove" can carry what the options market prices in and the chart can show the two side by side.
  */
 export function validateProfile(feed) {
   const errors = [];
@@ -158,6 +356,9 @@ export function validateProfile(feed) {
   if (feed.method !== undefined && !isStr(feed.method)) errors.push('"method" must be text.');
   if (feed.expectedMove !== undefined && !(isNum(feed.expectedMove) && feed.expectedMove > 0)) {
     errors.push('"expectedMove" must be a number above zero: the size of the move, without a sign.');
+  }
+  if (feed.forecastMove !== undefined && !(isNum(feed.forecastMove) && feed.forecastMove > 0)) {
+    errors.push('"forecastMove" must be a number above zero: the size of the move, without a sign.');
   }
   if (feed.byExpiry !== undefined) {
     const list = feed.byExpiry;
@@ -303,6 +504,65 @@ export function zonesGap(feed, date, above) {
   const market = find(feed.expiries);
   const model = find(feed.model?.expiries);
   return market && model ? (model.price - market.price) / market.price : null;
+}
+
+/**
+ * The largest gap between the model and the market in a zones feed: of every date and chance both give, the one
+ * where the model's price sits furthest from the market's as a fraction of the market's. It carries both prices,
+ * the gap in the units of the price (`diff`, model less market) and as that fraction (`share`).
+ * Null when the feed has no model, or the two share no date and chance. The first found wins a tie.
+ */
+export function zonesLargestGap(feed) {
+  let best = null;
+  for (const theirs of feed.model?.expiries || []) {
+    const ours = feed.expiries.find((expiry) => expiry.date === theirs.date);
+    if (!ours) continue;
+    for (const level of theirs.levels) {
+      const market = ours.levels.find((entry) => entry.above === level.above);
+      if (!market) continue;
+      const share = (level.price - market.price) / market.price;
+      if (!best || Math.abs(share) > Math.abs(best.share)) {
+        best = { date: theirs.date, above: level.above, market: market.price, model: level.price, diff: level.price - market.price, share };
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * The chance of ending above a price on one expiry, read off the straight line between the two levels around it.
+ * `edge` says when the price is past the outer levels, where the levels only bound the chance: "more" below the
+ * lowest level (the chance is more than that level's) and "less" above the highest (less than that level's).
+ * Null when the expiry gives fewer than two levels.
+ */
+export function zonesChanceAbove(levels, price) {
+  if (!Array.isArray(levels) || levels.length < 2) return null;
+  const top = levels[0];
+  const bottom = levels[levels.length - 1];
+  if (price > top.price) return { chance: top.above, edge: 'less' };
+  if (price < bottom.price) return { chance: bottom.above, edge: 'more' };
+  for (let i = 1; i < levels.length; i += 1) {
+    const a = levels[i - 1];
+    const b = levels[i];
+    if (price >= b.price) return { chance: a.above + ((b.above - a.above) * (a.price - price)) / (a.price - b.price), edge: null };
+  }
+  return null;
+}
+
+/** How much daily history a zones chart can be asked for, in trading days: about one, three and six months. */
+export const ZONES_RANGES = [{ key: '1m', label: '1 mo', bars: 21 }, { key: '3m', label: '3 mo', bars: 63 }, { key: '6m', label: '6 mo', bars: 126 }];
+
+/**
+ * The ranges worth offering for a feed with this many daily bars: each shows more than the one before it, so a
+ * feed with 60 bars is offered one month and three (which shows all 60), and one with 21 or fewer is offered none.
+ */
+export function zonesRanges(count) {
+  const out = [];
+  for (const range of ZONES_RANGES) {
+    const before = out.length ? out[out.length - 1].bars : 0;
+    if (count > before) out.push(range);
+  }
+  return out.length > 1 ? out : [];
 }
 
 /**
@@ -717,11 +977,35 @@ export function profilePeaks(points) {
 /**
  * The coming session's expected move set around a profile's last price: the move, the price it starts from and
  * the range that gives. Null when the feed gives no "expectedMove" or marks no last price.
+ * With `field` set to "forecastMove" it is the provider's own forecast of the same move.
  */
-export function profileExpected(feed) {
+export function profileExpected(feed, field = 'expectedMove') {
   const last = (feed.markers || []).find((marker) => marker.kind === 'last');
-  if (!last || !isNum(feed.expectedMove) || !(feed.expectedMove > 0)) return null;
-  return { expected: feed.expectedMove, last: last.level, low: last.level - feed.expectedMove, high: last.level + feed.expectedMove };
+  const expected = feed[field];
+  if (!last || !isNum(expected) || !(expected > 0)) return null;
+  return { expected, last: last.level, low: last.level - expected, high: last.level + expected };
+}
+
+/**
+ * The moves a profile's chart draws around the last price, the market's first: "expectedMove" as `source`
+ * "market" and "forecastMove" as `source` "model". Each is what profileExpected gives, with its source.
+ * A feed that gives one of them gets a list of one; with neither, or with no last price marked, it is empty.
+ */
+export function profileMoves(feed) {
+  return [['market', 'expectedMove'], ['model', 'forecastMove']]
+    .map(([source, field]) => ({ source, move: profileExpected(feed, field) }))
+    .filter(({ move }) => move)
+    .map(({ source, move }) => ({ source, ...move }));
+}
+
+/**
+ * How far a level is from the last price, counted in one of profileMoves' moves: the count without a sign
+ * (0.8 is eight tenths of a move), which side of the last price it is on, and whether it is inside the move.
+ * A level exactly one move away is inside.
+ */
+export function profileReach(move, level) {
+  const moves = (level - move.last) / move.expected;
+  return { moves: Math.abs(moves), side: moves > 0 ? 'above' : moves < 0 ? 'below' : 'at', inside: Math.abs(moves) <= 1 };
 }
 
 /**
@@ -935,8 +1219,24 @@ export function formatAsOf(text) {
   return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+/** An age in a few characters: "8m" under an hour, "1h 05m" under two days, then "3d". "–" for no age. */
+export function formatAge(ms) {
+  if (!isNum(ms) || ms < 0) return '–';
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 2880) return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
+  return `${Math.floor(minutes / 1440)}d`;
+}
+
 export function formatMoney(value) {
   return isNum(value) ? `$${value.toFixed(2)}` : '–';
+}
+
+/** A money gap with its sign: 228 becomes "+$228", -5.4 becomes "-$5.40". Whole dollars from ten up. */
+export function formatGap(value) {
+  if (!isNum(value)) return '–';
+  const size = Math.abs(value);
+  return `${value > 0 ? '+' : value < 0 ? '-' : ''}$${size.toFixed(size < 10 ? 2 : 0)}`;
 }
 
 /** 0.172 becomes "+17%". Values are fractions, not percentages. */

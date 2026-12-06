@@ -13,6 +13,7 @@
  "valueUnit": "$M",
  "method": "Calls are counted as held long by dealers and puts as held short. That is an assumption about who is on the other side of each contract, not a measurement.",
  "expectedMove": 2.4,
+ "forecastMove": 1.83,
  "byExpiry": [
   {
    "date": "2026-12-04",
