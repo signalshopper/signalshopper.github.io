@@ -178,8 +178,9 @@ ${BASE_CSS}
   :host([fill]) .panels { grid-auto-rows: auto; }
   .tops table { font-size: 12px; }
   .tops th, .tops td { padding-left: 3px; padding-right: 3px; }
-  /* The feed names the measure, and a long name wraps rather than push the two gap columns out of the card. */
-  .tops th:nth-last-child(2) { white-space: normal; }
+  /* The feed names the measure, and a long name wraps rather than push the two gap columns out of the card.
+     The heading is named by its class and not by its place: a feed that gives times adds an Age heading after it. */
+  .tops th.measure { white-space: normal; }
   /* No room for the age beside the prices: it is in the detail of the cell. */
   .tops .age, .sheet .age { display: none; }
   .sheet { max-height: 70vh; }
@@ -858,7 +859,7 @@ export class SignalHeatmap extends HTMLElement {
         el('th', { text: feed.rowLabel || 'Row' }),
         el('th', { text: 'Market' }),
         el('th', { text: 'Model' }),
-        el('th', { text: valueHead.charAt(0).toUpperCase() + valueHead.slice(1) }),
+        el('th', { class: 'measure', text: valueHead.charAt(0).toUpperCase() + valueHead.slice(1) }),
         el('th', { text: `$${each}`, title: `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}` }),
         timed ? el('th', { class: 'age', text: 'Age', title: 'How long before this grid was made the cell was calculated' }) : null);
       const body = el('tbody');
