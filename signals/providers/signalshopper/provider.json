@@ -9,6 +9,7 @@
  "zones": "zones-{symbol}.json",
  "trades": "trades-{symbol}.json",
  "health": "health-{symbol}.json",
+ "contracts": "contracts-{symbol}.json",
  "symbols": [
   "SPY",
   "AAPL",

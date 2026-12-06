@@ -13,6 +13,7 @@
    "zones": "providers/signalshopper/zones-{symbol}.json",
    "trades": "providers/signalshopper/trades-{symbol}.json",
    "health": "providers/signalshopper/health-{symbol}.json",
+   "contracts": "providers/signalshopper/contracts-{symbol}.json",
    "symbols": [
     "SPY",
     "AAPL",
