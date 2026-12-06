@@ -9,11 +9,12 @@ export const TRADES_FORMAT = 'signalshopper.trades/1';
 export const HEALTH_FORMAT = 'signalshopper.health/1';
 export const NOTES_FORMAT = 'signalshopper.notes/1';
 export const MOVES_FORMAT = 'signalshopper.moves/1';
+export const CONTRACTS_FORMAT = 'signalshopper.contracts/1';
 export const PROVIDERS_FORMAT = 'signalshopper.providers/1';
 export const MANIFEST_FORMAT = 'signalshopper.provider/1';
 export const MIN_REFRESH_SECONDS = 5;
 
-const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6, notes: 200, noteText: 4000, noteLabel: 40, mentions: 20 };
+const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6, notes: 200, noteText: 4000, noteLabel: 40, mentions: 20, contracts: 1000 };
 /** The most notes one notes feed may hold. */
 export const NOTES_MAX = LIMITS.notes;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -169,8 +170,49 @@ export function validateGrid(feed) {
     for (const extra of ['market', 'model']) {
       if (panel[extra] !== undefined) checkMatrix(panel[extra], `${at}.${extra}`, rows.length, cols.length, errors);
     }
+    if (panel.asOf !== undefined) checkTimes(panel.asOf, `${at}.asOf`, rows.length, cols.length, errors);
   });
   return errors;
+}
+
+// A table of times, one a cell: the same shape as a panel's values, each entry a date and time or null.
+function checkTimes(matrix, name, rows, cols, errors) {
+  if (!Array.isArray(matrix) || matrix.length !== rows) {
+    errors.push(`${name} must have one list per row (${rows}).`);
+    return;
+  }
+  matrix.forEach((line, r) => {
+    if (!Array.isArray(line) || line.length !== cols) {
+      errors.push(`${name}[${r}] must have one time per column (${cols}).`);
+    } else if (!line.every((v) => v === null || isTime(v))) {
+      errors.push(`${name}[${r}] may only hold dates and times, such as "2026-12-03T15:30:00Z", or null.`);
+    }
+  });
+}
+
+/** Whether a grid says when its cells were calculated: any panel with an "asOf" table. */
+export function gridHasTimes(feed) {
+  return feed.panels.some((panel) => Array.isArray(panel.asOf));
+}
+
+/**
+ * How old one cell of a grid is, in milliseconds: from the cell's own time (the panel's "asOf" table) to the
+ * grid's "asOf", so it says how long before the grid was made the cell was calculated. A grid that gives no
+ * time is measured to `now`. Null when the cell gives no time. A cell timed after that moment counts as zero.
+ */
+export function gridAge(feed, panel, r, c, now = Date.now()) {
+  const at = Date.parse(panel.asOf?.[r]?.[c]);
+  if (Number.isNaN(at)) return null;
+  const until = Date.parse(feed?.asOf);
+  return Math.max(0, (Number.isNaN(until) ? now : until) - at);
+}
+
+/** A cell older than this is marked as old on the heat map: one hour. */
+export const GRID_OLD_MS = 3600000;
+
+/** Whether an age (from `gridAge`) is past the hour that marks a cell as old. No age is not old. */
+export function gridOld(age) {
+  return isNum(age) && age > GRID_OLD_MS;
 }
 
 /** The next round number at or above a size: 0.43 becomes 0.5, 228 becomes 250, 368 becomes 400, 98 becomes 100. */
@@ -248,11 +290,12 @@ export function gridTop(feed, measure = 'value', count = 5) {
 /**
  * Every cell of a grid that has a value, one a line, for a table: the panels asked for by key (all of them by
  * default), and in each the feed's columns in order with the panel's rows under each. A line is
- * { panel, label, row, column, value, market, model, money, r, c }: `panel` is the panel's key and `label` its
- * name, `market`, `model` and `money` are null where the feed does not give them, and `r` and `c` index the
- * panel's rows and the feed's columns.
+ * { panel, label, row, column, value, market, model, money, asOf, age, r, c }: `panel` is the panel's key and
+ * `label` its name, `market`, `model` and `money` are null where the feed does not give them, `asOf` is the
+ * time the cell was calculated and `age` how old that makes it (see `gridAge`), both null where the feed gives
+ * no time, and `r` and `c` index the panel's rows and the feed's columns.
  */
-export function gridRows(feed, keys = null) {
+export function gridRows(feed, keys = null, now = Date.now()) {
   const lines = [];
   for (const panel of feed.panels) {
     if (keys && !keys.includes(panel.key)) continue;
@@ -264,7 +307,8 @@ export function gridRows(feed, keys = null) {
       lines.push({
         panel: panel.key, label: panel.label, row, column, value,
         market: isNum(market) ? market : null, model: isNum(model) ? model : null,
-        money: gridMoney(feed, panel, r, c), r, c,
+        money: gridMoney(feed, panel, r, c),
+        asOf: panel.asOf?.[r]?.[c] ?? null, age: gridAge(feed, panel, r, c, now), r, c,
       });
     }));
   }
@@ -295,10 +339,12 @@ export function sortGridRows(lines, field = 'value', order = 'size') {
 /**
  * The lines of `gridRows` as a sheet to save: a line of headings, then one line of plain values a cell, in the
  * order given. A percent value is written as a percentage (0.125 is 12.5), so the column reads the same as on
- * screen. The prices and the money gap are there only for a feed that gives both prices.
+ * screen. The prices and the money gap are there only for a feed that gives both prices, and the time each
+ * cell was calculated only for a feed that gives times.
  */
 export function gridSheet(feed, lines) {
   const prices = gridHasPrices(feed);
+  const times = gridHasTimes(feed);
   const many = feed.panels.length > 1;
   const percent = feed.valueFormat !== 'number';
   const name = feed.valueName || 'gap';
@@ -308,12 +354,14 @@ export function gridSheet(feed, lines) {
     prices ? 'Market' : null, prices ? 'Model' : null,
     `${name.charAt(0).toUpperCase()}${name.slice(1)}${unit ? ` (${unit})` : ''}`,
     prices ? `Model less market ($${isNum(feed.contractSize) ? ' a contract' : ''})` : null,
+    times ? 'Calculated at' : null,
   ];
   const body = lines.map((line) => [
     feed.symbol, many ? line.label : null, line.column, line.row,
     prices ? line.market : null, prices ? line.model : null,
     percent ? Number((line.value * 100).toFixed(4)) : line.value,
     prices ? line.money : null,
+    times ? line.asOf : null,
   ]);
   const kept = head.map((heading) => heading !== null);
   return [head, ...body].map((line) => line.filter((_, i) => kept[i]));
@@ -1020,9 +1068,146 @@ export function profileRollOff(feed) {
   return { date: list[0].date, share: Math.abs(list[0].value) / total, count: list.length };
 }
 
+/** The kinds of contract a contracts feed can hold. */
+export const CONTRACT_TYPES = ['call', 'put'];
+
+/**
+ * Contracts are the history of option contracts on one symbol: for each contract (a call or a put, a strike
+ * and an expiry) the market's price and the model's price at a run of moments, oldest first. The page draws
+ * one contract at a time, the two prices over time, and says how the gap between them has moved.
+ */
+export function validateContracts(feed) {
+  const errors = [];
+  if (!isObj(feed)) return ['The feed is not a JSON object.'];
+  if (feed.format !== CONTRACTS_FORMAT) errors.push(`"format" must be "${CONTRACTS_FORMAT}".`);
+  if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
+  if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
+  if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
+    errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
+  }
+  if (feed.contractSize !== undefined && !(isNum(feed.contractSize) && feed.contractSize > 0)) errors.push('"contractSize" must be a number above zero, such as 100.');
+  const contracts = feed.contracts;
+  if (!Array.isArray(contracts) || contracts.length === 0) return [...errors, '"contracts" must be a non-empty list.'];
+  if (contracts.length > LIMITS.contracts) errors.push(`"contracts" has more than ${LIMITS.contracts} entries.`);
+  const seen = new Set();
+  const price = (v) => v === undefined || v === null || (isNum(v) && v >= 0);
+  contracts.slice(0, LIMITS.contracts).some((contract, c) => {
+    const at = `contracts[${c}]`;
+    if (!isObj(contract)) return errors.push(`${at} is not an object.`);
+    if (!CONTRACT_TYPES.includes(contract.type)) return errors.push(`${at}.type must be "call" or "put".`);
+    if (!(isNum(contract.strike) && contract.strike > 0)) return errors.push(`${at}.strike must be a number above zero.`);
+    if (!(isStr(contract.expiry) && ISO_DATE.test(contract.expiry))) return errors.push(`${at}.expiry must look like "2026-12-11".`);
+    const key = contractKey(contract);
+    if (seen.has(key)) return errors.push(`${at} is the same contract as one before it (${contract.type}, ${contract.strike}, ${contract.expiry}).`);
+    seen.add(key);
+    const points = contract.points;
+    if (!Array.isArray(points) || points.length === 0) return errors.push(`${at}.points must be a non-empty list.`);
+    if (points.length > LIMITS.points) return errors.push(`${at}.points has more than ${LIMITS.points} entries.`);
+    let before = -Infinity;
+    return points.some((point, i) => {
+      const here = `${at}.points[${i}]`;
+      if (!isObj(point) || !isTime(point.time)) return errors.push(`${here} must give a "time", such as "2026-12-03T15:30:00Z" or "2026-12-03".`);
+      const when = Date.parse(point.time);
+      if (when <= before) return errors.push(`${here}.time must be later than the one before it.`);
+      before = when;
+      if (!price(point.market) || !price(point.model)) return errors.push(`${here}: "market" and "model" must each be a number, zero or more, or null.`);
+      if (!isNum(point.market) && !isNum(point.model)) return errors.push(`${here} gives neither a "market" nor a "model" price.`);
+      return false;
+    });
+  });
+  return errors;
+}
+
+/** One text for a contract's type, strike and expiry, to tell contracts apart: "call|595|2026-12-11". */
+export function contractKey(contract) {
+  return `${contract.type}|${Number(contract.strike)}|${contract.expiry}`;
+}
+
+/**
+ * The contract of a contracts feed with a type, a strike and an expiry, or null when the feed does not hold
+ * it. The strike may come as text (from an attribute): "595" finds 595.
+ */
+export function findContract(feed, want) {
+  if (!want || !CONTRACT_TYPES.includes(want.type) || !isStr(String(want.expiry ?? ''))) return null;
+  const strike = Number(want.strike);
+  if (!Number.isFinite(strike)) return null;
+  const key = contractKey({ type: want.type, strike, expiry: want.expiry });
+  return feed.contracts.find((contract) => contractKey(contract) === key) || null;
+}
+
+/**
+ * A contract's points with the gap worked out for each: { time, at, market, model, gap, money }. `time` is as
+ * the feed wrote it and `at` the same moment in milliseconds. `gap` is the model's price over the market's,
+ * less one (the same edge as everywhere else), and `money` the model's price less the market's, times the
+ * feed's "contractSize" when it gives one. Both are null at a point that lacks either price, and `gap` is
+ * null where the market's price is zero.
+ */
+export function contractPoints(feed, contract) {
+  const size = isNum(feed.contractSize) ? feed.contractSize : 1;
+  return contract.points.map((point) => {
+    const market = isNum(point.market) ? point.market : null;
+    const model = isNum(point.model) ? point.model : null;
+    const both = market !== null && model !== null;
+    return {
+      time: point.time, at: Date.parse(point.time), market, model,
+      gap: both ? edge(market, model) : null,
+      money: both ? Math.round((model - market) * size * 100) / 100 : null,
+    };
+  });
+}
+
+/**
+ * What a contract's history comes to, from `contractPoints`: `latest` is the newest point with both prices,
+ * `first` the oldest one, `both` how many points have both prices, `above` and `below` on how many of those
+ * the model's price was over or under the market's, and `widest` the point where the gap in money was
+ * largest, whichever side. `latest`, `first` and `widest` are null when no point has both prices.
+ */
+export function contractSummary(points) {
+  const paired = points.filter((point) => point.money !== null);
+  const widest = paired.reduce((best, point) => (!best || Math.abs(point.money) > Math.abs(best.money) ? point : best), null);
+  return {
+    latest: paired[paired.length - 1] || null,
+    first: paired[0] || null,
+    both: paired.length,
+    above: paired.filter((point) => point.money > 0).length,
+    below: paired.filter((point) => point.money < 0).length,
+    widest,
+  };
+}
+
+/**
+ * The contract a contracts feed opens on when none is asked for: the one whose newest gap is the largest,
+ * whichever side, so the view starts where the heat map's "Largest" line points. Contracts that tie keep the
+ * feed's order, and a feed where no contract has both prices at any point opens on its first.
+ */
+export function contractDefault(feed) {
+  let best = null;
+  let size = -1;
+  for (const contract of feed.contracts) {
+    const latest = contractSummary(contractPoints(feed, contract)).latest;
+    const gap = latest && latest.gap !== null ? Math.abs(latest.gap) : -1;
+    if (gap > size) {
+      best = contract;
+      size = gap;
+    }
+  }
+  return best || feed.contracts[0];
+}
+
+/**
+ * Whether a contract's points all fall inside a few days, so that a chart of them should write the time of
+ * day beside the date: true when the first and the last are under four days apart and any two share a day.
+ */
+export function contractIntraday(points) {
+  if (points.length < 2) return false;
+  if (points[points.length - 1].at - points[0].at >= 4 * 86400000) return false;
+  const days = new Set(points.map((point) => new Date(point.at).toISOString().slice(0, 10)));
+  return days.size < points.length;
+}
+
 /** The feed addresses a provider can give, and the ones served one symbol at a time. */
-export const FEED_KEYS = ['ranked', 'grid', 'profile', 'zones', 'trades', 'health', 'moves', 'notes'];
-export const SYMBOL_KEYS = ['grid', 'profile', 'zones', 'trades', 'health', 'moves', 'notes'];
+export const FEED_KEYS = ['ranked', 'grid', 'profile', 'zones', 'trades', 'health', 'moves', 'notes', 'contracts'];
+export const SYMBOL_KEYS = ['grid', 'profile', 'zones', 'trades', 'health', 'moves', 'notes', 'contracts'];
 
 export function validateProviders(list) {
   const errors = [];
@@ -1152,6 +1337,9 @@ export const loadMoves = (template, symbol, base) =>
 export const loadNotes = (template, symbol, base) =>
   loadChecked(fillTemplate(template, { symbol }, base), validateNotes, 'notes');
 
+export const loadContracts = (template, symbol, base) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateContracts, 'contracts');
+
 /** The format, the check and the loader of each feed that is served one symbol at a time. */
 export const SYMBOL_FEEDS = {
   grid: { format: GRID_FORMAT, validate: validateGrid, load: loadGrid },
@@ -1161,6 +1349,7 @@ export const SYMBOL_FEEDS = {
   health: { format: HEALTH_FORMAT, validate: validateHealth, load: loadHealth },
   moves: { format: MOVES_FORMAT, validate: validateMoves, load: loadMoves },
   notes: { format: NOTES_FORMAT, validate: validateNotes, load: loadNotes },
+  contracts: { format: CONTRACTS_FORMAT, validate: validateContracts, load: loadContracts },
 };
 
 /** Load a provider list and return its providers with `base` set to the list's own address. */

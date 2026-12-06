@@ -68,8 +68,8 @@ button.primary:hover { opacity: 0.88; background: var(--text); }
 button[disabled] { opacity: 0.6; cursor: progress; }
 select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes { --ss-bg: var(--card); padding: 8px 16px; }
-signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes { flex: none; }
+signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist { --ss-bg: var(--card); padding: 8px 16px; }
+signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts { flex: none; }
 footer { color: var(--muted); font-size: 12px; }
 
 /* On a screen with room, the whole page is one view: the heat map takes the height that is left.
@@ -98,6 +98,38 @@ footer { color: var(--muted); font-size: 12px; }
   .pick.wide { flex: 1 1 100%; }
   .pick.wide select { flex: 1; }
 }
+
+/* The symbol page: a bar (the symbol, its star, the watch list, what to show) over a grid of panels, one a view. */
+.strip { display: flex; flex-direction: column; gap: 6px; padding: 6px 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.strip .row { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; min-width: 0; }
+.row-label { color: var(--muted); font-size: 13px; margin-right: 4px; }
+/* The Show chips wrap with their label, not under it. */
+#show { display: contents; }
+.chip { font-size: 13px; line-height: 1.5; border-radius: 999px; padding: 1px 11px; background: transparent; }
+.chip[aria-pressed="true"] { background: var(--soft); border-color: var(--text); font-weight: 600; }
+.move { display: inline-flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.move-label { color: var(--muted); font-size: 13px; }
+.strip signal-watchlist { --ss-bg: transparent; padding: 0; }
+/* The bar stays in sight on a screen with room for it. On a phone it would take too much of the window. */
+@media (min-width: 701px) and (min-height: 600px) {
+  .strip { position: sticky; top: 0; z-index: 5; }
+}
+.panels { display: flex; flex-direction: column; gap: 8px; }
+/* On a wide screen the panels run down two columns, so a short one leaves no hole beside a tall one.
+   A wide view (the heat map, a contract's history) takes the whole width, and the columns start again under it. */
+@media (min-width: 1200px) {
+  .panels { display: block; columns: 2; column-gap: 8px; }
+  .panel { break-inside: avoid; margin-bottom: 8px; }
+  .panel.wide { column-span: all; }
+}
+.panel { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.panel-head { display: flex; align-items: center; gap: 4px 10px; padding: 4px 4px 0 16px; font-size: 12px; color: var(--muted); min-width: 0; }
+.panel-name { font-weight: 600; color: var(--text); white-space: nowrap; }
+.panel-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.panel-link { white-space: nowrap; }
+.panel-head .close { font-size: 18px; padding: 0 8px; color: var(--muted); }
+/* The view inside a panel has no frame of its own: the panel is the card. */
+.panel > :not(.panel-head) { border: 0; border-radius: 0 0 12px 12px; background: transparent; padding-top: 2px; min-height: 0; }
 
 dialog {
   width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);

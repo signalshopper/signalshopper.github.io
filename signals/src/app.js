@@ -2,10 +2,10 @@
 
 import './embed.js';
 import './signal-desk-notes.js';
-import { loadProviders, loadManifest, loadRanked, validateProvider, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
+import { loadProviders, loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL } from './source.js';
+import { readCustomProviders, CUSTOM_KEY } from './watch.js';
 
-const STORE_KEY = 'signalshopper.customProviders';
 const ADD = '__add';
 const $ = (id) => document.getElementById(id);
 
@@ -21,7 +21,7 @@ const CHARTS = [
 
 const ui = {
   provider: $('provider'), symbol: $('symbol'), symbolLabel: $('symbol-label'), sample: $('sample'), about: $('about'),
-  pageError: $('page-error'), notes: $('notes'), desk: $('desk'), profile: $('profile'), zones: $('zones'), moves: $('moves'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'),
+  all: $('symbol-page'), pageError: $('page-error'), notes: $('notes'), desk: $('desk'), profile: $('profile'), zones: $('zones'), moves: $('moves'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'), contracts: $('contracts'),
   plug: $('plug'), plugOpen: $('plug-open'),
   addresses: $('feed-addresses'), snippet: $('snippet'), copy: $('copy'), copied: $('copied'), remove: $('remove'),
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
@@ -33,19 +33,10 @@ let deskOpen = false; // whether someone is signed in to their desk's notes, whi
 
 // ---------- saved custom providers (this browser only) ----------
 
-function readCustom() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '[]');
-    return Array.isArray(saved) ? saved.filter((p) => validateProvider(p).length === 0) : [];
-  } catch {
-    return [];
-  }
-}
-
 function writeCustom(list) {
   const plain = list.map((p) => Object.fromEntries(['id', 'name', 'kind', 'description', ...FEED_KEYS, 'symbols'].map((key) => [key, p[key]])));
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(plain));
+    localStorage.setItem(CUSTOM_KEY, JSON.stringify(plain));
   } catch {
     // Private windows can refuse storage. The feed still works until the page is closed.
   }
@@ -71,7 +62,7 @@ function fillProviderPicker(selectedId) {
 
 // A page with a chart, or with a desk's notes open, is taller than the window, so it scrolls.
 function roomy() {
-  const charts = current ? CHARTS.some(({ key }) => current[key]) : false;
+  const charts = current ? CHARTS.some(({ key }) => current[key]) || Boolean(current.contracts && ui.contracts) : false;
   document.body.classList.toggle('has-chart', charts || (deskOpen && Boolean(ui.desk) && !ui.desk.hidden));
 }
 
@@ -125,8 +116,19 @@ function choose(id, symbol) {
     ui.heatmap.setAttribute('symbol', ui.symbol.value);
     point(ui.heatmap, provider, provider.grid);
   }
+  // One contract's history, under the heat map: it opens on the contract with the largest gap, and follows
+  // the cell chosen on the map. A host page may leave it out.
+  if (ui.contracts) {
+    ui.contracts.hidden = !provider.contracts;
+    if (provider.contracts) {
+      ui.contracts.show(null);
+      ui.contracts.setAttribute('symbol', ui.symbol.value);
+      point(ui.contracts, provider, provider.contracts);
+    }
+  }
   describe();
   remember();
+  linkSymbol();
 }
 
 // Built-in providers are looked up by id; custom ones are given to the component as an address.
@@ -150,6 +152,7 @@ function describe() {
   for (const { key, name } of CHARTS) if (p[key]) lines.push(`${name.padEnd(10)}${show(p[key])}`);
   if (p.ranked) lines.push(`Top 10    ${show(p.ranked)}`);
   if (p.grid) lines.push(`Heat map  ${show(p.grid)}`);
+  if (p.contracts) lines.push(`Contracts ${show(p.contracts)}`);
   ui.addresses.textContent = lines.join('\n');
 
   const script = new URL('./embed.js', import.meta.url).href;
@@ -167,8 +170,25 @@ function describe() {
       ? `<signal-heatmap src="${show(p.grid)}" symbol="${symbol}" panel="all"></signal-heatmap>`
       : `<signal-heatmap provider="${p.id}" symbol="${symbol}" panel="all"></signal-heatmap>`);
   }
+  if (p.contracts) {
+    tags.push(p.custom
+      ? `<signal-contracts src="${show(p.contracts)}" symbol="${ui.symbol.value}"></signal-contracts>`
+      : `<signal-contracts provider="${p.id}" symbol="${ui.symbol.value}"></signal-contracts>`);
+  }
   ui.snippet.textContent = [`<script type="module" src="${script}"></script>`, ...tags].join('\n');
   ui.copied.textContent = '';
+}
+
+// The way to the symbol page, where every provider's view of the symbol on show is on one page. A host page
+// may leave it out. Its address is the link's own "data-href", with {symbol} where the symbol goes.
+function linkSymbol() {
+  if (!ui.all) return;
+  const symbol = ui.symbol.hidden ? '' : ui.symbol.value;
+  ui.all.hidden = !symbol;
+  if (!symbol) return;
+  ui.all.href = (ui.all.dataset.href || '').replaceAll('{symbol}', encodeURIComponent(symbol));
+  ui.all.textContent = `All of ${symbol}`;
+  ui.all.title = `Every provider's view of ${symbol}, on one page`;
 }
 
 // Keep the choice in the address bar so a link opens the same view.
@@ -225,7 +245,7 @@ function readForm() {
   const errors = {};
   if (!value.name) errors.name = 'Enter a name for this feed, or give a provider address above.';
   const bySymbol = SYMBOL_KEYS.filter((key) => value[key]);
-  if (!value.ranked && !bySymbol.length) errors.ranked = 'Enter at least one address: top 10, heat map, profile, probability zones, trades, health, expected move or notes.';
+  if (!value.ranked && !bySymbol.length) errors.ranked = 'Enter at least one address: top 10, heat map, profile, probability zones, trades, health, expected move, notes or contract history.';
   if (value.ranked) errors.ranked = checkAddress(value.ranked, '{side}');
   for (const key of bySymbol) errors[key] = checkAddress(value[key], '{symbol}');
   const symbols = value.symbols.split(',').map((s) => s.trim()).filter(Boolean);
@@ -287,9 +307,14 @@ ui.provider.addEventListener('change', () => {
 function showSymbol(symbol) {
   for (const { key } of CHARTS) if (current?.[key] && ui[key]) ui[key].setAttribute('symbol', symbol);
   if (current?.grid) ui.heatmap.setAttribute('symbol', symbol);
+  if (current?.contracts && ui.contracts) {
+    ui.contracts.show(null);
+    ui.contracts.setAttribute('symbol', symbol);
+  }
   if (ui.desk && !ui.desk.hidden) ui.desk.setAttribute('symbol', symbol);
   describe();
   remember();
+  linkSymbol();
 }
 
 ui.symbol.addEventListener('change', () => showSymbol(ui.symbol.value));
@@ -320,6 +345,18 @@ ui.notes?.addEventListener('ss-pick', (event) => {
   showSymbol(symbol);
 });
 
+// A contract chosen on the heat map is the one whose history is drawn, and one chosen in the history's own
+// pickers is marked on the map. A cell is a contract when its panel is calls or puts and its row a strike.
+const asContract = (cell) => (cell && ['call', 'put'].includes(cell.panel) && typeof cell.row === 'number'
+  ? { type: cell.panel, strike: cell.row, expiry: cell.column } : null);
+ui.heatmap.addEventListener('ss-select', (event) => {
+  const contract = asContract(event.detail);
+  if (contract && current?.contracts && ui.contracts) ui.contracts.show(contract);
+});
+ui.contracts?.addEventListener('ss-pick', (event) => {
+  if (current?.grid) ui.heatmap.highlight(event.detail.target);
+});
+
 // Picking a top 10 row shows that contract on the heat map, or that symbol on the chart when there is no heat map cell for it.
 ui.top10.addEventListener('ss-pick', (event) => {
   const { target, symbol } = event.detail;
@@ -330,6 +367,7 @@ ui.top10.addEventListener('ss-pick', (event) => {
   }
   const onMap = Boolean(current.grid && target);
   if (onMap) ui.heatmap.highlight(target);
+  if (onMap && current.contracts && ui.contracts && asContract(target)) ui.contracts.show(asContract(target));
   // On a page that scrolls, bring the view into sight so the pick is seen.
   const chart = CHARTS.find(({ key }) => current[key] && ui[key]);
   const view = onMap || !chart ? ui.heatmap : ui[chart.key];
@@ -362,7 +400,7 @@ async function start() {
     ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;
     providers = [];
   }
-  providers.push(...readCustom().map((p) => ({ ...p, custom: true })));
+  providers.push(...readCustomProviders());
   if (!providers.length) {
     fillProviderPicker(ADD);
     openForm();

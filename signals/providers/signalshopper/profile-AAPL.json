@@ -9,23 +9,26 @@
   "positive": "Dealers long gamma: their hedging damps moves",
   "negative": "Dealers short gamma: their hedging amplifies moves"
  },
- "method": "Calls are counted as held long by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement.",
+ "valueUnit": "$M",
+ "method": "Each value is the dollars of the underlying, in millions, that dealers would buy or sell to stay hedged if the price moved 1% from that level. Calls are counted as held long by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement. Each contract's volatility is read off the out-of-the-money option at its strike. The market's expected move is what the nearest expiry's options price in for one session. The model's forecast is the engine's own: its volatility forecast for the next session, scaled from the session to the whole day, close to close.",
+ "expectedMove": 3.98,
+ "forecastMove": 3.87,
  "byExpiry": [
   {
    "date": "2026-12-04",
-   "value": -0.011
+   "value": -4.616
   },
   {
    "date": "2026-12-11",
-   "value": -0.017
+   "value": 15.814
   },
   {
    "date": "2026-12-18",
-   "value": 0.023
+   "value": -0.967
   },
   {
    "date": "2026-12-25",
-   "value": -0.028
+   "value": 13.945
   }
  ],
  "markers": [
@@ -35,74 +38,74 @@
    "kind": "last"
   },
   {
-   "level": 241.44,
+   "level": 244.2,
    "label": "Zero GEX"
   }
  ],
  "points": [
   {
    "level": 218,
-   "value": 0.03
+   "value": 6.465
   },
   {
    "level": 221,
-   "value": 0.046
+   "value": 11.338
   },
   {
    "level": 224,
-   "value": 0.069
+   "value": 19.46
   },
   {
    "level": 227,
-   "value": 0.097
+   "value": 31.051
   },
   {
    "level": 230,
-   "value": 0.131
+   "value": 44.399
   },
   {
    "level": 233,
-   "value": 0.166
+   "value": 57.125
   },
   {
    "level": 236,
-   "value": 0.176
+   "value": 64.148
   },
   {
    "level": 239,
-   "value": 0.116
+   "value": 54.937
   },
   {
    "level": 242,
-   "value": -0.027
+   "value": 25.38
   },
   {
    "level": 245,
-   "value": -0.182
+   "value": -9.188
   },
   {
    "level": 248,
-   "value": -0.26
+   "value": -28.205
   },
   {
    "level": 251,
-   "value": -0.239
+   "value": -27.786
   },
   {
    "level": 254,
-   "value": -0.168
+   "value": -18.401
   },
   {
    "level": 257,
-   "value": -0.105
+   "value": -9.948
   },
   {
    "level": 260,
-   "value": -0.068
+   "value": -5.205
   },
   {
    "level": 263,
-   "value": -0.048
+   "value": -2.717
   }
  ]
 }

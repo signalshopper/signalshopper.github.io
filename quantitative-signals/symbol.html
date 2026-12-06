@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111827">
+    <title>SignalShopper - Symbols</title>
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- The page layout and the views come from /signals (see signals/docs/feed-format.md). -->
+    <link rel="stylesheet" href="/signals/src/page.css">
+    <style>
+        /* The site's own colours, in place of the light and dark sets in page.css. */
+        :root {
+            --bg: #111827; --card: #1F2937; --text: #F3F4F6; --muted: #9CA3AF;
+            --line: #374151; --soft: rgba(255, 255, 255, 0.07);
+            --danger: #F87171; --warn-bg: #78350F; --warn-text: #FDE68A; --focus: #60A5FA;
+            color-scheme: dark;
+        }
+        body { font-family: 'Inter', sans-serif; }
+        signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist {
+            --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
+            --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
+            --ss-font: 'Inter', sans-serif;
+        }
+        signal-desk-notes { border-radius: 8px; padding-top: 6px; padding-bottom: 6px; }
+        .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .back-link { color: #3B82F6; text-decoration: none; font-weight: 500; margin-right: 8px; }
+        .back-link:hover { text-decoration: underline; color: #60A5FA; }
+        .tabs { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); position: relative; }
+        .tab { padding: 8px 18px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; transition: all 0.3s ease; }
+        .tab:hover { color: #3B82F6; }
+        .tab.active { color: #3B82F6; border-bottom-color: #3B82F6; }
+        .panel-link { color: #60A5FA; }
+        /* On a phone: the way back (with the sample badge beside it), then the tabs. */
+        @media (max-width: 700px) {
+            .tabs { gap: 4px 2px; }
+            .back-link { flex-basis: 100%; padding: 6px 0 2px; }
+            .tabs .badge { position: absolute; top: 6px; right: 0; }
+            .tab { padding: 8px 8px; }
+        }
+        /* Four tabs on one line of a phone. */
+        @media (max-width: 480px) {
+            .tab { padding: 8px 5px; font-size: 14px; }
+        }
+    </style>
+    <script type="module" src="/signals/src/symbol-page.js"></script>
+    <style>
+        /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
+        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+    </style>
+</head>
+<body data-theme="dark" data-live="live.html">
+    <h1 class="sr-only">Quantitative Signals: one symbol, every view</h1>
+    <nav class="tabs" aria-label="Quantitative signals">
+        <a href="/" class="back-link" title="Back to SignalShopper">← SignalShopper</a>
+        <a href="index.html" class="tab">My Signals</a>
+        <a href="live.html" class="tab">Live Signals</a>
+        <a href="symbol.html" class="tab active" aria-current="page">Symbols</a>
+        <a href="store.html" class="tab">Signal Store</a>
+        <span class="grow"></span>
+        <span id="sample" class="badge" hidden>Sample data</span>
+    </nav>
+
+    <!-- The symbol, its star, the watch list and what to show. Every provider's view of the symbol follows as a panel. -->
+    <div class="strip">
+        <div class="row">
+            <span class="pick"><label for="symbol">Symbol</label><select id="symbol"></select></span>
+            <button type="button" id="watch" class="chip" aria-pressed="false">☆ Watch</button>
+            <span id="move" class="move" hidden></span>
+        </div>
+        <signal-watchlist id="watching" bare theme="dark"></signal-watchlist>
+        <div class="row" hidden><span class="row-label">Show</span><span id="show" class="row"></span></div>
+    </div>
+
+    <div id="page-error" class="page-error" role="alert" hidden></div>
+    <p id="empty" class="hint" hidden></p>
+
+    <main id="panels" class="panels"></main>
+
+    <signal-desk-notes id="desk" theme="dark" hidden></signal-desk-notes>
+
+    <footer>
+        SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
+    </footer>
+</body>
+</html>

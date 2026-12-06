@@ -5,6 +5,7 @@
  "description": "A second pricing provider with invented numbers, covering options and stocks, to show that any feed in the format plugs in.",
  "ranked": "ranked-{side}.json",
  "grid": "grid-{symbol}.json",
+ "contracts": "contracts-{symbol}.json",
  "symbols": [
   "QQQ",
   "IWM"

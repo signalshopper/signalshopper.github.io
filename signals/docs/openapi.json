@@ -574,6 +574,71 @@
      }
     }
    }
+  },
+  "/contracts": {
+   "get": {
+    "operationId": "getContracts",
+    "summary": "Contracts",
+    "description": "The history of the option contracts on one symbol: for each contract, the market's price and the provider's price at a run of times, oldest first. Fills the contract history chart.",
+    "parameters": [
+     {
+      "name": "symbol",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string"
+      },
+      "description": "One of the symbols in the provider description, exactly as written there."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "The contracts on that symbol, each with its points.",
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      },
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "../schema/contracts.schema.json"
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     },
+     "default": {
+      "description": "An error, with a message for the person looking at the page.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        }
+       }
+      },
+      "headers": {
+       "Access-Control-Allow-Origin": {
+        "$ref": "#/components/headers/Cors"
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {

@@ -134,6 +134,20 @@
      "model": {
       "$ref": "#/$defs/matrix",
       "description": "The model's price per cell, in the same shape as values. With market it gives the heat map its top lists and its money measure."
+     },
+     "asOf": {
+      "type": "array",
+      "items": {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "format": "date-time"
+       }
+      },
+      "description": "When each cell was calculated, in the same shape as values: a date and time, or null where there is none. The heat map gives each cell's age, measured to the feed's own asOf, and marks a cell more than an hour old."
      }
     }
    }
