@@ -125,18 +125,35 @@ export function symbolList(providers) {
  * `{ key, tag, name, wide, provider }`, in the order of SECTIONS and, within a view, of the provider list.
  */
 export function symbolSections(providers, symbol) {
+  const shown = providersFor(providers, symbol);
   const out = [];
   for (const section of SECTIONS) {
-    for (const provider of providers) {
-      if (provider[section.key] && serves(provider, symbol)) out.push({ ...section, provider });
+    for (const provider of shown) {
+      if (provider[section.key]) out.push({ ...section, provider });
     }
   }
   return out;
 }
 
-/** The first provider that gives an expected move for a symbol, or null when none does. */
+/**
+ * The providers whose views of one symbol are shown, in the list's order. Where a listed provider with real
+ * numbers draws a view of the symbol, the sample providers are left out for it, so no invented panel or
+ * figure sits beside a real one. A symbol only samples serve keeps them all. A feed the reader added in
+ * their own browser (`custom`) always stays, and it does not send the samples away: the page cannot tell
+ * what its numbers are.
+ */
+export function providersFor(providers, symbol) {
+  const serving = providers.filter((provider) => serves(provider, symbol));
+  const real = serving.some((provider) => !provider.sample && !provider.custom && SECTIONS.some(({ key }) => provider[key]));
+  return real ? serving.filter((provider) => !provider.sample) : serving;
+}
+
+/**
+ * The first provider that gives an expected move for a symbol, or null when none does. A sample's move is
+ * not given for a symbol a provider with real numbers serves (`providersFor`).
+ */
 export function movesProvider(providers, symbol) {
-  return providers.find((provider) => provider.moves && serves(provider, symbol)) || null;
+  return providersFor(providers, symbol).find((provider) => provider.moves) || null;
 }
 
 /** An expected move as the chips and the strip write it: 3.8234 becomes "±3.82", 41.3 "±41.3", 1210.4 "±1,210". */

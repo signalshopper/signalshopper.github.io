@@ -127,6 +127,8 @@ footer { color: var(--muted); font-size: 12px; }
 .panel-name { font-weight: 600; color: var(--text); white-space: nowrap; }
 .panel-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .panel-link { white-space: nowrap; }
+/* A panel of invented numbers says so in its head. It keeps its width: the provider's name gives way first. */
+.panel-head .badge { flex: none; font-size: 11px; padding: 0 8px; white-space: nowrap; }
 .panel-head .close { font-size: 18px; padding: 0 8px; color: var(--muted); }
 /* The view inside a panel has no frame of its own: the panel is the card. */
 .panel > :not(.panel-head) { border: 0; border-radius: 0 0 12px 12px; background: transparent; padding-top: 2px; min-height: 0; }

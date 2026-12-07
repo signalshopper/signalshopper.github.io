@@ -6,6 +6,10 @@
 // the reader's watch list, and the watched symbols sit in the bar as chips. What is shown and what is watched
 // are kept in the reader's own browser.
 //
+// Real numbers and invented ones are kept apart. For a symbol a provider with real numbers serves, the sample
+// providers are left out (`providersFor` in watch.js). Where samples are shown, each of their panels carries
+// a "Sample data" mark in its head. A host page's own #sample mark is kept hidden.
+//
 // The host page gives: #symbol (a select), #watch (a button), #move, #show, #panels, #empty, #page-error,
 // and may give #sample, a <signal-watchlist id="watching">, and a <signal-desk-notes id="desk">.
 // On <body>: data-theme ("light" or "dark", for a page with one fixed look) and data-live (the Live Signals
@@ -93,6 +97,8 @@ function buildPanel(section) {
 
   const head = make('div', { className: 'panel-head' });
   head.append(make('span', { className: 'panel-name', textContent: name }), make('span', { className: 'panel-by', textContent: provider.name }));
+  // Each panel of invented numbers says so itself, so a panel without the mark is a provider's real numbers.
+  if (provider.sample) head.append(make('span', { className: 'badge', textContent: 'Sample data' }));
   if (live) {
     const url = new URL(live, document.baseURI);
     url.searchParams.set('provider', provider.id);
@@ -207,7 +213,8 @@ function choose(symbol) {
   drawPanels();
   drawWatch();
   drawMove();
-  if (ui.sample) ui.sample.hidden = !sections.some(({ provider }) => provider.sample);
+  // The page has no "Sample data" mark of its own: one over the whole page would sit over real panels too.
+  if (ui.sample) ui.sample.hidden = true;
   // A desk's own notes are about a symbol, whichever provider is showing. A host page may leave them out.
   if (ui.desk) {
     ui.desk.hidden = false;
