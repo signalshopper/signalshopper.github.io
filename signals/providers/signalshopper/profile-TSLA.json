@@ -16,7 +16,7 @@
  "byExpiry": [
   {
    "date": "2026-12-04",
-   "value": 26.749
+   "value": 27.304
   },
   {
    "date": "2026-12-11",
@@ -41,99 +41,99 @@
  "points": [
   {
    "level": 295,
-   "value": -17.594
+   "value": -18.443
   },
   {
    "level": 300,
-   "value": -20.524
+   "value": -22.085
   },
   {
    "level": 305,
-   "value": -23.427
+   "value": -26.02
   },
   {
    "level": 310,
-   "value": -26.158
+   "value": -30.055
   },
   {
    "level": 315,
-   "value": -28.556
+   "value": -33.871
   },
   {
    "level": 320,
-   "value": -30.443
+   "value": -37.038
   },
   {
    "level": 325,
-   "value": -31.636
+   "value": -39.092
   },
   {
    "level": 330,
-   "value": -32.006
+   "value": -39.688
   },
   {
    "level": 335,
-   "value": -31.581
+   "value": -38.76
   },
   {
    "level": 340,
-   "value": -30.647
+   "value": -36.626
   },
   {
    "level": 345,
-   "value": -29.753
+   "value": -33.96
   },
   {
    "level": 350,
-   "value": -29.582
+   "value": -31.606
   },
   {
    "level": 355,
-   "value": -30.701
+   "value": -30.295
   },
   {
    "level": 360,
-   "value": -33.297
+   "value": -30.395
   },
   {
    "level": 365,
-   "value": -37.057
+   "value": -31.794
   },
   {
    "level": 370,
-   "value": -41.242
+   "value": -33.981
   },
   {
    "level": 375,
-   "value": -44.942
+   "value": -36.266
   },
   {
    "level": 380,
-   "value": -47.375
+   "value": -38.018
   },
   {
    "level": 385,
-   "value": -48.104
+   "value": -38.838
   },
   {
    "level": 390,
-   "value": -47.104
+   "value": -38.6
   },
   {
    "level": 395,
-   "value": -44.671
+   "value": -37.401
   },
   {
    "level": 400,
-   "value": -41.273
+   "value": -35.46
   },
   {
    "level": 405,
-   "value": -37.387
+   "value": -33.028
   },
   {
    "level": 410,
-   "value": -33.402
+   "value": -30.329
   }
  ]
 }
