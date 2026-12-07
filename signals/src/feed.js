@@ -383,6 +383,28 @@ export function gridPlace(rows, level) {
 }
 
 /**
+ * How the headings over a grid's columns are written in the room one column has, in pixels. Each heading is
+ * written in full ("Dec 4") where the longest of them fits. Where it does not and the columns are dates, a
+ * heading is two lines: the day, and over it the month, written on the first column and where the month
+ * changes, so no heading is wider than its column and none runs into the next. Other headings that do not
+ * fit are thinned: only every second or third is written out. Each heading is { over, text }, where "over"
+ * is the line above and is empty where there is none. "charWidth" is the width of one character of the heading.
+ */
+export function gridHeads(columns, room, charWidth = 6.6) {
+  const full = columns.map((column) => shortDate(column));
+  const widest = Math.max(0, ...full.map((text) => text.length * charWidth + 4));
+  if (!(room < widest)) return full.map((text) => ({ over: '', text }));
+  if (columns.every((column) => typeof column === 'string' && ISO_DATE.test(column))) {
+    return columns.map((column, i) => ({
+      over: i === 0 || columns[i - 1].slice(0, 7) !== column.slice(0, 7) ? MONTHS[Number(column.slice(5, 7)) - 1] : '',
+      text: String(Number(column.slice(8))),
+    }));
+  }
+  const every = Math.ceil(widest / Math.max(room, 1));
+  return full.map((text, i) => ({ over: '', text: i % every === 0 ? text : '' }));
+}
+
+/**
  * A profile is one value at each level of a price axis (the gamma dealers would hold if the price were there, say), with a few
  * marked levels on that axis: the last price, and whatever else the provider names (a zero-gamma level).
  * A provider can add three things a reader acts on: how the values were worked out ("method"), the coming
@@ -1433,6 +1455,17 @@ export function formatPercent(value) {
   if (!isNum(value)) return '–';
   const pct = Math.round(value * 100);
   return `${pct > 0 ? '+' : ''}${pct}%`;
+}
+
+/**
+ * The heading over a column of a feed's values: the feed's own name for them, and its unit in brackets when
+ * the values are plain numbers. "Distance from its own expiry (vol pts)". A column under it prints the numbers
+ * alone (formatValue with no unit), so a long unit is said once and not on every line.
+ */
+export function valueHeading(feed, fallback = 'gap') {
+  const name = (isStr(feed?.valueName) && feed.valueName) || fallback;
+  const unit = feed?.valueFormat === 'number' && isStr(feed.valueUnit) ? feed.valueUnit : '';
+  return name.charAt(0).toUpperCase() + name.slice(1) + (unit ? ` (${unit})` : '');
 }
 
 /**

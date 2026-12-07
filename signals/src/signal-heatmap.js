@@ -29,7 +29,7 @@
 // their browser.
 
 import {
-  loadGrid, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAsOf, formatGap, formatAge,
+  loadGrid, refreshDelay, gridHeads, shortDate, longDate, formatMoney, formatValue, formatAsOf, formatGap, formatAge, valueHeading,
   gridHasTimes, gridAge, gridOld, gridHasPrices, gridMeasure, gridMoney, gridScale, gridTop, gridPlace, gridRows, sortGridRows, gridSheet,
 } from './feed.js';
 import { csvCell } from './chart.js';
@@ -63,6 +63,12 @@ ${BASE_CSS}
 .lab { color: var(--_muted); white-space: nowrap; display: flex; align-items: center; padding-right: 4px; }
 .col { justify-content: center; padding: 0 2px; }
 .col.last { justify-content: flex-end; padding-right: 0; }
+/* Columns too narrow for "Dec 10": the day, under its month where the month starts (gridHeads). */
+.grid.stack { grid-template-rows: 26px; }
+.grid.mirror.stack { grid-template-rows: min-content 26px; }
+.grid.stack .col { flex-direction: column; justify-content: flex-end; line-height: 1.1; padding: 0; }
+.grid.stack .col .over { font-size: 9px; }
+.grid.stack .corner { align-items: flex-end; line-height: 1.1; }
 .corner { font-size: 11px; }
 .ptitle { font-size: 13px; font-weight: 600; display: flex; align-items: center; }
 .grid.mirror .lab.row, .grid.mirror .corner { justify-content: center; padding: 0 8px; }
@@ -114,6 +120,10 @@ ${BASE_CSS}
 .tops .scroll { overflow-x: auto; }
 .tops table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 .tops th { color: var(--_muted); font-size: 11px; font-weight: 400; text-align: right; padding: 1px 6px; white-space: nowrap; }
+/* The feed names the measure, and a long name wraps rather than push the two gap columns out of the card: at any
+   width, since two lists side by side are each half a tablet wide. It stays on one line wherever it has the room.
+   The heading is named by its class and not by its place: a feed that gives times adds an Age heading after it. */
+.tops th.measure { white-space: normal; }
 .tops td { text-align: right; padding: 2px 6px; border-top: 1px solid var(--_line); white-space: nowrap; }
 .tops th.l, .tops td.l { text-align: left; }
 .tops th:first-child, .tops td:first-child { padding-left: 0; }
@@ -178,9 +188,6 @@ ${BASE_CSS}
   :host([fill]) .panels { grid-auto-rows: auto; }
   .tops table { font-size: 12px; }
   .tops th, .tops td { padding-left: 3px; padding-right: 3px; }
-  /* The feed names the measure, and a long name wraps rather than push the two gap columns out of the card.
-     The heading is named by its class and not by its place: a feed that gives times adds an Age heading after it. */
-  .tops th.measure { white-space: normal; }
   /* No room for the age beside the prices: it is in the detail of the cell. */
   .tops .age, .sheet .age { display: none; }
   .sheet { max-height: 70vh; }
@@ -821,8 +828,29 @@ export class SignalHeatmap extends HTMLElement {
     return `${Math.round(abs * 100)}%`;
   }
 
+  // The headings over the columns, in the room a column has: in full, or the day under its month. Read off
+  // the page and not worked out, since the width of a column depends on the layout the map ended up in.
+  #heads() {
+    if (!this.#feed || this.hasAttribute('compact')) return;
+    const columns = this.#feed.columns;
+    this.#body.querySelectorAll('.grid').forEach((grid) => {
+      const heads = [...grid.querySelectorAll('.lab.col')];
+      const cell = grid.querySelector('.cell');
+      const room = cell ? cell.getBoundingClientRect().width : 0;
+      if (!heads.length || !room) return;
+      const written = gridHeads(columns, room + 2, (parseFloat(getComputedStyle(heads[0]).fontSize) || 12) * 0.55);
+      const stack = written.some((head) => head.over);
+      grid.classList.toggle('stack', stack);
+      heads.forEach((head, i) => {
+        const { over, text } = written[i % columns.length];
+        head.replaceChildren(...(stack ? [el('span', { class: 'over', text: over }), el('span', { text })] : [text]));
+      });
+    });
+  }
+
   // Cells hold their number where there is room for it.
   #roomy() {
+    this.#heads();
     const cell = this.#body.querySelector('.cell');
     const roomy = !this.hasAttribute('compact') && Boolean(cell) && cell.getBoundingClientRect().width >= ROOM_FOR_NUMBER;
     const aged = this.#aged();
@@ -849,7 +877,9 @@ export class SignalHeatmap extends HTMLElement {
     this.#tops.replaceChildren();
     const each = feed.contractSize ? ' a contract' : '';
     const timed = gridHasTimes(feed);
-    const valueHead = feed.valueName || 'Gap';
+    // The unit is said once, in the heading, and each line holds its number alone: "+1.39 vol pts" on every line is
+    // wider than a phone has room for, and it cut the money column beside it.
+    const valueHead = valueHeading(feed);
     for (const panel of shown) {
       const list = tops[panel.key];
       if (!list?.length) continue;
@@ -859,7 +889,7 @@ export class SignalHeatmap extends HTMLElement {
         el('th', { text: feed.rowLabel || 'Row' }),
         el('th', { text: 'Market' }),
         el('th', { text: 'Model' }),
-        el('th', { class: 'measure', text: valueHead.charAt(0).toUpperCase() + valueHead.slice(1) }),
+        el('th', { class: 'measure', text: valueHead }),
         el('th', { text: `$${each}`, title: `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}` }),
         timed ? el('th', { class: 'age', text: 'Age', title: 'How long before this grid was made the cell was calculated' }) : null);
       const body = el('tbody');
@@ -878,7 +908,7 @@ export class SignalHeatmap extends HTMLElement {
           el('td', { text: String(panel.rows[top.r]) }),
           el('td', { text: price(panel.market[top.r][top.c]) }),
           el('td', { text: price(panel.model[top.r][top.c]) }),
-          el('td', { class: `${tone(value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(value, feed.valueFormat, feed.valueUnit) }),
+          el('td', { class: `${tone(value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(value, feed.valueFormat) }),
           el('td', { class: `${tone(money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(money) }),
           timed ? el('td', { class: gridOld(age) ? 'age old' : 'age', title: stamp ? `Calculated ${formatAsOf(stamp)}` : undefined, text: formatAge(age) }) : null);
         row.addEventListener('click', () => this.#select(panel, top.r, top.c));
