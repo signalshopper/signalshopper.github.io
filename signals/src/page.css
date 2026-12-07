@@ -30,6 +30,8 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+/* A phone on its side: Safari enlarges the longer lines of text unless it is told the page is sized for it. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0 auto;
   padding: 8px 14px;

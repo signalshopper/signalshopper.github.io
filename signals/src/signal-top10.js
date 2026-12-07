@@ -12,8 +12,11 @@
 // Every bar is drawn against the largest value on show, across both lists, so a bar's length means the
 // same thing on either side (a percent stops at 100%). Entries that give their own time ("asOf") get an Age column: how long before
 // the list's time each was calculated.
+// A list's table is kept inside the list at any width. When its lines are too long for the room, the heading of the
+// values wraps first, by as much as is wanted and at most down to the width of the bars, and after that each
+// contract's note wraps under its contract.
 
-import { loadRanked, itemEdge, itemAge, rankedLargest, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf } from './feed.js';
+import { loadRanked, itemEdge, itemAge, rankedLargest, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
@@ -40,13 +43,25 @@ td.gap.buy .bar { background: rgba(var(--_buy-rgb), 0.2); }
 td.gap.sell .bar { background: rgba(var(--_sell-rgb), 0.2); }
 td.gap .num { position: relative; }
 td.age { color: var(--_muted); font-size: 12px; }
+/* A table too wide for its list. A provider can name its value at length and put a note on every contract: kept on
+   one line they push the figures out of sight. The element measures each list and marks it, in two steps.
+   "tight": the heading of the values wraps, and gives up only the room that was missing. Its column is as wide as
+   the heading still wants, and never narrower than the bars. */
+.list.tight th.value { white-space: normal; }
+.list.tight td.gap { width: auto; }
+.list.tight td.gap .num { display: inline-block; min-width: 68px; }
+/* "tighter", when that was not enough: the column of values is as wide as its bars and no wider, and the notes wrap
+   in the room that leaves. */
+.list.tighter td.gap { width: 78px; }
+.list.tighter td.contract { white-space: normal; }
 /* A list adapts to the room it is given, not to the screen: the same rules serve a phone, a card and half a tablet. */
 @container list (max-width: 380px) {
   table { font-size: 12.5px; }
   th, td { padding-left: 3px; padding-right: 3px; }
   td:nth-child(2) { white-space: normal; }
-  /* A provider can name its value at length ("gap to the forecast's price"). Kept on one line it pushes the figures out of sight. */
-  th:last-child { white-space: normal; }
+  /* A provider can name its value at length ("gap to the forecast's price"). Kept on one line it pushes the figures out of sight.
+     The heading is named by its class and not by its place: a feed that gives times adds an Age heading after it. */
+  th.value { white-space: normal; }
   td.gap { width: 58px; }
   .rank { min-width: 18px; }
   .age { display: none; }
@@ -109,6 +124,8 @@ export class SignalTop10 extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
+  #width = 0;
+  #watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#sized()) : null;
 
   constructor() {
     super();
@@ -159,8 +176,15 @@ export class SignalTop10 extends HTMLElement {
     if (this.#feeds.length) this.#render();
   }
 
-  connectedCallback() { this.#schedule(); }
-  disconnectedCallback() { clearTimeout(this.#timer); }
+  connectedCallback() {
+    this.#watch?.observe(this.#body);
+    this.#schedule();
+  }
+
+  disconnectedCallback() {
+    this.#watch?.disconnect();
+    clearTimeout(this.#timer);
+  }
   attributeChangedCallback() { if (this.isConnected) this.#schedule(); }
 
   /** Load again from the same feed. */
@@ -246,17 +270,40 @@ export class SignalTop10 extends HTMLElement {
     for (const { side, feed } of this.#feeds) {
       if (feed?.label) this.#buttons.get(side).textContent = feed.label;
     }
+    this.#fit();
+  }
+
+  // Each list is measured with its lines whole, and marked "tight" when its table is wider than the list: the
+  // heading of the values may then wrap. Measured again, a table still too wide makes it "tighter": the notes may
+  // wrap as well. The rules are in the styles above.
+  #fit() {
+    for (const list of this.#body.querySelectorAll('.list')) {
+      list.classList.remove('tight', 'tighter');
+      const table = list.querySelector('table');
+      if (!table) continue;
+      for (const mark of ['tight', 'tighter']) {
+        if (table.offsetWidth <= list.clientWidth) break;
+        list.classList.add(mark);
+      }
+    }
+  }
+
+  // The room changed: measure again. Only a change of width matters, and the measuring waits for the next frame,
+  // so that a mark which makes the lists taller is not set while the browser is still reporting sizes.
+  #sized() {
+    const width = this.#body.clientWidth;
+    if (width === this.#width) return;
+    this.#width = width;
+    requestAnimationFrame(() => this.#fit());
   }
 
   #table(items, side, feed, label, largest) {
-    const number = feed.valueFormat === 'number';
     const prices = !this.hasAttribute('compact') && items.some(hasPrices);
     // Entries that say when they were calculated get a column for how old each is.
     const aged = !this.hasAttribute('compact') && items.some((item) => itemAge(item, feed) !== null);
     const against = feed.asOf ? "before the list's time" : 'ago';
-    const valueHead = capital(feed.valueName || 'gap') + (number && feed.valueUnit ? ` (${feed.valueUnit})` : '');
-    const heads = ['Symbol', items.some(hasContract) ? 'Contract' : 'Detail', ...(prices ? ['Market', 'Model'] : []), valueHead];
-    const head = el('tr', {}, ...heads.map((text) => el('th', { scope: 'col', text, class: text === 'Market' || text === 'Model' ? 'price' : null })),
+    const heads = [['Symbol'], [items.some(hasContract) ? 'Contract' : 'Detail'], ...(prices ? [['Market', 'price'], ['Model', 'price']] : []), [valueHeading(feed), 'value']];
+    const head = el('tr', {}, ...heads.map(([text, name]) => el('th', { scope: 'col', text, class: name || null })),
       aged ? el('th', { scope: 'col', class: 'age', text: 'Age', title: `How long ${against} each entry was calculated` }) : null);
     const rows = items.map((item, index) => {
       const value = itemEdge(item);
@@ -265,7 +312,7 @@ export class SignalTop10 extends HTMLElement {
       const age = aged ? itemAge(item, feed) : null;
       const row = el('tr', {},
         el('td', {}, el('span', { class: 'rank', text: String(index + 1) }), el('span', { class: 'sym', text: item.symbol })),
-        el('td', { class: 'muted', text: contractText(item), title: item.expiry ? longDate(item.expiry) : null }),
+        el('td', { class: 'muted contract', text: contractText(item), title: item.expiry ? longDate(item.expiry) : null }),
         prices ? el('td', { class: 'price', text: formatMoney(item.market) }) : null,
         prices ? el('td', { class: 'price', text: formatMoney(item.model) }) : null,
         el('td', { class: `gap ${tone}` },
