@@ -1,7 +1,7 @@
 {
  "format": "signalshopper.profile/1",
  "symbol": "TSLA",
- "asOf": "2026-12-02T21:00:00Z",
+ "asOf": "2026-12-03T21:00:00Z",
  "levelLabel": "Price",
  "valueName": "dealer gamma",
  "valueFormat": "number",
@@ -11,129 +11,177 @@
  },
  "valueUnit": "$M",
  "method": "Each value is the dollars of the underlying, in millions, that dealers would buy or sell to stay hedged if the price moved 1% from that level. Calls are counted as held long by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement. Each contract's volatility is read off the out-of-the-money option at its strike. The market's expected move is what the nearest expiry's options price in for one session. The model's forecast is the engine's own: its volatility forecast for the next session, scaled from the session to the whole day, close to close.",
- "expectedMove": 15.11,
- "forecastMove": 14.4,
+ "expectedMove": 19.68,
+ "forecastMove": 13.75,
  "byExpiry": [
   {
    "date": "2026-12-04",
-   "value": 27.304
+   "value": 207.592
+  },
+  {
+   "date": "2026-12-07",
+   "value": 11.562
+  },
+  {
+   "date": "2026-12-09",
+   "value": 11.415
   },
   {
    "date": "2026-12-11",
-   "value": -27.219
+   "value": 56.197
+  },
+  {
+   "date": "2026-12-14",
+   "value": 0.558
+  },
+  {
+   "date": "2026-12-16",
+   "value": 0.175
   },
   {
    "date": "2026-12-18",
-   "value": -15.221
+   "value": 125.537
   },
   {
-   "date": "2026-12-25",
-   "value": -15.124
+   "date": "2026-12-24",
+   "value": 9.04
+  },
+  {
+   "date": "2026-12-31",
+   "value": 13.419
+  },
+  {
+   "date": "2027-01-08",
+   "value": 5.15
+  },
+  {
+   "date": "2027-01-15",
+   "value": 162.129
   }
  ],
  "markers": [
   {
-   "level": 355.3,
+   "level": 424.76,
    "label": "Last",
    "kind": "last"
+  },
+  {
+   "level": 378.78,
+   "label": "Zero GEX"
   }
  ],
  "points": [
   {
-   "level": 295,
-   "value": -18.443
-  },
-  {
-   "level": 300,
-   "value": -22.085
-  },
-  {
-   "level": 305,
-   "value": -26.02
-  },
-  {
-   "level": 310,
-   "value": -30.055
-  },
-  {
-   "level": 315,
-   "value": -33.871
-  },
-  {
-   "level": 320,
-   "value": -37.038
-  },
-  {
-   "level": 325,
-   "value": -39.092
-  },
-  {
-   "level": 330,
-   "value": -39.688
-  },
-  {
-   "level": 335,
-   "value": -38.76
-  },
-  {
    "level": 340,
-   "value": -36.626
+   "value": -177.581
   },
   {
-   "level": 345,
-   "value": -33.96
+   "level": 346,
+   "value": -170.33
   },
   {
-   "level": 350,
-   "value": -31.606
+   "level": 352,
+   "value": -158.687
   },
   {
-   "level": 355,
-   "value": -30.295
+   "level": 358,
+   "value": -141.1
   },
   {
-   "level": 360,
-   "value": -30.395
-  },
-  {
-   "level": 365,
-   "value": -31.794
+   "level": 364,
+   "value": -115.442
   },
   {
    "level": 370,
-   "value": -33.981
+   "value": -79.145
   },
   {
-   "level": 375,
-   "value": -36.266
+   "level": 376,
+   "value": -29.707
   },
   {
-   "level": 380,
-   "value": -38.018
+   "level": 382,
+   "value": 34.385
   },
   {
-   "level": 385,
-   "value": -38.838
+   "level": 388,
+   "value": 112.574
   },
   {
-   "level": 390,
-   "value": -38.6
-  },
-  {
-   "level": 395,
-   "value": -37.401
+   "level": 394,
+   "value": 201.501
   },
   {
    "level": 400,
-   "value": -35.46
+   "value": 295.138
   },
   {
-   "level": 405,
-   "value": -33.028
+   "level": 406,
+   "value": 386.18
   },
   {
-   "level": 410,
-   "value": -30.329
+   "level": 412,
+   "value": 468.424
+  },
+  {
+   "level": 418,
+   "value": 538.651
+  },
+  {
+   "level": 424,
+   "value": 596.347
+  },
+  {
+   "level": 430,
+   "value": 641.665
+  },
+  {
+   "level": 436,
+   "value": 674.2
+  },
+  {
+   "level": 442,
+   "value": 693.952
+  },
+  {
+   "level": 448,
+   "value": 702.761
+  },
+  {
+   "level": 454,
+   "value": 703.969
+  },
+  {
+   "level": 460,
+   "value": 700.622
+  },
+  {
+   "level": 466,
+   "value": 694.208
+  },
+  {
+   "level": 472,
+   "value": 684.905
+  },
+  {
+   "level": 478,
+   "value": 672.583
+  },
+  {
+   "level": 484,
+   "value": 657.498
+  },
+  {
+   "level": 490,
+   "value": 640.336
+  },
+  {
+   "level": 496,
+   "value": 621.937
+  },
+  {
+   "level": 502,
+   "value": 603.041
   }
  ]
 }
