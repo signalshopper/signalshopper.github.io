@@ -8,9 +8,12 @@
 // among them. Choosing one fires "ss-pick", so a page can show the same contract on its heat map.
 // The line above the chart reads the newest point, how often the model has been above the market, and the
 // widest gap. Pointing, tapping or the arrow keys read one point.
+// A feed that says whose price the model's is ("modelName") has its line named so under the chart, and one that
+// says how the price was worked out ("method") has that written under it: a provider whose heat map is of one
+// model and whose history is of another is read rightly that way.
 
 import {
-  loadContracts, findContract, contractPoints, contractSummary, contractDefault, contractIntraday,
+  loadContracts, findContract, contractPoints, contractSummary, contractDefault, contractIntraday, contractModelName,
   CONTRACT_TYPES, refreshDelay, shortDate, longDate, formatAsOf, formatGap, formatPercent,
 } from './feed.js';
 import { resolveSource } from './source.js';
@@ -48,6 +51,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; background: rgba(var(--_buy-rgb), 0.4); }
 .swatch.below { background: rgba(var(--_sell-rgb), 0.4); }
 .foot { margin-top: 8px; }
+.method { color: var(--_muted); font-size: 12px; margin: 8px 0 0; }
 @media (max-width: 640px) {
   :host { padding: 12px 12px; }
 }
@@ -72,6 +76,7 @@ export class SignalContracts extends HTMLElement {
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #foot = el('div', { class: 'foot' });
+  #method = el('p', { class: 'method' });
   #body = el('div');
   #feed = null;
   #providerName = '';
@@ -220,7 +225,9 @@ export class SignalContracts extends HTMLElement {
     }
     this.#points = contractPoints(feed, this.#contract);
     this.#intraday = contractIntraday(this.#points);
-    this.#body.replaceChildren(this.#picks, this.#read, this.#chart, this.#foot);
+    this.#method.hidden = !feed.method;
+    this.#method.textContent = feed.method ? `How the model's price is worked out: ${feed.method}` : '';
+    this.#body.replaceChildren(this.#picks, this.#read, this.#chart, this.#foot, this.#method);
     this.#draw();
   }
 
@@ -373,7 +380,7 @@ export class SignalContracts extends HTMLElement {
     const source = [this.#providerName, this.#feed.asOf ? `as of ${formatAsOf(this.#feed.asOf)}` : ''].filter(Boolean).join(' · ');
     this.#foot.replaceChildren(
       el('span', {}, el('span', { class: 'key' }), 'Market'),
-      el('span', {}, el('span', { class: 'key model' }), 'Model'),
+      el('span', {}, el('span', { class: 'key model' }), contractModelName(this.#feed)),
       el('span', {}, el('span', { class: 'swatch' }), 'Model above market'),
       el('span', {}, el('span', { class: 'swatch below' }), 'Model below market'),
       el('span', { class: 'grow' }),
@@ -388,7 +395,8 @@ export class SignalContracts extends HTMLElement {
     const each = this.#feed.contractSize ? ' a contract' : '';
     return `History of the ${this.#name(this.#contract)}: ${points.length} ${points.length === 1 ? 'point' : 'points'} from ${this.#when(points[0], true)} to ${this.#when(points[points.length - 1], true)}. `
       + (sum.latest ? `At the newest the market's price is ${price(sum.latest.market)} and the model's ${price(sum.latest.model)}, a gap of ${formatGap(sum.latest.money)}${each}. ` : '')
-      + (sum.both > 1 ? `The model was above the market at ${sum.above} of ${sum.both} points.` : '');
+      + (sum.both > 1 ? `The model was above the market at ${sum.above} of ${sum.both} points.` : '')
+      + (this.#feed.modelName ? ` The model's price is named ${contractModelName(this.#feed)}.` : '');
   }
 
   // Read one point, or go back to the summary (null).
