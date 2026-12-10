@@ -112,6 +112,8 @@ ${BASE_CSS}
 .tops td.age, .sheet td.age { color: var(--_muted); }
 .d-old, .tops td.old, .sheet td.old { color: var(--_text); font-weight: 600; }
 .key.box { width: 12px; height: 12px; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--_text); vertical-align: -2px; }
+.notice { margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid var(--_sell); border-radius: 4px; background: var(--_soft); color: var(--_text); font-size: 12.5px; line-height: 1.45; max-width: 90ch; }
+.notice[hidden] { display: none; }
 .foot { margin-top: 6px; }
 
 .tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 6px 28px; margin-top: 10px; }
@@ -269,6 +271,7 @@ export class SignalHeatmap extends HTMLElement {
   #opts = el('span', { class: 'opts' });
   #symbol = el('span', { class: 'sub' });
   #read = el('span', { class: 'read idle', 'aria-live': 'polite', text: prompt() });
+  #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the map
   #body = el('div', { class: 'body' });
   #tops = el('div', { class: 'tops' });
   #foot = el('div', { class: 'foot' });
@@ -308,6 +311,7 @@ export class SignalHeatmap extends HTMLElement {
         this.#read,
         this.#opts,
         this.#seg),
+      this.#notice,
       this.#body,
       this.#tops,
       this.#foot,
@@ -383,6 +387,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#opts.replaceChildren();
       this.#tops.replaceChildren();
       this.#foot.replaceChildren();
+      this.#notice.hidden = true;
       this.#show(null);
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
     }
@@ -477,6 +482,9 @@ export class SignalHeatmap extends HTMLElement {
 
   #render() {
     const feed = this.#feed;
+    // What the provider says a reader should know before acting on this grid. It is shown on the small card too.
+    this.#notice.textContent = feed.notice || '';
+    this.#notice.hidden = !feed.notice;
     const shown = this.#shown();
     const all = this.getAttribute('panel') === 'all';
     const compact = this.hasAttribute('compact');

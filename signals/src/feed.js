@@ -14,7 +14,7 @@ export const PROVIDERS_FORMAT = 'signalshopper.providers/1';
 export const MANIFEST_FORMAT = 'signalshopper.provider/1';
 export const MIN_REFRESH_SECONDS = 5;
 
-const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6, notes: 200, noteText: 4000, noteLabel: 40, mentions: 20, contracts: 1000 };
+const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6, notes: 200, noteText: 4000, noteLabel: 40, mentions: 20, contracts: 1000, notice: 600, facts: 12, factsTitle: 80 };
 /** The most notes one notes feed may hold. */
 export const NOTES_MAX = LIMITS.notes;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -161,6 +161,8 @@ export function validateGrid(feed) {
   checkValueFields(feed, errors);
   if (feed.last !== undefined && !(isNum(feed.last) && feed.last > 0)) errors.push('"last" must be a number above zero.');
   if (feed.contractSize !== undefined && !(isNum(feed.contractSize) && feed.contractSize > 0)) errors.push('"contractSize" must be a number above zero, such as 100.');
+  if (feed.notice !== undefined && !isStr(feed.notice)) errors.push('"notice" must be text: a sentence or two a reader should know before acting on this grid. Leave it out when there is nothing to say.');
+  else if (isStr(feed.notice) && feed.notice.length > LIMITS.notice) errors.push(`"notice" is longer than ${LIMITS.notice} characters.`);
   const cols = feed.columns;
   if (!Array.isArray(cols) || cols.length === 0 || !cols.every(isStr)) return [...errors, '"columns" must be a non-empty list of text labels.'];
   if (cols.length > LIMITS.columns) errors.push(`"columns" has more than ${LIMITS.columns} entries.`);
@@ -759,6 +761,27 @@ export function tradeNotes(trades) {
  * Health is how well a provider's model is holding up on one symbol: a few measures over time (its pricing
  * error, say), each with the range the provider calls healthy.
  */
+// A health feed's "facts": single readings as of the feed's own moment, which are not measures over time.
+// How one night's fit went, say. They have a title, and each a label and a number, as a measure's reading has.
+function checkFacts(facts, errors) {
+  if (facts === undefined) return;
+  if (!isObj(facts)) return errors.push('"facts" must be an object with a "title" and a list of "items". Leave it out when there are none.');
+  if (!isStr(facts.title)) errors.push('facts.title is missing: what to call these readings on the page.');
+  else if (facts.title.length > LIMITS.factsTitle) errors.push(`facts.title is longer than ${LIMITS.factsTitle} characters.`);
+  if (facts.meaning !== undefined && !isStr(facts.meaning)) errors.push('facts.meaning must be text.');
+  if (!Array.isArray(facts.items) || facts.items.length === 0) return errors.push('facts.items must be a non-empty list.');
+  if (facts.items.length > LIMITS.facts) errors.push(`facts.items has more than ${LIMITS.facts} entries.`);
+  facts.items.slice(0, LIMITS.facts).forEach((fact, i) => {
+    const at = `facts.items[${i}]`;
+    if (!isObj(fact)) return errors.push(`${at} is not an object.`);
+    if (!isStr(fact.label)) errors.push(`${at}.label is missing.`);
+    if (!isNum(fact.value)) errors.push(`${at}.value must be a number.`);
+    if (fact.meaning !== undefined && !isStr(fact.meaning)) errors.push(`${at}.meaning must be text.`);
+    if (fact.valueFormat !== undefined && !VALUE_FORMATS.includes(fact.valueFormat)) errors.push(`${at}.valueFormat must be "percent" or "number".`);
+    if (fact.valueUnit !== undefined && !isStr(fact.valueUnit)) errors.push(`${at}.valueUnit must be text.`);
+  });
+}
+
 export function validateHealth(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
@@ -768,6 +791,9 @@ export function validateHealth(feed) {
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
     errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
   }
+  if (feed.notice !== undefined && !isStr(feed.notice)) errors.push('"notice" must be text: a sentence or two a reader should know before trusting these measures. Leave it out when there is nothing to say.');
+  else if (isStr(feed.notice) && feed.notice.length > LIMITS.notice) errors.push(`"notice" is longer than ${LIMITS.notice} characters.`);
+  checkFacts(feed.facts, errors);
   if (!Array.isArray(feed.measures) || feed.measures.length === 0) return [...errors, '"measures" must be a non-empty list.'];
   if (feed.measures.length > LIMITS.measures) errors.push(`"measures" has more than ${LIMITS.measures} entries.`);
   const keys = new Set();

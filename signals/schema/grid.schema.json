@@ -82,6 +82,12 @@
    "exclusiveMinimum": 0,
    "description": "How many units of the symbol one contract covers: 100 for a listed US equity option. With market and model it lets the heat map give each gap in dollars a contract."
   },
+  "notice": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 600,
+   "description": "A sentence or two a reader should know before acting on this grid, such as that tonight's figures are of an older day or that expiries are missing. The heat map shows it over the map. Leave it out when there is nothing to say."
+  },
   "columns": {
    "type": "array",
    "minItems": 1,
