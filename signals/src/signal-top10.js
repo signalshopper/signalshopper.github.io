@@ -15,8 +15,11 @@
 // A list's table is kept inside the list at any width. When its lines are too long for the room, the heading of the
 // values wraps first, by as much as is wanted and at most down to the width of the bars, and after that each
 // contract's note wraps under its contract.
+// A note that every entry of a list carries, word for word, is said once, in a line of its own under the list's
+// name, and left off the rows: the engine's "rho sat on its floor in tonight's fit" was the same words on twenty
+// rows. A list where an entry has no note, or another one, keeps each note on its row.
 
-import { loadRanked, itemEdge, itemAge, rankedLargest, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
+import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
@@ -26,6 +29,8 @@ ${BASE_CSS}
 .list { min-width: 0; overflow-x: auto; container: list / inline-size; }
 .list h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
 .list h3 small { font-weight: 400; font-size: 12px; color: var(--_muted); }
+/* The note every entry of the list carries, said once. It is a paragraph, so it wraps in the room the list has. */
+.list .shared { margin: 0 0 3px; font-size: 12px; color: var(--_muted); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
 th { font-weight: 400; font-size: 12px; color: var(--_muted); text-align: right; padding: 2px 6px; border-bottom: 1px solid var(--_line); white-space: nowrap; }
 td { text-align: right; padding: 2px 6px; border-bottom: 1px solid var(--_line); white-space: nowrap; line-height: 17px; }
@@ -91,14 +96,14 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const hasContract = (item) => item.strike !== undefined || Boolean(item.type) || Boolean(item.expiry);
 const hasPrices = (item) => item.market !== undefined && item.model !== undefined;
 
-// "155 put · Jan 6", followed by the item's note when it has one.
-function contractText(item) {
+// "155 put · Jan 6", followed by the item's note when it has one and the list has not said it for every entry.
+function contractText(item, noteSaid = false) {
   const parts = [];
   if (item.strike !== undefined) parts.push(String(item.strike));
   if (item.type) parts.push(item.type);
   let text = parts.join(' ');
   if (item.expiry) text += `${text ? ' · ' : ''}${shortDate(item.expiry)}`;
-  if (item.note) text += `${text ? ' · ' : ''}${item.note}`;
+  if (item.note && !noteSaid) text += `${text ? ' · ' : ''}${item.note}`;
   return text ? capital(text) : '–';
 }
 
@@ -260,7 +265,11 @@ export class SignalTop10 extends HTMLElement {
       if (error) return el('div', { class: 'list' }, heading, errorBlock(error));
       const items = feed.items.slice(0, this.limit);
       if (!items.length) return el('div', { class: 'list' }, heading, el('div', { class: 'state', text: `Nothing under ${label.toLowerCase()} right now.` }));
-      return el('div', { class: 'list' }, heading, this.#table(items, side, feed, label, largest));
+      // The note every entry on show carries is said here, once, and the rows leave it out.
+      const shared = sharedNote(items);
+      return el('div', { class: 'list' }, heading,
+        shared ? el('p', { class: 'shared', text: `Every entry: ${shared}` }) : null,
+        this.#table(items, side, feed, label, largest, shared !== null));
     });
     this.#body.replaceChildren(el('div', { class: 'lists' }, ...lists));
     // The switch carries the feeds' own names for the two sides once they are known.
@@ -297,7 +306,7 @@ export class SignalTop10 extends HTMLElement {
     requestAnimationFrame(() => this.#fit());
   }
 
-  #table(items, side, feed, label, largest) {
+  #table(items, side, feed, label, largest, noteSaid = false) {
     const prices = !this.hasAttribute('compact') && items.some(hasPrices);
     // Entries that say when they were calculated get a column for how old each is.
     const aged = !this.hasAttribute('compact') && items.some((item) => itemAge(item, feed) !== null);
@@ -312,7 +321,7 @@ export class SignalTop10 extends HTMLElement {
       const age = aged ? itemAge(item, feed) : null;
       const row = el('tr', {},
         el('td', {}, el('span', { class: 'rank', text: String(index + 1) }), el('span', { class: 'sym', text: item.symbol })),
-        el('td', { class: 'muted contract', text: contractText(item), title: item.expiry ? longDate(item.expiry) : null }),
+        el('td', { class: 'muted contract', text: contractText(item, noteSaid), title: item.expiry ? longDate(item.expiry) : null }),
         prices ? el('td', { class: 'price', text: formatMoney(item.market) }) : null,
         prices ? el('td', { class: 'price', text: formatMoney(item.model) }) : null,
         el('td', { class: `gap ${tone}` },

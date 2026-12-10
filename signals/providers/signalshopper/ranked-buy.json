@@ -1,89 +1,89 @@
 {
  "format": "signalshopper.ranked/1",
  "side": "buy",
- "asOf": "2026-12-03T21:00:00Z",
+ "asOf": "2026-12-08T21:00:00Z",
  "meaning": "the model, priced on the engine's volatility forecast, is above the market",
  "valueName": "gap to the forecast's price",
  "items": [
   {
    "symbol": "AAPL",
    "type": "call",
-   "expiry": "2026-12-16",
-   "strike": 372.5,
-   "market": 0.155,
-   "model": 0.5272
+   "expiry": "2026-12-24",
+   "strike": 385,
+   "market": 0.095,
+   "model": 0.5061
   },
   {
    "symbol": "AAPL",
    "type": "call",
-   "expiry": "2026-12-09",
-   "strike": 365,
-   "market": 0.1,
-   "model": 0.3362
+   "expiry": "2026-12-16",
+   "strike": 377.5,
+   "market": 0.045,
+   "model": 0.2382
+  },
+  {
+   "symbol": "AAPL",
+   "type": "call",
+   "expiry": "2026-12-21",
+   "strike": 382.5,
+   "market": 0.08,
+   "model": 0.3357
   },
   {
    "symbol": "AAPL",
    "type": "call",
    "expiry": "2026-12-11",
-   "strike": 367.5,
-   "market": 0.15,
-   "model": 0.4985
+   "strike": 372.5,
+   "market": 0.03,
+   "model": 0.1192
   },
   {
    "symbol": "AAPL",
    "type": "call",
-   "expiry": "2026-12-07",
-   "strike": 360,
-   "market": 0.07,
-   "model": 0.2213
+   "expiry": "2026-12-18",
+   "strike": 385,
+   "market": 0.04,
+   "model": 0.1577
+  },
+  {
+   "symbol": "AAPL",
+   "type": "call",
+   "expiry": "2027-01-08",
+   "strike": 390,
+   "market": 0.33,
+   "model": 1.2288
   },
   {
    "symbol": "AAPL",
    "type": "call",
    "expiry": "2026-12-14",
    "strike": 372.5,
-   "market": 0.095,
-   "model": 0.2845
-  },
-  {
-   "symbol": "AAPL",
-   "type": "call",
-   "expiry": "2026-12-04",
-   "strike": 355,
-   "market": 0.095,
-   "model": 0.2796
-  },
-  {
-   "symbol": "AAPL",
-   "type": "call",
-   "expiry": "2026-12-24",
-   "strike": 380,
-   "market": 0.25,
-   "model": 0.6769
-  },
-  {
-   "symbol": "AAPL",
-   "type": "call",
-   "expiry": "2026-12-18",
-   "strike": 380,
-   "market": 0.105,
-   "model": 0.2825
+   "market": 0.065,
+   "model": 0.2289
   },
   {
    "symbol": "AAPL",
    "type": "call",
    "expiry": "2026-12-31",
-   "strike": 380,
-   "market": 0.44,
-   "model": 1.1745
+   "strike": 385,
+   "market": 0.31,
+   "model": 1.0539
   },
   {
-   "symbol": "SPY",
+   "symbol": "AAPL",
    "type": "call",
-   "expiry": "2026-12-08",
-   "strike": 758,
-   "market": 0.065,
-   "model": 0.1359
+   "expiry": "2026-12-09",
+   "strike": 365,
+   "market": 0.015,
+   "model": 0.0494
+  },
+  {
+   "symbol": "AAPL",
+   "type": "call",
+   "expiry": "2026-12-23",
+   "strike": 380,
+   "market": 0.365,
+   "model": 0.7275
   }
  ]
 }
