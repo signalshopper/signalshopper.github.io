@@ -29,6 +29,72 @@
    "minimum": 5,
    "description": "How often the feed changes, in seconds. The page reads it again after this long while it is on screen."
   },
+  "notice": {
+   "type": "string",
+   "minLength": 1,
+   "maxLength": 600,
+   "description": "A sentence or two a reader should know before trusting these measures, such as that tonight's fit failed. The health view shows it over the charts. Leave it out when there is nothing to say."
+  },
+  "facts": {
+   "type": "object",
+   "description": "Single readings as of the feed's own moment, which are not measures over time: how one night's fit went, say. The health view lists them under the charts.",
+   "required": [
+    "title",
+    "items"
+   ],
+   "properties": {
+    "title": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80,
+     "description": "What to call these readings on the page: \"Tonight's fit to the market\"."
+    },
+    "meaning": {
+     "type": "string",
+     "minLength": 1,
+     "description": "A sentence on what they are readings of, shown under the title."
+    },
+    "items": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 12,
+     "items": {
+      "type": "object",
+      "required": [
+       "label",
+       "value"
+      ],
+      "properties": {
+       "label": {
+        "type": "string",
+        "minLength": 1,
+        "description": "What to call the reading on the page."
+       },
+       "value": {
+        "type": "number"
+       },
+       "meaning": {
+        "type": "string",
+        "minLength": 1,
+        "description": "A sentence on what it is, shown under the label."
+       },
+       "valueFormat": {
+        "enum": [
+         "percent",
+         "number"
+        ],
+        "description": "As for a measure."
+       },
+       "valueUnit": {
+        "type": "string",
+        "minLength": 1,
+        "description": "A unit to print after a plain number."
+       }
+      }
+     }
+    }
+   }
+  },
   "measures": {
    "type": "array",
    "minItems": 1,

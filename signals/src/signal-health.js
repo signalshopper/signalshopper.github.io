@@ -2,8 +2,10 @@
 // Draws a provider's health feed: how well its model is holding up on one symbol. Each measure (the model's
 // pricing error, say) gets its own small chart over time, with the range the provider calls healthy shaded
 // and the line turning red where it leaves that range. The charts share one time axis, so pointing at a
-// day reads every measure on that day.
-//   compact   a small version for a card: no frame, no title, shorter charts, no table
+// day reads every measure on that day. A feed can also carry single readings of its own moment ("facts": how
+// tonight's fit went, say), listed under the charts, and a notice, a sentence a reader should know before
+// trusting the measures, shown over them.
+//   compact   a small version for a card: no frame, no title, shorter charts, no table and no facts
 
 import { loadHealth, measureHealthy, measureLatest, healthNow, formatMeasure, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource } from './source.js';
@@ -53,12 +55,21 @@ td.sell { color: var(--_sell); }
 .swatch.out { border-top-color: var(--_sell); }
 .swatch.dash { border-top: 1px dashed var(--_muted); }
 .foot { margin-top: 8px; }
+.notice { margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid var(--_sell); border-radius: 4px; background: var(--_soft); color: var(--_text); font-size: 12.5px; line-height: 1.45; max-width: 90ch; }
+.notice[hidden], .facts[hidden] { display: none; }
+.facts { margin-top: 14px; overflow-x: auto; }
+.facts h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.facts table { margin-top: 4px; }
+.facts tbody th { font-weight: 500; }
+.facts .about { display: block; color: var(--_muted); font-size: 12px; font-weight: 400; max-width: 78ch; }
+.facts td { vertical-align: top; font-weight: 600; }
 @media (max-width: 640px) {
   :host(:not([compact])) { padding: 12px 12px; }
   th, td { padding-left: 10px; }
 }
 :host([compact]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
-:host([compact]) .head, :host([compact]) .tablewrap, :host([compact]) .foot, :host([compact]) .meaning, :host([compact]) .chip { display: none; }
+:host([compact]) .head, :host([compact]) .tablewrap, :host([compact]) .foot, :host([compact]) .meaning, :host([compact]) .chip, :host([compact]) .facts { display: none; }
+:host([compact]) .notice { font-size: 12px; padding: 6px 8px; margin-bottom: 6px; }
 :host([compact]) .read { font-size: 12px; line-height: 1.4; min-height: 34px; margin-bottom: 2px; }
 :host([compact]) .name, :host([compact]) .name h3 { font-size: 12px; }
 :host([compact]) .name .why { font-size: 11px; }
@@ -86,6 +97,8 @@ export class SignalHealth extends HTMLElement {
   #title = el('h2', { class: 'title', text: 'Symbol health' });
   #note = el('span', { class: 'sub' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
+  #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the charts
+  #facts = el('section', { class: 'facts', hidden: '' }); // single readings of the feed's own moment, under the charts
   #charts = el('div', { class: 'charts', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
   #foot = el('div', { class: 'foot' });
@@ -179,7 +192,7 @@ export class SignalHealth extends HTMLElement {
       this.#feed = feed;
       this.#dates = [...new Set(feed.measures.flatMap((measure) => measure.points.map((point) => point.date)))].sort();
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#read, this.#charts, this.#table, this.#foot);
+      this.#body.replaceChildren(this.#notice, this.#read, this.#charts, this.#facts, this.#table, this.#foot);
       this.#draw();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'health', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
@@ -295,6 +308,10 @@ export class SignalHealth extends HTMLElement {
     this.#picked = null;
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
+    // What the provider says a reader should know before trusting these measures. It is shown on the small card too.
+    this.#notice.textContent = feed.notice || '';
+    this.#notice.hidden = !feed.notice;
+    this.#fillFacts();
     this.#fillTable();
 
     const ranged = feed.measures.some((measure) => rangeText(measure));
@@ -306,7 +323,21 @@ export class SignalHealth extends HTMLElement {
     this.#foot.hidden = compact || !ranged;
   }
 
-  // Under the charts: each measure's newest reading, its healthy range, and how often it has been inside it.
+  // Under the charts: the feed's single readings of its own moment, each with its value and what it is. They are
+  // not judged and have no chart: a reading with a healthy range, or a past, is a measure.
+  #fillFacts() {
+    const facts = this.#feed.facts;
+    this.#facts.hidden = !facts;
+    if (!facts) return this.#facts.replaceChildren();
+    const rows = facts.items.map((fact) => el('tr', {},
+      el('th', { scope: 'row' }, fact.label, fact.meaning ? el('span', { class: 'about', text: fact.meaning }) : null),
+      el('td', { text: valueText(fact, fact.value) })));
+    this.#facts.setAttribute('aria-label', facts.title);
+    this.#facts.replaceChildren(el('h3', { text: facts.title }),
+      el('table', {}, facts.meaning ? el('caption', { text: facts.meaning }) : null, el('tbody', {}, ...rows)));
+  }
+
+  // Under the facts: each measure's newest reading, its healthy range, and how often it has been inside it.
   #fillTable() {
     const feed = this.#feed;
     const rows = feed.measures.map((measure) => {
