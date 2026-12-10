@@ -73,6 +73,19 @@ export function rankedLargest(feeds, limit = 10) {
 }
 
 /**
+ * The note every entry of a ranked list carries, when each carries the same one, word for word: the list then says
+ * it once, in a line of its own, and not on every row. Null when an entry has no note or another one, so such a
+ * list keeps each note on its row, and null for a list of one entry, where nothing is said twice. Hand it the
+ * entries on show, not the whole feed.
+ */
+export function sharedNote(items) {
+  if (!Array.isArray(items) || items.length < 2) return null;
+  const note = items[0]?.note;
+  if (!isStr(note)) return null;
+  return items.every((item) => item?.note === note) ? note : null;
+}
+
+/**
  * How much of its bar a value fills when the largest value on show fills it: a share from 0 to 1.
  * A value that is not zero keeps at least 3%, so the smallest entry still shows which list it is in.
  */

@@ -1,7 +1,7 @@
 {
  "format": "signalshopper.trades/1",
  "symbol": "AAPL",
- "asOf": "2026-12-03T21:00:00Z",
+ "asOf": "2026-12-08T21:00:00Z",
  "method": "For each weekly expiry, two weeks out: the call and the put where the model's price, worked out on the engine's volatility forecast, sat furthest from the market's, at least 20% apart, held until the day before expiry. Mid prices, no costs.",
  "trades": [
   {
@@ -212,6 +212,28 @@
    "exit": 0.13,
    "modelEntry": 2.2809,
    "modelExit": 0.0038
+  },
+  {
+   "contract": "AAPL 2026-12-04 330 C",
+   "type": "call",
+   "side": "sell",
+   "entered": "2026-11-20",
+   "exited": "2026-12-03",
+   "entry": 18.075,
+   "exit": 16.275,
+   "modelEntry": 14.4557,
+   "modelExit": 16.8656
+  },
+  {
+   "contract": "AAPL 2026-12-04 330 P",
+   "type": "put",
+   "side": "sell",
+   "entered": "2026-11-20",
+   "exited": "2026-12-03",
+   "entry": 4.5,
+   "exit": 0.035,
+   "modelEntry": 1.8245,
+   "modelExit": 0.0064
   }
  ]
 }

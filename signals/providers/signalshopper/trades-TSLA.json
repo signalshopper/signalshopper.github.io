@@ -1,7 +1,7 @@
 {
  "format": "signalshopper.trades/1",
  "symbol": "TSLA",
- "asOf": "2026-12-03T21:00:00Z",
+ "asOf": "2026-12-08T21:00:00Z",
  "method": "For each weekly expiry, two weeks out: the call and the put where the model's price, worked out on the engine's volatility forecast, sat furthest from the market's, at least 20% apart, held until the day before expiry. Mid prices, no costs.",
  "trades": [
   {
@@ -91,6 +91,17 @@
    "exit": 0.4,
    "modelEntry": 5.6502,
    "modelExit": 0.0222
+  },
+  {
+   "contract": "TSLA 2026-12-04 382.5 C",
+   "type": "call",
+   "side": "sell",
+   "entered": "2026-11-20",
+   "exited": "2026-12-03",
+   "entry": 4.675,
+   "exit": 42.475,
+   "modelEntry": 1.6358,
+   "modelExit": 42.2849
   }
  ]
 }
