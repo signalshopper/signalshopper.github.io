@@ -441,13 +441,14 @@
       <tr><td><code>trades[].return</code></td><td>this, or the prices</td><td>The return as a fraction: <code>0.45</code> is 45%. Give it when the prices alone do not tell the story (costs, a spread, a stock position). It is used as given when present.</td></tr>
       <tr><td><code>trades[].contract</code></td><td>no</td><td>What was traded, as the reader should see it.</td></tr>
       <tr><td><code>trades[].type</code></td><td>no</td><td>The kind of trade, such as <code>call</code> or <code>put</code>. The totals under the chart are split by it.</td></tr>
+      <tr><td><code>trades[].note</code></td><td>no</td><td>A few words on that one trade, for example <code>rho out of bounds at close: the chain gave -1.037, priced at -0.98</code>. Shown beside the trade: on a line of its own under it in the list of trades, at the end of its reading over the chart, and in a Note column of the CSV file. When every trade carries the same note, word for word, the list says it once ("Every trade: …") and leaves it off its rows.</td></tr>
       <tr><td><code>trades[].modelEntry</code>, <code>modelExit</code></td><td>no</td><td>Your own price for the contract at each end, shown in the list of trades.</td></tr>
       <tr><td><code>trades[].underlyingEntry</code>, <code>underlyingExit</code></td><td>no</td><td>The price of the symbol itself at each end.</td></tr>
       <tr><td><code>method</code></td><td>no</td><td>How the trades were chosen, in a sentence or two. Shown under the chart. Say here whether the trades were really made or worked out afterwards.</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
     </tbody>
   </table></div>
-  <p>Pointing at the chart reads one trade as a sentence, with its return and the total after it. Under the chart are the totals by <code>type</code> and by side, and the whole list, which a visitor can download as a CSV file. The sample <a href="../providers/demo-normalized-profit/trades-SPY.json">trades</a> file is a complete one.</p>
+  <p>Pointing at the chart reads one trade as a sentence, with its return, the total after it and its <code>note</code> when it has one. Under the chart are the totals by <code>type</code> and by side, and the whole list, each trade's note under it, which a visitor can download as a CSV file. The list's name says how many trades carry a note. The sample <a href="../providers/demo-normalized-profit/trades-SPY.json">trades</a> file is a complete one.</p>
 </section>
 
 <section id="health">
@@ -601,11 +602,13 @@
       <tr><td><code>points[].time</code></td><td>yes</td><td>When the two prices were taken: a date (<code>"2026-12-03"</code>) for one point a day, or a date and time with a zone for points within a day.</td></tr>
       <tr><td><code>points[].market</code><br><code>points[].model</code></td><td>one of</td><td>The market's price and your price at that time, each a number, zero or more, or <code>null</code>. A point gives at least one of the two. The gap is worked out only where it gives both.</td></tr>
       <tr><td><code>contractSize</code></td><td>no</td><td>How many units of the symbol one contract covers: <code>100</code> for a listed US equity option. With it the gap in money reads "a contract", as on the heat map.</td></tr>
+      <tr><td><code>modelName</code></td><td>no</td><td>Whose price yours is, in a few words, such as <code>"Acme model on its forecast"</code>. Your line takes this name under the chart. Without it the line is named "Model".</td></tr>
+      <tr><td><code>method</code></td><td>no</td><td>How your price was worked out. Shown under the chart, after "How the model's price is worked out:".</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
     </tbody>
   </table></div>
   <p>The line over the chart names the contract, reads its newest point, and says on how many points your price was above the market's, on how many below, and where the gap in money was widest. Where you send more than one contract, three pickers choose among them (calls or puts, the expiry, the strike), and the view opens on the contract whose newest gap is the largest.</p>
-  <p>Make the newest point of each contract the same two prices as its cell of your <a href="#grid">grid</a>, so the history and the heat map agree. On the Live Signals page, choosing a cell of the heat map opens that contract's history. The sample <a href="../providers/demo-made-up/contracts-QQQ.json">contracts</a> file is a complete one, with invented numbers.</p>
+  <p>Make the newest point of each contract the same two prices as its cell of your <a href="#grid">grid</a>, so the history and the heat map agree. On the Live Signals page, choosing a cell of the heat map opens that contract's history. If your heat map is of one model and your history of another, so that the two cannot agree, say so with <code>modelName</code> and <code>method</code>. The sample <a href="../providers/demo-made-up/contracts-QQQ.json">contracts</a> file is a complete one, with invented numbers.</p>
 </section>
 
 <section id="values">

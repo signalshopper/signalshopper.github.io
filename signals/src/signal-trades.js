@@ -3,10 +3,15 @@
 // Each trade's return is its profit divided by what it cost to enter, and the chart is those returns
 // added up as the trades close (the "normalized profit" of the old THF view), green while the total is
 // above zero and red while it is below. Under it: the totals by kind of trade and by side, and every trade.
+// A trade can carry a note, a few words of the provider's on that one trade: the engine's "rho out of bounds at
+// close: the chain gave -1.037, priced at -0.98". It is written where the trade is read: on a line of its own under
+// the trade in the list of every trade, at the end of the trade's reading over the chart, and in the CSV file. The
+// list's name says how many trades carry one. A note every trade carries, word for word, is said once over the list
+// and left off its rows, as the top 10 does. A feed where no trade has a note is drawn as it was before the view drew notes.
 //   by="month"   open on the month-by-month bars and not on the running total
 //   compact      a small version for a card: no frame, no title, a shorter chart, no tables
 
-import { loadTrades, tradeReturn, tradesRunning, tradesByMonth, tradesSummary, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { loadTrades, tradeReturn, tradesRunning, tradesByMonth, tradesSummary, tradeNotes, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, csvCell } from './chart.js';
@@ -50,6 +55,14 @@ summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 .every { max-height: 420px; overflow: auto; margin-top: 6px; padding-right: 14px; }
 .every th, .every td { padding-left: 12px; }
 .every thead th { position: sticky; top: 0; background: var(--_bg); }
+/* A trade's note, on a line of its own under its trade. On a phone the list is wider than its frame and scrolls
+   sideways inside it, so the note is held at the frame's left edge and wraps in the frame's own width: it is read
+   whole wherever the list has been scrolled to. Only a list that has notes is measured for it. */
+.every.noted { container-type: inline-size; }
+.every tr.note td { border-top: 0; padding: 0 0 5px 12px; text-align: left; white-space: normal; color: var(--_muted); font-size: 12px; }
+.every tr.note span { display: block; position: sticky; left: 12px; width: fit-content; max-width: calc(100cqi - 12px); }
+/* The note every trade carries, said once over the list. It is a paragraph, so it wraps in the room the view has. */
+.shared { margin: 6px 0 0; font-size: 12px; color: var(--_muted); }
 .tools { margin-top: 8px; }
 .tools button {
   font: inherit; font-size: 13px; color: var(--_text); background: transparent;
@@ -202,7 +215,9 @@ export class SignalTrades extends HTMLElement {
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       this.#modes.hidden = false;
       const wasOpen = this.#every.open;
-      this.#every.replaceChildren(el('summary', { text: `Every trade (${feed.trades.length.toLocaleString('en-US')})` }));
+      // The list is shut until it is asked for, so its name says when there are notes to read in it.
+      const noted = tradeNotes(feed.trades).count;
+      this.#every.replaceChildren(el('summary', { text: `Every trade (${feed.trades.length.toLocaleString('en-US')})${noted ? ` · ${noted.toLocaleString('en-US')} with a note` : ''}` }));
       this.#body.replaceChildren(this.#read, this.#chart, this.#table, this.#every, this.#foot);
       this.#draw();
       this.#fillSummary();
@@ -359,27 +374,34 @@ export class SignalTrades extends HTMLElement {
       has('exit') ? ['Closing price', (trade) => trade.exit] : null,
       has('modelExit') ? ['Model at close', (trade) => trade.modelExit] : null,
     ].filter(Boolean);
+    // A note every trade carries is said once, over the list. Any other note has a line under its own trade.
+    const notes = tradeNotes(feed.trades);
+    const said = notes.shared !== null;
     const rows = feed.trades.map((trade, i) => {
       const gain = this.#returns[i];
-      return el('tr', {},
+      const row = el('tr', {},
         ...columns.map(([, value, kind]) => {
           const got = value(trade);
           return el('td', { class: kind, text: typeof got === 'number' ? priceText(got) : got ?? '–' });
         }),
         el('td', { class: tone(gain), text: gainText(gain) }));
-    }).reverse();
+      return trade.note && !said ? [row, el('tr', { class: 'note' }, el('td', { colspan: String(columns.length + 1) }, el('span', { text: trade.note })))] : [row];
+    }).reverse().flat();
     const head = [...columns.map(([label, , kind]) => el('th', { scope: 'col', class: kind === 'text' ? 'text' : undefined, text: label })), el('th', { scope: 'col', text: 'Return' })];
     const save = el('button', { type: 'button', text: 'Download as CSV' });
     save.addEventListener('click', () => {
-      const lines = [[...columns.map(([label]) => label), 'Return'].map(csvCell).join(',')];
-      feed.trades.forEach((trade, i) => lines.push([...columns.map(([, value]) => csvCell(value(trade))), this.#returns[i].toFixed(4)].join(',')));
+      // The file has a Note column when a trade has a note, and each trade's own note in it, said once or not.
+      const noted = notes.count > 0;
+      const lines = [[...columns.map(([label]) => label), 'Return', ...(noted ? ['Note'] : [])].map(csvCell).join(',')];
+      feed.trades.forEach((trade, i) => lines.push([...columns.map(([, value]) => csvCell(value(trade))), this.#returns[i].toFixed(4), ...(noted ? [csvCell(trade.note)] : [])].join(',')));
       const link = el('a', { href: URL.createObjectURL(new Blob([`${lines.join('\n')}\n`], { type: 'text/csv' })), download: `${feed.symbol} trades.csv` });
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     });
-    this.#every.replaceChildren(this.#every.firstElementChild,
-      el('div', { class: 'every' }, el('table', {}, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))),
-      el('div', { class: 'tools' }, save));
+    this.#every.replaceChildren(...[this.#every.firstElementChild,
+      said ? el('p', { class: 'shared', text: `Every trade: ${notes.shared}` }) : null,
+      el('div', { class: notes.count && !said ? 'every noted' : 'every' }, el('table', {}, el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows))),
+      el('div', { class: 'tools' }, save)].filter(Boolean));
   }
 
   // The chart in words, for a screen reader.
@@ -425,9 +447,15 @@ export class SignalTrades extends HTMLElement {
     const what = trade.contract || this.#feed.symbol;
     const prices = trade.entry !== undefined
       ? ` at ${priceText(trade.entry)} on ${shortDate(trade.entered)}, closed at ${priceText(trade.exit)}` : `, held from ${shortDate(trade.entered)}`;
-    this.#read.replaceChildren(`${shortDate(trade.exited)}: ${trade.side === 'buy' ? 'bought' : 'sold'} ${what}${prices} · `,
+    // The trade's note ends its reading. The card has no room for it: there the reading stays as short as it was.
+    const note = trade.note && !this.hasAttribute('compact') ? trade.note : '';
+    this.#read.replaceChildren(...[`${shortDate(trade.exited)}: ${trade.side === 'buy' ? 'bought' : 'sold'} ${what}${prices} · `,
       el('b', { class: tone(gain), text: gainText(gain) }), el('span', { class: 'why', text: ' · total ' }),
-      el('b', { class: tone(this.#running[index]), text: sumText(this.#running[index]) }));
+      el('b', { class: tone(this.#running[index]), text: sumText(this.#running[index]) }),
+      note ? el('span', { class: 'why', text: ` · ${note}` }) : null].filter(Boolean));
+    // A reading with a note can take a line more. The room it took is kept while the chart is pointed at, so the
+    // chart does not move up and down under the pointer between a trade with a note and one without.
+    if (note) this.#read.style.minHeight = `${Math.max(parseFloat(this.#read.style.minHeight) || 0, this.#read.offsetHeight)}px`;
   }
 
   #point(event) {

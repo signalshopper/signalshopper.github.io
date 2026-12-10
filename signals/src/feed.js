@@ -747,6 +747,15 @@ export function tradesSummary(trades) {
 }
 
 /**
+ * What a record's trades say in their notes: how many trades carry one, and the note every trade carries when each
+ * carries the same one, word for word (`sharedNote`). The list of trades says that one once, over its rows, and
+ * writes any other note under its own trade. A record where no trade has a note gives { count: 0, shared: null }.
+ */
+export function tradeNotes(trades) {
+  return { count: trades.filter((trade) => isStr(trade?.note)).length, shared: sharedNote(trades) };
+}
+
+/**
  * Health is how well a provider's model is holding up on one symbol: a few measures over time (its pricing
  * error, say), each with the range the provider calls healthy.
  */
@@ -1110,6 +1119,9 @@ export const CONTRACT_TYPES = ['call', 'put'];
  * Contracts are the history of option contracts on one symbol: for each contract (a call or a put, a strike
  * and an expiry) the market's price and the model's price at a run of moments, oldest first. The page draws
  * one contract at a time, the two prices over time, and says how the gap between them has moved.
+ *
+ * A provider can say whose price the model's is: "modelName" names its line, and "method" says how the price
+ * was worked out. A provider whose heat map is of one model and whose history is of another says so with them.
  */
 export function validateContracts(feed) {
   const errors = [];
@@ -1121,6 +1133,8 @@ export function validateContracts(feed) {
     errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
   }
   if (feed.contractSize !== undefined && !(isNum(feed.contractSize) && feed.contractSize > 0)) errors.push('"contractSize" must be a number above zero, such as 100.');
+  if (feed.modelName !== undefined && !isStr(feed.modelName)) errors.push('"modelName" must be text.');
+  if (feed.method !== undefined && !isStr(feed.method)) errors.push('"method" must be text.');
   const contracts = feed.contracts;
   if (!Array.isArray(contracts) || contracts.length === 0) return [...errors, '"contracts" must be a non-empty list.'];
   if (contracts.length > LIMITS.contracts) errors.push(`"contracts" has more than ${LIMITS.contracts} entries.`);
@@ -1151,6 +1165,11 @@ export function validateContracts(feed) {
     });
   });
   return errors;
+}
+
+/** The name a contracts feed gives its model's line, or "Model" when it gives none. */
+export function contractModelName(feed) {
+  return isStr(feed?.modelName) ? feed.modelName.trim() : 'Model';
 }
 
 /** One text for a contract's type, strike and expiry, to tell contracts apart: "call|595|2026-12-11". */
