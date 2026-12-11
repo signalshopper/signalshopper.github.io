@@ -1,7 +1,7 @@
 {
  "format": "signalshopper.profile/1",
  "symbol": "AAPL",
- "asOf": "2026-12-08T21:00:00Z",
+ "asOf": "2026-12-11T21:00:00Z",
  "levelLabel": "Price",
  "valueName": "dealer gamma",
  "valueFormat": "number",
@@ -11,161 +11,157 @@
  },
  "valueUnit": "$M",
  "method": "Each value is the dollars of the underlying, in millions, that dealers would buy or sell to stay hedged if the price moved 1% from that level. Calls are counted as held long by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement. Each contract's volatility is read off the out-of-the-money option at its strike. These options can be exercised before they expire, and each is read as one that can: its volatility and its gamma are worked out on a lattice, with no dividend known for the share. A contract that would be exercised today at a level counts for nothing there. The market's expected move is what the nearest expiry's options price in for one session. The model's forecast is the engine's own: its volatility forecast for the next session, scaled from the session to the whole day, close to close.",
- "expectedMove": 9.91,
- "forecastMove": 5.39,
+ "expectedMove": 6.38,
+ "forecastMove": 7,
  "byExpiry": [
   {
-   "date": "2026-12-09",
-   "value": 91.291
-  },
-  {
-   "date": "2026-12-11",
-   "value": 25.144
-  },
-  {
    "date": "2026-12-14",
-   "value": 10.023
+   "value": -21.635
   },
   {
    "date": "2026-12-16",
-   "value": 3.076
+   "value": -7.924
   },
   {
    "date": "2026-12-18",
-   "value": 396.574
+   "value": -43.047
   },
   {
    "date": "2026-12-21",
-   "value": -0.246
+   "value": -1.14
+  },
+  {
+   "date": "2026-12-23",
+   "value": -0.883
   },
   {
    "date": "2026-12-24",
-   "value": 47.633
+   "value": 1.474
   },
   {
    "date": "2026-12-31",
-   "value": 38.932
+   "value": -4.402
   },
   {
    "date": "2027-01-08",
-   "value": 18.557
+   "value": 4.21
   },
   {
    "date": "2027-01-15",
-   "value": 479.705
+   "value": 299.268
   },
   {
    "date": "2027-01-22",
-   "value": 3.39
+   "value": 3.6
+  },
+  {
+   "date": "2027-01-29",
+   "value": -0.522
   }
  ],
  "markers": [
   {
-   "level": 354.05,
+   "level": 338.65,
    "label": "Last",
    "kind": "last"
   },
   {
-   "level": 337.72,
+   "level": 332.44,
    "label": "Zero GEX"
   }
  ],
  "points": [
   {
-   "level": 294,
-   "value": -241.469
+   "level": 281,
+   "value": -168.824
   },
   {
-   "level": 299,
-   "value": -282.502
+   "level": 286,
+   "value": -195.607
   },
   {
-   "level": 304,
-   "value": -309.315
+   "level": 291,
+   "value": -226.388
   },
   {
-   "level": 309,
-   "value": -339.388
+   "level": 296,
+   "value": -247.3
   },
   {
-   "level": 314,
-   "value": -353.395
+   "level": 301,
+   "value": -292.697
   },
   {
-   "level": 319,
-   "value": -353.71
+   "level": 306,
+   "value": -309.734
   },
   {
-   "level": 324,
-   "value": -326.523
+   "level": 311,
+   "value": -322.467
   },
   {
-   "level": 329,
-   "value": -256.95
+   "level": 316,
+   "value": -300.168
   },
   {
-   "level": 334,
-   "value": -140.233
+   "level": 321,
+   "value": -253.489
   },
   {
-   "level": 339,
-   "value": 48.065
+   "level": 326,
+   "value": -168.546
   },
   {
-   "level": 344,
-   "value": 331.148
+   "level": 331,
+   "value": -47.854
   },
   {
-   "level": 349,
-   "value": 697.981
+   "level": 336,
+   "value": 118.885
   },
   {
-   "level": 354,
-   "value": 1109.979
+   "level": 341,
+   "value": 342.433
   },
   {
-   "level": 359,
-   "value": 1478.811
+   "level": 346,
+   "value": 630.797
   },
   {
-   "level": 364,
-   "value": 1712.522
+   "level": 351,
+   "value": 945.731
   },
   {
-   "level": 369,
-   "value": 1784.871
+   "level": 356,
+   "value": 1221.808
   },
   {
-   "level": 374,
-   "value": 1697.286
+   "level": 361,
+   "value": 1406.981
   },
   {
-   "level": 379,
-   "value": 1499.36
+   "level": 366,
+   "value": 1482.575
   },
   {
-   "level": 384,
-   "value": 1266.442
+   "level": 371,
+   "value": 1455.871
   },
   {
-   "level": 389,
-   "value": 1045.164
+   "level": 376,
+   "value": 1349.378
   },
   {
-   "level": 394,
-   "value": 848.751
+   "level": 381,
+   "value": 1193.778
   },
   {
-   "level": 399,
-   "value": 679.741
+   "level": 386,
+   "value": 1019.138
   },
   {
-   "level": 404,
-   "value": 539.223
-  },
-  {
-   "level": 409,
-   "value": 426.157
+   "level": 391,
+   "value": 847.876
   }
  ]
 }

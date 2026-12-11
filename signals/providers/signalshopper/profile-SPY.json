@@ -1,7 +1,7 @@
 {
  "format": "signalshopper.profile/1",
  "symbol": "SPY",
- "asOf": "2026-12-08T21:00:00Z",
+ "asOf": "2026-12-11T21:00:00Z",
  "levelLabel": "Price",
  "valueName": "dealer gamma",
  "valueFormat": "number",
@@ -11,273 +11,265 @@
  },
  "valueUnit": "$M",
  "method": "Each value is the dollars of the underlying, in millions, that dealers would buy or sell to stay hedged if the price moved 1% from that level. Calls are counted as held long by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement. Each contract's volatility is read off the out-of-the-money option at its strike. These options can be exercised before they expire, and each is read as one that can: its volatility and its gamma are worked out on a lattice, with the dividends the share is known to pay before it expires. A contract that would be exercised today at a level counts for nothing there. The market's expected move is what the nearest expiry's options price in for one session. The model's forecast is the engine's own: its volatility forecast for the next session, scaled from the session to the whole day, close to close.",
- "expectedMove": 14.79,
- "forecastMove": 5.94,
+ "expectedMove": 8.94,
+ "forecastMove": 6.83,
  "byExpiry": [
   {
-   "date": "2026-12-09",
-   "value": -1259.814
-  },
-  {
-   "date": "2026-12-10",
-   "value": -812.719
-  },
-  {
-   "date": "2026-12-11",
-   "value": -1161.702
-  },
-  {
    "date": "2026-12-14",
-   "value": 34.28
+   "value": -222.779
   },
   {
    "date": "2026-12-15",
-   "value": -71.423
+   "value": -280.497
   },
   {
    "date": "2026-12-16",
-   "value": -75.539
+   "value": -280.357
   },
   {
    "date": "2026-12-17",
-   "value": 128.773
+   "value": 19.043
   },
   {
    "date": "2026-12-18",
-   "value": -2487.193
+   "value": -3685.728
   },
   {
    "date": "2026-12-21",
-   "value": 16.359
+   "value": -3.417
+  },
+  {
+   "date": "2026-12-22",
+   "value": 32.848
+  },
+  {
+   "date": "2026-12-23",
+   "value": -11.347
   },
   {
    "date": "2026-12-24",
-   "value": -101.575
+   "value": -235.125
   },
   {
    "date": "2026-12-31",
-   "value": -770.225
+   "value": -1489.985
   },
   {
    "date": "2027-01-08",
-   "value": 292.343
+   "value": 118.185
   },
   {
    "date": "2027-01-15",
-   "value": -1278.03
+   "value": -1613.848
   },
   {
    "date": "2027-01-22",
-   "value": -44.479
+   "value": -126.271
   },
   {
    "date": "2027-01-29",
-   "value": -282.137
+   "value": -390.166
   }
  ],
  "markers": [
   {
-   "level": 724.36,
+   "level": 705.36,
    "label": "Last",
    "kind": "last"
   },
   {
-   "level": 738.93,
+   "level": 730.41,
    "label": "Zero GEX"
   }
  ],
  "points": [
   {
-   "level": 484,
-   "value": -273.716
-  },
-  {
    "level": 494,
-   "value": -327.718
+   "value": -772.277
   },
   {
-   "level": 504,
-   "value": -394.625
+   "level": 503,
+   "value": -858.906
   },
   {
-   "level": 514,
-   "value": -478.666
+   "level": 512,
+   "value": -952.986
   },
   {
-   "level": 524,
-   "value": -583.475
+   "level": 521,
+   "value": -1056.86
   },
   {
-   "level": 534,
-   "value": -713.042
+   "level": 530,
+   "value": -1174.462
   },
   {
-   "level": 544,
-   "value": -870.576
+   "level": 539,
+   "value": -1310.306
   },
   {
-   "level": 554,
-   "value": -1060.413
+   "level": 548,
+   "value": -1468.784
   },
   {
-   "level": 564,
-   "value": -1282.284
+   "level": 557,
+   "value": -1654.772
   },
   {
-   "level": 574,
-   "value": -1540.427
+   "level": 566,
+   "value": -1872.749
+  },
+  {
+   "level": 575,
+   "value": -2129.114
   },
   {
    "level": 584,
-   "value": -1835.259
+   "value": -2425.086
   },
   {
-   "level": 594,
-   "value": -2172.447
+   "level": 593,
+   "value": -2769.919
   },
   {
-   "level": 604,
-   "value": -2562.949
+   "level": 602,
+   "value": -3172.907
   },
   {
-   "level": 614,
-   "value": -3012.439
+   "level": 611,
+   "value": -3642.364
   },
   {
-   "level": 624,
-   "value": -3541.079
+   "level": 620,
+   "value": -4194.596
   },
   {
-   "level": 634,
-   "value": -4174.698
+   "level": 629,
+   "value": -4831.182
   },
   {
-   "level": 644,
-   "value": -4930.306
+   "level": 638,
+   "value": -5579.181
   },
   {
-   "level": 654,
-   "value": -5842.198
+   "level": 647,
+   "value": -6411.842
   },
   {
-   "level": 664,
-   "value": -6949.059
+   "level": 656,
+   "value": -7383.329
+  },
+  {
+   "level": 665,
+   "value": -8439.822
   },
   {
    "level": 674,
-   "value": -8298.576
+   "value": -9423.085
   },
   {
-   "level": 684,
-   "value": -9821.137
+   "level": 683,
+   "value": -10126.086
   },
   {
-   "level": 694,
-   "value": -11497.715
+   "level": 692,
+   "value": -10144.901
   },
   {
-   "level": 704,
-   "value": -12841.816
+   "level": 701,
+   "value": -9130.37
   },
   {
-   "level": 714,
-   "value": -12074.779
+   "level": 710,
+   "value": -6805.342
   },
   {
-   "level": 724,
-   "value": -8064.452
+   "level": 719,
+   "value": -3522.875
   },
   {
-   "level": 734,
-   "value": -2405.923
+   "level": 728,
+   "value": -511.385
   },
   {
-   "level": 744,
-   "value": 2470.31
+   "level": 737,
+   "value": 1395.049
   },
   {
-   "level": 754,
-   "value": 5162.656
+   "level": 746,
+   "value": 2230.486
+  },
+  {
+   "level": 755,
+   "value": 2350.243
   },
   {
    "level": 764,
-   "value": 6039.233
+   "value": 2137.572
   },
   {
-   "level": 774,
-   "value": 5944.29
+   "level": 773,
+   "value": 1870.136
   },
   {
-   "level": 784,
-   "value": 5328.863
+   "level": 782,
+   "value": 1675.751
   },
   {
-   "level": 794,
-   "value": 4439.791
+   "level": 791,
+   "value": 1567.999
   },
   {
-   "level": 804,
-   "value": 3470.914
+   "level": 800,
+   "value": 1512.018
   },
   {
-   "level": 814,
-   "value": 2584.289
+   "level": 809,
+   "value": 1469.024
   },
   {
-   "level": 824,
-   "value": 1884.019
+   "level": 818,
+   "value": 1412.587
   },
   {
-   "level": 834,
-   "value": 1393.474
+   "level": 827,
+   "value": 1332.452
   },
   {
-   "level": 844,
-   "value": 1067.304
+   "level": 836,
+   "value": 1231.183
+  },
+  {
+   "level": 845,
+   "value": 1117.201
   },
   {
    "level": 854,
-   "value": 839.289
+   "value": 998.97
   },
   {
-   "level": 864,
-   "value": 662.733
+   "level": 863,
+   "value": 882.747
   },
   {
-   "level": 874,
-   "value": 517.009
+   "level": 872,
+   "value": 772.449
   },
   {
-   "level": 884,
-   "value": 395.743
+   "level": 881,
+   "value": 670.181
   },
   {
-   "level": 894,
-   "value": 296.674
+   "level": 890,
+   "value": 576.884
   },
   {
-   "level": 904,
-   "value": 217.73
+   "level": 899,
+   "value": 492.75
   },
   {
-   "level": 914,
-   "value": 156.359
-  },
-  {
-   "level": 924,
-   "value": 109.816
-  },
-  {
-   "level": 934,
-   "value": 75.373
-  },
-  {
-   "level": 944,
-   "value": 50.527
-  },
-  {
-   "level": 954,
-   "value": 33.067
+   "level": 908,
+   "value": 417.558
   }
  ]
 }

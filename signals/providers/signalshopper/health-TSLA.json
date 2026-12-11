@@ -1,7 +1,7 @@
 {
  "format": "signalshopper.health/1",
  "symbol": "TSLA",
- "asOf": "2026-12-08T21:00:00Z",
+ "asOf": "2026-12-11T21:00:00Z",
  "measures": [
   {
    "key": "hurst",
@@ -9,18 +9,6 @@
    "meaning": "How rough the symbol's volatility is. The pricing model is built for rough volatility, a low exponent.",
    "healthyBelow": 0.1,
    "points": [
-    {
-     "date": "2026-09-15",
-     "value": 0.0514
-    },
-    {
-     "date": "2026-09-16",
-     "value": 0.0474
-    },
-    {
-     "date": "2026-09-17",
-     "value": 0.0515
-    },
     {
      "date": "2026-09-18",
      "value": 0.05
@@ -248,6 +236,18 @@
     {
      "date": "2026-12-08",
      "value": 0.0632
+    },
+    {
+     "date": "2026-12-09",
+     "value": 0.0604
+    },
+    {
+     "date": "2026-12-10",
+     "value": 0.0595
+    },
+    {
+     "date": "2026-12-11",
+     "value": 0.0575
     }
    ]
   },
@@ -271,7 +271,7 @@
   {
    "key": "gap",
    "label": "Average price gap",
-   "meaning": "The average distance between the model's price and the market's, as a share of the market's, across the contracts priced that day.",
+   "meaning": "The average distance between the model's price and the market's, as a share of the market's, across the contracts priced that day. Rho was out of bounds on 4 of these days and the model was priced with rho held at -0.98: 2026-09-04, 2026-09-18, 2026-09-25, 2026-10-02.",
    "valueFormat": "percent",
    "points": [
     {
@@ -279,32 +279,48 @@
      "value": 0.319
     },
     {
+     "date": "2026-09-04",
+     "value": 0.1405
+    },
+    {
      "date": "2026-09-11",
-     "value": 0.247
+     "value": 0.2393
+    },
+    {
+     "date": "2026-09-18",
+     "value": 0.1429
+    },
+    {
+     "date": "2026-09-25",
+     "value": 0.1944
+    },
+    {
+     "date": "2026-10-02",
+     "value": 0.3058
     },
     {
      "date": "2026-10-09",
-     "value": 0.054
+     "value": 0.0477
     },
     {
      "date": "2026-10-16",
-     "value": 0.204
+     "value": 0.1981
     },
     {
      "date": "2026-10-23",
-     "value": 0.1659
+     "value": 0.1627
     },
     {
      "date": "2026-10-30",
-     "value": 0.1707
+     "value": 0.176
     },
     {
      "date": "2026-11-06",
-     "value": 0.3574
+     "value": 0.36
     },
     {
      "date": "2026-11-20",
-     "value": 0.4036
+     "value": 0.4083
     }
    ]
   },

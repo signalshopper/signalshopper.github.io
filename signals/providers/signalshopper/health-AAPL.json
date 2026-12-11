@@ -1,7 +1,7 @@
 {
  "format": "signalshopper.health/1",
  "symbol": "AAPL",
- "asOf": "2026-12-08T21:00:00Z",
+ "asOf": "2026-12-11T21:00:00Z",
  "measures": [
   {
    "key": "hurst",
@@ -9,18 +9,6 @@
    "meaning": "How rough the symbol's volatility is. The pricing model is built for rough volatility, a low exponent.",
    "healthyBelow": 0.1,
    "points": [
-    {
-     "date": "2026-09-15",
-     "value": 0.048
-    },
-    {
-     "date": "2026-09-16",
-     "value": 0.0448
-    },
-    {
-     "date": "2026-09-17",
-     "value": 0.0373
-    },
     {
      "date": "2026-09-18",
      "value": 0.0231
@@ -248,6 +236,18 @@
     {
      "date": "2026-12-08",
      "value": 0.0224
+    },
+    {
+     "date": "2026-12-09",
+     "value": 0.0216
+    },
+    {
+     "date": "2026-12-10",
+     "value": 0.0223
+    },
+    {
+     "date": "2026-12-11",
+     "value": 0.0211
     }
    ]
   },
