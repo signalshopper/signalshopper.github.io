@@ -8,82 +8,82 @@
   {
    "symbol": "SPY",
    "type": "put",
-   "expiry": "2026-12-24",
-   "strike": 650,
-   "market": 1.135,
-   "model": 0.0229
-  },
-  {
-   "symbol": "SPY",
-   "type": "call",
-   "expiry": "2026-12-22",
-   "strike": 759,
-   "market": 0.03,
-   "model": 0.0006
-  },
-  {
-   "symbol": "SPY",
-   "type": "put",
    "expiry": "2026-12-31",
-   "strike": 645,
-   "market": 1.83,
-   "model": 0.0378
+   "strike": 644,
+   "market": 1.78,
+   "model": 0.0356
   },
   {
-   "symbol": "SPY",
+   "symbol": "AAPL",
    "type": "call",
    "expiry": "2026-12-16",
-   "strike": 738,
+   "strike": 367.5,
+   "market": 0.09,
+   "model": 0.0018
+  },
+  {
+   "symbol": "SPY",
+   "type": "call",
+   "expiry": "2026-12-17",
+   "strike": 742,
    "market": 0.045,
    "model": 0.0009
   },
   {
    "symbol": "SPY",
    "type": "call",
-   "expiry": "2026-12-14",
-   "strike": 729,
+   "expiry": "2026-12-22",
+   "strike": 761,
    "market": 0.025,
    "model": 0.0005
   },
   {
    "symbol": "SPY",
+   "type": "put",
+   "expiry": "2026-12-16",
+   "strike": 675,
+   "market": 0.655,
+   "model": 0.0143
+  },
+  {
+   "symbol": "SPY",
+   "type": "call",
+   "expiry": "2026-12-14",
+   "strike": 721,
+   "market": 0.195,
+   "model": 0.0043
+  },
+  {
+   "symbol": "SPY",
+   "type": "call",
+   "expiry": "2026-12-18",
+   "strike": 747,
+   "market": 0.035,
+   "model": 0.0008
+  },
+  {
+   "symbol": "SPY",
    "type": "call",
    "expiry": "2026-12-15",
-   "strike": 730,
-   "market": 0.095,
-   "model": 0.0021
+   "strike": 728,
+   "market": 0.15,
+   "model": 0.0035
   },
   {
    "symbol": "SPY",
    "type": "put",
-   "expiry": "2026-12-22",
-   "strike": 660,
-   "market": 1.265,
-   "model": 0.0307
+   "expiry": "2026-12-24",
+   "strike": 650,
+   "market": 1.135,
+   "model": 0.0266
   },
   {
    "symbol": "SPY",
    "type": "put",
-   "expiry": "2026-12-21",
-   "strike": 665,
-   "market": 1.285,
-   "model": 0.032
-  },
-  {
-   "symbol": "SPY",
-   "type": "put",
-   "expiry": "2026-12-18",
-   "strike": 670,
-   "market": 1.22,
-   "model": 0.0309
-  },
-  {
-   "symbol": "SPY",
-   "type": "put",
-   "expiry": "2027-01-08",
-   "strike": 635,
-   "market": 2.325,
-   "model": 0.06
+   "expiry": "2026-12-14",
+   "strike": 693,
+   "market": 0.695,
+   "model": 0.0167
   }
  ]
 }

@@ -12,7 +12,7 @@
  "valueUnit": "$M",
  "method": "Each value is the dollars of the underlying, in millions, that dealers would buy or sell to stay hedged if the price moved 1% from that level. Calls are counted as held long by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement. Each contract's volatility is read off the out-of-the-money option at its strike. These options can be exercised before they expire, and each is read as one that can: its volatility and its gamma are worked out on a lattice, with no dividend known for the share. A contract that would be exercised today at a level counts for nothing there. The market's expected move is what the nearest expiry's options price in for one session. The model's forecast is the engine's own: its volatility forecast for the next session, scaled from the session to the whole day, close to close.",
  "expectedMove": 6.38,
- "forecastMove": 7,
+ "forecastMove": 5.49,
  "byExpiry": [
   {
    "date": "2026-12-14",

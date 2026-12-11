@@ -1030,23 +1030,23 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 346.6
+      "price": 345.58
      },
      {
       "above": 0.3,
-      "price": 343.12
+      "price": 342.41
      },
      {
       "above": 0.5,
-      "price": 338.84
+      "price": 338.82
      },
      {
       "above": 0.7,
-      "price": 335.19
+      "price": 335.92
      },
      {
       "above": 0.85,
-      "price": 331.62
+      "price": 333.2
      }
     ]
    },
@@ -1055,23 +1055,23 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 349.24
+      "price": 348.51
      },
      {
       "above": 0.3,
-      "price": 344.29
+      "price": 343.9
      },
      {
       "above": 0.5,
-      "price": 338.99
+      "price": 338.97
      },
      {
       "above": 0.7,
-      "price": 333.91
+      "price": 334.24
      },
      {
       "above": 0.85,
-      "price": 329.32
+      "price": 330
      }
     ]
    },
@@ -1080,23 +1080,23 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 352.29
+      "price": 351.53
      },
      {
       "above": 0.3,
-      "price": 345.85
+      "price": 345.47
      },
      {
       "above": 0.5,
-      "price": 339.17
+      "price": 339.15
      },
      {
       "above": 0.7,
-      "price": 332.71
+      "price": 333.04
      },
      {
       "above": 0.85,
-      "price": 326.79
+      "price": 327.5
      }
     ]
    },
@@ -1105,23 +1105,23 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 353.15
+      "price": 352.81
      },
      {
       "above": 0.3,
-      "price": 346.34
+      "price": 346.16
      },
      {
       "above": 0.5,
-      "price": 339.31
+      "price": 339.29
      },
      {
       "above": 0.7,
-      "price": 332.43
+      "price": 332.57
      },
      {
       "above": 0.85,
-      "price": 326.15
+      "price": 326.43
      }
     ]
    },
@@ -1130,23 +1130,23 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 355.78
+      "price": 355.26
      },
      {
       "above": 0.3,
-      "price": 347.63
+      "price": 347.37
      },
      {
       "above": 0.5,
-      "price": 339.47
+      "price": 339.45
      },
      {
       "above": 0.7,
-      "price": 331.61
+      "price": 331.8
      },
      {
       "above": 0.85,
-      "price": 324.65
+      "price": 325.06
      }
     ]
    },
@@ -1155,11 +1155,11 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 356.54
+      "price": 356.4
      },
      {
       "above": 0.3,
-      "price": 348.14
+      "price": 348.07
      },
      {
       "above": 0.5,
@@ -1167,11 +1167,11 @@
      },
      {
       "above": 0.7,
-      "price": 331.19
+      "price": 331.23
      },
      {
       "above": 0.85,
-      "price": 323.62
+      "price": 323.7
      }
     ]
    },
@@ -1180,7 +1180,7 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 361.21
+      "price": 361.18
      },
      {
       "above": 0.3,
@@ -1192,11 +1192,11 @@
      },
      {
       "above": 0.7,
-      "price": 329.95
+      "price": 329.94
      },
      {
       "above": 0.85,
-      "price": 321.12
+      "price": 321.13
      }
     ]
    },
@@ -1205,23 +1205,23 @@
     "levels": [
      {
       "above": 0.15,
-      "price": 365.39
+      "price": 365
      },
      {
       "above": 0.3,
-      "price": 352.98
+      "price": 352.81
      },
      {
       "above": 0.5,
-      "price": 340.55
+      "price": 340.53
      },
      {
       "above": 0.7,
-      "price": 328.74
+      "price": 328.87
      },
      {
       "above": 0.85,
-      "price": 318.61
+      "price": 318.87
      }
     ]
    }

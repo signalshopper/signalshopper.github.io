@@ -8,10 +8,10 @@
   {
    "symbol": "AAPL",
    "type": "call",
-   "expiry": "2026-12-14",
-   "strike": 352.5,
-   "market": 0.025,
-   "model": 0.0762
+   "expiry": "2026-12-31",
+   "strike": 370,
+   "market": 0.32,
+   "model": 0.606
   },
   {
    "symbol": "AAPL",
@@ -19,15 +19,7 @@
    "expiry": "2027-01-08",
    "strike": 375,
    "market": 0.38,
-   "model": 0.7587
-  },
-  {
-   "symbol": "AAPL",
-   "type": "call",
-   "expiry": "2026-12-31",
-   "strike": 370,
-   "market": 0.32,
-   "model": 0.6068
+   "model": 0.7144
   },
   {
    "symbol": "AAPL",
@@ -35,23 +27,7 @@
    "expiry": "2026-12-24",
    "strike": 365,
    "market": 0.225,
-   "model": 0.4018
-  },
-  {
-   "symbol": "AAPL",
-   "type": "call",
-   "expiry": "2026-12-18",
-   "strike": 360,
-   "market": 0.16,
-   "model": 0.2674
-  },
-  {
-   "symbol": "AAPL",
-   "type": "call",
-   "expiry": "2026-12-16",
-   "strike": 355,
-   "market": 0.125,
-   "model": 0.2062
+   "model": 0.3866
   },
   {
    "symbol": "TSLA",
@@ -59,15 +35,7 @@
    "expiry": "2026-12-23",
    "strike": 390,
    "market": 1.105,
-   "model": 1.8058
-  },
-  {
-   "symbol": "AAPL",
-   "type": "call",
-   "expiry": "2026-12-23",
-   "strike": 365,
-   "market": 0.205,
-   "model": 0.3303
+   "model": 1.8021
   },
   {
    "symbol": "TSLA",
@@ -75,7 +43,7 @@
    "expiry": "2026-12-23",
    "strike": 325,
    "market": 3.005,
-   "model": 4.524
+   "model": 4.5235
   },
   {
    "symbol": "TSLA",
@@ -83,7 +51,39 @@
    "expiry": "2027-01-08",
    "strike": 420,
    "market": 1.715,
-   "model": 2.3474
+   "model": 2.3683
+  },
+  {
+   "symbol": "AAPL",
+   "type": "call",
+   "expiry": "2026-12-23",
+   "strike": 365,
+   "market": 0.205,
+   "model": 0.2822
+  },
+  {
+   "symbol": "TSLA",
+   "type": "call",
+   "expiry": "2026-12-31",
+   "strike": 400,
+   "market": 2.06,
+   "model": 2.7441
+  },
+  {
+   "symbol": "TSLA",
+   "type": "call",
+   "expiry": "2026-12-24",
+   "strike": 395,
+   "market": 1.305,
+   "model": 1.6679
+  },
+  {
+   "symbol": "TSLA",
+   "type": "put",
+   "expiry": "2026-12-21",
+   "strike": 327.5,
+   "market": 3.04,
+   "model": 3.7945
   }
  ]
 }
