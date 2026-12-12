@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" data-page="other">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: a page not drawn - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../navigation/site-header.css">
+    <link rel="stylesheet" href="../navigation/mock-up.css">
+    <link rel="stylesheet" href="shape.css">
+    <style>
+        .wrap { display: flex; flex-direction: column; gap: 12px; max-width: 44rem; padding: 2rem 0; }
+        .wrap h1 { font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; color: #FFFFFF; }
+    </style>
+</head>
+<body>
+    <header class="site-header" data-site-header data-current="other">
+        <a class="sh-brand" href="other.html?page=front">SignalShopper</a>
+    </header>
+
+    <main class="wrap">
+        <h1 id="name">A page</h1>
+        <p id="what" class="muted"></p>
+        <p class="mock-aside">This page is not drawn here. It is in the mock-up to show where its link sits in the header.</p>
+    </main>
+
+    <footer>
+        SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
+    </footer>
+
+    <script>
+        // Which page this stands in for, from the address. Set before the header is drawn, so the right link is marked.
+        (function () {
+            var PAGES = {
+                front: ['The front page', 'Unchanged by this proposal, but for the names in the header. Real address: /.', ''],
+                host: ['For providers', 'Today’s “Host signals”, named for who it is for: how to publish a feed, how to check it and how to get listed, with the provider API behind it. Real address: /host/.', 'host'],
+                engine: ['Engine', 'The house engine’s control panel, for the people on its list alone. It stays where it is in the header: last and set apart. Real address: /quantitative-signals/panel.html.', 'engine'],
+                account: ['Account', 'Who is signed in, and the way to sign out. Real address: /account.html.', 'account'],
+            };
+            var id = new URLSearchParams(location.search).get('page');
+            var page = PAGES[id] || PAGES.front;
+            document.querySelector('[data-site-header]').dataset.current = page[2];
+            document.getElementById('name').textContent = page[0];
+            document.getElementById('what').textContent = page[1];
+            document.title = 'Mock-up: ' + page[0] + ' - SignalShopper';
+        })();
+    </script>
+    <script src="shape.js"></script>
+    <script src="../navigation/site-header.js"></script>
+</body>
+</html>

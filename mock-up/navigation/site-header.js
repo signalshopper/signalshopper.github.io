@@ -31,6 +31,15 @@
   var TRIAL = 'index.html#pricing'; // real: /#pricing
   var LOGO = '../../assets/logo-mark.svg'; // real: /assets/logo-mark.svg
 
+  // Another mock-up may draw this header with links of its own (mock-up/shape/ does, to try other names).
+  // It sets window.MOCK_HEADER before this script runs. The real script has no such door.
+  var OTHER = window.MOCK_HEADER || {};
+  if (OTHER.home) HOME = OTHER.home;
+  if (OTHER.account) ACCOUNT = OTHER.account;
+  if (OTHER.trial) TRIAL = OTHER.trial;
+  if (OTHER.logo) LOGO = OTHER.logo;
+  function allLinks() { return typeof OTHER.links === 'function' ? OTHER.links() : LINKS; }
+
   var header = document.querySelector('[data-site-header]');
   if (!header) return;
   var current = header.dataset.current || '';
@@ -61,8 +70,8 @@
       el('span', {}, ['Signal', el('span', { class: 'sh-blue', text: 'Shopper' })]),
     ]);
 
-    var links = el('nav', { class: 'sh-links', 'aria-label': 'Site' }, LINKS.filter(function (link) { return shown(link, who); }).map(function (link) {
-      return el('a', { href: link.href, class: link.id === 'engine' ? 'sh-engine' : false, 'aria-current': link.id === current ? 'page' : false, text: link.text });
+    var links = el('nav', { class: 'sh-links', 'aria-label': 'Site' }, allLinks().filter(function (link) { return shown(link, who); }).map(function (link) {
+      return el('a', { href: link.href, class: link.cls || (link.id === 'engine' ? 'sh-engine' : false), 'aria-current': link.id === current ? 'page' : false, text: link.text });
     }));
 
     var account = el('div', { class: 'sh-account' });

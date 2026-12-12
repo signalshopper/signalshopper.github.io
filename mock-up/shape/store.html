@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en" data-page="store">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: Store - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../navigation/site-header.css">
+    <link rel="stylesheet" href="../navigation/mock-up.css">
+    <link rel="stylesheet" href="shape.css">
+    <style>
+        .cards { margin-top: 8px; }
+        .item { display: flex; flex-direction: column; gap: 8px; }
+        .item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+        .item .bars { height: 56px; margin-top: 0; }
+        .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+        #licence-cards { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+    </style>
+</head>
+<body>
+    <header class="site-header" data-site-header data-current="store">
+        <a class="sh-brand" href="other.html?page=front">SignalShopper</a>
+    </header>
+
+    <div class="top">
+        <h1>Store</h1>
+        <span class="what">Every signal on offer, and the licences.</span>
+        <span class="grow"></span>
+        <span class="made-up">Made-up numbers</span>
+    </div>
+
+    <div class="section-head" id="licences"><h2>Licences</h2><p>As on the Signal Store today.</p></div>
+    <div class="cards" id="licence-cards"></div>
+
+    <div class="section-head" id="signals" style="margin-top:20px"><h2>Live now</h2><p>Each has an engine behind it. See it on a symbol before you ask for a trial.</p></div>
+    <div class="cards" id="live"></div>
+
+    <div class="section-head" style="margin-top:20px"><h2>Not built yet</h2><p>These have no engine behind them so far. Where a sample exists, its numbers are made up.</p></div>
+    <div class="cards" id="later"></div>
+
+    <p class="mock-aside">The sample cards of today’s My Signals are this catalogue: one card for each kind of signal, with a way to see it and a way to ask for it. So the Store answers “what can I get”, and <a href="my.html">the first link</a> answers “what is mine”.</p>
+
+    <footer>
+        SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
+    </footer>
+
+    <script src="shape.js"></script>
+    <script src="../navigation/site-header.js"></script>
+    <script>
+        (function () {
+            var LICENCES = [
+                ['Evaluation', 'Try the signals for a short time.', 'Request a trial'],
+                ['Single signal', 'One signal for one desk.', 'Request a trial'],
+                ['Full suite', 'Every signal for one desk.', 'Request a trial'],
+                ['Firm-wide', 'Every signal for every desk.', 'Talk to us'],
+            ];
+            document.getElementById('licence-cards').innerHTML = LICENCES.map(function (one) {
+                return '<section class="card item"><h3>' + one[0] + '</h3><p class="muted">' + one[1] + '</p><span class="grow"></span><p><a class="button' + (one[2] === 'Talk to us' ? '' : ' primary') + '" href="#licences">' + one[2] + '</a></p></section>';
+            }).join('');
+
+            var house = MADE.provider('house');
+            var LIVE = [
+                ['gamma', 'Where dealers’ hedging is likely to damp moves or add to them.'],
+                ['zones', 'The price ranges the model gives even odds of holding.'],
+                ['heat', 'Each contract’s model price against the market’s, by strike and week.'],
+                ['top10', 'The contracts the model prices furthest above and below the market.'],
+                ['trades', 'The record of the trades the model would have made.'],
+                ['health', 'Whether the model’s fit to a symbol is inside its healthy range.'],
+            ];
+            document.getElementById('live').innerHTML = LIVE.map(function (one) {
+                var across = house.across.indexOf(one[0]) !== -1;
+                return '<section class="card item"><div class="item-head"><h3>' + MADE.views[one[0]] + '</h3><span class="tag live">Live</span></div><p class="muted">' + one[1] + '</p>' +
+                    MADE.bars('store' + one[0], 24) +
+                    '<p class="muted">From <a href="providers.html?provider=house">' + MADE.esc(house.name) + '</a></p><span class="grow"></span>' +
+                    '<p class="acts"><a class="button" href="' + (across ? 'providers.html?provider=house' : 'symbols.html') + '">' + (across ? 'See it live' : 'See it on a symbol') + '</a><a class="button primary" href="#licences">Request a trial</a></p></section>';
+            }).join('');
+
+            var LATER = [
+                ['One Day Expected Move', 'one'], ['Option Volatility Forecast', ''], ['Short 1 Week Long 1 Month Vol Spread', ''],
+                ['Trade Entry vs IV Rank', ''], ['Historical Realized Vol', ''], ['Order flow', 'two'],
+            ];
+            document.getElementById('later').innerHTML = LATER.map(function (one) {
+                return '<section class="card item"><div class="item-head"><h3>' + one[0] + '</h3><span class="tag' + (one[1] ? ' sample' : '') + '">' + (one[1] ? 'Sample' : 'Not built yet') + '</span></div>' +
+                    '<span class="grow"></span><p class="muted">' + (one[1] ? '<a href="providers.html?provider=' + one[1] + '">See a made-up sample →</a>' : 'No preview yet') + '</p></section>';
+            }).join('');
+        })();
+    </script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en" data-page="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: My Signals - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../navigation/site-header.css">
+    <link rel="stylesheet" href="../navigation/mock-up.css">
+    <link rel="stylesheet" href="shape.css">
+    <style>
+        .invite { display: flex; flex-direction: column; gap: 10px; max-width: 44rem; padding: 20px; }
+        .watch { display: flex; flex-direction: column; gap: 8px; }
+        .watch-head { display: flex; align-items: baseline; gap: 10px; }
+        .watch-head h3 { font-size: 18px; }
+        .watch-head h3 a { color: #FFFFFF; }
+        .watch ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+        .watch li { display: flex; flex-direction: column; padding-top: 6px; border-top: 1px solid var(--line); }
+        .watch li span { color: var(--muted); font-size: 13px; }
+        .rows { display: grid; grid-template-columns: minmax(150px, 1.4fr) minmax(90px, 0.7fr) minmax(150px, 1.2fr) minmax(150px, 1.2fr) auto; }
+        .rows > * { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+        .rows .th { color: var(--muted); font-size: 12px; padding-top: 0; }
+        @media (max-width: 700px) {
+            .rows { grid-template-columns: 1fr 1fr; }
+            .rows .th { display: none; }
+        }
+    </style>
+</head>
+<body>
+    <header class="site-header" data-site-header data-current="my">
+        <a class="sh-brand" href="other.html?page=front">SignalShopper</a>
+    </header>
+
+    <div class="top">
+        <h1 id="name">My Signals</h1>
+        <span class="what">The symbols you watch and the signals sent to you.</span>
+        <span class="grow"></span>
+        <span class="made-up" data-show="in listed">Made-up numbers</span>
+    </div>
+
+    <section class="card invite" data-show="out">
+        <h2>This page is yours once you sign in</h2>
+        <p class="muted">It keeps the symbols you watch and the signals you have sent to you. Nothing else is on it.</p>
+        <p><button type="button" class="button primary" id="sign-in">Sign in</button></p>
+        <p class="muted">Or look around first: <a href="symbols.html">Symbols</a>, <a href="providers.html">Providers</a>, <a href="store.html">the Store</a>.</p>
+    </section>
+
+    <div data-show="in listed">
+        <div class="section-head"><h2>Watching</h2><p>What is new on each symbol you starred, from every provider that covers it.</p><span class="grow"></span><a href="symbols.html">Star another symbol →</a></div>
+        <div class="cards" id="watching" style="margin-top:8px"></div>
+
+        <div class="section-head" style="margin-top:20px"><h2>My deliveries</h2><p>What is sent to you, and when. Add one with “Deliver” on any view.</p></div>
+        <section class="card" style="margin-top:8px">
+            <div class="rows" id="rows"></div>
+        </section>
+
+        <div class="section-head" style="margin-top:20px"><h2>API access</h2></div>
+        <section class="card" style="margin-top:8px">
+            <p><b>One key per account</b>, covering every signal the account may read. It is not open yet.</p>
+            <p class="muted"><a href="other.html?page=account">Your account →</a></p>
+        </section>
+    </div>
+
+    <p class="mock-aside">The shape agreed on 11 December keeps its watch list, its deliveries and its API access here. Three of its parts move to the page named for them: “By symbol” is the <a href="symbols.html">Symbols</a> page, “Across every symbol” is on <a href="providers.html">Providers</a>, and “Not built yet” is in the <a href="store.html#signals">Store</a>. With nothing starred, “Watching” says how to star a symbol and offers a few to start with.</p>
+
+    <footer>
+        SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
+    </footer>
+
+    <script src="shape.js"></script>
+    <script src="../navigation/site-header.js"></script>
+    <script>
+        (function () {
+            function name() {
+                var text = window.MOCK.firstName();
+                document.getElementById('name').textContent = text;
+                document.title = 'Mock-up: ' + text + ' - SignalShopper';
+            }
+            window.MOCK.onChange(name);
+            name();
+            document.getElementById('sign-in').addEventListener('click', function () { window.MOCK.signIn('my'); });
+
+            // Made up: what each provider last said about a watched symbol.
+            var LATEST = {
+                house: ['Top 10: a buy, ranked 2', 'Dealer Gamma: turned positive', 'Model health: inside its range'],
+                one: ['Expected move: a made-up range, wider than last night'],
+                two: ['Order flow: heaviest at a made-up strike'],
+            };
+            var watched = ['AAA', 'CCC', 'DDD'];
+            document.getElementById('watching').innerHTML = watched.map(function (symbol, at) {
+                var covering = MADE.covering(symbol);
+                return '<section class="card watch"><div class="watch-head"><h3><a href="symbols.html?symbol=' + symbol + '">' + symbol + '</a></h3>' + MADE.move(symbol) +
+                    '<span class="grow"></span><span class="muted">' + covering.length + (covering.length === 1 ? ' provider' : ' providers') + '</span></div>' +
+                    '<ul>' + covering.map(function (provider) {
+                        var lines = LATEST[provider.id];
+                        return '<li><a href="providers.html?provider=' + provider.id + '&symbol=' + symbol + '">' + MADE.esc(provider.name) + '</a><span>' + lines[at % lines.length] + '</span></li>';
+                    }).join('') + '</ul>' +
+                    '<a href="symbols.html?symbol=' + symbol + '">Every view of ' + symbol + ' →</a></section>';
+            }).join('');
+
+            var ROWS = [
+                ['Top 10', 'Every symbol', 'Made-up house engine', 'Weekdays, at a made-up time'],
+                ['Dealer Gamma', 'AAA', 'Made-up house engine', 'Weekdays, at a made-up time'],
+                ['One Day Expected Move', 'CCC', 'Made-up provider one', 'Weekdays, at a made-up time'],
+            ];
+            document.getElementById('rows').innerHTML = ['Signal', 'Symbol', 'From', 'When', ''].map(function (text) { return '<span class="th">' + text + '</span>'; }).join('') +
+                ROWS.map(function (row) { return row.map(function (text, at) { return at === 0 ? '<b>' + text + '</b>' : '<span>' + text + '</span>'; }).join('') + '<span><button type="button">Change</button></span>'; }).join('');
+        })();
+    </script>
+</body>
+</html>

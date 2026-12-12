@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en" data-page="symbols">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: Symbols - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../navigation/site-header.css">
+    <link rel="stylesheet" href="../navigation/mock-up.css">
+    <link rel="stylesheet" href="shape.css">
+</head>
+<body>
+    <header class="site-header" data-site-header data-current="symbols" data-slim>
+        <a class="sh-brand" href="other.html?page=front">SignalShopper</a>
+    </header>
+
+    <div class="top">
+        <h1>Symbols</h1>
+        <span class="what">One symbol, and what every provider says about it.</span>
+        <span class="grow"></span>
+        <span class="made-up">Made-up numbers</span>
+        <span class="pick"><label for="symbol">Symbol</label><select id="symbol"></select></span>
+        <button type="button" id="watch" class="chip" aria-pressed="false">☆ Watch</button>
+    </div>
+
+    <div class="chips" id="watching" aria-label="The symbols you watch"></div>
+
+    <p class="muted" id="count"></p>
+    <main id="panels"></main>
+
+    <p class="mock-aside">The same page as today. What is new: each provider’s name leads to that provider’s page, and “Deliver” on a view adds it to your deliveries. The star still builds the watch list.</p>
+
+    <footer>
+        SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
+    </footer>
+
+    <script src="shape.js"></script>
+    <script src="../navigation/site-header.js"></script>
+    <script>
+        // One symbol. Every provider that covers it gets a part of the page, with its views of that symbol.
+        (function () {
+            var asked = new URLSearchParams(location.search);
+            var symbol = MADE.symbols.indexOf(asked.get('symbol')) !== -1 ? asked.get('symbol') : 'AAA';
+            var watched = ['AAA', 'CCC', 'DDD']; // made up. The real list is kept in the reader's browser.
+            var select = document.getElementById('symbol');
+            var watch = document.getElementById('watch');
+
+            select.innerHTML = MADE.symbols.map(function (one) { return '<option' + (one === symbol ? ' selected' : '') + '>' + one + '</option>'; }).join('');
+            select.addEventListener('change', function () {
+                var url = new URL(location.href);
+                url.searchParams.set('symbol', select.value);
+                location.href = url.href;
+            });
+
+            function strip() {
+                var on = watched.indexOf(symbol) !== -1;
+                watch.setAttribute('aria-pressed', String(on));
+                watch.textContent = on ? '★ Watching' : '☆ Watch';
+                document.getElementById('watching').innerHTML = '<span class="label">Watching</span>' + watched.map(function (one) {
+                    return '<a class="chip" href="symbols.html?symbol=' + one + '"' + (one === symbol ? ' aria-current="true"' : '') + '>' + one + ' ' + MADE.move(one) + '</a>';
+                }).join('');
+            }
+            watch.addEventListener('click', function () {
+                var at = watched.indexOf(symbol);
+                if (at === -1) watched.push(symbol); else watched.splice(at, 1);
+                strip();
+            });
+            strip();
+
+            var covering = MADE.covering(symbol);
+            document.getElementById('count').textContent = covering.length + (covering.length === 1 ? ' provider has' : ' providers have') + ' something on ' + symbol + '.';
+            document.getElementById('panels').innerHTML = covering.map(function (provider) {
+                var views = provider.views.filter(function (id) { return provider.across.indexOf(id) === -1; });
+                return '<div class="provider-head"><h2><a href="providers.html?provider=' + provider.id + '&symbol=' + symbol + '">' + MADE.esc(provider.name) + '</a></h2>' +
+                    '<span class="tag' + (provider.id === 'house' ? ' live' : ' sample') + '">' + provider.reads + '</span><p>' + MADE.esc(provider.words) + '</p></div>' +
+                    '<div class="views">' + views.map(function (id) { return MADE.view(provider, id, symbol); }).join('') + '</div>';
+            }).join('');
+        })();
+    </script>
+</body>
+</html>
