@@ -27,10 +27,10 @@ A role is given by the owner. A plan is paid for. A person sees whatever the lar
 |---|---|---|---|---|
 | No role | What their plan gives | No | No | By their plan |
 | Guest | Everything, until a date | No | No | Never |
-| Team | Everything | If the owner ticks it | No | Never |
+| Team | Everything | Yes | No | Never |
 | Owner | Everything | Yes | Yes | Never |
 
-Team is the one role for everyone in the house, developers included. The owner said on 12 December 2026: "Merge Team and Developer". The Engine control panel was the only thing that set Developer apart, so it is now a tick on a team member's own panel, given one person at a time.
+Team is the one role for everyone in the house, developers included. The owner said on 12 December 2026: "Merge Team and Developer". Asked whether the Engine control panel should then be a tick for each person or open to the whole team, the owner said: "Whole team". So everyone on the team can open it.
 
 ## Rules the page keeps
 
@@ -40,14 +40,14 @@ Team is the one role for everyone in the house, developers included. The owner s
 - A role given to an address that has not signed up waits for it, and counts only once the email is confirmed.
 - A guest's time ends by itself.
 - Blocked beats everything.
-- The Engine control panel is not part of being on the team. It is ticked for one person, and every owner has it.
+- The Engine control panel opens for the team and the owners, and for nobody else.
 - Every change is written in History.
 - A person who is not an owner is shown no Admin link, and the page gives them nothing. Signed in is not let in.
 
 ## For the owner to decide
 
 1. **The roles.** Decided: four, with Team and Developer as one. No role, Guest, Team, Owner.
-2. **The Engine panel.** Drawn as a tick on a team member, and always there for an owner. This follows from the merge and is not yet the owner's word. The other choice is that everyone on the team can open it.
+2. **The Engine panel.** Decided: the whole team and the owners can open it. Today it has a list of its own, so the real build either reads that list from the roles or fills it from them.
 3. **More than one owner.** Drawn as allowed, with a confirmation.
 4. **Guests.** Drawn as a role with an end date, which could also serve a trial asked for on the Store.
 5. **Plan names.** "Basic" and "Full" are placeholders. The Store's levels are not decided, and nothing takes payment yet, so the plan column is read here and not changed.
@@ -65,9 +65,9 @@ This is not built. It is written here so the drawing is not mistaken for somethi
 
 ## Checked
 
-In Chrome, at 1440px and 375px, 17 pictures in `shots/`: no error, nothing fails to load, no page wider than its screen. The Admin link shows for the owner only.
+In Chrome, at 1440px and 375px, 16 pictures in `shots/`: no error, nothing fails to load, no page wider than its screen. The Admin link shows for the owner only.
 
-Clicked through by script: giving a role, giving and taking the Engine panel, the owner confirmation, the lock on your own row and on the machine's account, an end date in the past refused, block and unblock, adding people (a line that is not an email is refused and nothing is drawn from it), turning testing off, one role for several people, search, and History filling as each change is made.
+Clicked through by script: giving a role, the owner confirmation, the lock on your own row and on the machine's account, an end date in the past refused, block and unblock, adding people (a line that is not an email is refused and nothing is drawn from it), turning testing off, one role for several people, search, and History filling as each change is made.
 
 ## Not checked
 

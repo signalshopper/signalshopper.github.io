@@ -12,8 +12,8 @@
   var ROLES = [
     { id: 'none', name: 'No role', line: 'Sees what their plan gives. With no plan, nothing once testing is off.', sees: 'plan', engine: false, admin: false },
     { id: 'guest', name: 'Guest', line: 'Sees everything, as the top plan, until a date you set. For a trial or a partner.', sees: 'all', engine: false, admin: false },
-    { id: 'team', name: 'Team', line: 'Sees and uses every symbol and signal, as the top plan. Never charged. The Engine control panel is a tick of its own.', sees: 'all', engine: 'tick', admin: false },
-    { id: 'owner', name: 'Owner', line: 'As Team, with the Engine control panel, and can use this page: give and take roles, block accounts.', sees: 'all', engine: true, admin: true },
+    { id: 'team', name: 'Team', line: 'Sees and uses every symbol and signal, as the top plan, and can open the Engine control panel. Never charged.', sees: 'all', engine: true, admin: false },
+    { id: 'owner', name: 'Owner', line: 'As Team, and can use this page: give and take roles, block accounts.', sees: 'all', engine: true, admin: true },
   ];
   // Plan names are placeholders until the Store's levels are decided.
   var PLANS = { none: 'No plan', basic: 'Basic', full: 'Full' };
@@ -21,8 +21,8 @@
   function day(y, m, d) { return new Date(y, m - 1, d); }
   var people = [
     { email: ME, way: 'Google', confirmed: true, joined: day(2026, 11, 2), seen: day(2026, 12, 12), role: 'owner', plan: 'none' },
-    { email: 'engineer.one@example.test', way: 'Google', confirmed: true, joined: day(2026, 11, 3), seen: day(2026, 12, 12), role: 'team', engine: true, plan: 'none' },
-    { email: 'engineer.two@example.test', way: 'Password', confirmed: true, joined: day(2026, 11, 20), seen: day(2026, 12, 10), role: 'team', engine: true, plan: 'none' },
+    { email: 'engineer.one@example.test', way: 'Google', confirmed: true, joined: day(2026, 11, 3), seen: day(2026, 12, 12), role: 'team', plan: 'none' },
+    { email: 'engineer.two@example.test', way: 'Password', confirmed: true, joined: day(2026, 11, 20), seen: day(2026, 12, 10), role: 'team', plan: 'none' },
     { email: 'analyst@example.test', way: 'Google', confirmed: true, joined: day(2026, 11, 18), seen: day(2026, 12, 11), role: 'team', plan: 'none' },
     { email: 'support@example.test', way: 'Google', confirmed: true, joined: day(2026, 12, 1), seen: day(2026, 12, 9), role: 'team', plan: 'none' },
     { email: 'new.hire@example.test', way: '', confirmed: false, joined: null, seen: null, role: 'team', plan: 'none', invited: day(2026, 12, 11) },
@@ -45,7 +45,7 @@
     { at: day(2026, 12, 1), by: ME, who: 'support@example.test', what: 'No role to Team', note: '' },
     { at: day(2026, 11, 30), by: 'The clock', who: 'old.guest@example.test', what: 'Guest ended', note: 'Reached its end date' },
     { at: day(2026, 11, 28), by: ME, who: 'partner@data-vendor.example', what: 'Guest until 31 Jan 2027', note: 'Looking at the feed format' },
-    { at: day(2026, 11, 20), by: ME, who: 'engineer.two@example.test', what: 'No role to Team, with the Engine panel', note: '' },
+    { at: day(2026, 11, 20), by: ME, who: 'engineer.two@example.test', what: 'No role to Team', note: '' },
     { at: day(2026, 11, 18), by: ME, who: 'analyst@example.test', what: 'No role to Team', note: '' },
   ];
 
@@ -58,7 +58,6 @@
   var FILTERS = [
     { id: 'all', text: 'Everyone', test: function () { return true; } },
     { id: 'team', text: 'Team and owners', test: function (p) { return ['team', 'owner'].indexOf(p.role) !== -1; } },
-    { id: 'engine', text: 'Engine panel', test: function (p) { return engine(p); } },
     { id: 'paying', text: 'Paying', test: function (p) { return p.plan !== 'none'; } },
     { id: 'guests', text: 'Guests', test: function (p) { return p.role === 'guest' && !ended(p); } },
     { id: 'nothing', text: 'No role, no plan', test: function (p) { return plain(p); } },
@@ -93,8 +92,8 @@
   function person(email) { return people.filter(function (one) { return one.email === email; })[0]; }
   function ended(p) { return p.role === 'guest' && p.until && p.until < TODAY; }
   function plain(p) { return Boolean(p.joined) && !p.blocked && !p.machine && p.plan === 'none' && (p.role === 'none' || ended(p)); }
-  // Who can open the Engine control panel: an owner, and a team member who has the tick.
-  function engine(p) { return !p.blocked && !p.machine && Boolean(p.joined) && (p.role === 'owner' || (p.role === 'team' && Boolean(p.engine))); }
+  // Who can open the Engine control panel: the team and the owners, once signed up and confirmed.
+  function engine(p) { return !p.blocked && !p.machine && Boolean(p.joined) && p.confirmed && Boolean(role(p.role).engine); }
   function owners() { return people.filter(function (p) { return p.role === 'owner' && !p.blocked; }); }
 
   // What a person can see, and why. This is the one rule the whole screen shows.
@@ -116,7 +115,7 @@
     if (ended(p)) return '<span class="tag">Guest, ended</span>';
     var r = role(p.role);
     if (p.role === 'none') return '<span class="muted">No role</span>';
-    return '<span class="tag role-' + r.id + '">' + r.name + (p.role === 'guest' ? ' to ' + date(p.until) : '') + '</span>' + (p.role === 'team' && p.engine ? ' <span class="tag role-engine">Engine</span>' : '');
+    return '<span class="tag role-' + r.id + '">' + r.name + (p.role === 'guest' ? ' to ' + date(p.until) : '') + '</span>';
   }
 
   function log(who, what, note) { history.unshift({ at: TODAY, by: ME, who: who, what: what, note: note || '' }); }
@@ -193,7 +192,7 @@
       out += '<div class="card bulk"><b>' + picked.length + ' picked</b><label for="bulk-role">Give them</label><select id="bulk-role">' +
         ROLES.filter(function (r) { return r.id !== 'owner' && r.id !== 'guest'; }).map(function (r) { return '<option value="' + r.id + '">' + r.name + '</option>'; }).join('') +
         '</select><button type="button" data-do="bulk">Apply</button><button type="button" data-do="unpick">Clear</button>' +
-        '<span class="muted">Owner, Guest and the Engine panel are given one person at a time.</span></div>';
+        '<span class="muted">Owner and Guest are given one person at a time.</span></div>';
     }
     out += '<div class="list" role="table" aria-label="People"><div class="row head" role="row"><span></span><span role="columnheader">Person</span><span role="columnheader">Role</span><span role="columnheader">Plan</span><span role="columnheader">Can see now</span><span role="columnheader">Last seen</span></div>';
     out += list.map(function (p) {
@@ -215,7 +214,7 @@
   }
 
   function drawRoles() {
-    var cols = [['Signals and symbols', function (r) { return r.sees === 'all' ? 'Everything' : 'Their plan’s'; }], ['Engine panel', function (r) { return r.engine === 'tick' ? 'If you tick it' : r.engine ? 'Yes' : 'No'; }], ['This page', function (r) { return r.admin ? 'Yes' : 'No'; }], ['Charged', function (r) { return r.id === 'none' ? 'By their plan' : 'Never'; }]];
+    var cols = [['Signals and symbols', function (r) { return r.sees === 'all' ? 'Everything' : 'Their plan’s'; }], ['Engine panel', function (r) { return r.engine ? 'Yes' : 'No'; }], ['This page', function (r) { return r.admin ? 'Yes' : 'No'; }], ['Charged', function (r) { return r.id === 'none' ? 'By their plan' : 'Never'; }]];
     return '<p class="lead">A role is something you give. A plan is something a person pays for. A person can see whatever the larger of the two gives them.</p>' +
       '<div class="roles">' + ROLES.map(function (r) {
         var count = people.filter(function (p) { return p.role === r.id && !ended(p) && !p.machine; }).length;
@@ -226,7 +225,7 @@
       '<li>There is always at least one owner. The last owner cannot be changed or blocked.</li>' +
       '<li>You cannot change your own role. Another owner does it.</li>' +
       '<li>Making someone an owner asks you to confirm, and says what they will be able to do.</li>' +
-      '<li>The Engine control panel is not part of being on the team. It is ticked for one person at a time, and every owner has it.</li>' +
+      '<li>The Engine control panel opens for the team and the owners, and for nobody else. A guest and a paying person never see it.</li>' +
       '<li>A role given to an address that has not signed up waits for it. It counts only once the email is confirmed.</li>' +
       '<li>A guest’s time ends by itself on its date. Nothing has to be remembered.</li>' +
       '<li>Blocked beats everything: a blocked account reads nothing, whatever role or plan it holds.</li>' +
@@ -250,7 +249,7 @@
     var self = p.email === ME;
     var last = p.role === 'owner' && owners().length === 1;
     var locked = p.machine || self;
-    var changed = !locked && (d.role !== (ended(p) ? 'none' : p.role) || (d.role === 'guest' && String(d.until) !== String(p.until ? stamp(p.until) : '')) || (d.role === 'team' && d.engine !== Boolean(p.engine)));
+    var changed = !locked && (d.role !== (ended(p) ? 'none' : p.role) || (d.role === 'guest' && String(d.until) !== String(p.until ? stamp(p.until) : '')));
     var out = '<aside class="panel" aria-label="' + esc(p.email) + '"><div class="panel-head"><h2>' + esc(p.email) + '</h2><button type="button" class="close" data-do="close" aria-label="Close">×</button></div>';
     out += '<dl class="facts"><div><dt>Signs in with</dt><dd>' + (p.joined ? p.way : 'Not signed up yet') + '</dd></div><div><dt>Email</dt><dd>' + (p.joined ? (p.confirmed ? 'Confirmed' : 'Not confirmed') : 'Invited ' + date(p.invited)) + '</dd></div><div><dt>Joined</dt><dd>' + (p.joined ? full(p.joined) : 'Not yet') + '</dd></div><div><dt>Last seen</dt><dd>' + ago(p.seen) + '</dd></div><div><dt>Plan</dt><dd>' + PLANS[p.plan] + '</dd></div><div><dt>Engine panel</dt><dd>' + (p.machine ? 'Sends to it' : engine(p) ? 'Yes' : 'No') + '</dd></div></dl>';
     out += '<div class="now"><span class="sees ' + s.kind + '">Can see now: ' + s.text.toLowerCase() + '</span><p>' + esc(s.why) + '</p></div>';
@@ -264,9 +263,6 @@
       if (d.role === 'guest' && !self) {
         out += '<div class="until"><label for="until">Ends on</label><input type="date" id="until" value="' + esc(d.until) + '" min="' + stamp(TODAY) + '">' +
           [7, 14, 30].map(function (n) { return '<button type="button" data-do="days" data-id="' + n + '">' + n + ' days</button>'; }).join('') + '</div>';
-      }
-      if (d.role === 'team' && !self) {
-        out += '<label class="choice tick-choice' + (d.engine ? ' chosen' : '') + '"><input type="checkbox" id="engine"' + (d.engine ? ' checked' : '') + '><span><b>Engine control panel</b><small>Can open the Engine page and read what the machine reports. For the people who run it.</small></span></label>';
       }
       if (!self) {
         out += '<label class="note" for="note">Note, kept in History<textarea id="note" rows="2" placeholder="Why, in a few words">' + esc(d.note) + '</textarea></label>';
@@ -290,7 +286,7 @@
       body = '<h2>Add people</h2><p>Give a role to people by email, before or after they sign up. A person who has not signed up gets the role the moment they sign in with that address and it is confirmed.</p>' +
         '<label for="add-emails">Emails, one on a line</label><textarea id="add-emails" rows="4" placeholder="someone@example.test"></textarea>' +
         '<label for="add-role">Role</label><select id="add-role">' + ['team', 'guest'].map(role).map(function (r) { return '<option value="' + r.id + '">' + r.name + '</option>'; }).join('') + '</select>' +
-        '<p class="muted">A guest added here is a guest for 14 days. Change the date, or give the Engine panel, on their own panel. No email is sent by this page.</p>' +
+        '<p class="muted">A guest added here is a guest for 14 days. Change the date on their own panel. No email is sent by this page.</p>' +
         '<p class="bad" id="add-said" role="alert"></p><div class="acts"><button type="button" class="button primary" data-do="add">Add</button><button type="button" data-do="unbox">Cancel</button></div>';
     } else if (state.box === 'testing') {
       var lose = people.filter(plain);
@@ -298,7 +294,7 @@
         ? '<h2>Turn testing off?</h2><p>From then on, only a role or a plan lets a person see the signals. <b>' + lose.length + ' people would see nothing:</b></p><ul class="lose">' + lose.map(function (one) { return '<li>' + esc(one.email) + '</li>'; }).join('') + '</ul><p class="muted">Give any of them a role first if they should keep reading. You can turn testing on again.</p><div class="acts"><button type="button" class="button primary" data-do="testing">Turn testing off</button><button type="button" data-do="unbox">Cancel</button></div>'
         : '<h2>Turn testing on?</h2><p>Anyone who signs in will see everything again, whatever role or plan they hold.</p><div class="acts"><button type="button" class="button primary" data-do="testing">Turn testing on</button><button type="button" data-do="unbox">Cancel</button></div>';
     } else if (state.box === 'owner' && p) {
-      body = '<h2>Make ' + esc(p.email) + ' an owner?</h2><p>An owner can do everything you can on this page: give and take any role, yours included, block accounts, and turn testing on and off. An owner can also open the Engine control panel.</p><div class="acts"><button type="button" class="button primary" data-do="save-sure">Make them an owner</button><button type="button" data-do="unbox">Cancel</button></div>';
+      body = '<h2>Make ' + esc(p.email) + ' an owner?</h2><p>An owner can do everything you can on this page: give and take any role, yours included, block accounts, and turn testing on and off.</p><div class="acts"><button type="button" class="button primary" data-do="save-sure">Make them an owner</button><button type="button" data-do="unbox">Cancel</button></div>';
     } else if (state.box === 'block' && p) {
       body = '<h2>Block ' + esc(p.email) + '?</h2><p>They will read nothing from now on, whatever role or plan they hold. You can unblock them.</p><div class="acts"><button type="button" class="button primary" data-do="block">Block</button><button type="button" data-do="unbox">Cancel</button></div>';
     } else { return ''; }
@@ -330,7 +326,7 @@
     var p = person(email);
     if (!p) return;
     state.open = email;
-    state.draft = { role: ended(p) ? 'none' : p.role, until: p.until && !ended(p) ? stamp(p.until) : stamp(new Date(TODAY.getTime() + 14 * 86400000)), engine: p.role === 'team' && Boolean(p.engine), note: '' };
+    state.draft = { role: ended(p) ? 'none' : p.role, until: p.until && !ended(p) ? stamp(p.until) : stamp(new Date(TODAY.getTime() + 14 * 86400000)), note: '' };
   }
   function save() {
     var p = person(state.open);
@@ -338,15 +334,9 @@
     var was = ended(p) ? 'Guest, ended' : role(p.role).name;
     var until = d.role === 'guest' ? unstamp(d.until) : null;
     if (d.role === 'guest' && (!until || until < TODAY)) { state.said = 'Pick an end date that is today or later.'; return; }
-    var same = !ended(p) && p.role === d.role;
-    var had = Boolean(p.engine);
     p.role = d.role;
     p.until = until;
-    p.engine = d.role === 'team' && d.engine;
-    var what = d.role === 'guest' ? 'Guest until ' + full(until)
-      : same ? (p.engine ? 'Engine panel given' : 'Engine panel taken away')
-      : was + ' to ' + role(d.role).name + (p.engine ? ', with the Engine panel' : '');
-    if (!same && had && !p.engine && d.role !== 'owner') what += '. Engine panel taken away';
+    var what = d.role === 'guest' ? 'Guest until ' + full(until) : was + ' to ' + role(d.role).name;
     log(p.email, what, d.note);
     state.said = p.email + ': ' + what + '.';
     state.box = '';
@@ -380,7 +370,7 @@
     else if (act === 'bulk') {
       var to = document.getElementById('bulk-role').value;
       var list = pickedList();
-      list.forEach(function (email) { var one = person(email); var was = ended(one) ? 'Guest, ended' : role(one.role).name; if (one.role !== to) { one.role = to; one.until = null; one.engine = false; log(email, was + ' to ' + role(to).name, ''); } });
+      list.forEach(function (email) { var one = person(email); var was = ended(one) ? 'Guest, ended' : role(one.role).name; if (one.role !== to) { one.role = to; one.until = null; log(email, was + ' to ' + role(to).name, ''); } });
       state.said = list.length + (list.length === 1 ? ' person is' : ' people are') + ' now ' + role(to).name + '.';
       state.picked = {};
       if (state.open) open(state.open);
@@ -397,7 +387,7 @@
         var one = person(email);
         if (one && (one.machine || one.email === ME)) return;
         if (!one) { one = { email: email, way: '', confirmed: false, joined: null, seen: null, role: 'none', plan: 'none', invited: TODAY }; people.unshift(one); }
-        one.role = as; one.until = until; one.engine = false;
+        one.role = as; one.until = until;
         log(email, (one.joined ? 'Now ' : 'Invited as ') + role(as).name + (until ? ' until ' + full(until) : ''), '');
       });
       state.said = lines.length + (lines.length === 1 ? ' person' : ' people') + ' added as ' + role(as).name + '.';
@@ -407,8 +397,7 @@
   });
   document.addEventListener('change', function (event) {
     var t = event.target;
-    if (t.name === 'role') { state.draft.role = t.value; if (t.value !== 'team') state.draft.engine = false; render(); }
-    else if (t.id === 'engine') { state.draft.engine = t.checked; render(); }
+    if (t.name === 'role') { state.draft.role = t.value; render(); }
     else if (t.id === 'until') { state.draft.until = t.value; render(); }
     else if (t.dataset && t.dataset.pick) { state.picked[t.dataset.pick] = t.checked; render(); }
   });
