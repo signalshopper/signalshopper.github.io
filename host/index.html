@@ -10,6 +10,7 @@
     <link rel="icon" type="image/png" href="/assets/favicon.png">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <!-- The live views and the feed checker come from /signals (see /signals/docs/). -->
     <style>
         :root { --bg: #111827; --card: #1F2937; --text: #F3F4F6; --soft: #D1D5DB; --muted: #9CA3AF; --line: #374151; --blue: #3B82F6; --blue-hi: #60A5FA; --green: #4ADE80; --red: #F87171; color-scheme: dark; }
@@ -23,9 +24,6 @@
         code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; background: var(--bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
         .card code { background: #111827; }
 
-        .top { display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap; padding: 12px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); border-bottom: 1px solid #1F2937; }
-        .top .grow { flex: 1; }
-        .top .home { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
         main { max-width: 1080px; margin: 0 auto; padding: 0 max(20px, env(safe-area-inset-right)) 56px max(20px, env(safe-area-inset-left)); }
         section { padding-top: 56px; }
         section > h2 { font-size: 24px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; color: #FFFFFF; }
@@ -110,10 +108,6 @@
             section { padding-top: 44px; }
         }
         @media (max-width: 560px) {
-            .top { padding-top: 10px; padding-bottom: 10px; font-size: 14px; gap: 6px 12px; }
-            .top .grow { display: none; }
-            .top .home { margin-right: auto; gap: 5px; }
-            .top .home img { width: 18px; height: 18px; }
             main { padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
             .hero { padding-top: 32px; }
             h1 { font-size: 31px; }
@@ -123,7 +117,6 @@
             .card { padding: 16px; }
             .check button { flex: 1 1 100%; }
         }
-        @media (max-width: 380px) { .top .home img { display: none; } }
     </style>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
@@ -131,11 +124,11 @@
     </style>
 </head>
 <body>
-    <header class="top">
-        <a href="/" class="home">← <img src="/assets/logo-mark.svg" alt="" width="20" height="20"> SignalShopper</a>
-        <span class="grow"></span>
-        <a href="/quantitative-signals/live.html">Live Signals</a>
-        <a href="/signals/docs/">API reference</a>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header data-current="host">
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
     </header>
 
     <main>
@@ -343,6 +336,7 @@
     </main>
 
     <script type="module" src="/signals/src/embed.js"></script>
+    <script type="module" src="/assets/site-header.js"></script>
     <script type="module">
         import { mountChecker } from '/signals/src/checker.js';
         const $ = (id) => document.getElementById(id);

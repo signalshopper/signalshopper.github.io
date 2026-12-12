@@ -11,14 +11,14 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <style>
+        /* The page's own width and side space, under the site's header. */
+        .page { max-width: 1000px; margin: 0 auto; padding: 20px; }
         body {
             font-family: 'Inter', sans-serif;
             line-height: 1.6;
             margin: 0;
-            padding: 20px;
-            max-width: 1000px;
-            margin: 0 auto;
             background-color: #111827; /* Dark background to match main site */
             color: #F3F4F6; /* Light text for dark background */
         }
@@ -160,7 +160,13 @@
     </style>
 </head>
 <body>
-    <a href="/" class="back-link">← Back to SignalShopper</a>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
+    <div class="page">
     <h1>SignalShopper Qualitative Signals</h1>
     <h2>Premium Market Insights for Serious Traders</h2>
     
@@ -224,5 +230,7 @@
             </div>
         </div>
     </div>
+    </div>
+    <script type="module" src="/assets/site-header.js"></script>
 </body>
 </html>
