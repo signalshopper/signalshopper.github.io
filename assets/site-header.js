@@ -184,9 +184,10 @@ async function look() {
   listed = false;
   draw(email);
   if (!email) return tell();
-  askOwner(email); // asked beside the Engine, and not waited for
   let role = null;
   try {
+    // Whether the person is an owner is asked beside the Engine, and not waited for.
+    askOwner(email);
     // What the person may do at the engine's panel: 'reader', 'sender', or null for nothing. The database
     // answers (ss_panel_role), asked by desk.js.
     role = await desk.panelRole();
