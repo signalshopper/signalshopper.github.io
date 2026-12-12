@@ -57,7 +57,7 @@ button.link:hover, button.name:hover { background: none; text-decoration: underl
 .sees.off { color: #FCA5A5; }
 .sees.wait, .sees.machine { color: var(--muted); }
 .tag.role-owner { background: rgba(192, 132, 252, 0.2); color: #D8B4FE; }
-.tag.role-developer { background: rgba(59, 130, 246, 0.2); color: #93C5FD; }
+.tag.role-engine { background: rgba(59, 130, 246, 0.2); color: #93C5FD; }
 .tag.role-team { background: rgba(34, 197, 94, 0.18); color: #86EFAC; }
 .tag.role-guest { background: rgba(253, 230, 138, 0.14); color: #FDE68A; }
 
@@ -76,6 +76,7 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .choice.chosen { border-color: #3B82F6; background: rgba(59, 130, 246, 0.12); }
 .choice input { margin-top: 3px; }
+.tick-choice { border-style: dashed; }
 .until { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .until label, .note { color: var(--muted); font-size: 13px; }
 .note { display: flex; flex-direction: column; gap: 4px; }
