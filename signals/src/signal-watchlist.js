@@ -10,7 +10,7 @@
 // when it changes, on this page or in another tab.
 
 import { loadProviders, loadMoves, movesNext } from './feed.js';
-import { DEFAULT_PROVIDERS_URL } from './source.js';
+import { DEFAULT_PROVIDERS_URL, liveFor } from './source.js';
 import { BASE_CSS, el } from './styles.js';
 import { readWatch, readCustomProviders, movesProvider, formatMove, WATCH_KEY } from './watch.js';
 
@@ -132,7 +132,7 @@ export class SignalWatchlist extends HTMLElement {
       let move = null;
       if (provider) {
         try {
-          const next = movesNext(await loadMoves(provider.moves, symbol, provider.base));
+          const next = movesNext(await loadMoves(provider.moves, symbol, provider.base, liveFor(provider)));
           if (next) move = { text: formatMove(next.expected), from: provider.name };
         } catch {
           // A feed that fails leaves the chip with the symbol alone.
