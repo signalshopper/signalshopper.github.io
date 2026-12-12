@@ -1308,6 +1308,7 @@ export function validateProvider(p, at = 'provider', ids = new Set()) {
   else ids.add(p.id);
   if (!isStr(p.name)) errors.push(`${at}.name is missing.`);
   if (p.kind !== undefined && !isStr(p.kind)) errors.push(`${at}.kind must be text.`);
+  if (p.live !== undefined && typeof p.live !== 'boolean' && p.live !== 'only') errors.push(`${at}.live must be true, false or "only": true when the provider's feeds are also held in the database, "only" when they are held there and nowhere else. Leave it out when they are not.`);
   if (FEED_KEYS.every((key) => p[key] === undefined)) errors.push(`${at} needs at least one feed address: ${FEED_KEYS.map((key) => `"${key}"`).join(', ')}.`);
   if (p.ranked !== undefined && !(isStr(p.ranked) && p.ranked.includes('{side}'))) errors.push(`${at}.ranked must be an address containing {side}.`);
   for (const key of SYMBOL_KEYS) {
@@ -1386,39 +1387,180 @@ async function fetchJson(url) {
   }
 }
 
-async function loadChecked(url, validate, what) {
+/** How long a feed is waited for from the database before the committed file is read in its place. */
+export const LIVE_WAIT_MS = 5000;
+
+/** How long a view of a provider held in the database alone waits before it looks again for a feed it could not show. */
+export const HELD_RETRY_MS = 30000;
+
+/** How many files a page keeps the text of, so as not to fetch one again that has not changed. */
+export const HELD_FILES = 40;
+
+/**
+ * Thrown for a provider whose feeds are held in the database and nowhere else, when a feed cannot be shown.
+ * It is a state of the view and not a fault: `held` is "sign-in" when nobody is signed in, and "none" when
+ * the database gave nothing or did not answer.
+ *   gone     the feed is known not to be there for this reader, so a view takes down what it shows
+ *   retry    how long a view waits before it looks again
+ *   signIn   for "sign-in": gives the address of the page to sign in on
+ */
+export class FeedHeld extends FeedError {
+  constructor(held, { gone = false, signIn } = {}) {
+    super(held === 'sign-in' ? 'These signals are for people who are signed in.' : 'No signals right now. This view will look again by itself.');
+    this.name = 'FeedHeld';
+    this.held = held;
+    this.gone = gone;
+    this.retry = HELD_RETRY_MS;
+    if (held === 'sign-in' && signIn) this.signIn = signIn;
+  }
+}
+
+/**
+ * The name a feed's file has in its provider's folder, from its address: "grid-SPY.json". It is the name
+ * the database keeps the file under (feeds/README.md). Empty when the address does not end in a file the
+ * database could hold, such as "ranked?side=buy".
+ */
+export function feedFileName(address) {
+  try {
+    const name = decodeURIComponent(new URL(address).pathname.split('/').pop());
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}\.json$/.test(name) ? name : '';
+  } catch {
+    return '';
+  }
+}
+
+// A feed as the database holds it, checked as a committed file is: { data }. Without `data` it could not
+// be had: no row, a refusal, no connection, no answer in time, text that is not JSON, or a feed the check
+// does not pass. `gone` is then true when the database answered and had no row for this reader. The
+// reader is told nothing here: what happens next is loadChecked's to say.
+async function liveFeed(url, validate, live) {
+  const held = await liveRead(url, validate, live);
+  // What is on screen is then not the database's, and `live.missed` says so: such a view goes on asking
+  // after its feed's "refreshSeconds" even while new runs are pushed (src/source.js, pushed).
+  if (!held.data) live.missed = true;
+  return held;
+}
+
+// A file's text is the large thing, so it is fetched only when it has changed. A page that holds a file
+// (`live.held`) first asks which run the provider shows (`live.shown`): one small row, asked once for every
+// view on the page. The same run as the file was read under: the file is as it was, and nothing more is
+// asked. Another run: the file's hash alone is asked for (`live.mark`), and its text only when the hash is
+// another. A file is never changed once sent, so the same run is the same bytes (feeds/README.md).
+async function liveRead(url, validate, live) {
+  const name = feedFileName(url);
+  if (!name) return {};
+  const key = `${live.provider}/${name}`;
+  const LATE = {};
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, live.wait ?? LIVE_WAIT_MS, LATE); });
+  try {
+    let had = live.held ? live.held.get(key) : undefined;
+    if (had) {
+      let run;
+      if (had.run && live.shown) {
+        const row = await Promise.race([live.shown(live.provider), late]);
+        if (row === LATE) return {};
+        if (!row || typeof row.run !== 'string') {
+          live.held.delete(key); // the provider shows nothing to this reader
+          return { gone: true };
+        }
+        run = row.run;
+      }
+      if (!run || run !== had.run) {
+        if (!live.mark) had = undefined;
+        else {
+          const mark = await Promise.race([live.mark(live.provider, name), late]);
+          if (mark === LATE) return {};
+          if (mark === null || mark === undefined) {
+            live.held.delete(key);
+            return { gone: true };
+          }
+          if (mark !== had.sha256) had = undefined;
+          else if (run) had.run = run; // another run wrote the same bytes
+        }
+      }
+    }
+    let text = had?.body;
+    let fresh = null;
+    if (!had) {
+      const row = await Promise.race([live.read(live.provider, name), late]);
+      if (row === LATE) return {};
+      if (row === null || row === undefined) return { gone: true };
+      if (typeof row.body !== 'string') return {};
+      text = row.body;
+      fresh = row;
+    }
+    const data = JSON.parse(text);
+    if (validate(data).length) return {};
+    if (fresh && live.held && typeof fresh.sha256 === 'string' && fresh.sha256) {
+      live.held.delete(key);
+      live.held.set(key, { sha256: fresh.sha256, body: text, run: typeof fresh.run === 'string' && fresh.run ? fresh.run : undefined });
+      while (live.held.size > HELD_FILES) live.held.delete(live.held.keys().next().value);
+    }
+    return { data };
+  } catch {
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// `live` is given for a provider whose feeds are held in the database (src/source.js, liveFor):
+// { provider, read }, where read(provider, name) answers { body, sha256, run } with the file's text, or null.
+// With `held`, a map the page keeps, `shown(provider)`, which answers the provider's row { run }, and
+// `mark(provider, name)`, which answers a file's hash alone, a file's text is fetched only when it has changed. `only` says there is no committed file behind the provider:
+// nothing is asked for at the feed's address, and a feed that cannot be had is a FeedHeld.
+async function loadChecked(url, validate, what, live) {
+  if (live) {
+    const signedOut = () => live.only && live.signedIn && !live.signedIn();
+    if (signedOut()) {
+      live.missed = true;
+      throw new FeedHeld('sign-in', { gone: true, signIn: live.signIn });
+    }
+    const held = await liveFeed(url, validate, live);
+    if (held.data) return held.data;
+    if (live.only) {
+      // A sign-in that ran out on the way is asked for, and is not called "no signals".
+      if (signedOut()) throw new FeedHeld('sign-in', { gone: true, signIn: live.signIn });
+      throw new FeedHeld('none', { gone: held.gone === true });
+    }
+  }
   const data = await fetchJson(url);
   const errors = validate(data);
   if (errors.length) throw new FeedError(`The ${what} feed doesn't match the format.`, errors);
   return data;
 }
 
-export const loadRanked = (template, side, base) =>
-  loadChecked(fillTemplate(template, { side }, base), validateRanked, 'ranked');
+// Each loader takes a fourth value, `live`, for a provider whose feeds are held in the database.
+// With it the feed is read from there first, and from its address when that gives nothing, unless the
+// provider is held there alone.
 
-export const loadGrid = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateGrid, 'grid');
+export const loadRanked = (template, side, base, live) =>
+  loadChecked(fillTemplate(template, { side }, base), validateRanked, 'ranked', live);
 
-export const loadProfile = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateProfile, 'profile');
+export const loadGrid = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateGrid, 'grid', live);
 
-export const loadZones = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateZones, 'zones');
+export const loadProfile = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateProfile, 'profile', live);
 
-export const loadTrades = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateTrades, 'trades');
+export const loadZones = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateZones, 'zones', live);
 
-export const loadHealth = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateHealth, 'health');
+export const loadTrades = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateTrades, 'trades', live);
 
-export const loadMoves = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateMoves, 'moves');
+export const loadHealth = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateHealth, 'health', live);
 
-export const loadNotes = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateNotes, 'notes');
+export const loadMoves = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateMoves, 'moves', live);
 
-export const loadContracts = (template, symbol, base) =>
-  loadChecked(fillTemplate(template, { symbol }, base), validateContracts, 'contracts');
+export const loadNotes = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateNotes, 'notes', live);
+
+export const loadContracts = (template, symbol, base, live) =>
+  loadChecked(fillTemplate(template, { symbol }, base), validateContracts, 'contracts', live);
 
 /** The format, the check and the loader of each feed that is served one symbol at a time. */
 export const SYMBOL_FEEDS = {

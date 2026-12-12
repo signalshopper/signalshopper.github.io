@@ -65,6 +65,13 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--_focus); o
 .state { color: var(--_muted); padding: 18px 0; }
 .error { color: var(--_sell); padding: 12px 0 4px; }
 .error ul { margin: 6px 0 0; padding-left: 18px; color: var(--_muted); font-size: 13px; }
+.held { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
+.signin {
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--_text); background: var(--_soft);
+  border: 1px solid var(--_line); border-radius: 8px; padding: 4px 14px; text-decoration: none; cursor: pointer;
+}
+.signin:hover { border-color: var(--_text); }
+.signin:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;
 
@@ -83,8 +90,23 @@ export function el(tag, props = {}, ...children) {
   return node;
 }
 
+// A feed that is held in the database alone and cannot be shown now (FeedHeld of src/feed.js): one plain
+// line, and a Sign in button when signing in is what it takes. It is a state of the view, not a fault.
+function heldBlock(error) {
+  const box = el('div', { class: 'state held', role: 'status' }, el('span', { text: error.message }));
+  const address = typeof error.signIn === 'function' ? error.signIn() : '';
+  if (address) {
+    const link = el('a', { class: 'signin', href: address, text: 'Sign in' });
+    // The page's address can change while the line is up (another symbol is chosen): come back to where it is now.
+    link.addEventListener('click', () => { link.href = error.signIn() || address; });
+    box.append(link);
+  }
+  return box;
+}
+
 /** Show a loading error inside a component, with up to five format problems listed. */
 export function errorBlock(error) {
+  if (error?.held) return heldBlock(error);
   const box = el('div', { class: 'error', role: 'alert' }, el('div', { text: error.message || 'Something went wrong loading this feed.' }));
   const details = Array.isArray(error.details) ? error.details : [];
   if (details.length) {

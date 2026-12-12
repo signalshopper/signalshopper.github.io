@@ -13,7 +13,7 @@
 // what was written since. Nothing about the reader leaves the browser.
 
 import { loadNotes, validateNotes, noteTime, notesSince, notesSummary, agoText, fillTemplate, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
-import { resolveSource } from './source.js';
+import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
 const CSS = `
@@ -176,11 +176,22 @@ export class SignalNotes extends HTMLElement {
   /** Load again from the same feed. */
   refresh() { this.#schedule(); }
 
+  /**
+   * Load again and keep what is on screen until the new feed is in. Called when the provider shows a new
+   * run (src/runs.js). A view with nothing on screen loads as it would at the start.
+   */
+  renew() {
+    if (this.#given) return; // notes the host page set are not a feed to load
+    if (this.#feed) this.#load(RENEW_RETRY_MS);
+    else this.#schedule();
+  }
+
   // A feed that gives "refreshSeconds" is read again after that long. The notes on screen stay up
-  // while the new ones load, and stay if that fails; nothing is fetched while the page is hidden.
+  // while the new ones load, and stay if that fails; nothing is fetched while the page is hidden,
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   #schedule() {
@@ -205,14 +216,17 @@ export class SignalNotes extends HTMLElement {
     try {
       if (!symbol) throw new Error('No symbol chosen. Set a "symbol" on this element.');
       const source = await resolveSource(this, 'notes');
-      const feed = await loadNotes(source.template, symbol, source.base);
+      const feed = await loadNotes(source.template, symbol, source.base, source.live);
       if (request !== this.#request || this.#given) return;
       this.#show(feed, fillTemplate(source.template, { symbol }, source.base), source.name);
       this.#again(refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
+      // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
+      if (quiet && error.gone && this.#feed) return this.#load();
       if (quiet) return this.#again(quiet);
       this.#body.replaceChildren(errorBlock(error));
+      this.#again(error.retry); // only a feed held in the database alone says when to look again
     }
   }
 

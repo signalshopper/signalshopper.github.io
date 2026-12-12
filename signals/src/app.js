@@ -153,7 +153,10 @@ function describe() {
   if (p.ranked) lines.push(`Top 10    ${show(p.ranked)}`);
   if (p.grid) lines.push(`Heat map  ${show(p.grid)}`);
   if (p.contracts) lines.push(`Contracts ${show(p.contracts)}`);
-  ui.addresses.textContent = lines.join('\n');
+  // A provider held in the database alone has no file at these addresses: they only name its files there.
+  ui.addresses.textContent = p.live === 'only'
+    ? 'These signals are read from the site\'s database by people who are signed in. They have no file address.'
+    : lines.join('\n');
 
   const script = new URL('./embed.js', import.meta.url).href;
   const tags = [];
