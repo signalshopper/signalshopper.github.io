@@ -10,7 +10,29 @@
 import { account, signOut } from '/assets/site-header.js';
 
 const SIGN_IN = '/sign-in.html';
+const PANEL = '/quantitative-signals/panel.html';
 const $ = (id) => document.getElementById(id);
+
+// The Engine's row: there for a person on its list, and gone for anyone else.
+function engineRow(listed) {
+  const held = $('engine');
+  if (!listed) return held?.remove();
+  if (held) return undefined;
+  const row = document.createElement('li');
+  row.id = 'engine';
+  const words = document.createElement('div');
+  const name = document.createElement('b');
+  name.textContent = 'Engine';
+  const said = document.createElement('span');
+  said.textContent = 'This account is on the Engine’s list.';
+  words.append(name, said);
+  const open = document.createElement('a');
+  open.href = PANEL;
+  open.textContent = 'Open';
+  open.setAttribute('aria-label', 'Open the Engine');
+  row.append(words, open);
+  return $('opens').append(row);
+}
 
 function draw(now) {
   if (!now.known) return; // the header is still finding out
@@ -19,7 +41,7 @@ function draw(now) {
     return;
   }
   $('who').textContent = now.email;
-  $('engine').hidden = !now.listed;
+  engineRow(now.listed);
   $('wait').hidden = true;
   $('in').hidden = false;
 }

@@ -68,11 +68,11 @@
                 <p class="who">You are signed in as <b id="who"></b>.</p>
 
                 <h2>What this account opens</h2>
-                <ul class="opens">
+                <ul class="opens" id="opens">
                     <li><div><b>My Signals</b><span>The signals, their delivery times, and the symbols you have starred.</span></div><a href="/quantitative-signals/index.html" aria-label="Open My Signals">Open</a></li>
                     <li><div><b>Live Signals</b><span>Each provider’s signals, and your desk’s notes on them.</span></div><a href="/quantitative-signals/live.html" aria-label="Open Live Signals">Open</a></li>
-                    <!-- Drawn only once the database has said this account is on the control panel's list. Nobody else is shown it. -->
-                    <li id="engine" hidden><div><b>Engine</b><span>This account is on the Engine’s list.</span></div><a href="/quantitative-signals/panel.html" aria-label="Open the Engine">Open</a></li>
+                    <!-- A row for the Engine is added by the script, and only once the database has said this account is on the
+                         control panel's list. It is not written here, so nobody else is shown it in any form. -->
                 </ul>
 
                 <div class="acts">
