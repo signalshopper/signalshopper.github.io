@@ -8,6 +8,8 @@
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="icon" type="image/png" href="/assets/favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- The site's header. Its files are the site's own (/assets/), as the icons above are: this page is read on the site. -->
+<link rel="stylesheet" href="/assets/site-header.css">
 <style>
   :root { --bg: #111827; --card: #1F2937; --text: #F3F4F6; --muted: #9CA3AF; --line: #374151; --blue: #3B82F6; --blue-hi: #60A5FA; --green: #8fd070; --red: #f08a86; color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -20,7 +22,6 @@
   .side { position: sticky; top: 16px; align-self: start; max-height: calc(100dvh - 32px); overflow: auto; font-size: 14px; }
   .side a { display: block; padding: 4px 0; color: var(--muted); }
   .side a:hover { color: var(--text); text-decoration: none; }
-  .side .back { color: var(--blue); font-weight: 500; margin-bottom: 14px; }
   .side h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 16px 0 4px; font-weight: 600; }
   main { min-width: 0; }
   h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; color: white; }
@@ -67,7 +68,6 @@
     .page { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; }
     .side { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
     .side h2 { display: none; }
-    .side .back { flex-basis: 100%; margin-bottom: 4px; }
     h1 { font-size: 25px; }
     section { padding: 16px 16px; }
     td:first-child { white-space: normal; }
@@ -79,9 +79,15 @@
 </style>
 </head>
 <body>
+<!-- The site's header (/assets/site-header.js draws the links and the account). The brand is the way home. -->
+<header class="site-header" data-site-header>
+  <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+    <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+  </a></div>
+</header>
+<script type="module" src="/assets/site-header.js"></script>
 <div class="page">
 <nav class="side" aria-label="On this page">
-  <a class="back" href="/quantitative-signals/live.html">← Live Signals</a>
   <a href="/host/" style="color: var(--blue);">New here? Host your signals</a>
   <h2>Start</h2>
   <a href="#how">How it works</a>

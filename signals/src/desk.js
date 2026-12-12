@@ -8,6 +8,20 @@ import { NOTES_FORMAT } from './feed.js';
 import { deliveryProblem } from './deliveries.js';
 
 const STORE_KEY = 'signalshopper.desk';
+
+/**
+ * What the window hears when the person signed in here changes: someone signs in, signs out, or a
+ * session the service no longer takes is forgotten. A part of the page that shows who is signed in
+ * (the site's header) listens for it and looks again. Nothing is said when a session is only renewed.
+ */
+export const SIGN_IN_EVENT = 'signalshopper:sign-in';
+function sayChanged() {
+  try {
+    if (typeof globalThis.dispatchEvent === 'function') globalThis.dispatchEvent(new Event(SIGN_IN_EVENT));
+  } catch {
+    // Nothing to tell: not a browser window.
+  }
+}
 const GOOGLE_KEY = 'signalshopper.desk.google'; // the secret half of a Google sign-in that is under way
 const EARLY = 60; // seconds before a session runs out at which it is renewed
 
@@ -107,6 +121,7 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
     }
   };
   const keep = (answer) => {
+    const before = load()?.user.id;
     const session = {
       url: base,
       access_token: answer.access_token,
@@ -115,9 +130,14 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
       user: { id: answer.user.id, email: answer.user.email },
     };
     storage.setItem(STORE_KEY, JSON.stringify(session));
+    if (before !== session.user.id) sayChanged(); // a renewed session is the same person: nothing to say
     return session;
   };
-  const forget = () => storage.removeItem(STORE_KEY);
+  const forget = () => {
+    const was = load();
+    storage.removeItem(STORE_KEY);
+    if (was) sayChanged();
+  };
 
   async function call(path, { method = 'GET', body, token, headers = {} } = {}) {
     let response;
@@ -322,6 +342,17 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
     async feedRun(provider) {
       const rows = await asAnyone(`/rest/v1/ss_feed_providers?select=provider,run,shown_at&provider=eq.${encodeURIComponent(provider)}`);
       return Array.isArray(rows) && rows.length ? rows[0] : null;
+    },
+
+    /**
+     * The symbols the run a provider shows holds a file for, as the database stamped them: ['SPY', 'AAPL'].
+     * Empty when the provider shows nothing or the one asking may not read it. One small column of the
+     * run's files, so that a page offers the symbols the run holds and not only those a list names.
+     */
+    async feedSymbols(provider) {
+      const rows = await asAnyone(`/rest/v1/ss_feed_files?select=symbol&provider=eq.${encodeURIComponent(provider)}&symbol=not.is.null`);
+      const found = (Array.isArray(rows) ? rows : []).map((row) => row?.symbol).filter((symbol) => typeof symbol === 'string' && /^[A-Z][A-Z0-9.]{0,9}$/.test(symbol));
+      return [...new Set(found)];
     },
 
     /**

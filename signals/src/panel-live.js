@@ -9,6 +9,7 @@
 
 import { createDesk } from './desk.js';
 import { DESK } from './desk-config.js';
+import { signInAddress } from './source.js';
 
 /** The panel's own paths, and the name each file is kept under in the database. */
 export const FILES = {
@@ -156,6 +157,16 @@ export async function start({ document = globalThis.document, location = globalT
   }
 
   async function signIn(words) {
+    // The site has one place to sign in (`signIn` of desk-config.js). The person is sent there, and
+    // comes back to this page. The form below is for a copy with no sign-in page.
+    const page = signInAddress(location, config.signIn);
+    if (page) {
+      app.innerHTML = `<section class="door"><h1>Engine panel</h1>
+        <p class="muted">The engine machine's control panel, for the people SignalShopper has let in.</p>
+        <p class="said" role="alert" ${words ? '' : 'hidden'}>${esc(words)}</p>
+        <a class="quiet" id="to-sign-in" href="${esc(page)}" style="text-align: center; text-decoration: none; padding: 10px 12px; font-weight: 600;">Sign in</a></section>`;
+      return;
+    }
     const ways = await desk.ways();
     app.innerHTML = `<section class="door"><h1>Engine panel</h1>
       <p class="muted">The engine machine's control panel, for the people SignalShopper has let in.</p>
