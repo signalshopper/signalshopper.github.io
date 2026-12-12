@@ -25,7 +25,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .btn.first:hover:not(:disabled) { background: #1D4ED8; border-color: #1D4ED8; }
 button.name { border: 0; background: none; padding: 0; color: #FFFFFF; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
 button.name:hover { text-decoration: underline; }
-input[type="search"], input[type="date"], input[type="text"], textarea {
+input[type="search"], input[type="date"], input[type="text"], input[type="number"], select, textarea {
   font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px;
 }
 textarea { width: 100%; resize: vertical; }
@@ -76,7 +76,21 @@ textarea { width: 100%; resize: vertical; }
 .row.open { background: rgba(59, 130, 246, 0.12); }
 .row.dim .name { color: var(--muted); }
 .c-who { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.with-lic .row { grid-template-columns: minmax(210px, 2fr) minmax(140px, 1.1fr) minmax(150px, 1.3fr) minmax(92px, 0.6fr) minmax(92px, 0.6fr); }
 .hist .row { grid-template-columns: 110px minmax(180px, 1.4fr) minmax(150px, 1.2fr) minmax(170px, 1.3fr) minmax(120px, 1.2fr); }
+.lics .row { grid-template-columns: minmax(170px, 1.5fr) minmax(170px, 1.5fr) minmax(60px, 0.5fr) minmax(96px, 0.7fr) minmax(190px, 1.4fr); }
+button.link { font-weight: 500; color: var(--blue); }
+.none-yet { color: var(--muted); }
+.only-phone { display: none; }
+.tag.soon { background: rgba(253, 230, 138, 0.14); color: #FDE68A; }
+.tag.ended { background: rgba(248, 113, 113, 0.16); color: #FCA5A5; }
+.soon-note { color: #FDE68A; }
+.on-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.on-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.on-list li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.on-list button:not(.name) { padding: 1px 8px; font-size: 12px; flex: none; }
+.part .until { align-self: stretch; }
+.lose { margin: 0; padding-left: 1.1em; overflow-wrap: anywhere; }
 .hist .row .name { font-weight: 500; color: var(--blue); }
 .hist .by { color: var(--muted); }
 .none { padding: 16px; color: var(--muted); }
@@ -101,7 +115,12 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .until { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .until label, .note, .box > label { color: var(--muted); font-size: 13px; }
 .note { display: flex; flex-direction: column; gap: 4px; }
-.note input { width: 100%; }
+.note input[type="text"] { width: 100%; }
+.note input[type="number"] { width: 6em; }
+.note select { align-self: flex-start; }
+.kinds { display: flex; flex-direction: column; gap: 6px; }
+.until input[type="text"] { flex: 1 1 10rem; min-width: 0; }
+.until select { flex: 1 1 10rem; min-width: 0; }
 .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .danger, .part { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
 .danger p { color: var(--muted); font-size: 13px; }
@@ -136,6 +155,17 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   .c-role { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
   .c-role small { display: inline; }
   .hist .row { grid-template-columns: 1fr; gap: 2px; }
+  .with-lic .row { grid-template-columns: minmax(0, 1fr); }
+  .c-lic { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
+  .c-lic small { display: inline; }
+  /* One licence, three lines: the firm, what it holds, then the day and the people. */
+  .lics .row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; }
+  .lics .c-start { display: none; }
+  .lics .row > :first-child, .lics .c-kind { grid-column: 1 / -1; }
+  .lics .c-kind { color: #D1D5DB; }
+  .lics .c-runs { grid-column: 1; grid-row: 3; }
+  .lics .c-on { grid-column: 2; grid-row: 3; justify-self: end; white-space: nowrap; }
+  .only-phone { display: inline; }
   .tools input[type="search"] { flex: 1 1 100%; order: 3; }
   .tabs button { flex: 1; }
 }

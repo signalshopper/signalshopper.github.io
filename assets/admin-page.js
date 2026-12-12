@@ -1,4 +1,4 @@
-// The admin page (/admin/): who has an account, and the roles SignalShopper's owners give.
+// The admin page (/admin/): who has an account, the roles SignalShopper's owners give, and the licences firms hold.
 //
 // Signed in is not let in. The page shows nothing until the database has answered that this person is
 // an owner (ss_access_role), and everything it then shows or changes is asked of the database as that
@@ -11,12 +11,13 @@
 
 import { account, theDesk } from '/assets/site-header.js';
 import {
-  ROLES, FILTERS, roleName, today, dayAfter, dayWords, holds, roleWords, tags, counts, shown, addresses, problem, locked, changes,
+  ROLES, FILTERS, roleName, today, dayAfter, dayWords, isEmail, holds, roleWords, tags, counts, shown, addresses, problem, locked, changes,
+  KINDS, SIGNALS, licenceState, licenceWords, runsWords, covers, onLicence, seatWords, licencesOf, opens, licenceProblem, licenceChanges,
 } from '/assets/admin-rules.js';
 
 const SIGN_IN = '/sign-in.html';
 const app = document.getElementById('app');
-const TABS = [{ id: 'people', text: 'People' }, { id: 'roles', text: 'Roles' }, { id: 'history', text: 'History' }];
+const TABS = [{ id: 'people', text: 'People' }, { id: 'licences', text: 'Licences' }, { id: 'roles', text: 'Roles' }, { id: 'history', text: 'History' }];
 const WAYS = { email: 'A password', google: 'Google' };
 
 let desk = null;
@@ -29,9 +30,16 @@ const state = {
   search: '',
   open: '', // the address whose panel is open
   form: { role: 'none', lastDay: '', note: '' },
-  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add', ... }
+  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add' | 'lic-add' | 'lic-end' | 'lic-start', ... }
   people: [],
   history: [],
+  licences: [],
+  hasLicences: false, // false until the database has answered with its licences. Without them the page is about roles alone.
+  lic: '', // the id of the licence whose panel is open
+  licForm: null,
+  licWrong: '',
+  addTo: '', // the address being typed to put on the open licence
+  putOn: '', // the licence chosen in a person's panel
   said: null, // { text, oops } the last thing done, or what went wrong
   busy: false,
 };
@@ -48,9 +56,12 @@ function el(tag, attrs = {}, children = []) {
   node.append(...[].concat(children).filter((child) => child !== null && child !== undefined && child !== false));
   return node;
 }
-const button = (text, heard, attrs = {}) => el('button', { type: 'button', text, on: { click: heard }, ...attrs });
+const button = (text, heard, attrs = {}, children = []) => el('button', { type: 'button', text, on: { click: heard }, ...attrs }, children);
 
 const person = (email) => state.people.find((one) => one.email === email) || null;
+const licence = (id) => state.licences.find((one) => one.id === id) || null;
+const formOf = (one) => ({ firm: one.firm, kind: one.kind, signal: one.signal || SIGNALS[0].id, domain: one.domain || '', seats: one.seats ?? 5, runsTo: one.runsTo || '', note: one.note || '' });
+const blank = () => ({ firm: '', kind: 'full', signal: SIGNALS[0].id, domain: '', seats: 5, runsTo: dayAfter(today(), 365), note: '' });
 
 function set(change) {
   Object.assign(state, change);
@@ -59,7 +70,12 @@ function set(change) {
 
 function open(email) {
   const one = person(email);
-  set({ open: one ? email : '', said: null, form: { role: one?.role || 'none', lastDay: one?.lastDay || '', note: '' } });
+  set({ tab: 'people', open: one ? email : '', said: null, putOn: '', form: { role: one?.role || 'none', lastDay: one?.lastDay || '', note: '' } });
+}
+
+function openLicence(id) {
+  const one = licence(id);
+  set({ tab: 'licences', lic: one ? id : '', licForm: one ? formOf(one) : null, licWrong: '', addTo: '', said: null });
 }
 
 // ---- Asking the database ----
@@ -69,6 +85,19 @@ async function load() {
   state.people = people;
   state.history = history;
   if (state.open && !person(state.open)) state.open = '';
+  // Licences come with a later copy of desk.js and a later step in the database. Without either, roles alone.
+  let licences = null;
+  if (desk.accessLicences) {
+    try {
+      licences = await desk.accessLicences();
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+    }
+  }
+  state.hasLicences = Boolean(licences);
+  state.licences = licences || [];
+  if (!state.hasLicences && state.tab === 'licences') state.tab = 'people';
+  if (state.lic && !licence(state.lic)) state.lic = '';
 }
 
 // Does one thing, then reads the list again, so the page shows what the database holds and not what it was asked.
@@ -89,7 +118,17 @@ async function act(doing) {
     said = { text: `${said.oops ? `${said.text} ` : ''}The list could not be read again. Load the page again to see it as it is.`, oops: true };
   }
   const kept = person(state.open);
-  set({ busy: false, said, box: null, form: kept ? { role: kept.role || 'none', lastDay: kept.lastDay || '', note: '' } : state.form });
+  const keptLicence = licence(state.lic);
+  set({
+    busy: false,
+    said,
+    // A licence that could not be added keeps its box, with what was typed and what went wrong.
+    box: said.oops && state.box?.kind === 'lic-add' ? { ...state.box, wrong: said.text } : null,
+    form: kept ? { role: kept.role || 'none', lastDay: kept.lastDay || '', note: '' } : state.form,
+    // What was typed into a licence stays if it could not be saved.
+    licForm: !keptLicence ? null : said.oops && state.licForm ? state.licForm : formOf(keptLicence),
+    licWrong: '',
+  });
 }
 
 const leave = () => location.replace(`${SIGN_IN}?next=${encodeURIComponent(location.pathname)}`);
@@ -141,6 +180,49 @@ function add() {
   });
 }
 
+function saveLicence(isNew) {
+  const form = isNew ? state.box.form : state.licForm;
+  const one = isNew ? null : licence(state.lic);
+  if (!form || (!isNew && !one)) return undefined;
+  const wrong = licenceProblem(form, { named: one?.people.length || 0, isNew, started: one?.started })
+    || (!isNew && !licenceChanges(one, form) ? 'Nothing has been changed.' : '');
+  if (wrong) return isNew ? set({ box: { ...state.box, wrong } }) : set({ licWrong: wrong });
+  const firm = form.firm.trim();
+  const sent = { ...form, firm, domain: form.domain.trim().toLowerCase(), note: form.note.trim() };
+  return act(async () => {
+    const id = await desk.saveLicence({ id: one?.id || null, ...sent });
+    if (isNew) Object.assign(state, { tab: 'licences', lic: id });
+    return isNew ? `${firm} has a licence: ${licenceWords(sent)}, to ${dayWords(sent.runsTo)}.` : `${firm}’s licence is saved.`;
+  });
+}
+
+function put(id, email, on) {
+  const one = licence(id);
+  if (!one) return undefined;
+  if (on && one.people.includes(email)) return set({ said: { text: `${email} is on it already.`, oops: true } });
+  if (on && one.kind !== 'firm' && one.people.length >= one.seats) return set({ said: { text: `${one.firm}’s licence allows ${one.seats} ${one.seats === 1 ? 'person' : 'people'} and is full. Allow more, or take someone off.`, oops: true } });
+  return act(async () => {
+    await desk.putOnLicence({ id, email, on });
+    return on ? `${email} is on ${one.firm}’s licence.` : `${email} is off ${one.firm}’s licence.`;
+  });
+}
+
+function putTyped() {
+  const email = state.addTo.trim().toLowerCase();
+  if (!isEmail(email)) return set({ said: { text: email ? 'That is not an email address.' : 'Type an email address.', oops: true } });
+  state.addTo = '';
+  return put(state.lic, email, true);
+}
+
+function end(ended) {
+  const one = licence(state.lic);
+  if (!one) return;
+  act(async () => {
+    await desk.endLicence({ id: one.id, ended, note: state.box?.note || '' });
+    return ended ? `${one.firm}’s licence is ended.` : `${one.firm}’s licence runs again.`;
+  });
+}
+
 // ---- Drawing ----
 
 function gate(title, words, more = null) {
@@ -154,19 +236,16 @@ function drawSaid() {
 
 function drawRule() {
   return el('section', { class: 'card rule' }, [el('div', {}, [
-    el('b', { text: 'Roles do not open anything yet.' }),
-    el('p', { text: 'During testing anyone signed in sees every signal, and the Engine keeps its own list. Roles are kept from now on, so they are ready when those two follow them.' }),
+    el('b', { text: state.hasLicences ? 'Roles and licences do not open anything yet.' : 'Roles do not open anything yet.' }),
+    el('p', { text: `During testing anyone signed in sees every signal, and the Engine keeps its own list. ${state.hasLicences ? 'Roles and licences' : 'Roles'} are kept from now on, so they are ready when those two follow them.` }),
   ])]);
 }
 
 function drawTools(number) {
   return el('div', { class: 'tools' }, [
-    ...FILTERS.map((filter) => button('', () => set({ filter: filter.id }), {
+    ...FILTERS.filter((filter) => !filter.licences || state.hasLicences).map((filter) => button('', () => set({ filter: filter.id }), {
       class: 'chip', 'aria-pressed': String(state.filter === filter.id), 'data-key': `filter-${filter.id}`,
-    })).map((chip, index) => {
-      chip.append(`${FILTERS[index].text} `, el('b', { text: String(number[FILTERS[index].id]) }));
-      return chip;
-    }),
+    }, [`${filter.id === 'none' && state.hasLicences ? 'No role or licence' : filter.text} `, el('b', { text: String(number[filter.id]) })])),
     el('input', {
       type: 'search', placeholder: 'Find an email', 'aria-label': 'Find an email', value: state.search, 'data-key': 'search',
       on: { input: (event) => set({ search: event.target.value }) },
@@ -187,19 +266,31 @@ function drawRow(one) {
       el('span', { class: `tag role-${now.kept}${now.state === 'live' || now.kept === 'none' ? '' : ' off'}`, text: role.words }),
       role.more ? el('small', { text: role.more }) : null,
     ]),
+    state.hasLicences ? drawRowLicence(one) : null,
     el('div', { class: 'c-joined', role: 'cell', text: dayWords(one.joined) || 'Not yet' }),
     el('div', { class: 'c-seen', role: 'cell', text: dayWords(one.seen) || (one.joined ? 'Never' : '') }),
   ]);
 }
 
+function drawRowLicence(one) {
+  const mine = licencesOf(one, state.licences);
+  if (!mine.length) return el('div', { class: 'c-lic none-yet', role: 'cell', text: 'No licence' });
+  const first = mine[0];
+  const ended = licenceState(first).state !== 'live';
+  return el('div', { class: 'c-lic', role: 'cell' }, [
+    button(first.firm, () => openLicence(first.id), { class: 'name link', 'data-key': `rowlic-${one.email}` }),
+    el('small', { text: `${licenceWords(first)}${ended ? ', ended' : ''}${mine.length > 1 ? `, and ${mine.length - 1} more` : ''}` }),
+  ]);
+}
+
 function drawPeople() {
-  const list = shown(state.people, state);
+  const list = shown(state.people, state, today(), state.licences);
   return el('div', { class: 'pane' }, [
     drawRule(),
-    drawTools(counts(state.people)),
-    drawSaid(),
-    el('div', { class: 'list', role: 'table', 'aria-label': 'People' }, [
-      el('div', { class: 'row head', role: 'row' }, ['Person', 'Role', 'Joined', 'Last signed in'].map((text) => el('div', { role: 'columnheader', text }))),
+    drawTools(counts(state.people, today(), state.licences)),
+    state.open ? null : drawSaid(),
+    el('div', { class: `list${state.hasLicences ? ' with-lic' : ''}`, role: 'table', 'aria-label': 'People' }, [
+      el('div', { class: 'row head', role: 'row' }, ['Person', 'Role', state.hasLicences ? 'Licence' : null, 'Joined', 'Last signed in'].filter(Boolean).map((text) => el('div', { role: 'columnheader', text }))),
       ...list.map(drawRow),
       list.length ? null : el('p', { class: 'none', text: state.people.length ? 'Nobody matches.' : 'Nobody has an account yet.' }),
     ]),
@@ -247,6 +338,7 @@ function drawPanel() {
       el('h2', { text: one.email }),
       button('×', () => set({ open: '', said: null }), { class: 'close', 'aria-label': 'Close', 'data-key': 'close' }),
     ]),
+    drawSaid(),
     el('dl', { class: 'facts' }, [
       el('div', {}, [el('dt', { text: 'Joined' }), el('dd', { text: dayWords(one.joined) || 'Not signed up yet' })]),
       el('div', {}, [el('dt', { text: 'Last signed in' }), el('dd', { text: dayWords(one.seen) || 'Never' })]),
@@ -257,6 +349,7 @@ function drawPanel() {
       el('b', { text: now.state === 'live' || now.kept === 'none' ? role.words : `${role.words}, not in force` }),
       role.more ? el('p', { text: role.more }) : null,
       now.kept === 'none' && now.state === 'blocked' ? el('p', { text: 'Blocked.' }) : null,
+      state.hasLicences ? el('p', { text: `${opens(one, state.licences).words}.` }) : null,
     ]),
     why ? el('p', { class: 'why', text: why }) : el('fieldset', { disabled: state.busy }, [
       el('legend', { text: 'Role' }),
@@ -268,6 +361,7 @@ function drawPanel() {
         button(state.busy ? 'Saving' : 'Save', save, { class: 'btn first', disabled: state.busy || Boolean(wrong) || !changes(one, form), 'data-key': 'save' }),
       ]),
     ]),
+    state.hasLicences ? drawPersonLicences(one) : null,
     why ? null : el('div', { class: 'danger' }, [
       el('b', { text: one.blocked ? 'This account is blocked' : 'Block this account' }),
       el('p', { text: one.blocked
@@ -281,6 +375,152 @@ function drawPanel() {
         el('span', { text: line.what }),
         el('small', { text: `${dayWords(line.at)}, by ${line.by}${line.note ? `. ${line.note}` : ''}` }),
       ]))) : el('p', { class: 'why', text: 'No change has been made to this person.' }),
+    ]),
+  ]);
+}
+
+// A person's licences, with a way onto one and off it.
+function drawPersonLicences(one) {
+  const mine = licencesOf(one, state.licences);
+  const free = state.licences.filter((each) => licenceState(each).state === 'live' && !covers(each, one));
+  const chosen = free.some((each) => each.id === state.putOn) ? state.putOn : free[0]?.id || '';
+  return el('div', { class: 'part' }, [
+    el('b', { text: 'Licence' }),
+    mine.length ? el('ul', { class: 'on-list' }, mine.map((each) => {
+      const runs = runsWords(each);
+      return el('li', {}, [
+        el('span', {}, [
+          button(each.firm, () => openLicence(each.id), { class: 'name link', 'data-key': `mine-${each.id}` }),
+          el('small', { text: `${licenceWords(each)}. ${licenceState(each).state === 'live' ? `Runs to ${runs.words}` : runs.more}.` }),
+        ]),
+        each.people.includes(one.email)
+          ? button('Take off', () => put(each.id, one.email, false), { disabled: state.busy, 'data-key': `off-${each.id}` })
+          : el('small', { text: 'By their address' }),
+      ]);
+    })) : el('p', { class: 'why', text: 'On no licence.' }),
+    free.length ? el('div', { class: 'until' }, [
+      el('select', { 'aria-label': 'A licence to put this person on', 'data-key': 'put-on', on: { change: (event) => { state.putOn = event.target.value; } } },
+        free.map((each) => el('option', { value: each.id, text: `${each.firm}: ${licenceWords(each)}`, selected: each.id === chosen ? '' : false }))),
+      button('Put on', () => put(free.some((each) => each.id === state.putOn) ? state.putOn : chosen, one.email, true), { disabled: state.busy, 'data-key': 'put' }),
+    ]) : null,
+  ]);
+}
+
+// The fields of a licence, for the panel of one and for the box that adds one.
+function drawLicenceForm(form, change, key) {
+  const typed = (name) => (event) => { form[name] = event.target.value; };
+  return [
+    el('label', { class: 'note' }, ['The firm’s name', el('input', { type: 'text', maxlength: 120, value: form.firm, 'data-key': `${key}-firm`, on: { input: typed('firm') } })]),
+    el('div', { class: 'kinds' }, KINDS.map((kind) => el('label', { class: `choice${form.kind === kind.id ? ' chosen' : ''}` }, [
+      el('input', { type: 'radio', name: `${key}-kind`, value: kind.id, checked: form.kind === kind.id, 'data-key': `${key}-kind-${kind.id}`, on: { change: () => change({ kind: kind.id }) } }),
+      el('span', {}, [el('b', { text: kind.name }), el('small', { text: kind.short })]),
+    ]))),
+    form.kind === 'single' ? el('label', { class: 'note' }, ['The signal',
+      el('select', { 'data-key': `${key}-signal`, on: { change: (event) => change({ signal: event.target.value }) } },
+        SIGNALS.map((signal) => el('option', { value: signal.id, text: signal.name, selected: signal.id === form.signal ? '' : false })))]) : null,
+    form.kind === 'firm'
+      ? el('label', { class: 'note' }, ['The firm’s email domain, such as firm.example',
+        el('input', { type: 'text', maxlength: 253, value: form.domain, autocapitalize: 'none', spellcheck: 'false', 'data-key': `${key}-domain`, on: { input: typed('domain') } })])
+      : el('label', { class: 'note' }, ['People allowed',
+        el('input', { type: 'number', min: 1, max: 500, value: form.seats ?? '', 'data-key': `${key}-seats`, on: { input: (event) => { const n = Number.parseInt(event.target.value, 10); form.seats = Number.isNaN(n) ? null : n; } } })]),
+    el('div', { class: 'until' }, [
+      el('label', { for: `${key}-runs`, text: 'Runs to' }),
+      el('input', { type: 'date', id: `${key}-runs`, value: form.runsTo, 'data-key': `${key}-runs`, on: { change: (event) => change({ runsTo: event.target.value }) } }),
+      button('14 days', () => change({ runsTo: dayAfter(today(), 14) }), { 'data-key': `${key}-14` }),
+      button('30 days', () => change({ runsTo: dayAfter(today(), 30) }), { 'data-key': `${key}-30` }),
+      button('One year', () => change({ runsTo: dayAfter(today(), 365) }), { 'data-key': `${key}-365` }),
+    ]),
+    el('label', { class: 'note' }, ['A note, if you want one', el('input', { type: 'text', maxlength: 500, value: form.note, 'data-key': `${key}-note`, on: { input: typed('note') } })]),
+  ];
+}
+
+function drawLicences() {
+  const soon = state.licences.filter((one) => licenceState(one).soon).length;
+  return el('div', { class: 'pane' }, [
+    drawRule(),
+    el('section', { class: 'card' }, [
+      el('p', { text: 'A licence belongs to a firm. It says what the firm bought and the day it runs to, and the people on it see what it opens. This page takes no payment: it records what was agreed.' }),
+      el('p', { class: 'why', text: 'A licence ends by itself, the day after its day. Move the day when the firm renews.' }),
+      soon ? el('p', { class: 'soon-note', text: `${soon === 1 ? '1 licence ends' : `${soon} licences end`} within 30 days.` }) : null,
+    ]),
+    el('div', { class: 'tools' }, [
+      button('Add a licence', () => set({ box: { kind: 'lic-add', form: blank(), wrong: '' }, said: null }), { class: 'btn first', 'data-key': 'lic-add' }),
+    ]),
+    state.lic ? null : drawSaid(),
+    el('div', { class: 'list lics', role: 'table', 'aria-label': 'Licences' }, [
+      el('div', { class: 'row head', role: 'row' }, ['Firm', 'Licence', 'People', 'Started', 'Runs to'].map((text) => el('div', { role: 'columnheader', text }))),
+      ...state.licences.map((one) => {
+        const runs = runsWords(one);
+        return el('div', { class: `row${state.lic === one.id ? ' open' : ''}${licenceState(one).state === 'live' ? '' : ' dim'}`, role: 'row' }, [
+          el('div', { role: 'cell' }, [button(one.firm, () => openLicence(one.id), { class: 'name', 'data-key': `lic-${one.id}`, 'aria-expanded': String(state.lic === one.id) })]),
+          el('div', { role: 'cell', class: 'c-kind', text: licenceWords(one) }),
+          el('div', { role: 'cell', class: 'c-on' }, [seatWords(one), el('span', { class: 'only-phone', text: ' people' })]),
+          el('div', { role: 'cell', class: 'c-start', text: dayWords(one.started) }),
+          el('div', { role: 'cell', class: 'c-runs' }, [`${runs.words} `, runs.more ? el('span', { class: `tag ${runs.tone}`, text: runs.more }) : null]),
+        ]);
+      }),
+      state.licences.length ? null : el('p', { class: 'none', text: 'No firm has a licence yet.' }),
+    ]),
+    el('p', { class: 'foot', text: 'Days are counted in UTC.' }),
+  ]);
+}
+
+function drawLicencePanel() {
+  const one = licence(state.lic);
+  if (!one || !state.licForm) return null;
+  const form = state.licForm;
+  const now = licenceState(one);
+  const runs = runsWords(one);
+  const change = (part) => set({ licForm: { ...form, ...part }, licWrong: '', said: null });
+  const held = onLicence(one);
+  const past = state.history.filter((line) => line.who === one.firm);
+
+  return el('aside', { class: 'panel', 'aria-label': one.firm }, [
+    el('div', { class: 'panel-head' }, [
+      el('h2', { text: one.firm }),
+      button('×', () => set({ lic: '', said: null }), { class: 'close', 'aria-label': 'Close', 'data-key': 'close' }),
+    ]),
+    drawSaid(),
+    el('div', { class: 'now' }, [
+      el('b', { text: licenceWords(one) }),
+      el('p', { text: now.state === 'live' ? `Runs to ${runs.words}${runs.more ? `. ${runs.more}.` : '.'}` : `${runs.more}. It ran to ${runs.words}.` }),
+    ]),
+    el('fieldset', { disabled: state.busy }, [
+      el('legend', { text: 'The licence' }),
+      ...drawLicenceForm(form, change, 'lic'),
+      el('p', { class: 'bad', role: 'alert', text: state.licWrong }),
+      el('div', { class: 'acts' }, [button(state.busy ? 'Saving' : 'Save', () => saveLicence(false), { class: 'btn first', disabled: state.busy, 'data-key': 'lic-save' })]),
+    ]),
+    el('div', { class: 'part' }, [
+      el('b', { text: `People on it: ${seatWords(one)}` }),
+      held.length ? el('ul', { class: 'on-list' }, held.map(({ email, named }) => el('li', {}, [
+        person(email) ? button(email, () => open(email), { class: 'name link', 'data-key': `on-${email}` }) : el('span', { class: 'name', text: email }),
+        named ? button('Take off', () => put(one.id, email, false), { disabled: state.busy, 'data-key': `takeoff-${email}` }) : el('small', { text: 'By their address' }),
+      ]))) : el('p', { class: 'why', text: one.kind === 'firm' ? `Nobody with a confirmed email at ${one.domain} has signed up yet.` : 'Nobody is on it yet.' }),
+      now.state === 'live' ? el('div', { class: 'until' }, [
+        el('input', { type: 'text', placeholder: 'Email address', 'aria-label': 'An email address to put on this licence', value: state.addTo, autocapitalize: 'none', spellcheck: 'false', 'data-key': 'lic-email',
+          on: { input: (event) => { state.addTo = event.target.value; }, keydown: (event) => { if (event.key === 'Enter') putTyped(); } } }),
+        button('Put on', putTyped, { disabled: state.busy, 'data-key': 'lic-put' }),
+      ]) : el('p', { class: 'why', text: 'Nobody can be put on a licence that has ended.' }),
+    ]),
+    el('div', { class: 'danger' }, now.state === 'live' ? [
+      el('b', { text: 'End this licence early' }),
+      el('p', { text: 'Its people stop seeing what it opens. You can start it again while its day has not passed.' }),
+      button('End it', () => set({ box: { kind: 'lic-end', note: '' }, said: null }), { disabled: state.busy, 'data-key': 'lic-end' }),
+    ] : now.state === 'early' ? [
+      el('b', { text: 'This licence was ended early' }),
+      el('p', { text: 'Starting it again gives its people back what it opens, until the day it runs to.' }),
+      button('Start it again', () => set({ box: { kind: 'lic-start', note: '' }, said: null }), { disabled: state.busy, 'data-key': 'lic-start' }),
+    ] : [
+      el('b', { text: 'This licence has ended' }),
+      el('p', { text: 'To bring it back, move the day it runs to and save.' }),
+    ]),
+    el('div', { class: 'part' }, [
+      el('b', { text: 'History' }),
+      past.length ? el('ul', { class: 'past-list' }, past.map((line) => el('li', {}, [
+        el('span', { text: line.what }),
+        el('small', { text: `${dayWords(line.at)}, by ${line.by}${line.note ? `. ${line.note}` : ''}` }),
+      ]))) : el('p', { class: 'why', text: 'No change has been made to this licence.' }),
     ]),
   ]);
 }
@@ -310,6 +550,7 @@ function drawRoles() {
         'A guest’s time ends by itself, the day after the last day. Days are counted in UTC.',
         'A blocked account’s role does not count. Unblocking gives it back.',
         'Every change is in History, with who made it. Nobody can edit History.',
+        'A person sees the larger of their role and their licences.',
         'The table above is what each role is for. Until the signals and the Engine follow roles, a role changes nothing a person sees.',
       ].map((text) => el('li', { text }))),
     ]),
@@ -324,8 +565,10 @@ function drawHistory() {
       ...state.history.map((line) => el('div', { class: 'row', role: 'row' }, [
         el('div', { role: 'cell', text: dayWords(line.at) }),
         el('div', { role: 'cell' }, [person(line.who)
-          ? button(line.who, () => { state.tab = 'people'; state.filter = 'all'; state.search = ''; open(line.who); }, { class: 'name', 'data-key': `hist-${line.who}-${line.at}` })
-          : el('span', { class: 'name', text: line.who })]),
+          ? button(line.who, () => { state.filter = 'all'; state.search = ''; open(line.who); }, { class: 'name', 'data-key': `hist-${line.who}-${line.at}` })
+          : state.licences.some((one) => one.firm === line.who)
+            ? button(line.who, () => openLicence(state.licences.find((one) => one.firm === line.who).id), { class: 'name', 'data-key': `hist-${line.who}-${line.at}` })
+            : el('span', { class: 'name', text: line.who })]),
         el('div', { role: 'cell', text: line.what }),
         el('div', { role: 'cell', class: 'by', text: line.by }),
         el('div', { role: 'cell', class: 'by', text: line.note }),
@@ -367,6 +610,37 @@ function drawBox() {
       ]),
     ]);
   }
+  const held = licence(state.lic);
+  if (box.kind === 'lic-add') {
+    const change = (part) => set({ box: { ...box, form: { ...box.form, ...part }, wrong: '' } });
+    return sheet('Add a licence', [
+      el('fieldset', { disabled: state.busy }, drawLicenceForm(box.form, change, 'new')),
+      el('p', { class: 'why', text: 'It starts today. You put its people on once it is added.' }),
+      el('p', { class: 'bad', role: 'alert', text: box.wrong || '' }),
+      el('div', { class: 'acts' }, [
+        button(state.busy ? 'Saving' : 'Add the licence', () => saveLicence(true), { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
+        button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
+      ]),
+    ]);
+  }
+  if ((box.kind === 'lic-end' || box.kind === 'lic-start') && held) {
+    const ending = box.kind === 'lic-end';
+    const on = onLicence(held);
+    return sheet(ending ? `End ${held.firm}’s licence?` : `Start ${held.firm}’s licence again?`, [
+      el('p', { text: !on.length ? 'Nobody is on it.'
+        : ending ? `${on.length === 1 ? 'This person stops' : `These ${on.length} people stop`} seeing what it opens:`
+          : `It runs to ${dayWords(held.runsTo)}. ${on.length === 1 ? 'This person sees' : `These ${on.length} people see`} what it opens again:` }),
+      on.length ? el('ul', { class: 'lose' }, [
+        ...on.slice(0, 8).map(({ email }) => el('li', { text: email })),
+        on.length > 8 ? el('li', { text: `and ${on.length - 8} more` }) : null,
+      ]) : null,
+      drawNote(box.note, (note) => { box.note = note; }, 'box'),
+      el('div', { class: 'acts' }, [
+        button(state.busy ? 'Saving' : ending ? 'End it' : 'Start it again', () => end(ending), { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
+        button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
+      ]),
+    ]);
+  }
   if (box.kind === 'add') {
     const change = (part) => set({ box: { ...box, ...part, wrong: '' } });
     return sheet('Add people', [
@@ -391,17 +665,17 @@ function drawBox() {
 }
 
 function drawIn() {
-  const panel = state.tab === 'people' ? drawPanel() : null;
+  const panel = state.tab === 'people' ? drawPanel() : state.tab === 'licences' ? drawLicencePanel() : null;
   return [
     el('div', { class: 'top' }, [
       el('h1', { text: 'Admin' }),
-      el('p', { class: 'lead', text: 'Who has an account, and the roles you give.' }),
+      el('p', { class: 'lead', text: state.hasLicences ? 'Who has an account, the roles you give and the licences firms hold.' : 'Who has an account, and the roles you give.' }),
     ]),
-    el('div', { class: 'tabs', role: 'tablist' }, TABS.map((tab) => button(tab.text, () => set({ tab: tab.id, said: null }), {
+    el('div', { class: 'tabs', role: 'tablist' }, TABS.filter((tab) => tab.id !== 'licences' || state.hasLicences).map((tab) => button(tab.text, () => set({ tab: tab.id, said: null }), {
       role: 'tab', 'aria-selected': String(state.tab === tab.id), 'data-key': `tab-${tab.id}`,
     }))),
     el('div', { class: `main${panel ? ' with-panel' : ''}` }, [
-      state.tab === 'people' ? drawPeople() : state.tab === 'roles' ? drawRoles() : drawHistory(),
+      state.tab === 'people' ? drawPeople() : state.tab === 'licences' ? drawLicences() : state.tab === 'roles' ? drawRoles() : drawHistory(),
       panel,
     ]),
     ...(drawBox() || []),
@@ -426,7 +700,7 @@ function render() {
     again.focus({ preventScroll: true });
     if (place) try { again.setSelectionRange(...place); } catch { /* not a field that keeps a place */ }
   } else if (state.box) {
-    app.querySelector('.box [data-key="add-words"], .box [data-key="box-no"]')?.focus({ preventScroll: true });
+    app.querySelector('.box [data-key="add-words"], .box [data-key="new-firm"], .box [data-key="box-no"]')?.focus({ preventScroll: true });
   }
 }
 
@@ -437,7 +711,7 @@ async function enter(now) {
   if (!now.email) return leave();
   if (asked === now.email) return undefined;
   asked = now.email;
-  Object.assign(state, { gate: 'wait', me: now.email.toLowerCase(), open: '', box: null, said: null, people: [], history: [] });
+  Object.assign(state, { gate: 'wait', me: now.email.toLowerCase(), open: '', lic: '', licForm: null, box: null, said: null, people: [], history: [], licences: [], hasLicences: false });
   render();
   const email = now.email;
   try {
@@ -459,7 +733,8 @@ async function enter(now) {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || state.gate !== 'in' || state.busy) return;
   if (state.box) set({ box: null });
-  else if (state.open) set({ open: '', said: null });
+  else if (state.tab === 'licences' && state.lic) set({ lic: '', said: null });
+  else if (state.tab === 'people' && state.open) set({ open: '', said: null });
 });
 document.addEventListener('signalshopper:account', (event) => enter(event.detail));
 enter(account);
