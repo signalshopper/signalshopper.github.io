@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Import Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -26,7 +27,9 @@
             margin: 0 auto;
             padding: 20px;
         }
-        header {
+        /* The site's header, at the page's own width and side space. */
+        .site-header { --sh-width: 1200px; --sh-pad: 20px; }
+        .container > header {
             margin-bottom: 40px;
         }
         h1 {
@@ -38,17 +41,6 @@
             color: #9CA3AF;
             font-size: 1.1rem;
             margin-bottom: 30px;
-        }
-        .back-link {
-            display: inline-block;
-            margin-bottom: 20px;
-            color: #3B82F6;
-            text-decoration: none;
-            font-weight: 500;
-        }
-        .back-link:hover {
-            text-decoration: underline;
-            color: #60A5FA;
         }
         .signal-grid {
             display: grid;
@@ -243,10 +235,9 @@
             max-height: 100%;
             object-fit: contain;
         }
-        /* Four tabs on a small phone */
         @media (max-width: 480px) {
-            .tabs .tab { padding: 10px 6px !important; font-size: 14px; white-space: nowrap; }
             .container { padding: 14px; }
+            .site-header { --sh-pad: 14px; }
         }
         /* A live view of the signal, in place of the preview image (see /signals). */
         .live-preview {
@@ -262,7 +253,7 @@
             --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
         }
-        /* The watch list, under the tabs. */
+        /* The watch list, under the page's heading. */
         signal-watchlist.watching {
             --ss-bg: #1F2937; --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
@@ -369,6 +360,8 @@
             100% { transform: rotate(360deg); }
         }
     </style>
+    <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
+    <script type="module" src="/assets/site-header.js"></script>
     <!-- The live previews in the signal cards -->
     <script type="module" src="/signals/src/embed.js"></script>
     <style>
@@ -377,19 +370,17 @@
     </style>
 </head>
 <body>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header data-current="my">
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
     <div class="container">
         <header>
-            <a href="/" class="back-link">← Back to SignalShopper</a>
             <h1>Quantitative Signals Dashboard</h1>
             <p class="subtitle">Access and manage your data-driven trading signals</p>
         </header>
-
-        <div class="tabs" style="display: flex; flex-wrap: wrap; border-bottom: 1px solid #374151; margin-bottom: 16px;">
-            <a href="index.html" class="tab active" style="padding: 12px 24px; font-weight: 500; color: #3B82F6; cursor: pointer; border-bottom: 2px solid #3B82F6; transition: all 0.3s ease; text-decoration: none;">My Signals</a>
-            <a href="live.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Live Signals</a>
-            <a href="symbol.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Symbols</a>
-            <a href="store.html" class="tab" style="padding: 12px 24px; font-weight: 500; color: #9CA3AF; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.3s ease; text-decoration: none;">Signal Store</a>
-        </div>
 
         <!-- The symbols this reader has starred on the Symbols page, each a link to that symbol there. Kept in their browser. -->
         <signal-watchlist class="watching" href="symbol.html?symbol={symbol}" theme="dark"></signal-watchlist>

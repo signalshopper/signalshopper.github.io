@@ -125,6 +125,10 @@
    "pattern": "\\{symbol\\}",
    "description": "Address of the contracts' history, with {symbol} where the symbol goes."
   },
+  "live": {
+   "enum": [true, false, "only"],
+   "description": "Whether the provider's feeds are held in SignalShopper's database. It is read from an entry in a provider list SignalShopper keeps. With true the feeds are also held there: each is asked for from the database first, by the provider's id and the file's name, and from its address when the database gives nothing. With \"only\" they are held there and nowhere else, for people who are signed in: nothing is asked for at the feeds' addresses, which only give the files their names, and a visitor who is not signed in is asked to sign in. Leave it out for a provider served from its addresses alone. In a description added by its address it does nothing."
+  },
   "symbols": {
    "type": "array",
    "minItems": 1,
