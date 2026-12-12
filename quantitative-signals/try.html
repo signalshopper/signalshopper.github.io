@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111827">
+    <title>SignalShopper - Try it with test data</title>
+    <meta name="description" content="Pick symbols and see what your SignalShopper page could look like, with test data made on your screen.">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site-header.css">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        [hidden] { display: none !important; }
+        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+        body { font-family: 'Inter', sans-serif; line-height: 1.5; margin: 0; background-color: #111827; color: #F3F4F6; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+        /* The site's header, at the page's own width and side space. */
+        .site-header { --sh-width: 1200px; --sh-pad: 20px; }
+        h1, h2, h3, h4, p { margin: 0; }
+        h1 { color: white; font-size: 1.75rem; font-weight: 700; }
+        a { color: #60A5FA; text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .muted { color: #9CA3AF; }
+        .top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; }
+        .top .grow { flex: 1; }
+        .test { display: inline-block; padding: 2px 10px; border-radius: 8px; background: #1E3A8A; color: #BFDBFE; font-size: 12px; font-weight: 500; white-space: nowrap; }
+
+        .card { background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 16px; }
+        .choose { display: flex; flex-direction: column; gap: 14px; }
+        .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .chips .label { color: #9CA3AF; font-size: 0.875rem; margin-right: 2px; }
+        .chip { padding: 5px 14px; border: 1px solid #4B5563; border-radius: 999px; background: transparent; color: #F3F4F6; font: inherit; font-weight: 500; cursor: pointer; }
+        .chip:hover { background: #374151; }
+        .chip[aria-pressed="true"] { border-color: #3B82F6; background: rgba(59, 130, 246, 0.2); color: white; }
+        .add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+        .add label { color: #9CA3AF; font-size: 0.875rem; }
+        .add input { width: 7.5em; padding: 5px 10px; border: 1px solid #4B5563; border-radius: 6px; background: #111827; color: #F3F4F6; font: inherit; text-transform: uppercase; }
+        .add button { padding: 5px 12px; border: 1px solid #4B5563; border-radius: 6px; background: transparent; color: #F3F4F6; font: inherit; cursor: pointer; }
+        .add button:hover { background: #374151; }
+        .add p { color: #FDE68A; font-size: 0.875rem; }
+        .roll { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+        .roll button { padding: 10px 20px; border: 0; border-radius: 6px; background: #3B82F6; color: white; font: inherit; font-weight: 600; cursor: pointer; }
+        .roll button:hover { background: #2563EB; }
+        .roll p { color: #9CA3AF; font-size: 0.875rem; flex: 1 1 260px; }
+        a:focus-visible, button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+
+        /* The preview is set in a frame, so nobody takes it for a page of real figures. */
+        .preview { border: 1px dashed #3B82F6; border-radius: 12px; padding: 0 16px 16px; margin-top: 8px; }
+        .preview-name { display: inline-block; transform: translateY(-50%); padding: 0 8px; background: #111827; color: #93C5FD; font-size: 0.875rem; font-weight: 500; }
+        .symbol + .symbol { margin-top: 18px; }
+        .symbol-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 10px; }
+        .symbol-head h3 { color: white; font-size: 1.25rem; font-weight: 700; }
+        .move { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 0.875rem; }
+        .move.up { color: #86EFAC; }
+        .move.down { color: #FCA5A5; }
+        .views { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+        .view { background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .view h4 { color: #9CA3AF; font-size: 0.8rem; font-weight: 500; }
+        .view b { color: white; font-size: 1.05rem; font-weight: 600; }
+        .view p { color: #9CA3AF; font-size: 0.85rem; flex: 1; }
+        .view.fresh { animation: fresh 0.5s ease-out; }
+        @keyframes fresh { from { border-color: #3B82F6; } to { border-color: #374151; } }
+        @media (prefers-reduced-motion: reduce) { .view.fresh { animation: none; } }
+        .empty { color: #9CA3AF; padding: 10px 0; }
+
+        /* The small drawings. */
+        .dots, .two-way, .band, .days { height: 56px; margin-top: 8px; }
+        .dots { display: flex; align-items: center; gap: 5px; }
+        .dots i { flex: 1; max-width: 16px; aspect-ratio: 1; border-radius: 50%; background: #374151; }
+        .dots i.on.buy { background: #22C55E; }
+        .dots i.on.sell { background: #EF4444; }
+        .two-way { display: flex; gap: 3px; background: linear-gradient(#4B5563, #4B5563) center / 100% 1px no-repeat; }
+        .two-way span { flex: 1; position: relative; }
+        .two-way i { position: absolute; left: 0; right: 0; border-radius: 2px; }
+        .two-way i.up { bottom: 50%; background: rgba(34, 197, 94, 0.7); }
+        .two-way i.down { top: 50%; background: rgba(239, 68, 68, 0.65); }
+        .band { position: relative; }
+        .band i { position: absolute; top: 50%; transform: translateY(-50%); border-radius: 4px; }
+        .band .month { height: 14px; background: rgba(59, 130, 246, 0.25); }
+        .band .week { height: 26px; background: rgba(59, 130, 246, 0.6); }
+        .band .last { left: calc(50% - 1px); width: 2px; height: 40px; background: white; border-radius: 0; }
+        .days { position: relative; display: flex; align-items: flex-end; gap: 2px; }
+        .days i { flex: 1; border-radius: 2px 2px 0 0; }
+        .days i.up { background: rgba(34, 197, 94, 0.6); }
+        .days i.down { background: rgba(239, 68, 68, 0.65); }
+        .days b { position: absolute; left: 0; right: 0; border-top: 1px dashed #FDE68A; }
+
+        details.limits { color: #9CA3AF; font-size: 0.875rem; }
+        details.limits summary { cursor: pointer; color: #D1D5DB; }
+        details.limits table { border-collapse: collapse; margin-top: 8px; }
+        details.limits th, details.limits td { text-align: left; vertical-align: top; padding: 5px 16px 5px 0; border-top: 1px solid #374151; font-weight: 400; }
+        details.limits th { color: #D1D5DB; white-space: nowrap; }
+        .next { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+        .next b { color: white; }
+        .button { display: inline-block; padding: 8px 16px; border-radius: 6px; font-weight: 500; }
+        .button:hover { text-decoration: none; }
+        .button.primary { background: #3B82F6; color: white; }
+        .button.primary:hover { background: #2563EB; }
+        .button.quiet { border: 1px solid #4B5563; color: #F3F4F6; }
+        .button.quiet:hover { background: #374151; }
+        .fine { color: #9CA3AF; font-size: 0.8rem; }
+        @media (max-width: 480px) {
+            .container { padding: 14px; }
+            .site-header { --sh-pad: 14px; }
+            details.limits th { white-space: normal; }
+        }
+    </style>
+</head>
+<body>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header data-current="store">
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
+    <div class="container">
+        <div class="top">
+            <h1>Try it</h1>
+            <p class="muted">Pick symbols and see what your page could look like, with test data.</p>
+            <span class="grow"></span>
+            <a href="store.html">← Back to the Signal Store</a>
+        </div>
+
+        <noscript><p class="card">This page makes its test data in your browser, so it needs scripts switched on. The <a href="store.html">Signal Store</a> shows samples without them.</p></noscript>
+
+        <section class="card choose" aria-label="What to try">
+            <div class="chips" id="symbols" role="group" aria-label="Symbols to try"><span class="label">Symbols</span></div>
+            <form class="add" id="add" novalidate>
+                <label for="add-symbol">Add your own</label>
+                <input id="add-symbol" name="symbol" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="MSFT">
+                <button type="submit">Add</button>
+                <p id="add-said" role="status"></p>
+            </form>
+            <div class="roll">
+                <button type="button" id="roll">New test data</button>
+                <p id="said" aria-live="polite"></p>
+            </div>
+        </section>
+
+        <section class="preview" aria-label="A preview of your page, with test data">
+            <span class="preview-name">A preview, with test data</span>
+            <div id="preview"></div>
+        </section>
+
+        <details class="limits">
+            <summary>The limits the test data keeps to</summary>
+            <table id="limits"></table>
+        </details>
+
+        <section class="card next">
+            <b>Like what you see?</b>
+            <a class="button primary" href="/#contact" data-trial="evaluation">Request a trial</a>
+            <a class="button quiet" href="live.html">See tonight’s live signals</a>
+            <span class="muted">A trial shows the real figures for the symbols you pick.</span>
+        </section>
+
+        <p class="fine">Every figure on this page is test data, made by chance on your screen each time you press the button. None of it is a market figure, a signal or a forecast, and it says nothing about any symbol. It is not investment advice.</p>
+    </div>
+
+    <!-- The header's script is named first, so a slow page script does not hold the links back. -->
+    <script type="module" src="/assets/site-header.js"></script>
+    <script type="module" src="/assets/try-page.js"></script>
+    <script defer src="/assets/trial-request.js"></script>
+</body>
+</html>
