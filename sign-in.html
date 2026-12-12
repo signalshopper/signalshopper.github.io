@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111827">
+    <title>SignalShopper - Sign in</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- The page takes a password, so it loads no script but its own: the styles are written here, in the front page's colours. -->
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
+        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        body { margin: 0; min-height: 100vh; font-family: 'Inter', sans-serif; background: #111827; color: #F3F4F6; line-height: 1.5; color-scheme: dark; }
+        a { color: #60A5FA; }
+        a:hover { color: #93C5FD; }
+        :focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+        [hidden] { display: none !important; }
+
+        .top { padding: 1rem 0; border-bottom: 1px solid #1F2937; }
+        .wrap { max-width: 80rem; margin: 0 auto; padding: 0 1rem; }
+        .brand { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -0.025em; color: #FFFFFF; text-decoration: none; }
+        .brand:hover { color: #FFFFFF; }
+        .brand img { width: 2rem; height: 2rem; }
+        .brand .blue { color: #3B82F6; }
+
+        .card { max-width: 26rem; margin: 3.5rem auto; padding: 2rem; background: #1F2937; border: 1px solid #374151; border-radius: 0.5rem; }
+        h1 { margin: 0 0 0.5rem; font-size: 1.5rem; line-height: 2rem; font-weight: 700; color: #FFFFFF; }
+        p { margin: 0; }
+        .lead { color: #9CA3AF; }
+        .said { margin-top: 0.75rem; }
+        .said:empty { display: none; }
+        .said.bad { color: #FCA5A5; }
+        .said.good { color: #D1D5DB; }
+
+        form { margin-top: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
+        label { display: flex; flex-direction: column; gap: 0.375rem; font-size: 0.875rem; color: #D1D5DB; }
+        /* Under 16px, a phone zooms the page in when a field is tapped. */
+        input { font: inherit; font-size: 1rem; color: #F3F4F6; background: #111827; border: 1px solid #4B5563; border-radius: 0.375rem; padding: 0.625rem 0.75rem; width: 100%; }
+        input:focus-visible { outline-offset: 0; border-color: #93C5FD; }
+
+        .btn { display: block; width: 100%; font: inherit; font-weight: 500; text-align: center; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 0.375rem; border: 1px solid transparent; cursor: pointer; transition: all 0.2s; }
+        .btn.first { background: #3B82F6; color: #FFFFFF; }
+        .btn.first:hover { background: #2563EB; color: #FFFFFF; }
+        .btn.second { background: transparent; border-color: #4B5563; color: #D1D5DB; }
+        .btn.second:hover { border-color: #9CA3AF; color: #FFFFFF; }
+        .btn[disabled] { opacity: 0.6; cursor: progress; }
+
+        #google-way { margin-top: 1.25rem; }
+        .or { display: flex; align-items: center; gap: 0.75rem; margin-top: 1.25rem; color: #9CA3AF; font-size: 0.875rem; }
+        .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid #374151; }
+        .or + form { margin-top: 1rem; }
+
+        .help { margin-top: 1rem; color: #9CA3AF; font-size: 0.875rem; }
+        .foot { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid #374151; color: #9CA3AF; font-size: 0.875rem; }
+        .who { margin-top: 0.25rem; color: #D1D5DB; overflow-wrap: anywhere; }
+        .who b { color: #FFFFFF; font-weight: 600; }
+        .acts { margin-top: 1.25rem; display: flex; flex-direction: column; gap: 0.75rem; }
+
+        @media (max-width: 480px) {
+            .brand { font-size: 1.25rem; line-height: 1.75rem; gap: 0.375rem; }
+            .brand img { width: 1.75rem; height: 1.75rem; }
+            .card { margin: 1.5rem auto; padding: 1.5rem 1.25rem; }
+        }
+        @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+    </style>
+</head>
+<body>
+    <header class="top">
+        <div class="wrap">
+            <a href="/" class="brand" aria-label="SignalShopper home">
+                <img src="/assets/logo-mark.svg" alt="" width="32" height="32">
+                <span>Signal<span class="blue">Shopper</span></span>
+            </a>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <section class="card" aria-labelledby="title">
+            <h1 id="title">Sign in</h1>
+            <p id="wait" class="lead" role="status">Checking whether you are signed in.</p>
+            <noscript><p class="said bad">This page needs JavaScript to sign you in.</p></noscript>
+
+            <!-- Signed out. The script shows this once it is ready, so the form is never sent the browser's own way. -->
+            <div id="out" hidden>
+                <p id="said" class="said bad" role="alert"></p>
+                <div id="google-way" hidden>
+                    <button type="button" id="google" class="btn second">Continue with Google</button>
+                </div>
+                <p id="or" class="or" hidden>or use a password</p>
+                <form id="enter" method="post" novalidate>
+                    <label for="email">Email
+                        <input id="email" name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" required>
+                    </label>
+                    <label for="password">Password
+                        <input id="password" name="password" type="password" autocomplete="current-password" required>
+                    </label>
+                    <button type="submit" id="go" class="btn first">Sign in</button>
+                </form>
+                <p class="help">Forgot your password, or need an account? <a href="/#contact">Contact us</a>.</p>
+            </div>
+
+            <!-- Signed in already, and not sent here by a link that names a page to go back to. -->
+            <div id="in" hidden>
+                <p class="who">You are signed in as <b id="who"></b>.</p>
+                <div class="acts">
+                    <a class="btn first" href="/quantitative-signals/live.html">Go to Live Signals</a>
+                    <a class="btn second" href="/">Back to the front page</a>
+                    <button type="button" id="leave" class="btn second">Sign out</button>
+                </div>
+            </div>
+
+            <!-- The one line that says what signing in gives, shown signed out and signed in.
+                 It must be true on the day it is published: when what signing in gives changes, change it here. -->
+            <p id="gives" class="foot" hidden>Today, signing in shows your desk’s notes on the <a href="/quantitative-signals/live.html">Live Signals</a> pages.</p>
+        </section>
+    </main>
+
+    <script type="module" src="/assets/sign-in.js"></script>
+</body>
+</html>
