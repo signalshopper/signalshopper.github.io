@@ -80,6 +80,25 @@
             margin-bottom: 2.5rem;
             max-width: 48rem;
         }
+        /* The account entry in the header, once a person is signed in: their email and "Sign out" (assets/account.js).
+           A person let in to the engine's panel has an "Engine" link first. Nobody else is shown it. */
+        .account-who { color: #9CA3AF; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .account-engine { color: #D1D5DB; padding: 0.375rem 0; }
+        .account-engine:hover { color: #FFFFFF; }
+        .account-lead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+        .account-out { font: inherit; color: #D1D5DB; background: transparent; border: 0; padding: 0.375rem 0; cursor: pointer; }
+        .account-out:hover { color: #FFFFFF; }
+        /* Beside the menu there is room for "Engine" and "Sign out". The email is still read out, and shows from 1536px. */
+        .account-short .account-out, .account-short .account-engine { padding: 0; }
+        .account-short .account-out, .account-short .account-engine, .account-short .account-who { font-size: 0.875rem; }
+        /* With "Engine" beside it the menu has less room from 1280px to 1535px: its links sit as close as they do under 1280px. */
+        @media (min-width: 1280px) and (max-width: 1535.98px) {
+            nav:has(.account-short .account-engine) .site-menu > * + * { margin-left: 1.5rem; }
+        }
+        .account-short .account-who { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap; }
+        @media (min-width: 1536px) {
+            .account-short .account-who { position: static; width: auto; height: auto; clip-path: none; max-width: 12rem; }
+        }
         /* The rook in the corner opens the "beat the model" game. On hover or keyboard focus it opens into a label. */
         .rook {
             position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 20;
@@ -109,6 +128,12 @@
 <body class="min-h-screen">
     <!-- Navigation -->
     <nav class="py-4 border-b border-gray-800">
+        <!-- The account entry (assets/account.js). Under 1280px the menu leaves no room beside "Start Free Trial", so it has a slim line of its own. -->
+        <div class="container xl:hidden flex justify-end -mt-2 mb-2 text-sm">
+            <div class="flex items-center gap-4 min-w-0 whitespace-nowrap" data-account>
+                <a href="/sign-in.html" class="inline-block py-1.5 text-gray-300 hover:text-white">Sign in</a>
+            </div>
+        </div>
         <div class="container flex items-center justify-between">
             <div class="flex items-center space-x-2">
                 <a href="/" class="flex items-center gap-1.5 sm:gap-2 text-xl sm:text-2xl font-bold tracking-tight text-white" aria-label="SignalShopper home">
@@ -116,7 +141,7 @@
                     <span>Signal<span class="text-primary">Shopper</span></span>
                 </a>
             </div>
-            <div class="hidden md:flex items-center space-x-6 xl:space-x-8">
+            <div class="site-menu hidden md:flex items-center space-x-6 xl:space-x-8">
                 <a href="#signals" class="text-gray-300 hover:text-white">Signal Types</a>
                 <a href="#professionals" class="text-gray-300 hover:text-white">For Professionals</a>
                 <a href="#samples" class="text-gray-300 hover:text-white">Signal Samples</a>
@@ -124,8 +149,13 @@
                 <a href="/host/" class="hidden xl:inline text-gray-300 hover:text-white">Host Signals</a>
                 <a href="#pricing" class="text-gray-300 hover:text-white">Pricing</a>
             </div>
-            <div>
-                <a href="#contact" class="btn btn-primary">Start Free Trial</a>
+            <div class="flex items-center xl:gap-5">
+                <div class="account-short hidden xl:flex items-center gap-4 whitespace-nowrap" data-account>
+                    <a href="/sign-in.html" class="text-gray-300 hover:text-white">Sign in</a>
+                </div>
+                <div>
+                    <a href="#contact" class="btn btn-primary">Start Free Trial</a>
+                </div>
             </div>
         </div>
     </nav>
@@ -580,5 +610,6 @@
         <span aria-hidden="true">Beat the model</span>
     </a>
     <script defer src="/assets/trial-request.js"></script>
+    <script type="module" src="/assets/account.js"></script>
 </body>
 </html>
