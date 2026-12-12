@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>SignalShopper - Engine panel</title>
+<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+<link rel="icon" type="image/png" href="/assets/favicon.png">
+<!-- The engine machine's control panel, for the people let in. The page and its code come from /signals/src (panel-live.js, panel/). -->
+<link rel="stylesheet" href="/signals/src/panel/panel.css">
+<style>
+  .live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 32px; border-bottom: 1px solid var(--line); font-size: 13px; min-height: 38px; }
+  .live:empty { display: none; }
+  .live .grow { flex: 1; }
+  .live .fresh::before, .live .late::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--ok); }
+  .live .late { color: var(--watch); }
+  .live .late::before { background: var(--watch); }
+  .quiet, .door button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .door { max-width: 420px; margin: 8vh auto 0; display: flex; flex-direction: column; gap: 14px; }
+  .door form { display: flex; flex-direction: column; gap: 12px; }
+  .door label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-size: 13px; }
+  .door input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
+  .door button { padding: 10px 12px; font-weight: 600; }
+  .door .said { color: var(--stopped); }
+  @media (max-width: 700px) { .live { padding: 8px 16px; } }
+</style>
+</head>
+<body>
+<div id="live" class="live" aria-live="polite"></div>
+<main id="app"><p class="plain">Opening the panel.</p></main>
+<script type="module" src="/signals/src/panel-live.js"></script>
+</body>
+</html>

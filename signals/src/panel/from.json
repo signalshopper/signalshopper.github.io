@@ -1,0 +1,16 @@
+{
+ "from": "signalshopper-engine, panel/",
+ "commit": "4fa92af2805e20b964871c8f90a26224686068a0",
+ "uncommitted": false,
+ "files": [
+  "panel.mjs",
+  "judge.mjs",
+  "probe.mjs",
+  "when.mjs",
+  "work.mjs",
+  "market.mjs",
+  "panel.css",
+  "rules.json",
+  "market.json"
+ ]
+}
