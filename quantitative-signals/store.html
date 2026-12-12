@@ -198,6 +198,11 @@
         }
         .proof-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 25px; }
         .fine { color: #9CA3AF; font-size: 0.85rem; margin: 30px 0 10px; max-width: 80ch; }
+        .try-box { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; background-color: #1F2937; border: 1px solid #3B82F6; border-radius: 8px; padding: 16px 20px; margin-bottom: 30px; }
+        .try-box > div { flex: 1 1 320px; }
+        .try-box b { color: white; font-size: 1.05rem; }
+        .try-box p { color: #9CA3AF; font-size: 0.95rem; margin: 4px 0 0; }
+        .try-box .subscribe-btn { flex: none; width: auto; margin-top: 0; }
         @media (max-width: 480px) { .container { padding: 14px; } .site-header { --sh-pad: 14px; } }
     </style>
     <style>
@@ -220,6 +225,15 @@
 
         <div class="store-header">
             <p class="store-info">Signals are licensed to a trading desk for a year and delivered by API. Try any of them for 30 days first, with history to back-test. The signals agreement is <a href="signals-agreement.html" class="agreement-link">here</a>.</p>
+        </div>
+
+        <!-- A way to see the signals on the visitor's own symbols before asking for anything (try.html). -->
+        <div class="try-box">
+            <div>
+                <b>See it on your own symbols first</b>
+                <p>Pick the symbols you follow and see what your page could look like, with test data. Press for new test data as often as you like.</p>
+            </div>
+            <a class="subscribe-btn" href="try.html">Try it with test data</a>
         </div>
 
         <h2 class="section-title" style="margin-top: 0">Licences</h2>
