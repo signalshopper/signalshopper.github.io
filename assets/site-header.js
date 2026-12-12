@@ -57,6 +57,7 @@ const SLOW = 300; // milliseconds to wait for the session before drawing the hea
 
 const header = document.querySelector('[data-site-header]');
 let desk = null; // the account (signals/src/desk.js), once it has loaded. Without it, everybody is a visitor.
+let DESK = null; // the account's settings (signals/src/desk-config.js), once they have loaded
 let loaded = null; // settles when the account's script has loaded, or has failed to
 const current = header?.dataset.current || '';
 const slot = header?.querySelector('[data-slot]') || null;
@@ -268,7 +269,8 @@ async function start() {
 // Loads the account's script. If it cannot be loaded there is no account, and everybody is a visitor.
 async function load() {
   try {
-    const [{ createDesk }, { DESK }] = await Promise.all(DESK_FILES.map((file) => import(file)));
+    const [{ createDesk }, settings] = await Promise.all(DESK_FILES.map((file) => import(file)));
+    DESK = settings.DESK;
     desk = createDesk(DESK);
   } catch {
     desk = null;
