@@ -20,7 +20,7 @@
 // rows. A list where an entry has no note, or another one, keeps each note on its row.
 
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
-import { resolveSource } from './source.js';
+import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
 const CSS = `
@@ -195,11 +195,21 @@ export class SignalTop10 extends HTMLElement {
   /** Load again from the same feed. */
   refresh() { this.#schedule(); }
 
+  /**
+   * Load again and keep what is on screen until the new feed is in. Called when the provider shows a new
+   * run (src/runs.js). A view with nothing on screen loads as it would at the start.
+   */
+  renew() {
+    if (this.#feeds.length) this.#load(RENEW_RETRY_MS);
+    else this.#schedule();
+  }
+
   // A feed that gives "refreshSeconds" is read again after that long. The list on screen stays up
-  // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden.
+  // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden,
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   // Several attributes often change together; wait a tick so they cause one load, not one each.
@@ -227,8 +237,11 @@ export class SignalTop10 extends HTMLElement {
     }
     try {
       const source = await resolveSource(this, 'ranked');
-      const results = await Promise.allSettled(sides.map((side) => loadRanked(source.template, side, source.base)));
+      const results = await Promise.allSettled(sides.map((side) => loadRanked(source.template, side, source.base, source.live)));
       if (request !== this.#request) return;
+      // A provider held in the database alone that cannot be shown is one state for the whole view, not one a list.
+      const held = results.find((result) => result.status === 'rejected' && result.reason?.held);
+      if (held) throw held.reason;
       if (quiet && results.some((result) => result.status === 'rejected')) return this.#again(quiet);
       this.#feeds = results.map((result, i) => ({
         side: sides[i],
@@ -242,7 +255,7 @@ export class SignalTop10 extends HTMLElement {
       // so the switch doesn't offer "Sells" for a signal that has no sells.
       if (!this.#seg.hidden && sides.length === 1 && this.#feeds[0].feed?.label) {
         const other = mode === 'buy' ? 'sell' : 'buy';
-        loadRanked(source.template, other, source.base).then((feed) => {
+        loadRanked(source.template, other, source.base, source.live).then((feed) => {
           if (request === this.#request && feed.label) this.#buttons.get(other).textContent = feed.label;
         }).catch(() => {});
       }
@@ -250,8 +263,11 @@ export class SignalTop10 extends HTMLElement {
       this.#again(refreshDelay(this.#feeds.map((f) => f.feed)));
     } catch (error) {
       if (request !== this.#request) return;
+      // Lists that are no longer there for this reader are taken down. Any other failure leaves the view as it is.
+      if (quiet && error.gone && this.#feeds.length) return this.#load();
       if (quiet) return this.#again(quiet);
       this.#body.replaceChildren(errorBlock(error));
+      this.#again(error.retry); // only a feed held in the database alone says when to look again
     }
   }
 

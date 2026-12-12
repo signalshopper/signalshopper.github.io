@@ -17,7 +17,8 @@
     "SPY",
     "AAPL",
     "TSLA"
-   ]
+   ],
+   "live": "only"
   },
   {
    "id": "demo-made-up",
