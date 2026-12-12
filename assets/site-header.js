@@ -26,11 +26,16 @@
 // such. It is added only after the database has answered that this person is on the control panel's list
 // (ss_panel_role). Any other answer, and any failure, means no link.
 //
+// In doubt, a visitor. If the account's script cannot be loaded, or the session cannot be read or renewed, or
+// nothing has answered within a moment, the header is drawn as a signed-out person's, with every link, and the
+// page works. Nothing here waits for the sign-in service or the database before the links are there.
+//
 // The account is the one the Live Signals pages use (signals/src/desk.js). The browser keeps the session, so
 // every page gives the same answer, and so does every open tab.
 
-import { createDesk } from '/signals/src/desk.js';
-import { DESK } from '/signals/src/desk-config.js';
+// The account's script and its settings are loaded by load(), not by an import at the top, so that a failure
+// to load them leaves a visitor's header and not a bare one.
+const DESK_FILES = ['/signals/src/desk.js', '/signals/src/desk-config.js'];
 
 const LINKS = [
   { id: 'my', text: 'My Signals', href: '/quantitative-signals/index.html', signedIn: true },
@@ -51,7 +56,8 @@ const STORE_KEY = 'signalshopper.desk'; // where desk.js keeps the session (only
 const SLOW = 300; // milliseconds to wait for the session before drawing the header as a visitor's
 
 const header = document.querySelector('[data-site-header]');
-const desk = createDesk(DESK);
+let desk = null; // the account (signals/src/desk.js), once it has loaded. Without it, everybody is a visitor.
+let loaded = null; // settles when the account's script has loaded, or has failed to
 const current = header?.dataset.current || '';
 const slot = header?.querySelector('[data-slot]') || null;
 let shown; // the email the header shows now: '' for a visitor, undefined before the first drawing
@@ -100,7 +106,7 @@ function draw(email) {
   const account = el('div', { class: 'sh-account' });
   let quick = null; // what the narrow bar shows beside the menu's button
   if (!email) {
-    if (desk.configured) {
+    if (!desk || desk.configured) {
       account.append(el('a', { class: 'sh-signin', href: signInAddress(), text: 'Sign in' }));
       quick = el('a', { class: 'sh-signin', href: signInAddress(), text: 'Sign in' });
     }
@@ -176,6 +182,7 @@ async function panelRole() {
 
 async function who() {
   try {
+    await loaded;
     return (await desk.who())?.email || '';
   } catch {
     return '';
@@ -230,11 +237,17 @@ function closeMenus(focus) {
 }
 
 async function start() {
-  // A session that needs no renewing answers at once. One that does is not waited for: the header is drawn
-  // as a visitor's, and drawn again when the answer comes.
-  const first = await Promise.race([who(), new Promise((done) => setTimeout(() => done(null), SLOW))]);
-  if (!first) draw('');
-  await look(); // draws again if somebody is signed in, and asks the database about the Engine
+  // A session that needs no renewing answers at once. Anything slower is not waited for: the header is drawn
+  // as a visitor's after a moment, and drawn again if an answer comes. What is pressed in the header is
+  // listened for straight away, so it works however long the answer takes.
+  setTimeout(() => { if (shown === undefined) draw(''); }, SLOW);
+  loaded = load();
+  // Draws the header for whoever is signed in, and asks the database about the Engine.
+  look().catch(() => {}).then(() => {
+    if (shown !== undefined) return;
+    draw(''); // nothing above is expected to fail. If it does, the person is a visitor.
+    tell();
+  });
 
   addEventListener('hashchange', point);
   header.addEventListener('click', (event) => { if (event.target.closest?.('.sh-signin')) point(); });
@@ -250,6 +263,16 @@ async function start() {
       header.querySelector('.sh-toggle')?.setAttribute('aria-expanded', 'false');
     }
   });
+}
+
+// Loads the account's script. If it cannot be loaded there is no account, and everybody is a visitor.
+async function load() {
+  try {
+    const [{ createDesk }, { DESK }] = await Promise.all(DESK_FILES.map((file) => import(file)));
+    desk = createDesk(DESK);
+  } catch {
+    desk = null;
+  }
 }
 
 if (header) start();
