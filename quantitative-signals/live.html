@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#111827">
-    <title>SignalShopper - Live Signals</title>
+    <title>SignalShopper - Providers</title>
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="icon" type="image/png" href="/assets/favicon.png">
@@ -29,6 +29,10 @@
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         /* The site's header is as wide as the page and sits inside the page's own margins. */
         .site-header { --sh-width: none; --sh-pad: 0; --sh-line: var(--line); }
+        /* The page's name and what it holds, at the start of the page's own line. */
+        .page-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+        .page-title h1 { color: #FFFFFF; }
+        .page-title span { color: var(--muted); font-size: 13px; }
         /* The page's own controls, on a line under the header. */
         .controls { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
         .controls select#provider { max-width: 280px; }
@@ -37,6 +41,7 @@
         /* On a phone: the provider on a line of its own, then the heat map choice. */
         @media (max-width: 700px) {
             .controls .grow { display: none; }
+            .page-title { flex: 1 1 100%; }
             .controls .pick.wide { flex: 1 1 100%; }
             .controls .pick.wide select#provider { flex: 1; max-width: none; }
         }
@@ -56,8 +61,8 @@
             <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
         </a></div>
     </header>
-    <h1 class="sr-only">Quantitative Signals: Live Signals</h1>
     <div class="controls">
+        <div class="page-title"><h1>Providers</h1><span>One provider, and everything it publishes.</span></div>
         <span id="sample" class="badge" hidden>Sample data</span>
         <span class="grow"></span>
         <span class="pick wide"><label for="provider">Provider</label><select id="provider"></select></span>

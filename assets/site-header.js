@@ -43,10 +43,10 @@ const DESK_FILES = ['/signals/src/desk.js', '/signals/src/desk-config.js'];
 
 const LINKS = [
   { id: 'my', text: 'My Signals', href: '/quantitative-signals/index.html', signedIn: true },
-  { id: 'live', text: 'Live Signals', href: '/quantitative-signals/live.html' },
+  { id: 'live', text: 'Providers', href: '/quantitative-signals/live.html' },
   { id: 'symbols', text: 'Symbols', href: '/quantitative-signals/symbol.html' },
-  { id: 'store', text: 'Signal Store', href: '/quantitative-signals/store.html' },
-  { id: 'host', text: 'Host signals', href: '/host/' },
+  { id: 'store', text: 'Store', href: '/quantitative-signals/store.html' },
+  { id: 'host', text: 'For providers', href: '/host/' },
 ];
 const ENGINE = { id: 'engine', text: 'Engine', href: '/quantitative-signals/panel.html' };
 const HOME = '/';
