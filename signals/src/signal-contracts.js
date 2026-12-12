@@ -8,12 +8,17 @@
 // among them. Choosing one fires "ss-pick", so a page can show the same contract on its heat map.
 // The line above the chart reads the newest point, how often the model has been above the market, and the
 // widest gap. Pointing, tapping or the arrow keys read one point.
+// A feed that says its newest point is on the heat map ("newest": "grid") is a file of past days, the same at
+// every run of one day: the view reads the provider's grid feed for the symbol as well and puts each
+// contract's cell at the end of its history (contractsWithGrid). The grid is the one the heat map on the
+// same page has just read, so it is asked for once. A provider with no grid feed, or one that cannot be read,
+// leaves the history at its last day, and the line over the view says so.
 // A feed that says whose price the model's is ("modelName") has its line named so under the chart, and one that
 // says how the price was worked out ("method") has that written under it: a provider whose heat map is of one
 // model and whose history is of another is read rightly that way.
 
 import {
-  loadContracts, findContract, contractPoints, contractSummary, contractDefault, contractIntraday, contractModelName,
+  loadContracts, loadGrid, contractsNewestOnGrid, contractsWithGrid, findContract, contractPoints, contractSummary, contractDefault, contractIntraday, contractModelName,
   CONTRACT_TYPES, refreshDelay, shortDate, longDate, formatAsOf, formatGap, formatPercent,
 } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
@@ -193,13 +198,22 @@ export class SignalContracts extends HTMLElement {
     }
     try {
       if (!symbol) throw new Error('No symbol chosen. Set a "symbol" on this element.');
-      const source = await resolveSource(this, 'contracts');
-      const feed = await loadContracts(source.template, symbol, source.base, source.live);
+      const source = await resolveSource(this, 'contracts', ['grid']);
+      const sent = await loadContracts(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
+      // The newest point of a feed of past days is on the heat map's feed. Without it the history stands as sent.
+      const grid = contractsNewestOnGrid(sent) && source.also?.grid
+        ? await loadGrid(source.also.grid, symbol, source.base, source.live).catch(() => null)
+        : null;
+      if (request !== this.#request) return;
+      const feed = contractsWithGrid(sent, grid);
       this.#feed = feed;
       this.#providerName = source.name;
       this.#loadedKey = key;
-      this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+      this.#note.textContent = [
+        feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : '',
+        contractsNewestOnGrid(feed) ? 'to the last day that is over' : '',
+      ].filter(Boolean).join(' · ');
       this.#render();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'contracts', feeds: [feed] } }));
       this.#again(key, refreshDelay([feed]));

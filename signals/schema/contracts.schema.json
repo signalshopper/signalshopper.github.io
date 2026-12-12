@@ -34,6 +34,10 @@
    "exclusiveMinimum": 0,
    "description": "How many units of the symbol one contract covers: 100 for a listed US equity option. With it the gap between the two prices is given in dollars a contract."
   },
+  "newest": {
+   "const": "grid",
+   "description": "Given when each contract's newest point is left out of this feed: it is then the contract's cell on the provider's grid feed for the symbol, the market's price and the model's there. The file can so be the same at every run of one day. Left out, the newest point is the last of each contract's points."
+  },
   "modelName": {
    "type": "string",
    "minLength": 1,

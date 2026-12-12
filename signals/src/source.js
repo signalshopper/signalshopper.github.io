@@ -16,7 +16,7 @@
 // and no request is made for them. Its name and what it offers still come from the list. So do its symbols,
 // until someone is signed in: then they are those of the run the database shows (runSymbols).
 
-import { loadProviders, FeedError } from './feed.js';
+import { loadProviders, FeedError, FEED_KEYS } from './feed.js';
 import { createDesk } from './desk.js';
 import { DESK } from './desk-config.js';
 import { createRuns } from './runs.js';
@@ -212,9 +212,11 @@ export function pushed(element) {
 /**
  * @param {HTMLElement} element the component
  * @param {'ranked'|'grid'|'profile'|'zones'|'trades'|'health'|'moves'|'notes'|'contracts'} kind which feed address to return
- * @returns {Promise<{template: string, base: string, name: string, live?: object}>} `live` is for the feed's loader, see liveFor
+ * @param {string[]} [also] other feeds of the same provider whose addresses the view needs as well, such as ['grid']
+ * @returns {Promise<{template: string, base: string, name: string, live?: object, also?: object}>} `live` is for the feed's loader, see liveFor.
+ *   `also` holds the address of each feed asked for with `also` that the provider offers. A feed given by `src` has none.
  */
-export async function resolveSource(element, kind) {
+export async function resolveSource(element, kind, also = []) {
   const src = element.getAttribute('src');
   if (src) {
     hearRuns(element, null);
@@ -230,5 +232,6 @@ export async function resolveSource(element, kind) {
   const live = liveFor(provider);
   // Nobody signed in is told nothing of a provider that is for signed-in people, so no socket is opened.
   hearRuns(element, live && live.only && !live.signedIn() ? null : live);
-  return { template: provider[kind], base: provider.base, name: provider.name, live };
+  const more = Object.fromEntries(also.filter((key) => FEED_KEYS.includes(key) && typeof provider[key] === 'string' && provider[key]).map((key) => [key, provider[key]]));
+  return { template: provider[kind], base: provider.base, name: provider.name, live, also: more };
 }
