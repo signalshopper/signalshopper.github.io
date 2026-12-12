@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Import Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -26,7 +27,7 @@
             margin: 0 auto;
             padding: 20px;
         }
-        header {
+        .container > header {
             margin-bottom: 40px;
         }
         h1 {
@@ -112,6 +113,12 @@
     </style>
 </head>
 <body>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
     <div class="container">
         <header>
             <a href="index.html" class="back-link">← Back to Signals Dashboard</a>
@@ -239,5 +246,6 @@
             <p><i class="fas fa-envelope"></i> <a href="mailto:api-support@signalshopper.com" style="color: #3B82F6; text-decoration: none;">api-support@signalshopper.com</a></p>
         </div>
     </div>
+    <script type="module" src="/assets/site-header.js"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- The page layout and the views come from /signals (see signals/docs/feed-format.md). -->
     <link rel="stylesheet" href="/signals/src/page.css">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <style>
         /* The site's own colours, in place of the light and dark sets in page.css. */
         :root {
@@ -27,25 +28,12 @@
         }
         signal-desk-notes { border-radius: 8px; padding-top: 6px; padding-bottom: 6px; }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-        .back-link { color: #3B82F6; text-decoration: none; font-weight: 500; margin-right: 8px; }
-        .back-link:hover { text-decoration: underline; color: #60A5FA; }
-        .tabs { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); position: relative; }
-        .tab { padding: 8px 18px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; transition: all 0.3s ease; }
-        .tab:hover { color: #3B82F6; }
-        .tab.active { color: #3B82F6; border-bottom-color: #3B82F6; }
+        /* The site's header is as wide as the page and sits inside the page's own margins. */
+        .site-header { --sh-width: none; --sh-pad: 0; --sh-line: var(--line); }
         .panel-link { color: #60A5FA; }
-        /* On a phone: the way back (with the sample badge beside it), then the tabs. */
-        @media (max-width: 700px) {
-            .tabs { gap: 4px 2px; }
-            .back-link { flex-basis: 100%; padding: 6px 0 2px; }
-            .tabs .badge { position: absolute; top: 6px; right: 0; }
-            .tab { padding: 8px 8px; }
-        }
-        /* Four tabs on one line of a phone. */
-        @media (max-width: 480px) {
-            .tab { padding: 8px 5px; font-size: 14px; }
-        }
     </style>
+    <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
+    <script type="module" src="/assets/site-header.js"></script>
     <script type="module" src="/signals/src/symbol-page.js"></script>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
@@ -53,16 +41,13 @@
     </style>
 </head>
 <body data-theme="dark" data-live="live.html">
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header data-current="symbols" data-slim>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
     <h1 class="sr-only">Quantitative Signals: one symbol, every view</h1>
-    <nav class="tabs" aria-label="Quantitative signals">
-        <a href="/" class="back-link" title="Back to SignalShopper">← SignalShopper</a>
-        <a href="index.html" class="tab">My Signals</a>
-        <a href="live.html" class="tab">Live Signals</a>
-        <a href="symbol.html" class="tab active" aria-current="page">Symbols</a>
-        <a href="store.html" class="tab">Signal Store</a>
-        <span class="grow"></span>
-        <span id="sample" class="badge" hidden>Sample data</span>
-    </nav>
 
     <!-- The symbol, its star, the watch list and what to show. Every provider's view of the symbol follows as a panel. -->
     <div class="strip">
@@ -70,6 +55,8 @@
             <span class="pick"><label for="symbol">Symbol</label><select id="symbol"></select></span>
             <button type="button" id="watch" class="chip" aria-pressed="false">☆ Watch</button>
             <span id="move" class="move" hidden></span>
+            <span class="grow"></span>
+            <span id="sample" class="badge" hidden>Sample data</span>
         </div>
         <signal-watchlist id="watching" bare theme="dark"></signal-watchlist>
         <div class="row" hidden><span class="row-label">Show</span><span id="show" class="row"></span></div>

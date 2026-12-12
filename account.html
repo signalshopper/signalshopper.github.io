@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111827">
+    <meta name="robots" content="noindex">
+    <title>SignalShopper - Your account</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site-header.css">
+    <!-- The look of the sign-in page: the same card, colours and buttons. The page loads no script but the site's own. -->
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
+        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        body { margin: 0; min-height: 100vh; font-family: 'Inter', sans-serif; background: #111827; color: #F3F4F6; line-height: 1.5; color-scheme: dark; }
+        a { color: #60A5FA; }
+        a:hover { color: #93C5FD; }
+        :focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+        [hidden] { display: none !important; }
+
+        .wrap { max-width: 80rem; margin: 0 auto; padding: 0 1rem; }
+        .card { max-width: 34rem; margin: 3rem auto; padding: 2rem; background: #1F2937; border: 1px solid #374151; border-radius: 0.5rem; }
+        h1 { margin: 0 0 0.5rem; font-size: 1.5rem; line-height: 2rem; font-weight: 700; color: #FFFFFF; }
+        h2 { margin: 1.75rem 0 0.25rem; font-size: 0.875rem; font-weight: 600; color: #9CA3AF; }
+        p { margin: 0; }
+        .lead { color: #9CA3AF; }
+        .who { color: #D1D5DB; overflow-wrap: anywhere; }
+        .who b { color: #FFFFFF; font-weight: 600; }
+
+        .opens { list-style: none; margin: 0; padding: 0; }
+        .opens li { display: flex; align-items: center; gap: 0.75rem 1rem; padding: 0.75rem 0; border-bottom: 1px solid #374151; }
+        .opens li > div { flex: 1; min-width: 0; }
+        .opens b { display: block; color: #FFFFFF; font-weight: 600; }
+        .opens span { color: #9CA3AF; font-size: 0.875rem; }
+        .opens a { flex: none; font-weight: 500; text-decoration: none; padding: 0.5rem 0; }
+
+        .acts { margin-top: 1.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
+        .btn { display: block; width: 100%; font: inherit; font-weight: 500; text-align: center; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 0.375rem; border: 1px solid transparent; cursor: pointer; transition: all 0.2s; }
+        .btn.second { background: transparent; border-color: #4B5563; color: #D1D5DB; }
+        .btn.second:hover { border-color: #9CA3AF; color: #FFFFFF; }
+        .btn[disabled] { opacity: 0.6; cursor: progress; }
+        .help { margin-top: 1rem; color: #9CA3AF; font-size: 0.875rem; }
+
+        @media (max-width: 480px) { .card { margin: 1.5rem auto; padding: 1.5rem 1.25rem; } }
+        @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+    </style>
+</head>
+<body>
+    <!-- The site's header (assets/site-header.js). The page is for signed-in people: signing out here leads to the front page. -->
+    <header class="site-header" data-site-header data-current="account" data-private>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
+
+    <main class="wrap">
+        <section class="card" aria-labelledby="title">
+            <h1 id="title">Your account</h1>
+            <p id="wait" class="lead" role="status">Checking whether you are signed in.</p>
+            <noscript><p class="lead">This page needs JavaScript to show your account.</p></noscript>
+
+            <!-- Signed in. A person who is signed out is sent to the sign-in page, and comes back here. -->
+            <div id="in" hidden>
+                <p class="who">You are signed in as <b id="who"></b>.</p>
+
+                <h2>What this account opens</h2>
+                <ul class="opens" id="opens">
+                    <li><div><b>My Signals</b><span>The signals, their delivery times, and the symbols you have starred.</span></div><a href="/quantitative-signals/index.html" aria-label="Open My Signals">Open</a></li>
+                    <li><div><b>Live Signals</b><span>Each provider’s signals, and your desk’s notes on them.</span></div><a href="/quantitative-signals/live.html" aria-label="Open Live Signals">Open</a></li>
+                    <!-- A row for the Engine is added by the script, and only once the database has said this account is on the
+                         control panel's list. It is not written here, so nobody else is shown it in any form. -->
+                </ul>
+
+                <div class="acts">
+                    <button type="button" id="leave" class="btn second">Sign out</button>
+                </div>
+                <p class="help">Forgot your password, or want to change this account? <a href="/#contact">Contact us</a>.</p>
+            </div>
+        </section>
+    </main>
+
+    <script type="module" src="/assets/site-header.js"></script>
+    <script type="module" src="/assets/account-page.js"></script>
+</body>
+</html>

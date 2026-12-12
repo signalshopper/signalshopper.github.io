@@ -13,7 +13,8 @@
 // A provider can say `"live": "only"` in its place: its feeds are held in the database and nowhere else,
 // for people who are signed in. Nothing is asked for at its feeds' addresses, which only give the files
 // their names. A visitor who is not signed in is shown one line and a Sign in button in each of its views,
-// and no request is made for them. Its name, its symbols and what it offers still come from the list.
+// and no request is made for them. Its name and what it offers still come from the list. So do its symbols,
+// until someone is signed in: then they are those of the run the database shows (runSymbols).
 
 import { loadProviders, FeedError } from './feed.js';
 import { createDesk } from './desk.js';
@@ -24,15 +25,63 @@ export const DEFAULT_PROVIDERS_URL = new URL('../providers.json', import.meta.ur
 
 const listCache = new Map();
 
-function providerList(url) {
+/** How long the database has to say which symbols a provider's run holds. After that the list's own are used. */
+export const SYMBOLS_WAIT_MS = 3000;
+
+/**
+ * The symbols a marked provider is offered with: those of the run its database shows.
+ *
+ * The provider list names a provider's symbols, and that list is a committed file. The run in the database
+ * may hold more of them, or fewer. So for a signed-in person the run is asked, once a page:
+ *   "live": "only"   the run's symbols and no others: there is no committed file for any other
+ *   "live": true     the list's symbols, then any more the run holds: a committed file stands behind the list's
+ * The list's own order is kept, and symbols it does not name follow in the alphabet's order.
+ * With nobody signed in, no answer in time, or a run that holds none, the list's own symbols stand.
+ */
+export async function runSymbols(provider, to, wait = SYMBOLS_WAIT_MS) {
+  const listed = Array.isArray(provider?.symbols) ? provider.symbols : null;
+  if (!listed || (provider.live !== true && provider.live !== 'only') || provider.custom || !to?.configured || !to.signedIn()) return listed;
+  let timer;
+  try {
+    const held = await Promise.race([
+      to.feedSymbols(provider.id),
+      new Promise((resolve) => { timer = setTimeout(resolve, wait, null); }),
+    ]);
+    if (!Array.isArray(held) || !held.length) return listed;
+    const more = held.filter((symbol) => !listed.includes(symbol)).sort();
+    const kept = provider.live === 'only' ? listed.filter((symbol) => held.includes(symbol)) : listed;
+    return [...kept, ...more];
+  } catch {
+    return listed;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * The provider list, as the pages use it: the committed list, with each marked provider's symbols taken
+ * from the run its database shows (runSymbols). Loaded once a page for each address.
+ */
+export function listedProviders(url = DEFAULT_PROVIDERS_URL, link) {
+  if (link) return withRunSymbols(loadProviders(url), link);
   if (!listCache.has(url)) {
-    listCache.set(url, loadProviders(url).catch((error) => {
+    listCache.set(url, withRunSymbols(loadProviders(url), desk ||= createDesk(DESK)).catch((error) => {
       listCache.delete(url);
       throw error;
     }));
   }
   return listCache.get(url);
 }
+
+async function withRunSymbols(loading, to) {
+  const listed = await loading;
+  return Promise.all(listed.map(async (provider) => {
+    const symbols = await runSymbols(provider, to);
+    return symbols === provider.symbols ? provider : { ...provider, symbols };
+  }));
+}
+
+const providerList = (url) => listedProviders(url);
 
 let desk = null;
 

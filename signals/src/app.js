@@ -2,8 +2,8 @@
 
 import './embed.js';
 import './signal-desk-notes.js';
-import { loadProviders, loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
-import { DEFAULT_PROVIDERS_URL } from './source.js';
+import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
+import { DEFAULT_PROVIDERS_URL, listedProviders } from './source.js';
 import { readCustomProviders, CUSTOM_KEY } from './watch.js';
 
 const ADD = '__add';
@@ -397,7 +397,7 @@ ui.copy.addEventListener('click', async () => {
 
 async function start() {
   try {
-    providers = await loadProviders(DEFAULT_PROVIDERS_URL);
+    providers = await listedProviders(DEFAULT_PROVIDERS_URL);
   } catch (error) {
     ui.pageError.hidden = false;
     ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;

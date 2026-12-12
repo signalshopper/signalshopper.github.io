@@ -8,6 +8,10 @@
 // pushed: no socket in this browser, a socket that will not open, one that closed, or one that has gone
 // quiet. A failure here is never shown to a reader. It is tried again with a growing wait.
 //
+// A feed need not give "refreshSeconds". So while nothing is pushed for a provider, its one small row is
+// read once a minute (ASK_MS), and the views are told when the run is another. A page then shows a new
+// run within a minute whether or not the database pushes changes.
+//
 // The protocol is as Supabase's Realtime guides gave it on 11 December 2026 (Protocol, Postgres
 // Changes): version 2.0.0, where a message is the list [join_ref, ref, topic, event, payload].
 // Runs in the browser and in Node, where the tests hand it a made-up socket.
@@ -22,6 +26,9 @@ export const RETRY_MS = [1000, 2000, 5000, 10000, 30000, 60000];
 export const HIDDEN_MS = 30000;
 /** While changes are pushed, the row is still read this often: a run that is taken down is not pushed to those who can no longer read it. */
 export const CHECK_MS = 300000;
+
+/** While nothing is pushed for a provider, its row is read this often, so a page that is not told still shows a new run. */
+export const ASK_MS = 60000;
 
 const TOPIC = 'realtime:ss-feed-';
 const COLUMNS = ['provider', 'run', 'shown_at'];
@@ -58,6 +65,7 @@ export function createRuns({
   let settle = 0;
   let retry = 0;
   let hide = 0;
+  let ask = 0;
   let tries = 0;
   let left = false; // the page is being put away
 
@@ -224,6 +232,19 @@ export function createRuns({
     }
   }
 
+  // The clock for a provider nothing is pushed for: its row is read once in a while. One timer for the page.
+  function asking() {
+    if (ask || !followed.size || left) return;
+    ask = timers.set(() => {
+      ask = 0;
+      if (!page.hidden()) {
+        // A row read a moment ago for another reason is not read again at once. Half the wait is a moment.
+        for (const [provider, entry] of followed) if (entry.state !== 'in' && now() - entry.checked >= ASK_MS / 2) check(provider);
+      }
+      asking();
+    }, ASK_MS);
+  }
+
   // Read the row, and tell the views if the run is another. An answer that a pushed change has overtaken is dropped.
   function check(provider) {
     const entry = followed.get(provider);
@@ -243,6 +264,7 @@ export function createRuns({
     if (socket && ready && entry.state !== 'out') send([entry.joined, String(++ref), `${TOPIC}${provider}`, 'phx_leave', {}]);
     if (followed.size) return;
     retry = stopTimer(retry);
+    ask = stopTimer(ask);
     drop();
   }
 
@@ -282,6 +304,7 @@ export function createRuns({
       left = true;
       hide = stopTimer(hide);
       retry = stopTimer(retry);
+      ask = stopTimer(ask);
       drop();
     } else if (what === 'hidden') {
       if (!hide) {
@@ -302,6 +325,9 @@ export function createRuns({
         retry = stopTimer(retry);
         connect();
       }
+      // What was not pushed while the page was out of sight is asked for now, and the clock goes on.
+      for (const [provider, entry] of followed) if (entry.state !== 'in' && entry.known !== undefined && now() - entry.checked >= ASK_MS) check(provider);
+      asking();
     }
   });
 
@@ -316,6 +342,7 @@ export function createRuns({
         entry = { listeners: new Set([one]), known: undefined, seq: 0, state: 'out', joined: null, checked: 0 };
         followed.set(provider, entry);
         check(provider); // the run the page is loading with
+        asking();
         if (socket && ready) join(provider, entry);
         else if (!retry) connect(); // a try that is waiting its turn keeps its wait
       }
