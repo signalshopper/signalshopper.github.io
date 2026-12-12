@@ -1,17 +1,20 @@
 // <signal-desk-notes symbol="SPY"></signal-desk-notes>
 // A subscriber desk's own notes on one symbol: written by the people on the desk, read by that desk alone.
-// Signed out, it is one line with a "Sign in" button. Signed in, it is a box to write a note in and the
+// Signed out, it is one line with a "Sign in" button, which leads to the site's sign-in page
+// (`signIn` of desk-config.js) and back. Signed in, it is a box to write a note in and the
 // desk's notes on the symbol, drawn by <signal-notes>. A note's writer, and the desk's lead, can take it down.
 //
 // The notes live in SignalShopper's Supabase project (desk-config.js, desk/schema.sql), and the database
 // decides who sees what. This element is SignalShopper's own: it is not part of embed.js, because a
-// sign-in form for SignalShopper does not belong on another site.
+// sign-in form for SignalShopper does not belong on another site. Its own form is drawn only where no
+// sign-in page is set, or where a desk has been stood in for a test or a demonstration.
 //
 // It fires "ss-desk" with { signedIn } each time that changes, so a page can make room for the notes.
 // For a test or a demonstration, set `element.desk` to something shaped like createDesk()'s answer.
 
 import { createDesk, draftProblem, readReturn, cleanReturn, DESK_LIMITS } from './desk.js';
 import { DESK } from './desk-config.js';
+import { signInAddress } from './source.js';
 import './signal-notes.js';
 import { BASE_CSS, el } from './styles.js';
 
@@ -69,6 +72,7 @@ export class SignalDeskNotes extends HTMLElement {
   #deskId = '';
   #mine = new Set(); // ids of the notes the signed-in person wrote
   #asking = false; // whether the sign-in form is open
+  #stoodIn = false; // whether a desk was set from outside: it has no sign-in page, so the form is its way in
   #pending = null; // the note waiting on "Take it down" or "Keep it"
   #request = 0;
   #started = false;
@@ -126,7 +130,12 @@ export class SignalDeskNotes extends HTMLElement {
       this.#signIn, this.#noDesk, this.#write, this.#confirm, this.#notes,
     );
 
-    this.#open.addEventListener('click', () => this.#ask(true));
+    this.#open.addEventListener('click', () => {
+      // The site has one place to sign in. The person is sent there, and comes back to this page.
+      const page = this.#stoodIn ? '' : signInAddress();
+      if (page) globalThis.location.assign(page);
+      else this.#ask(true);
+    });
     this.#signIn.querySelector('[data-cancel]').addEventListener('click', () => this.#ask(false));
     this.#signIn.addEventListener('submit', (event) => { event.preventDefault(); this.#enterNow(); });
     this.#google.addEventListener('click', () => this.#toGoogle());
@@ -147,6 +156,7 @@ export class SignalDeskNotes extends HTMLElement {
   /** The link to the desk service. Set it to stand one in, for a test or a demonstration. */
   set desk(value) {
     this.#desk = value;
+    this.#stoodIn = true;
     this.#who = null;
     this.#desks = [];
     if (this.isConnected) this.#start();
