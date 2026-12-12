@@ -335,8 +335,9 @@
         <p class="fine">SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.</p>
     </main>
 
-    <script type="module" src="/signals/src/embed.js"></script>
+    <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
     <script type="module" src="/assets/site-header.js"></script>
+    <script type="module" src="/signals/src/embed.js"></script>
     <script type="module">
         import { mountChecker } from '/signals/src/checker.js';
         const $ = (id) => document.getElementById(id);
