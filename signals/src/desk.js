@@ -5,6 +5,7 @@
 // the front end still has nothing to install.
 
 import { NOTES_FORMAT } from './feed.js';
+import { deliveryProblem } from './deliveries.js';
 
 const STORE_KEY = 'signalshopper.desk';
 const GOOGLE_KEY = 'signalshopper.desk.google'; // the secret half of a Google sign-in that is under way
@@ -175,8 +176,37 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
     }
   }
 
+  // A call anyone may make: as the signed-in person when there is one, and with the publishable key alone
+  // when there is not. A sign-in the service no longer takes is asked once more without it, and is left
+  // as it is for the pages that own it: reading what is open to everyone signs nobody out.
+  async function asAnyone(path) {
+    const current = await session();
+    try {
+      return await call(path, { token: current?.access_token });
+    } catch (error) {
+      if (!current || error.status !== 401) throw error;
+      return call(path);
+    }
+  }
+
   return {
     configured: Boolean(base && key),
+
+    /**
+     * The signed-in person's token, renewed when it is about to run out, or null when nobody is signed in.
+     * For the socket that listens for new runs (src/runs.js), which is told of a renewed one.
+     */
+    async token() {
+      return (await session())?.access_token || null;
+    },
+
+    /**
+     * Whether a sign-in is kept in this browser. It reads what is saved and asks nobody, so it costs
+     * nothing to call. A sign-in that has run out is found out when it is next used.
+     */
+    signedIn() {
+      return load() !== null;
+    },
 
     /** Who is signed in ({ id, email }), or null. Does not go to the network unless the session needs renewing. */
     async who() {
@@ -261,6 +291,96 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
     async panelFiles(machine) {
       const { answer: rows } = await asMe(`/rest/v1/ss_panel_files?select=name,body,sent_at&machine=eq.${encodeURIComponent(machine)}`);
       return rows || [];
+    },
+
+    /**
+     * One file of the run a provider shows, as the database holds it: { body, sha256, run }, where `body` is
+     * the file's text and `run` the run it is of. Null when the database answers with no row: the provider shows nothing, or the one asking
+     * may not read it (feeds/schema.sql). It is asked as the signed-in person when there is one, and with the
+     * publishable key alone when there is not. The columns are named, so nothing is fetched that is not used.
+     */
+    async feedFile(provider, name) {
+      const rows = await asAnyone(`/rest/v1/ss_feed_files?select=body,sha256,run&provider=eq.${encodeURIComponent(provider)}&name=eq.${encodeURIComponent(name)}`);
+      return Array.isArray(rows) && rows.length ? rows[0] : null;
+    },
+
+    /**
+     * The hash of one file of the run a provider shows, and nothing else of it. Null when the database
+     * answers with no row. A page that already holds a file asks this first, and fetches the file's text
+     * only when the hash is another: the answer is some 80 bytes, where a file can be hundreds of thousands.
+     */
+    async feedMark(provider, name) {
+      const rows = await asAnyone(`/rest/v1/ss_feed_files?select=sha256&provider=eq.${encodeURIComponent(provider)}&name=eq.${encodeURIComponent(name)}`);
+      return Array.isArray(rows) && rows.length && typeof rows[0].sha256 === 'string' ? rows[0].sha256 : null;
+    },
+
+    /**
+     * The run a provider shows: { provider, run, shown_at }. Null when the database answers with no row: the
+     * provider shows nothing, or the one asking may not read it. One small row that changes once a run, read
+     * to find out whether the feeds are worth asking for again (src/runs.js). The columns are named here too.
+     */
+    async feedRun(provider) {
+      const rows = await asAnyone(`/rest/v1/ss_feed_providers?select=provider,run,shown_at&provider=eq.${encodeURIComponent(provider)}`);
+      return Array.isArray(rows) && rows.length ? rows[0] : null;
+    },
+
+    /**
+     * The symbols the run a provider shows holds a file for, as the database stamped them: ['SPY', 'AAPL'].
+     * Empty when the provider shows nothing or the one asking may not read it. One small column of the
+     * run's files, so that a page offers the symbols the run holds and not only those a list names.
+     */
+    async feedSymbols(provider) {
+      const rows = await asAnyone(`/rest/v1/ss_feed_files?select=symbol&provider=eq.${encodeURIComponent(provider)}&symbol=not.is.null`);
+      const found = (Array.isArray(rows) ? rows : []).map((row) => row?.symbol).filter((symbol) => typeof symbol === 'string' && /^[A-Z][A-Z0-9.]{0,9}$/.test(symbol));
+      return [...new Set(found)];
+    },
+
+    /**
+     * What the signed-in person may do at the engine's panel: 'reader', 'sender', or null for nothing.
+     * Null too when nobody is signed in, and that asks the service nothing. A page uses it to decide
+     * whether to show a way in; the database decides what is read (panel/schema.sql).
+     */
+    async panelRole() {
+      if (!(await session())) return null;
+      const { answer } = await asMe('/rest/v1/rpc/ss_panel_role', { method: 'POST', body: {} });
+      return answer || null;
+    },
+
+    /** Whether the signed-in person is let in to keep deliveries (deliveries/schema.sql). False when nobody is signed in. */
+    async mayHaveDeliveries() {
+      if (!(await session())) return false;
+      const { answer } = await asMe('/rest/v1/rpc/ss_delivery_may', { method: 'POST', body: {} });
+      return answer === true;
+    },
+
+    /** The signed-in person's deliveries, oldest first: [{ id, signal, symbol, at }]. A symbol of '' is every symbol. */
+    async deliveries() {
+      const { answer: rows } = await asMe('/rest/v1/ss_deliveries?select=id,signal,symbol,send_at&order=added_at.asc,id.asc');
+      return (rows || []).map((row) => ({ id: row.id, signal: row.signal, symbol: row.symbol, at: row.send_at }));
+    },
+
+    /** Add a delivery: { signal, symbol, at }. The database files it under the person signed in, whoever the page names. */
+    async addDelivery(draft) {
+      const problem = deliveryProblem(draft);
+      if (problem) throw new Error(problem);
+      let rows;
+      try {
+        ({ answer: rows } = await asMe('/rest/v1/ss_deliveries', {
+          method: 'POST', body: { signal: draft.signal, symbol: draft.symbol || '', send_at: draft.at }, headers: { Prefer: 'return=representation' },
+        }));
+      } catch (error) {
+        if (error.status === 409) throw new Error('That delivery is already set.');
+        if (error.status === 403) throw new Error('This account is not set up for deliveries.');
+        throw error;
+      }
+      const row = rows[0];
+      return { id: row.id, signal: row.signal, symbol: row.symbol, at: row.send_at };
+    },
+
+    /** Take a delivery off. It stops from the next one on. */
+    async removeDelivery(id) {
+      const { answer: rows } = await asMe(`/rest/v1/ss_deliveries?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Prefer: 'return=representation' } });
+      if (!rows?.length) throw new Error('That delivery is not yours to remove, or it is already gone.');
     },
 
     /** A desk's notes on one symbol, as a notes feed, with `mine` listing the ids the signed-in person wrote. */

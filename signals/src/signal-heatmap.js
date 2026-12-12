@@ -33,7 +33,7 @@ import {
   gridHasTimes, gridAge, gridOld, gridHasPrices, gridMeasure, gridMoney, gridScale, gridTop, gridPlace, gridRows, sortGridRows, gridSheet,
 } from './feed.js';
 import { csvCell } from './chart.js';
-import { resolveSource } from './source.js';
+import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
 
 const CSS = `
@@ -332,16 +332,26 @@ export class SignalHeatmap extends HTMLElement {
   attributeChangedCallback() { if (this.isConnected) this.#schedule(); }
 
   // A feed that gives "refreshSeconds" is read again after that long. The grid on screen stays up
-  // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden.
+  // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden,
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
   #again(key, delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden ? this.#again(key, delay) : this.#load(key, delay)), delay);
+    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(key, delay) : this.#load(key, delay)), delay);
   }
 
   /** Load again from the same feed. */
   refresh() {
     this.#loadedKey = '';
     this.#schedule();
+  }
+
+  /**
+   * Load again and keep what is on screen until the new feed is in. Called when the provider shows a new
+   * run (src/runs.js). A view with nothing on screen loads as it would at the start.
+   */
+  renew() {
+    if (this.#feed && this.#loadedKey) this.#load(this.#loadedKey, RENEW_RETRY_MS);
+    else this.refresh();
   }
 
   /**
@@ -394,7 +404,7 @@ export class SignalHeatmap extends HTMLElement {
     try {
       if (!symbol) throw Object.assign(new Error('No symbol chosen. Set a "symbol" on this element.'), { details: [] });
       const source = await resolveSource(this, 'grid');
-      const feed = await loadGrid(source.template, symbol, source.base);
+      const feed = await loadGrid(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
       // A quiet reload keeps the selected cell, found again by its labels in case rows or columns moved.
       const old = this.#feed;
@@ -416,9 +426,12 @@ export class SignalHeatmap extends HTMLElement {
       this.#again(key, refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
+      // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
+      if (quiet && error.gone && this.#feed) return this.#load(key);
       if (quiet) return this.#again(key, quiet);
       this.#loadedKey = '';
       this.#body.replaceChildren(errorBlock(error));
+      this.#again(key, error.retry); // only a feed held in the database alone says when to look again
     }
   }
 

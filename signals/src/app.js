@@ -2,8 +2,8 @@
 
 import './embed.js';
 import './signal-desk-notes.js';
-import { loadProviders, loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
-import { DEFAULT_PROVIDERS_URL } from './source.js';
+import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
+import { DEFAULT_PROVIDERS_URL, listedProviders } from './source.js';
 import { readCustomProviders, CUSTOM_KEY } from './watch.js';
 
 const ADD = '__add';
@@ -153,7 +153,10 @@ function describe() {
   if (p.ranked) lines.push(`Top 10    ${show(p.ranked)}`);
   if (p.grid) lines.push(`Heat map  ${show(p.grid)}`);
   if (p.contracts) lines.push(`Contracts ${show(p.contracts)}`);
-  ui.addresses.textContent = lines.join('\n');
+  // A provider held in the database alone has no file at these addresses: they only name its files there.
+  ui.addresses.textContent = p.live === 'only'
+    ? 'These signals are read from the site\'s database by people who are signed in. They have no file address.'
+    : lines.join('\n');
 
   const script = new URL('./embed.js', import.meta.url).href;
   const tags = [];
@@ -394,7 +397,7 @@ ui.copy.addEventListener('click', async () => {
 
 async function start() {
   try {
-    providers = await loadProviders(DEFAULT_PROVIDERS_URL);
+    providers = await listedProviders(DEFAULT_PROVIDERS_URL);
   } catch (error) {
     ui.pageError.hidden = false;
     ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;

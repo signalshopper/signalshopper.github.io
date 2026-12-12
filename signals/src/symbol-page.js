@@ -17,8 +17,8 @@
 
 import './embed.js';
 import './signal-desk-notes.js';
-import { loadProviders, loadMoves, movesNext } from './feed.js';
-import { DEFAULT_PROVIDERS_URL } from './source.js';
+import { loadMoves, movesNext } from './feed.js';
+import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders } from './source.js';
 import {
   SECTIONS, symbolList, symbolSections, movesProvider, formatMove,
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
@@ -185,7 +185,7 @@ async function drawMove() {
   if (!provider) return;
   let next = null;
   try {
-    next = movesNext(await loadMoves(provider.moves, current, provider.base));
+    next = movesNext(await loadMoves(provider.moves, current, provider.base, liveFor(provider)));
   } catch {
     return; // the Moves panel says what went wrong with the feed
   }
@@ -267,7 +267,7 @@ ui.panels.addEventListener('ss-pick', (event) => {
 
 async function start() {
   try {
-    providers = await loadProviders(DEFAULT_PROVIDERS_URL);
+    providers = await listedProviders(DEFAULT_PROVIDERS_URL);
   } catch (error) {
     ui.pageError.hidden = false;
     ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;
