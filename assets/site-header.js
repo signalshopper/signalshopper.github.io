@@ -14,7 +14,7 @@
 // in the order the page names them, and each waits for every file it imports. Named first, the header is drawn
 // however long the page's own scripts take to load.
 //
-// data-current names the page's own link, so it is marked: home, my, live, symbols, store, host, engine or account.
+// data-current names the page's own link, so it is marked: home, my, live, symbols, store, host, engine, admin or account.
 // data-slim asks for the lower header. data-private marks a page that is for signed-in people: signing out there
 // leads to the front page. An element marked data-slot inside the header is a line of the page's own, kept in the
 // header's row (the Engine page: when its machine was last heard from).
@@ -25,10 +25,15 @@
 //   signed out                  the links, "Sign in" and "Start free trial"
 //   signed in                   "My Signals" first, and a button with the account's email that opens Account and Sign out
 //   on the Engine's list        the same, and an "Engine" link last
+//   one of the owners           the same, and an "Admin" link last
 //
 // Signed in is not let in. The "Engine" link is in no page's HTML and is not drawn for a signed-in person as
 // such. It is added only after the database has answered that this person is on the control panel's list
 // (ss_panel_role). Any other answer, and any failure, means no link.
+//
+// The "Admin" link is kept the same way. It is drawn only after the database has answered that this person is
+// one of SignalShopper's owners (ss_access_role). The link opens nothing by itself: the database refuses anyone
+// else what the admin page asks for.
 //
 // In doubt, a visitor. If the account's script cannot be loaded, or the session cannot be read or renewed, or
 // nothing has answered within a moment, the header is drawn as a signed-out person's, with every link, and the
@@ -54,6 +59,7 @@ const SIGN_IN = '/sign-in.html';
 const ACCOUNT = '/account.html';
 const TRIAL = '/#pricing';
 const LOGO = '/assets/logo-mark.svg';
+const ADMIN = { id: 'admin', text: 'Admin', href: '/admin/' };
 // Where a person lands who signs in from the front page. My Signals, once that page shows an account's own signals.
 const AFTER_HOME = '/quantitative-signals/live.html';
 const SLOW = 300; // milliseconds to wait for the session before drawing the header as a visitor's
@@ -66,6 +72,7 @@ const current = header?.dataset.current || '';
 const slot = header?.querySelector('[data-slot]') || null;
 let shown; // the email the header shows now: '' for a visitor, undefined before the first drawing
 let listed = false; // true once the database has said this person is on the Engine's list
+let ownerIs = ''; // the email the database has said is an owner's. Anyone else shown is not one.
 
 /**
  * What the header knows of the person, for a page that wants to draw by it (the account page):
@@ -92,8 +99,9 @@ function el(tag, attrs = {}, children = []) {
 const next = () => (current === 'home' ? AFTER_HOME : location.pathname + location.search + location.hash);
 const signInAddress = () => `${SIGN_IN}?next=${encodeURIComponent(next())}`;
 
-function link(one) {
-  return el('a', { href: one.href, class: one.id === 'engine' ? 'sh-engine' : false, 'aria-current': one.id === current ? 'page' : false, text: one.text });
+// `apart` sets a link off from the ones before it by a thin line: the first of the links that are not for everybody.
+function link(one, apart = one.id === 'engine') {
+  return el('a', { href: one.href, class: apart ? 'sh-engine' : false, 'aria-current': one.id === current ? 'page' : false, text: one.text });
 }
 
 function draw(email) {
@@ -106,6 +114,7 @@ function draw(email) {
   ]);
   const links = el('nav', { class: 'sh-links', 'aria-label': 'Site' }, LINKS.filter((one) => !one.signedIn || email).map(link));
   if (email && listed) links.append(link(ENGINE));
+  if (email && ownerIs === email) links.append(link(ADMIN, !listed));
 
   const account = el('div', { class: 'sh-account' });
   let quick = null; // what the narrow bar shows beside the menu's button
@@ -175,6 +184,7 @@ async function look() {
   listed = false;
   draw(email);
   if (!email) return tell();
+  askOwner(email); // asked beside the Engine, and not waited for
   let role = null;
   try {
     // What the person may do at the engine's panel: 'reader', 'sender', or null for nothing. The database
@@ -194,6 +204,27 @@ async function look() {
     draw(email);
   }
   return tell();
+}
+
+// Whether this person is one of SignalShopper's owners. The database answers (ss_access_role), asked by desk.js.
+// Any other answer, and any failure, means no link. So does a copy of desk.js that cannot ask yet.
+async function askOwner(email) {
+  let role = null;
+  try {
+    role = await desk.accessRole?.();
+  } catch {
+    return;
+  }
+  // Only for an owner, and only if nobody signed out or changed while the database was asked.
+  if (role !== 'owner' || shown !== email) return;
+  ownerIs = email;
+  draw(email);
+}
+
+/** The account's link to the sign-in service and the database (signals/src/desk.js), or null if it could not be loaded. */
+export async function theDesk() {
+  await loaded;
+  return desk;
 }
 
 // Signing out. On a page anyone may read, the page loads again, so everything on it is drawn for a visitor.
