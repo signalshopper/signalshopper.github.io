@@ -11,6 +11,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- The page layout and the two views come from /signals (see signals/docs/feed-format.md). -->
     <link rel="stylesheet" href="/signals/src/page.css">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <style>
         /* The site's own colours, in place of the light and dark sets in page.css. */
         :root {
@@ -26,56 +27,43 @@
             --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
         }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-        .back-link { color: #3B82F6; text-decoration: none; font-weight: 500; margin-right: 8px; }
-        .back-link:hover { text-decoration: underline; color: #60A5FA; }
-        .tabs { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); position: relative; }
-        .tab { padding: 8px 18px; font-weight: 500; color: var(--muted); border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; transition: all 0.3s ease; }
-        .tab:hover { color: #3B82F6; }
-        .tab.active { color: #3B82F6; border-bottom-color: #3B82F6; }
-        .tabs select, .tabs button { margin: 4px 0; }
-        .tabs select#provider { max-width: 280px; }
+        /* The site's header is as wide as the page and sits inside the page's own margins. */
+        .site-header { --sh-width: none; --sh-pad: 0; --sh-line: var(--line); }
+        /* The page's own controls, on a line under the header. */
+        .controls { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+        .controls select#provider { max-width: 280px; }
         dialog a { color: #60A5FA; }
         .symbol-link { color: #60A5FA; font-size: 13px; white-space: nowrap; }
-        /* Up to a small laptop: the controls take a line of their own under the tabs. */
-        @media (max-width: 1180px) {
-            .tabs .grow { flex-basis: 100%; height: 0; }
-        }
-        /* On a phone: the way back (with the sample badge beside it), the tabs, the provider, then the heat map choice. */
+        /* On a phone: the provider on a line of its own, then the heat map choice. */
         @media (max-width: 700px) {
-            .tabs { gap: 4px 6px; }
-            .back-link { flex-basis: 100%; padding: 6px 0 2px; }
-            .tabs .badge { position: absolute; top: 6px; right: 0; }
-            .tab { padding: 8px 10px; }
-            .tabs .pick.wide { flex: 1 1 100%; }
-            .tabs .pick.wide select#provider { flex: 1; max-width: none; }
-        }
-        /* Four tabs on one line of a phone. */
-        @media (max-width: 480px) {
-            .tab { padding: 8px 5px; font-size: 14px; }
+            .controls .grow { display: none; }
+            .controls .pick.wide { flex: 1 1 100%; }
+            .controls .pick.wide select#provider { flex: 1; max-width: none; }
         }
     </style>
     <script type="module" src="/signals/src/app.js"></script>
+    <script type="module" src="/assets/site-header.js"></script>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
         html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
     </style>
 </head>
 <body>
-    <!-- One line for the way back, the section's tabs and the controls, so both views fit on a laptop screen. -->
+    <!-- The site's header (assets/site-header.js draws the links and the account), then one line for the page's controls. -->
+    <header class="site-header" data-site-header data-current="live" data-slim>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
     <h1 class="sr-only">Quantitative Signals: Live Signals</h1>
-    <nav class="tabs" aria-label="Quantitative signals">
-        <a href="/" class="back-link" title="Back to SignalShopper">← SignalShopper</a>
-        <a href="index.html" class="tab">My Signals</a>
-        <a href="live.html" class="tab active" aria-current="page">Live Signals</a>
-        <a href="symbol.html" class="tab">Symbols</a>
-        <a href="store.html" class="tab">Signal Store</a>
-        <span class="grow"></span>
+    <div class="controls">
         <span id="sample" class="badge" hidden>Sample data</span>
+        <span class="grow"></span>
         <span class="pick wide"><label for="provider">Provider</label><select id="provider"></select></span>
         <span class="pick"><label for="symbol" id="symbol-label">Heat map</label><select id="symbol"></select></span>
         <a id="symbol-page" class="symbol-link" data-href="symbol.html?symbol={symbol}" href="symbol.html" hidden>All views</a>
         <button type="button" id="plug-open">Plug in</button>
-    </nav>
+    </div>
 
     <div id="page-error" class="page-error" role="alert" hidden></div>
 
