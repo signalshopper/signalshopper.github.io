@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" data-page="engine">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Mock-up: Engine - SignalShopper</title>
+<link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- The Engine page's own stylesheet, as the site has it. -->
+<link rel="stylesheet" href="../../signals/src/panel/panel.css">
+<link rel="stylesheet" href="site-header.css">
+<link rel="stylesheet" href="mock-up.css">
+<style>
+  /* The header takes the Engine page's own width, side space and line colour. Nothing in panel.css changes. */
+  .site-header { --sh-width: 1680px; --sh-pad: 32px; --sh-line: var(--line); --sh-card: var(--card); --sh-edge: var(--line); }
+  @media (max-width: 700px) { .site-header { --sh-pad: 16px; } }
+  /* The header has taken the page's first 46px, so the panel gives back the space above its own heading. */
+  main { padding-top: 16px; min-height: 0; }
+  /* The page's doors: signed out, and signed in but not on the list. They are panel-live.js's own, with a way on. */
+  .door { max-width: 460px; margin: 8vh auto 0; display: flex; flex-direction: column; gap: 14px; }
+  .door .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+  .door button, .door .acts a { font: inherit; font-weight: 600; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; cursor: pointer; text-decoration: none; }
+  .door b { overflow-wrap: anywhere; }
+  /* Mock-up only: the header's line is the listed person's alone, so its narrow row goes with it. */
+  @media (max-width: 1279.98px) { html:not([data-as="listed"]) .site-header .sh-slot { display: none; } }
+</style>
+</head>
+<body>
+<header class="site-header" data-site-header data-current="engine" data-slim>
+  <a class="sh-brand" href="index.html">SignalShopper</a>
+  <!-- The page's one line in the header: what the strip under the old page's top said. Only a person on the list sees it. -->
+  <span data-slot data-show="listed" style="display:inline-flex;align-items:center;gap:8px;min-width:0"><i class="sh-dot"></i><span>mac-mini last heard from 12 s ago</span></span>
+</header>
+
+<!-- Signed out: nothing of the panel, and one way on. -->
+<main data-show="out">
+  <section class="door">
+    <h1>Engine</h1>
+    <p class="muted">The engine machine’s control panel, for the people SignalShopper has let in.</p>
+    <p>Sign in to go on.</p>
+    <div class="acts"><button type="button" id="enter">Sign in</button></div>
+    <p class="mock-aside">Today this page has a sign-in form of its own. The proposal sends the person to the one sign-in page and brings them back here.</p>
+  </section>
+</main>
+
+<!-- Signed in, not on the list: signed in is not let in. The header is the way out. -->
+<main data-show="in">
+  <section class="door">
+    <h1>Engine</h1>
+    <p>You are signed in as <b>reader@example.test</b>. This account is not on the Engine’s list.</p>
+    <p class="muted">SignalShopper lets people in one address at a time.</p>
+    <div class="acts"><a href="other.html?page=my">Go to My Signals</a><a href="index.html">Back to the front page</a></div>
+  </section>
+</main>
+
+<!-- On the list: the panel, as panel.mjs draws it, with made-up figures. -->
+<main id="app" data-show="listed">
+  <header>
+    <div class="title"><span class="eyebrow">SignalShopper</span><h1>Control panel</h1></div>
+    <div class="now nums">
+      <b>2:14:07 PM</b>
+      <span>a made-up day, a made-up clock</span>
+      <span class="made-up">Made-up status</span>
+      <button type="button" class="chip" aria-pressed="false">UTC</button>
+    </div>
+  </header>
+
+  <section class="hero ok" aria-label="Where things stand">
+    <div class="state">
+      <svg class="mark ok" width="56" height="56" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="currentColor"></circle></svg>
+      <div><h2>Up to date</h2><p>The last run finished and its figures are on the site.</p><span class="pill">Made-up data, not the market</span></div>
+    </div>
+    <div class="moments nums">
+      <div><span class="eyebrow">Last run</span><time><b>2:00 PM</b><span class="since">14 min ago</span></time><span class="muted">took 3 min</span></div>
+      <div><span class="eyebrow">Figures are of</span><time><b>1:55 PM</b><span class="since">19 min ago</span></time></div>
+      <div><span class="eyebrow">Next run</span><time><b>2:30 PM</b><span class="since">in 16 min</span></time></div>
+      <div class="market"><span class="eyebrow">Market</span><b class="is-open">Open</b><span class="since">closes 4:00 PM</span></div>
+    </div>
+  </section>
+
+  <section class="card rhythm" aria-label="When the engine ran">
+    <div class="pair">
+      <div class="today">
+        <div class="heading"><h2>Today</h2><span class="muted small">5 runs today</span></div>
+        <div class="track" role="img" aria-label="5 runs today">
+          <span class="rail"></span>
+          <span class="band" style="left:39.6%;width:27.1%"></span>
+          <span class="dot ok" style="left:41.7%"></span><span class="dot ok" style="left:45.8%"></span><span class="dot ok" style="left:50%"></span><span class="dot ok" style="left:54.2%"></span><span class="dot ok" style="left:58.3%"></span>
+          <span class="due" style="left:60.4%"></span>
+          <span class="nowline" style="left:59.3%"><i>now</i></span>
+          <span class="hour" style="left:0%">12 AM</span><span class="hour" style="left:25%">6 AM</span><span class="hour" style="left:50%">Noon</span><span class="hour" style="left:75%">6 PM</span><span class="hour" style="left:100%">12 AM</span>
+        </div>
+      </div>
+      <div class="weeks">
+        <div class="heading"><h2>Last two weeks</h2><span class="muted small">a square a day</span></div>
+        <div class="days" id="days"></div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="The symbols">
+    <div class="heading"><h2>Symbols</h2><span class="muted small">4 symbols, all in the last run.</span></div>
+    <div class="tiles" id="tiles"></div>
+  </section>
+
+  <p class="mock-aside">The rest of the panel is as it is today and is not drawn here: Compute, Data, The line, Lately and the details. The panel’s own code does not change.</p>
+</main>
+
+<script src="mock-up.js"></script>
+<script src="site-header.js"></script>
+<script>
+  // Made-up squares and tiles, in the panel's own markup.
+  (function () {
+    var letters = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    var days = '';
+    for (var i = 0; i < 14; i += 1) {
+      var weekend = i % 7 === 0 || i % 7 === 6;
+      days += '<div class="day' + (weekend ? ' weekend' : '') + (i === 12 ? ' today' : '') + '"><span class="square ' + (weekend || i === 13 ? 'empty' : i === 3 ? 'stopped' : 'ok') + '">' + (weekend || i === 13 ? '' : i === 3 ? 2 : 13) +
+        '</span><span class="letter">' + letters[i % 7] + '</span><span class="date">' + (i + 1) + '</span></div>';
+    }
+    document.getElementById('days').innerHTML = days;
+    var tiles = '';
+    ['AAA', 'BBB', 'CCC', 'DDD'].forEach(function (name, index) {
+      tiles += '<div class="tile"><div class="sign"><svg class="mark ok" width="14" height="14" viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="5" fill="currentColor"></circle></svg><span class="ticker">' + name + '</span></div>' +
+        '<div class="when"><span class="eyebrow">Figures of</span><time><b>1:55 PM</b> <span class="since">19 min ago</span></time></div>' +
+        '<div class="figure nums">' + (1000 + index * 100).toLocaleString('en-US') + '<span>contracts priced</span></div>' +
+        '<div class="small muted nums">6 of 6 expiries<span class="expiries"><i class="yes"></i><i class="yes"></i><i class="yes"></i><i class="yes"></i><i class="yes"></i><i class="yes"></i></span></div></div>';
+    });
+    document.getElementById('tiles').innerHTML = tiles;
+    document.getElementById('enter').addEventListener('click', function () { window.MOCK.signIn('engine'); });
+  })();
+</script>
+</body>
+</html>

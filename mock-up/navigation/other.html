@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" data-page="other">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: a page not drawn - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="site-header.css">
+    <link rel="stylesheet" href="mock-up.css">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; font-family: 'Inter', sans-serif; background: #111827; color: #F3F4F6; line-height: 1.5; color-scheme: dark; }
+        .wrap { max-width: 80rem; margin: 0 auto; padding: 2.5rem 1rem; }
+        h1 { margin: 0 0 0.75rem; font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; color: #FFFFFF; }
+        p { margin: 0 0 1rem; color: #9CA3AF; max-width: 44rem; }
+        .mock-aside { max-width: 44rem; }
+    </style>
+</head>
+<body>
+    <header class="site-header" data-site-header>
+        <a class="sh-brand" href="index.html">SignalShopper</a>
+    </header>
+
+    <main class="wrap">
+        <h1 id="name">A page</h1>
+        <p id="what"></p>
+        <p class="mock-aside">This page is not drawn in the mock-up. It is here to show that the header is the same on it, with this page’s link marked.</p>
+    </main>
+
+    <script>
+        // Which page this stands in for, from the address. Set before the header is drawn, so the right link is marked.
+        (function () {
+            var PAGES = {
+                my: ['My Signals', 'The signals an account is sent, and when. Real address: /quantitative-signals/index.html.'],
+                symbols: ['Symbols', 'One symbol, every view. Real address: /quantitative-signals/symbol.html.'],
+                store: ['Signal Store', 'The signals and their licences. Real address: /quantitative-signals/store.html.'],
+                host: ['Host signals', 'For providers: how to publish a feed, with the API reference behind it. Real address: /host/.'],
+            };
+            var id = new URLSearchParams(location.search).get('page');
+            var page = PAGES[id] || PAGES.my;
+            if (!PAGES[id]) id = 'my';
+            document.querySelector('[data-site-header]').dataset.current = id;
+            document.getElementById('name').textContent = page[0];
+            document.getElementById('what').textContent = page[1];
+            document.title = 'Mock-up: ' + page[0] + ' - SignalShopper';
+        })();
+    </script>
+    <script src="mock-up.js"></script>
+    <script src="site-header.js"></script>
+</body>
+</html>

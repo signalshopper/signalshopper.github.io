@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" data-page="account">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: account - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="site-header.css">
+    <link rel="stylesheet" href="mock-up.css">
+    <!-- The look of the sign-in page (sign-in.html): the same card, colours and buttons. The account page is new. -->
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; font-family: 'Inter', sans-serif; background: #111827; color: #F3F4F6; line-height: 1.5; color-scheme: dark; }
+        a { color: #60A5FA; }
+        a:hover { color: #93C5FD; }
+        .wrap { max-width: 80rem; margin: 0 auto; padding: 0 1rem; }
+        .card { max-width: 34rem; margin: 3rem auto; padding: 2rem; background: #1F2937; border: 1px solid #374151; border-radius: 0.5rem; }
+        h1 { margin: 0 0 0.5rem; font-size: 1.5rem; line-height: 2rem; font-weight: 700; color: #FFFFFF; }
+        h2 { margin: 1.75rem 0 0.25rem; font-size: 0.875rem; font-weight: 600; color: #9CA3AF; }
+        p { margin: 0; }
+        .lead { color: #9CA3AF; }
+        .who { color: #D1D5DB; overflow-wrap: anywhere; }
+        .who b { color: #FFFFFF; font-weight: 600; }
+        .opens { list-style: none; margin: 0; padding: 0; }
+        .opens li { display: flex; align-items: center; gap: 0.75rem 1rem; padding: 0.75rem 0; border-bottom: 1px solid #374151; }
+        .opens li > div { flex: 1; min-width: 0; }
+        .opens b { display: block; color: #FFFFFF; font-weight: 600; }
+        .opens span { color: #9CA3AF; font-size: 0.875rem; }
+        .opens a { flex: none; font-weight: 500; text-decoration: none; }
+        .opens .no { flex: none; color: #9CA3AF; font-size: 0.875rem; }
+        .acts { margin-top: 1.75rem; display: flex; flex-direction: column; gap: 0.75rem; }
+        .btn { display: block; width: 100%; font: inherit; font-weight: 500; text-align: center; text-decoration: none; padding: 0.75rem 1.5rem; border-radius: 0.375rem; border: 1px solid transparent; cursor: pointer; }
+        .btn.first { background: #3B82F6; color: #FFFFFF; }
+        .btn.first:hover { background: #2563EB; color: #FFFFFF; }
+        .btn.second { background: transparent; border-color: #4B5563; color: #D1D5DB; }
+        .btn.second:hover { border-color: #9CA3AF; color: #FFFFFF; }
+        .help { margin-top: 1rem; color: #9CA3AF; font-size: 0.875rem; }
+        @media (max-width: 480px) { .card { margin: 1.5rem auto; padding: 1.5rem 1.25rem; } }
+    </style>
+</head>
+<body>
+    <header class="site-header" data-site-header data-current="account">
+        <a class="sh-brand" href="index.html">SignalShopper</a>
+    </header>
+
+    <main class="wrap">
+        <!-- Signed in. -->
+        <section class="card" aria-labelledby="title" data-show="in listed">
+            <h1 id="title">Your account</h1>
+            <p class="who">You are signed in as <b>reader@example.test</b>. <span class="made-up">Made-up account</span></p>
+
+            <h2>What this account opens</h2>
+            <ul class="opens">
+                <li><div><b>My Signals</b><span>The signals this account is sent, and when.</span></div><a href="other.html?page=my">Open</a></li>
+                <li><div><b>Live Signals</b><span>SignalShopper’s signals, and your desk’s notes on them.</span></div><a href="live.html">Open</a></li>
+                <li data-show="listed"><div><b>Engine</b><span>This account is on the Engine’s list.</span></div><a href="engine.html">Open</a></li>
+                <li data-show="in"><div><b>Engine</b><span>The engine machine’s control panel. SignalShopper lets people in one address at a time.</span></div><span class="no">Not on the list</span></li>
+            </ul>
+
+            <div class="acts">
+                <button type="button" class="btn second" id="leave">Sign out</button>
+            </div>
+            <p class="help">Forgot your password, or want to change this account? <a href="index.html#contact">Contact us</a>.</p>
+        </section>
+
+        <!-- Signed out. The real page would send the person to the sign-in page at once, and back here after. -->
+        <section class="card" aria-labelledby="title-out" data-show="out">
+            <h1 id="title-out">Your account</h1>
+            <p class="lead">You are signed out. Sign in to see your account.</p>
+            <div class="acts">
+                <button type="button" class="btn first" id="enter">Sign in</button>
+                <a class="btn second" href="index.html">Back to the front page</a>
+            </div>
+            <p class="mock-aside" style="margin-top:1.25rem">The real page would not stop here. It would send a signed-out person to the sign-in page, and bring them back to this page once they are signed in.</p>
+        </section>
+    </main>
+
+    <script src="mock-up.js"></script>
+    <script src="site-header.js"></script>
+    <script>
+        document.getElementById('leave').addEventListener('click', function () { window.MOCK.signOut('account'); });
+        document.getElementById('enter').addEventListener('click', function () { window.MOCK.signIn('account'); });
+    </script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en" data-page="home">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: front page - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="site-header.css">
+    <link rel="stylesheet" href="mock-up.css">
+    <!-- The front page's own look, written out by hand. The real page gets these from Tailwind, which the mock-up does not load. -->
+    <style>
+        *, *::before, *::after { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; font-family: 'Inter', sans-serif; background: #111827; color: #F3F4F6; line-height: 1.5; color-scheme: dark; }
+        a { color: inherit; }
+        .container { max-width: 80rem; margin: 0 auto; padding: 0 1rem; }
+        .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; padding: 0.75rem 1.5rem; font-weight: 500; border-radius: 0.375rem; text-decoration: none; transition: all 0.2s; }
+        .btn-primary { background: #3B82F6; color: #FFFFFF; }
+        .btn-primary:hover { background: #2563EB; }
+        .btn-secondary { border: 1px solid #4B5563; color: #D1D5DB; }
+        .btn-secondary:hover { border-color: #9CA3AF; color: #FFFFFF; }
+
+        /* The front page's own sections, under the header. They are places on this page, so they are not in the site's header. */
+        .on-page { border-bottom: 1px solid #1F2937; font-size: 14px; }
+        .on-page .container { display: flex; align-items: center; gap: 0 1.5rem; min-height: 40px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+        .on-page .container::-webkit-scrollbar { display: none; }
+        .on-page span { color: #6B7280; }
+        .on-page a { color: #9CA3AF; text-decoration: none; padding: 0.5rem 0; }
+        .on-page a:hover { color: #FFFFFF; }
+
+        .hero { padding: 5rem 0; border-bottom: 1px solid #1F2937; text-align: center; }
+        .hero h1 { max-width: 48rem; margin: 0 auto 1.5rem; font-size: 3.75rem; line-height: 1; font-weight: 700; color: #FFFFFF; }
+        .hero p { max-width: 48rem; margin: 0 auto 2.5rem; font-size: 1.25rem; line-height: 1.75rem; color: #9CA3AF; }
+        .hero .acts { display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; }
+        .band { padding: 5rem 0; border-bottom: 1px solid #1F2937; }
+        .band h2 { margin: 0 0 1.5rem; font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; color: #FFFFFF; text-align: center; }
+        .band .sub { max-width: 48rem; margin: 0 auto 4rem; font-size: 1.25rem; color: #9CA3AF; text-align: center; }
+        .two { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+        .kind { background: #1F2937; border: 1px solid #1F2937; border-radius: 0.5rem; padding: 2rem; }
+        .kind h3 { margin: 0 0 1rem; font-size: 1.5rem; line-height: 2rem; font-weight: 700; color: #FFFFFF; }
+        .kind p { margin: 0; color: #9CA3AF; }
+        .rest { padding: 2.5rem 0; }
+        footer { padding: 3rem 0; background: #1F2937; color: #9CA3AF; font-size: 14px; }
+        footer .container { display: flex; flex-wrap: wrap; gap: 0.5rem 2rem; align-items: center; }
+        footer b { color: #FFFFFF; font-size: 1.125rem; }
+        @media (max-width: 1023.98px) { .hero h1 { font-size: 3rem; } }
+        @media (max-width: 767.98px) {
+            .hero { padding: 3.5rem 0; }
+            .hero h1 { font-size: 2.25rem; line-height: 2.5rem; }
+            .hero .acts { flex-direction: column; }
+            .two { grid-template-columns: 1fr; }
+            .band { padding: 3.5rem 0; }
+        }
+    </style>
+</head>
+<body>
+    <header class="site-header" data-site-header data-current="home">
+        <a class="sh-brand" href="index.html">SignalShopper</a>
+    </header>
+
+    <nav class="on-page" aria-label="On this page">
+        <div class="container">
+            <span>On this page</span>
+            <a href="#signals">Signal types</a>
+            <a href="#professionals">For professionals</a>
+            <a href="#samples">Signal samples</a>
+            <a href="#pricing">Pricing</a>
+        </div>
+    </nav>
+
+    <section class="hero">
+        <div class="container">
+            <h1>Actionable Trading Signals Built for RIAs and Professional Traders</h1>
+            <p>Institutional-grade market intelligence delivered with speed and precision. Actionable signals backed by quantitative models and expert analysis.</p>
+            <div class="acts">
+                <a href="#pricing" class="btn btn-primary" data-show="out">Start Free Trial →</a>
+                <a href="other.html?page=my" class="btn btn-primary" data-show="in listed">Go to My Signals →</a>
+                <a href="#samples" class="btn btn-secondary">See Signal Samples</a>
+            </div>
+        </div>
+    </section>
+
+    <section id="signals" class="band">
+        <div class="container">
+            <h2>Two Powerful Signal Categories</h2>
+            <p class="sub">Our signals combine the precision of quantitative models with the context of expert analysis</p>
+            <div class="two">
+                <div class="kind"><h3>Quantitative Signals</h3><p>Data-driven signals derived from our proprietary algorithms and statistical models. Precision timing with clear entry and exit points.</p></div>
+                <div class="kind"><h3>Qualitative Signals</h3><p>Expert analysis and market commentary, with the context behind the moves.</p></div>
+            </div>
+        </div>
+    </section>
+
+    <div class="container rest" id="professionals">
+        <p class="mock-aside" id="samples">The rest of the front page is as it is today and is not drawn here: For professionals, Signal samples, Pricing and the footer. Only the header changes, and the row of this page’s own sections under it.</p>
+        <span id="pricing"></span>
+    </div>
+
+    <footer>
+        <div class="container"><b>SignalShopper</b><span>The footer is as it is today.</span></div>
+    </footer>
+
+    <script src="mock-up.js"></script>
+    <script src="site-header.js"></script>
+</body>
+</html>
