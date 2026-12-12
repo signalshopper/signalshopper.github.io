@@ -112,7 +112,7 @@ function draw(email) {
     el('img', { src: LOGO, alt: '', width: 32, height: 32 }),
     el('span', {}, ['Signal', el('span', { class: 'sh-blue', text: 'Shopper' })]),
   ]);
-  const links = el('nav', { class: 'sh-links', 'aria-label': 'Site' }, LINKS.filter((one) => !one.signedIn || email).map(link));
+  const links = el('nav', { class: 'sh-links', 'aria-label': 'Site' }, LINKS.filter((one) => !one.signedIn || email).map((one) => link(one)));
   if (email && listed) links.append(link(ENGINE));
   if (email && ownerIs === email) links.append(link(ADMIN, !listed));
 
