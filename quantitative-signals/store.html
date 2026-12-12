@@ -467,8 +467,9 @@
         <p class="fine">Prices are in US dollars and billed yearly. The charts on this page use invented sample data, for demonstration only. SignalShopper publishes data and analysis. It is not investment advice, and a record of past trades does not say what comes next.</p>
     </div>
 
-    <script type="module" src="/signals/src/embed.js"></script>
+    <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
     <script type="module" src="/assets/site-header.js"></script>
+    <script type="module" src="/signals/src/embed.js"></script>
     <script defer src="/assets/trial-request.js"></script>
 </body>
 </html>

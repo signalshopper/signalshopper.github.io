@@ -10,6 +10,10 @@
 //   </header>
 //   <script type="module" src="/assets/site-header.js"></script>
 //
+// A page with module scripts of its own names this one before them. The browser runs a page's module scripts
+// in the order the page names them, and each waits for every file it imports. Named first, the header is drawn
+// however long the page's own scripts take to load.
+//
 // data-current names the page's own link, so it is marked: home, my, live, symbols, store, host, engine or account.
 // data-slim asks for the lower header. data-private marks a page that is for signed-in people: signing out there
 // leads to the front page. An element marked data-slot inside the header is a line of the page's own, kept in the

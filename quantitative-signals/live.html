@@ -41,8 +41,9 @@
             .controls .pick.wide select#provider { flex: 1; max-width: none; }
         }
     </style>
-    <script type="module" src="/signals/src/app.js"></script>
+    <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
     <script type="module" src="/assets/site-header.js"></script>
+    <script type="module" src="/signals/src/app.js"></script>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
         html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
