@@ -1,0 +1,190 @@
+// The engine machine's control panel, on the site, for the people let in.
+//
+// The page is the engine's own (src/panel/, copied by tools/take_panel.py). There it reads its files from the
+// server beside it. Here it is handed them: the machine sends them to the site's Supabase project
+// (engine/relay.py), and this reads them as the signed-in person. The database decides who reads
+// (panel/schema.sql): a person not let in is answered with nothing, and is told so.
+//
+// Nothing here changes anything on the machine. The dial is shown and cannot be turned.
+
+import { createDesk } from './desk.js';
+import { DESK } from './desk-config.js';
+
+/** The panel's own paths, and the name each file is kept under in the database. */
+export const FILES = {
+  'status/status.json': 'status', 'status/runs.jsonl': 'ledger', 'status/progress.json': 'progress', 'status/pull.json': 'pull',
+  'status/schedule.json': 'schedule', 'status/session.json': 'session', control: 'machine',
+};
+const OWN = ['rules.json', 'market.json']; // the page's own files, served beside it
+
+/** True for what the sender puts in place of a file its folder does not hold: the table takes no row without a body. */
+const isAbsent = (body) => Boolean(body) && typeof body === 'object' && body.absent === true && Object.keys(body).length === 1;
+
+/** What the panel asked for by `path`, from the rows the database gave: the value, or null when the machine has none. */
+export function fileFor(path, rows, json) {
+  const name = FILES[path];
+  if (!name) return undefined; // not a file of the machine
+  const row = rows.find((one) => one.name === name);
+  const held = row ? row.body : null;
+  const body = isAbsent(held) ? null : held; // the machine says it has no such file
+  if (name === 'ledger') {
+    const lines = body && Array.isArray(body.lines) ? body.lines : [];
+    return json ? lines : lines.map((line) => JSON.stringify(line)).join('\n');
+  }
+  return body === undefined ? null : body;
+}
+
+/** When the machine was last heard from: the newest moment any file was sent. Null when nothing has come. */
+export function heardAt(rows) {
+  const times = rows.map((row) => Date.parse(row.sent_at)).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)) : null;
+}
+
+/** How long ago, in a few words: "just now", "40 s ago", "12 min ago", "3 h ago", "2 days ago". */
+export function agoWords(then, now) {
+  const seconds = Math.max(0, Math.round((now - then) / 1000));
+  if (seconds < 5) return 'just now';
+  if (seconds < 90) return `${seconds} s ago`;
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 129600) return `${Math.round(seconds / 3600)} h ago`;
+  return `${Math.round(seconds / 86400)} days ago`;
+}
+
+/**
+ * What the panel reads its files through.
+ *   read    answers the rows the database holds, as the signed-in person
+ *   base    where the page's own files are (rules.json, market.json)
+ *   every   the database is asked at most this often, however often the panel asks (milliseconds)
+ * The panel looks at a run's progress more than once a second. One reading serves every file for `every`.
+ */
+export function createSource({ read, base, fetch = globalThis.fetch?.bind(globalThis), now = () => Date.now(), every = 2000 }) {
+  let rows = [];
+  let readAt = -Infinity;
+  let reading = null;
+  const fresh = async () => {
+    if (now() - readAt < every) return rows;
+    reading ||= read().then((answer) => {
+      rows = answer || [];
+      readAt = now();
+      return rows;
+    }).finally(() => { reading = null; });
+    return reading;
+  };
+  return {
+    readOnly: true,
+    async get(path, json) {
+      if (OWN.includes(path)) {
+        const answer = await fetch(new URL(path, base), { cache: 'no-store' });
+        if (answer.status === 404) return null;
+        if (!answer.ok) throw new Error(`${path} answered ${answer.status}`);
+        return json ? answer.json() : answer.text();
+      }
+      const held = fileFor(path, await fresh(), json);
+      if (held === undefined) throw new Error(`The panel asked for ${path}, which the machine does not send.`);
+      return held;
+    },
+    /** The rows as last read, without asking again. */
+    rows: () => rows,
+  };
+}
+
+const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[mark]));
+
+/** Start the page: sign in, be let in, and hand the engine's page its files. */
+export async function start({ document = globalThis.document, location = globalThis.location, history = globalThis.history, config = DESK } = {}) {
+  const app = document.getElementById('app');
+  const strip = document.getElementById('live');
+  const machine = new URLSearchParams(location.search).get('machine') || 'mac-mini';
+  const desk = createDesk(config);
+  const plain = (words) => { app.innerHTML = `<p class="plain">${esc(words)}</p>`; };
+  if (!desk.configured) return plain('The live panel is not set up on this copy of the site.');
+
+  let trouble = '';
+  try {
+    await desk.finishGoogle(location.href);
+  } catch (error) {
+    trouble = String(error.message || error);
+  }
+  const clean = location.href.replace(/[?&](code|error|error_code|error_description)=[^&#]*/g, '').replace(/#(access_token|error)=.*$/, '');
+  if (clean !== location.href) history.replaceState(history.state, '', clean);
+
+  const who = await desk.who();
+  if (!who) return signIn(trouble);
+
+  let rows;
+  try {
+    rows = await desk.panelFiles(machine);
+  } catch (error) {
+    if (error.signedOut) return signIn('You were signed out. Sign in again.');
+    return plain(String(error.message || error));
+  }
+  const leave = `<button type="button" class="quiet" id="leave">Sign out</button>`;
+  if (!rows.length) {
+    app.innerHTML = `<section class="door"><h1>Engine panel</h1>
+      <p>You are signed in as <b>${esc(who.email)}</b>. This account is not let in to the engine's panel, or the machine has sent nothing yet.</p>
+      <p class="muted">SignalShopper lets people in one address at a time.</p>${leave}</section>`;
+    return bindLeave();
+  }
+
+  const source = createSource({ read: () => desk.panelFiles(machine), base: new URL('./panel/', import.meta.url) });
+  const read = source.get;
+  source.get = async (path, json) => {
+    try {
+      return await read(path, json);
+    } catch (error) {
+      if (error.signedOut) location.reload(); // the session ended: the page asks again
+      throw error;
+    }
+  };
+  globalThis.signalshopperPanel = source;
+  const say = () => {
+    const heard = heardAt(source.rows().length ? source.rows() : rows);
+    const late = heard && Date.now() - heard > 90000;
+    strip.innerHTML = `<span class="${late ? 'late' : 'fresh'}">${heard ? `${esc(machine)} last heard from ${esc(agoWords(heard, Date.now()))}` : `Nothing heard from ${esc(machine)}`}</span>
+      <span class="grow"></span><span class="muted">${esc(who.email)}</span>${leave}`;
+    bindLeave();
+  };
+  say();
+  setInterval(say, 1000);
+  await import('./panel/panel.mjs');
+
+  function bindLeave() {
+    document.getElementById('leave')?.addEventListener('click', async () => {
+      await desk.signOut();
+      location.reload();
+    });
+  }
+
+  async function signIn(words) {
+    const ways = await desk.ways();
+    app.innerHTML = `<section class="door"><h1>Engine panel</h1>
+      <p class="muted">The engine machine's control panel, for the people SignalShopper has let in.</p>
+      <p class="said" role="alert" ${words ? '' : 'hidden'}>${esc(words)}</p>
+      ${ways.google ? '<button type="button" id="google">Continue with Google</button>' : ''}
+      ${ways.password ? `<form id="enter"><label>Email <input type="email" name="email" autocomplete="username" required></label>
+        <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in</button></form>` : ''}</section>`;
+    const said = app.querySelector('.said');
+    const tell = (text) => { said.textContent = text; said.hidden = !text; };
+    document.getElementById('google')?.addEventListener('click', async () => {
+      try {
+        location.assign(await desk.googleAddress(location.href));
+      } catch (error) {
+        tell(String(error.message || error));
+      }
+    });
+    document.getElementById('enter')?.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const form = new FormData(event.target);
+      tell('');
+      try {
+        await desk.signIn(form.get('email'), form.get('password'));
+        location.reload();
+      } catch (error) {
+        tell(String(error.message || error));
+      }
+    });
+  }
+}
+
+if (typeof document !== 'undefined' && document.getElementById('app')) start();

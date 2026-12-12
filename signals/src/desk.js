@@ -254,6 +254,15 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
       return rows.map((row) => ({ id: row.desk_id, name: row.desk?.name || 'Your desk', role: row.role, displayName: row.display_name }));
     },
 
+    /**
+     * What the engine's machine last sent for its control panel: [{ name, body, sent_at }]. The database
+     * answers with every file for a person let in, and with none for anyone else (panel/schema.sql).
+     */
+    async panelFiles(machine) {
+      const { answer: rows } = await asMe(`/rest/v1/ss_panel_files?select=name,body,sent_at&machine=eq.${encodeURIComponent(machine)}`);
+      return rows || [];
+    },
+
     /** A desk's notes on one symbol, as a notes feed, with `mine` listing the ids the signed-in person wrote. */
     async notes(deskId, symbol) {
       const { current, answer: rows } = await asMe(`/rest/v1/ss_desk_notes?select=*&desk_id=eq.${encodeURIComponent(deskId)}&symbol=eq.${encodeURIComponent(symbol)}&order=written_at.desc&limit=200`);
