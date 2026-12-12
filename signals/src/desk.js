@@ -325,6 +325,17 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
     },
 
     /**
+     * The symbols the run a provider shows holds a file for, as the database stamped them: ['SPY', 'AAPL'].
+     * Empty when the provider shows nothing or the one asking may not read it. One small column of the
+     * run's files, so that a page offers the symbols the run holds and not only those a list names.
+     */
+    async feedSymbols(provider) {
+      const rows = await asAnyone(`/rest/v1/ss_feed_files?select=symbol&provider=eq.${encodeURIComponent(provider)}&symbol=not.is.null`);
+      const found = (Array.isArray(rows) ? rows : []).map((row) => row?.symbol).filter((symbol) => typeof symbol === 'string' && /^[A-Z][A-Z0-9.]{0,9}$/.test(symbol));
+      return [...new Set(found)];
+    },
+
+    /**
      * What the signed-in person may do at the engine's panel: 'reader', 'sender', or null for nothing.
      * Null too when nobody is signed in, and that asks the service nothing. A page uses it to decide
      * whether to show a way in; the database decides what is read (panel/schema.sql).
