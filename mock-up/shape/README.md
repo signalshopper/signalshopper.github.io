@@ -39,6 +39,17 @@ Three rules hold it together:
 
 "Deliver" on any view adds it to the reader's deliveries, which are listed on My Signals.
 
+## Try it, with test data
+
+Added on the owner's word, 12 December: a person looking at what to buy can see what their own page could look like.
+
+- **Where.** A box at the top of the Store, a "Try it" button on each live signal's card, and a line on the first link's page when signed out. All lead to `try.html`.
+- **What.** The person picks symbols. The page draws a preview of their page for those symbols: each kind of signal, with a figure and a small chart.
+- **The button.** "New test data" draws every figure again, by chance. It can be pressed as often as wanted.
+- **Within limits.** Each kind of figure keeps to limits of its own, listed on the page under "The limits the test data keeps to". A buy is always priced above the market and a sell below it. The limits in the mock-up are a first guess, for the owner to correct.
+- **Marked.** Every symbol's row carries a "Test data" mark, the preview sits in a dashed frame, and a line says none of it is a market figure or a signal.
+- **Nothing real.** Nothing is read from a provider and nothing is sent. On the real page the symbols would be real ones. The figures would still be made in the browser, so no licensed figure is shown.
+
 ## What differs from what was said or agreed before
 
 - **The shape of My Signals agreed on 11 December.** Its watch list, its deliveries and its API access stay. Three of its parts move to the page named for them: "By symbol" is the Symbols page, "Across every symbol" is on Providers, and "Not built yet" is in the Store. This is the one place where the mock-up changes something already agreed.
@@ -64,6 +75,7 @@ Three rules hold it together:
 | `symbols.html` | Symbols |
 | `providers.html` | Providers |
 | `store.html` | Store |
+| `try.html` | Try it: a preview of the reader's page, with test data drawn by chance |
 | `other.html` | A stand-in for the pages not drawn: the front page, For providers, Engine, Account |
 | `shape.js`, `shape.css` | The switch, the made-up figures and the pages' look. Nothing in these would go to the site. |
 | `shots/` | The pictures |
@@ -76,6 +88,7 @@ The header is the one in `../navigation/`, drawn with this proposal's links. `..
 - The header's links for each visitor. Signed out: Symbols, Providers, Store, For providers. Signed in: My Signals first. On the Engine's list: Engine last.
 - Signing in on My Signals turns the invitation into the page. The name switch changes the link, the heading and the title. A symbol's link opens that symbol with the choices kept.
 - The earlier mock-up in `../navigation/` still draws its own links.
+- Try it: 300 presses of "New test data" gave 300 different pages, with no figure outside its limits. Picking and unpicking symbols redraws the preview, and with none picked the page says so.
 
 ## What was not checked
 
@@ -83,3 +96,5 @@ The header is the one in `../navigation/`, drawn with this proposal's links. `..
 - Real phones, Safari, a screen reader, keyboard use.
 - The licences' words. They are short stand-ins, not the Store's own text.
 - How long the real Providers page is with ten providers in the row.
+- Whether the limits of the test data are right for each kind of signal. They were chosen to look plausible, not taken from the engine.
+- The real views fed with test data. The preview draws stand-ins.

@@ -16,6 +16,8 @@
         .item-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
         .item .bars { height: 56px; margin-top: 0; }
         .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+        .try { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; border-color: #3B82F6; }
+        .try .button { padding: 8px 16px; }
         #licence-cards { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
     </style>
 </head>
@@ -30,6 +32,15 @@
         <span class="grow"></span>
         <span class="made-up">Made-up numbers</span>
     </div>
+
+    <section class="card try">
+        <div>
+            <h2>See it on your own symbols first</h2>
+            <p class="muted">Pick the symbols you follow and see what your page could look like. Press for new test data as often as you like.</p>
+        </div>
+        <span class="grow"></span>
+        <a class="button primary" href="try.html">Try it with test data</a>
+    </section>
 
     <div class="section-head" id="licences"><h2>Licences</h2><p>As on the Signal Store today.</p></div>
     <div class="cards" id="licence-cards"></div>
@@ -74,7 +85,7 @@
                 return '<section class="card item"><div class="item-head"><h3>' + MADE.views[one[0]] + '</h3><span class="tag live">Live</span></div><p class="muted">' + one[1] + '</p>' +
                     MADE.bars('store' + one[0], 24) +
                     '<p class="muted">From <a href="providers.html?provider=house">' + MADE.esc(house.name) + '</a></p><span class="grow"></span>' +
-                    '<p class="acts"><a class="button" href="' + (across ? 'providers.html?provider=house' : 'symbols.html') + '">' + (across ? 'See it live' : 'See it on a symbol') + '</a><a class="button primary" href="#licences">Request a trial</a></p></section>';
+                    '<p class="acts"><a class="button" href="' + (across ? 'providers.html?provider=house' : 'symbols.html') + '">' + (across ? 'See it live' : 'See it on a symbol') + '</a><a class="button" href="try.html">Try it</a><a class="button primary" href="#licences">Request a trial</a></p></section>';
             }).join('');
 
             var LATER = [

@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en" data-page="try">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>Mock-up: Try it - SignalShopper</title>
+    <link rel="icon" type="image/svg+xml" href="../../assets/favicon.svg">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../navigation/site-header.css">
+    <link rel="stylesheet" href="../navigation/mock-up.css">
+    <link rel="stylesheet" href="shape.css">
+    <style>
+        .test { display: inline-block; padding: 2px 10px; border-radius: 8px; background: #1E3A8A; color: #BFDBFE; font-size: 12px; font-weight: 500; white-space: nowrap; }
+        .choose { display: flex; flex-direction: column; gap: 12px; }
+        .roll { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+        .roll .button { padding: 8px 16px; font-size: 15px; }
+        .roll p { color: var(--muted); font-size: 13px; flex: 1 1 260px; }
+        /* The preview is set in a frame, so nobody takes it for their real page. */
+        .preview { border: 1px dashed #3B82F6; border-radius: 12px; padding: 0 14px 14px; display: flex; flex-direction: column; gap: 12px; }
+        .preview-name { align-self: flex-start; margin-top: -11px; padding: 0 8px; background: var(--bg); color: #93C5FD; font-size: 13px; font-weight: 500; }
+        .symbol-head { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; }
+        .symbol-head h3 { font-size: 18px; color: #FFFFFF; }
+        .figure { display: flex; flex-direction: column; gap: 4px; }
+        .figure b { font-size: 15px; }
+        .figure .bars { height: 64px; }
+        .view.fresh { animation: fresh 0.5s ease-out; }
+        @keyframes fresh { from { border-color: #3B82F6; } to { border-color: var(--line); } }
+        @media (prefers-reduced-motion: reduce) { .view.fresh { animation: none; } }
+        .empty { color: var(--muted); padding: 18px 0; }
+        details.limits { color: var(--muted); font-size: 13px; }
+        details.limits summary { cursor: pointer; color: var(--text); }
+        details.limits table { border-collapse: collapse; margin-top: 8px; }
+        details.limits td, details.limits th { text-align: left; padding: 3px 16px 3px 0; border-top: 1px solid var(--line); font-weight: 400; }
+        details.limits th { color: var(--text); white-space: nowrap; }
+        .next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+    </style>
+</head>
+<body>
+    <header class="site-header" data-site-header data-current="store">
+        <a class="sh-brand" href="other.html?page=front">SignalShopper</a>
+    </header>
+
+    <div class="top">
+        <h1>Try it</h1>
+        <span class="what">Pick symbols and see what your page could look like, with test data.</span>
+        <span class="grow"></span>
+        <span class="test">Test data</span>
+        <a href="store.html">← Back to the Store</a>
+    </div>
+
+    <section class="card choose">
+        <div class="chips" id="symbols" role="group" aria-label="Symbols to try"><span class="label">Symbols</span></div>
+        <div class="roll">
+            <button type="button" class="button primary" id="roll">New test data</button>
+            <p id="said" aria-live="polite"></p>
+        </div>
+    </section>
+
+    <div class="preview">
+        <span class="preview-name" id="preview-name">Preview of My Signals</span>
+        <div id="preview"></div>
+    </div>
+
+    <details class="limits">
+        <summary>The limits the test data keeps to</summary>
+        <table id="limits"></table>
+    </details>
+
+    <section class="card next">
+        <b>Like what you see?</b>
+        <a class="button primary" href="store.html#licences">Request a trial</a>
+        <a class="button" href="#" id="keep" data-show="out">Sign in to keep these symbols</a>
+        <button type="button" data-show="in listed">Watch these symbols</button>
+        <span class="muted">A trial shows the real figures for the symbols you pick.</span>
+    </section>
+
+    <p class="mock-aside">New. Reached from the <a href="store.html">Store</a> and from the invitation on the first link’s page. Each press of “New test data” draws every figure again, by chance, inside the limits listed above. Nothing is read from a provider and nothing is sent. On the real page the symbols would be the real ones, and every figure would still be test data and marked so.</p>
+
+    <footer>
+        SignalShopper shows what each provider publishes. It is not investment advice, and sample data is for demonstration only.
+    </footer>
+
+    <script src="shape.js"></script>
+    <script src="../navigation/site-header.js"></script>
+    <script>
+        // The one page of the mock-up with chance in it: that is what it is for.
+        // Each kind of figure is drawn inside limits of its own, so a test page looks like a night that could happen.
+        (function () {
+            function between(low, high, places) { return (low + Math.random() * (high - low)).toFixed(places === undefined ? 1 : places); }
+            function whole(low, high) { return low + Math.floor(Math.random() * (high - low + 1)); }
+            function chance(share) { return Math.random() < share; }
+
+            // One entry for each kind of signal: its name, the limits in words, and how a test figure is made.
+            var KINDS = [
+                { id: 'top10', limits: 'On the list about four nights in ten. A rank from 1 to 10. The model 15% to 45% above the market for a buy, below it for a sell.',
+                    make: function () {
+                        if (!chance(0.4)) return { head: 'Not on the list', tail: 'No contract in the ten furthest from the market' };
+                        var buy = chance(0.5); // a buy is priced above the market, a sell below it
+                        return { head: (buy ? 'A buy' : 'A sell') + ', ranked ' + whole(1, 10), tail: 'Model ' + between(15, 45) + '% ' + (buy ? 'above' : 'below') + ' the market' };
+                    } },
+                { id: 'gamma', limits: 'Positive or negative, with even odds. The level where it turns is 0.5% to 4% from the last price.',
+                    make: function () { return { head: chance(0.5) ? 'Positive' : 'Negative', tail: 'Turns ' + between(0.5, 4) + '% ' + (chance(0.5) ? 'above' : 'below') + ' the last price' }; } },
+                { id: 'zones', limits: 'A range of 1% to 4% each side of the last price, for the week.',
+                    make: function () { return { head: '±' + between(1, 4) + '% this week', tail: 'Even odds of holding' }; } },
+                { id: 'move', limits: 'A range of 0.5% to 2.5% each side, for one day.',
+                    make: function () { return { head: '±' + between(0.5, 2.5) + '% tomorrow', tail: 'The range the model expects' }; } },
+                { id: 'health', limits: 'Inside its healthy range about six nights in seven.',
+                    make: function () { return chance(0.85) ? { head: 'Inside its range', tail: 'The model fits this symbol' } : { head: 'Outside its range', tail: 'Treat tonight’s figures with care' }; } },
+            ];
+            var MOVE = 'The day’s move: up or down by 0.1% to 3%.';
+
+            var chosen = ['AAA', 'CCC'];
+            var run = 0;
+
+            function chips() {
+                document.getElementById('symbols').innerHTML = '<span class="label">Symbols</span>' + MADE.symbols.map(function (symbol) {
+                    return '<button type="button" class="chip" data-symbol="' + symbol + '" aria-pressed="' + (chosen.indexOf(symbol) !== -1) + '">' + symbol + '</button>';
+                }).join('');
+            }
+
+            function draw() {
+                run += 1;
+                var name = window.MOCK.firstName();
+                document.getElementById('preview-name').textContent = 'Preview of ' + name;
+                document.getElementById('said').textContent = chosen.length
+                    ? 'Test run ' + run + '. Every figure below was made up on your screen just now. None is a market figure or a signal.'
+                    : 'Pick a symbol to see it.';
+                document.getElementById('preview').innerHTML = chosen.length ? chosen.map(function (symbol) {
+                    var up = chance(0.5);
+                    return '<div class="symbol-head"><h3>' + symbol + '</h3><span class="move ' + (up ? 'up' : 'down') + '">' + (up ? '+' : '−') + between(0.1, 3) + '%</span><span class="test">Test data</span></div>' +
+                        '<div class="views" style="margin-top:8px">' + KINDS.map(function (kind) {
+                            var made = kind.make();
+                            return '<section class="view fresh"><div class="view-head"><h3>' + MADE.views[kind.id] + '</h3></div>' +
+                                '<div class="figure"><b>' + made.head + '</b><span class="muted">' + made.tail + '</span>' + MADE.bars('try' + Math.random(), 24) + '</div></section>';
+                        }).join('') + '</div>';
+                }).join('') : '<p class="empty">No symbol is picked.</p>';
+            }
+
+            document.getElementById('symbols').addEventListener('click', function (event) {
+                var chip = event.target.closest('[data-symbol]');
+                if (!chip) return;
+                var at = chosen.indexOf(chip.dataset.symbol);
+                if (at === -1) chosen.push(chip.dataset.symbol); else chosen.splice(at, 1);
+                chosen.sort();
+                chips();
+                draw();
+            });
+            document.getElementById('roll').addEventListener('click', draw);
+            document.getElementById('keep').addEventListener('click', function (event) { event.preventDefault(); window.MOCK.signIn('try'); });
+            window.MOCK.onChange(function () { document.getElementById('preview-name').textContent = 'Preview of ' + window.MOCK.firstName(); });
+
+            document.getElementById('limits').innerHTML = '<tr><th>Each symbol</th><td>' + MOVE + '</td></tr>' + KINDS.map(function (kind) {
+                return '<tr><th>' + MADE.views[kind.id] + '</th><td>' + kind.limits + '</td></tr>';
+            }).join('');
+            chips();
+            draw();
+        })();
+    </script>
+</body>
+</html>

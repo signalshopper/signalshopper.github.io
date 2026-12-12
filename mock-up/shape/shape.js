@@ -21,6 +21,7 @@
     { id: 'symbols', text: 'Symbols', href: 'symbols.html' },
     { id: 'providers', text: 'Providers', href: 'providers.html' },
     { id: 'store', text: 'Store', href: 'store.html' },
+    { id: 'try', text: 'Try it', href: 'try.html' },
   ];
   var EMAIL = 'reader@example.test'; // made up
   var NOTES = {
