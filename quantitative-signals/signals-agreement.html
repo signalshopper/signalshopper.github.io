@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Import Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -26,7 +27,7 @@
             margin: 0 auto;
             padding: 20px;
         }
-        header {
+        .container > header {
             margin-bottom: 40px;
         }
         h1 {
@@ -94,6 +95,12 @@
     </style>
 </head>
 <body>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
     <div class="container">
         <header>
             <a href="store.html" class="back-link">← Back to Signal Store</a>
@@ -142,7 +149,7 @@
             <p>SignalShopper uses various data sources to generate signals. While we strive for accuracy, we cannot guarantee that the data is error-free or current at all times.</p>
             
             <h3>3.2 Privacy</h3>
-            <p>Your usage of signals and related data is subject to our <a href="/privacy.html" style="color: #3B82F6; text-decoration: none;">Privacy Policy</a>. We may collect data on signal usage for the purposes of improving our services.</p>
+            <p>Your usage of signals and related data is subject to our Privacy Policy. We may collect data on signal usage for the purposes of improving our services.</p>
         </div>
 
         <div class="agreement-section">
@@ -160,5 +167,6 @@
             <p><i class="fas fa-phone"></i> +1 (801) 252-5155</p>
         </div>
     </div>
+    <script type="module" src="/assets/site-header.js"></script>
 </body>
 </html>

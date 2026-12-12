@@ -10,6 +10,7 @@
     <link rel="icon" type="image/png" href="/assets/favicon.png">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <!--
       The guessing game on this page is adapted from software released under the MIT License:
 
@@ -51,11 +52,6 @@
         a { color: var(--primary); text-decoration: none; }
         a:hover { text-decoration: underline; }
         h1, h2, h3, p, ul { margin: 0; }
-        .top {
-            display: flex; align-items: center; justify-content: space-between; gap: 12px;
-            padding: 12px max(20px, env(safe-area-inset-right)) 12px max(20px, env(safe-area-inset-left)); border-bottom: 1px solid #1F2937;
-        }
-        .top .home { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
         main { max-width: 1080px; margin: 0 auto; padding: 22px max(20px, env(safe-area-inset-right)) 40px max(20px, env(safe-area-inset-left)); }
 
         .intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 32px; flex-wrap: wrap; margin-bottom: 16px; }
@@ -180,7 +176,6 @@
         /* Phone (or any short screen): the game fits the first screen, and the arrows stay docked to the
            bottom wherever the page is scrolled. The long intro gives way to a two-line summary. */
         @media (max-width: 700px), (max-height: 500px) {
-            .top { padding: 10px max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left)); font-size: 14px; }
             main { padding: 12px max(12px, env(safe-area-inset-right)) calc(132px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
             .intro { display: block; margin-bottom: 10px; }
             h1 { font-size: 21px; }
@@ -237,9 +232,11 @@
     </style>
 </head>
 <body>
-    <header class="top">
-        <a href="/" class="home">← <img src="/assets/logo-mark.svg" alt="" width="20" height="20"> SignalShopper</a>
-        <a href="/quantitative-signals/live.html">Live Signals →</a>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
     </header>
 
     <main>
@@ -626,5 +623,6 @@
         reset();
     })();
     </script>
+    <script type="module" src="/assets/site-header.js"></script>
 </body>
 </html>
