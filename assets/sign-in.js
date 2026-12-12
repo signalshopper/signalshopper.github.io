@@ -13,6 +13,9 @@ import { sitePath, wayBack } from '/assets/sign-in-way-back.js';
 
 const NEXT_KEY = 'signalshopper.sign-in.next'; // where to go back to, kept across the trip to Google
 const SLOW = 2500; // milliseconds to wait for the service to say which ways it offers
+// Milliseconds to wait to learn whether somebody is already signed in. A session that needs renewing asks
+// the service, and a service that never answers must not keep the form from a person who came to sign in.
+const LIMIT = 6000;
 
 const $ = (id) => document.getElementById(id);
 const desk = createDesk(DESK);
@@ -131,7 +134,8 @@ async function start() {
   if (!desk.configured) return show('wait', 'Sign-in is not set up on this copy of the site.');
   let who = null;
   try {
-    who = await desk.who();
+    // No answer within the limit: nobody is taken to be signed in, and the form is shown.
+    who = await Promise.race([desk.who(), new Promise((done) => setTimeout(() => done(null), LIMIT))]);
   } catch {
     who = null;
   }

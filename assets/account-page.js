@@ -6,11 +6,21 @@
 // Who the person is comes from the site's header (assets/site-header.js), which asks the sign-in service
 // once for the whole page. The row for the Engine is drawn only once the header says the database has
 // put this account on the control panel's list.
+//
+// The page does not wait for ever. If the header has not found out within LIMIT who is signed in, the
+// person is treated as a visitor and sent to the sign-in page, as when nobody is signed in. That is what
+// happens when the browser holds a session that needs renewing and the sign-in service never answers.
+// If the header knows who is signed in and only the database's answer about the Engine is missing, the
+// account is shown without the Engine's row, which is added if the answer comes.
 
 import { account, signOut } from '/assets/site-header.js';
 
 const SIGN_IN = '/sign-in.html';
 const PANEL = '/quantitative-signals/panel.html';
+// Milliseconds to wait for the header to find out who is signed in. Long enough for a slow connection to
+// renew a session: leaving sooner would drop a renewal that was about to answer. Short enough that nobody
+// is left looking at "Checking" with no way on.
+const LIMIT = 6000;
 const $ = (id) => document.getElementById(id);
 
 // The Engine's row: there for a person on its list, and gone for anyone else.
@@ -40,6 +50,10 @@ function draw(now) {
     location.replace(`${SIGN_IN}?next=${encodeURIComponent(location.pathname)}`);
     return;
   }
+  show(now);
+}
+
+function show(now) {
   $('who').textContent = now.email;
   engineRow(now.listed);
   $('wait').hidden = true;
@@ -53,3 +67,11 @@ $('leave').addEventListener('click', async () => {
 
 document.addEventListener('signalshopper:account', (event) => draw(event.detail));
 draw(account);
+
+// The limit. Nothing found out in time: a visitor, sent to sign in. Somebody signed in, and only the Engine
+// unanswered: their account, without the Engine's row.
+setTimeout(() => {
+  if (account.known) return;
+  if (account.email) show({ email: account.email, listed: false });
+  else draw({ known: true, email: '' });
+}, LIMIT);

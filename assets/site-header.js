@@ -70,7 +70,8 @@ let listed = false; // true once the database has said this person is on the Eng
 /**
  * What the header knows of the person, for a page that wants to draw by it (the account page):
  * `email` is '' for a visitor, `listed` is true for a person on the Engine's list, and `known` turns true
- * once both have been found out. The header says so each time, by a "signalshopper:account" event on the document.
+ * once both have been found out. `email` is set as soon as the session has been read, before the database
+ * has answered about the Engine, so a page need not wait for that answer to know somebody is signed in. The header says so each time, by a "signalshopper:account" event on the document.
  */
 export const account = { email: '', listed: false, known: false };
 function tell() {
@@ -175,6 +176,7 @@ async function look() {
   listed = false;
   draw(email);
   if (!email) return tell();
+  account.email = email; // somebody is signed in. Whether the Engine is theirs is still being asked.
   let role = null;
   try {
     // What the person may do at the engine's panel: 'reader', 'sender', or null for nothing. The database
