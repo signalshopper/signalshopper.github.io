@@ -144,7 +144,7 @@
     </tbody>
   </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
-  <div class="note"><p>There are no calls <em>to</em> SignalShopper, no keys, and no sign-up to try it. Open <a href="/quantitative-signals/live.html">Live Signals</a>, choose <b>Add your own feed</b> in the provider picker, and paste your provider address. It is saved in your browser only.</p></div>
+  <div class="note"><p>There are no calls <em>to</em> SignalShopper, no keys, and no sign-up to try it. Open <a href="/quantitative-signals/live.html">Providers</a>, choose <b>Add your own feed</b> in the provider picker, and paste your provider address. It is saved in your browser only.</p></div>
 </section>
 
 <section id="quick">
@@ -154,7 +154,7 @@
     <li>Serve a <a href="#provider">provider description</a> that points at them.</li>
     <li>Send <code>Access-Control-Allow-Origin: *</code> on every response, over <code>https</code>. See <a href="#server">what your server must do</a>.</li>
     <li>Paste your provider address into <a href="#check">Check your feed</a> on this page. Fix what it lists.</li>
-    <li>Add it in <a href="/quantitative-signals/live.html">Live Signals</a> to see it on screen, then <a href="#listed">ask to be listed</a>.</li>
+    <li>Add it on the <a href="/quantitative-signals/live.html">Providers</a> page to see it on screen, then <a href="#listed">ask to be listed</a>.</li>
   </ol>
 </section>
 
@@ -617,7 +617,7 @@
     </tbody>
   </table></div>
   <p>The line over the chart names the contract, reads its newest point, and says on how many points your price was above the market's, on how many below, and where the gap in money was widest. Where you send more than one contract, three pickers choose among them (calls or puts, the expiry, the strike), and the view opens on the contract whose newest gap is the largest.</p>
-  <p>Make the newest point of each contract the same two prices as its cell of your <a href="#grid">grid</a>, so the history and the heat map agree. On the Live Signals page, choosing a cell of the heat map opens that contract's history. If your heat map is of one model and your history of another, so that the two cannot agree, say so with <code>modelName</code> and <code>method</code>. The sample <a href="../providers/demo-made-up/contracts-QQQ.json">contracts</a> file is a complete one, with invented numbers.</p>
+  <p>Make the newest point of each contract the same two prices as its cell of your <a href="#grid">grid</a>, so the history and the heat map agree. On the Providers page, choosing a cell of the heat map opens that contract's history. If your heat map is of one model and your history of another, so that the two cannot agree, say so with <code>modelName</code> and <code>method</code>. The sample <a href="../providers/demo-made-up/contracts-QQQ.json">contracts</a> file is a complete one, with invented numbers.</p>
 </section>
 
 <section id="values">
