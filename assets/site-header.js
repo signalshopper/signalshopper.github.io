@@ -216,6 +216,7 @@ async function start() {
   addEventListener('hashchange', point);
   header.addEventListener('click', (event) => { if (event.target.closest?.('.sh-signin')) point(); });
   addEventListener('storage', look); // signed in or out in another tab
+  addEventListener('signalshopper:sign-in', look); // signed in or out by another part of this page (desk.js says so)
   addEventListener('pageshow', (event) => { if (event.persisted) look(); }); // back to this page from the sign-in page
   // A press anywhere else, or Escape, closes the account's menu. Escape closes the narrow menu too.
   document.addEventListener('click', (event) => { if (!event.target.closest?.('.sh-account')) closeMenus(false); });
