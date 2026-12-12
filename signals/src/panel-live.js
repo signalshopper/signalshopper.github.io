@@ -89,10 +89,22 @@ export function createSource({ read, base, fetch = globalThis.fetch?.bind(global
   };
 }
 
+/** How long the page waits for the service at each step of opening. After that it says so, and offers to try again. */
+export const WAIT_MS = 10000;
+
+// What is waited for, for `ms` at most. Work that is not done by then is given up: the error says `late`.
+function inTime(work, ms) {
+  let timer;
+  const late = new Promise((_, refuse) => {
+    timer = setTimeout(() => refuse(Object.assign(new Error('The service did not answer in time.'), { late: true })), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[mark]));
 
 /** Start the page: sign in, be let in, and hand the engine's page its files. */
-export async function start({ document = globalThis.document, location = globalThis.location, history = globalThis.history, config = DESK } = {}) {
+export async function start({ document = globalThis.document, location = globalThis.location, history = globalThis.history, config = DESK, wait = WAIT_MS } = {}) {
   const app = document.getElementById('app');
   const strip = document.getElementById('live');
   const machine = new URLSearchParams(location.search).get('machine') || 'mac-mini';
@@ -100,22 +112,38 @@ export async function start({ document = globalThis.document, location = globalT
   const plain = (words) => { app.innerHTML = `<p class="plain">${esc(words)}</p>`; };
   if (!desk.configured) return plain('The live panel is not set up on this copy of the site.');
 
+  // The service may not answer at all. Each step of opening waits `wait` and no longer, so the page never
+  // stays on its first line: it says the service did not answer, and offers to try again.
+  const slow = () => {
+    app.innerHTML = `<section class="door"><h1>Engine panel</h1>
+      <p class="said" role="alert">The service did not answer in time. Check the connection and try again.</p>
+      <button type="button" id="again">Try again</button></section>`;
+    document.getElementById('again')?.addEventListener('click', () => location.reload());
+  };
+
   let trouble = '';
   try {
-    await desk.finishGoogle(location.href);
+    await inTime(desk.finishGoogle(location.href), wait);
   } catch (error) {
-    trouble = String(error.message || error);
+    trouble = error.late ? 'The sign-in did not finish: the service did not answer in time. Sign in again.' : String(error.message || error);
   }
   const clean = location.href.replace(/[?&](code|error|error_code|error_description)=[^&#]*/g, '').replace(/#(access_token|error)=.*$/, '');
   if (clean !== location.href) history.replaceState(history.state, '', clean);
 
-  const who = await desk.who();
+  let who;
+  try {
+    who = await inTime(desk.who(), wait); // a session about to run out is renewed, and that asks the service
+  } catch (error) {
+    if (error.late) return slow();
+    throw error;
+  }
   if (!who) return signIn(trouble);
 
   let rows;
   try {
-    rows = await desk.panelFiles(machine);
+    rows = await inTime(desk.panelFiles(machine), wait);
   } catch (error) {
+    if (error.late) return slow();
     if (error.signedOut) return signIn('You were signed out. Sign in again.');
     return plain(String(error.message || error));
   }
@@ -167,7 +195,8 @@ export async function start({ document = globalThis.document, location = globalT
         <a class="quiet" id="to-sign-in" href="${esc(page)}" style="text-align: center; text-decoration: none; padding: 10px 12px; font-weight: 600;">Sign in</a></section>`;
       return;
     }
-    const ways = await desk.ways();
+    // Asked for `wait` at most. With no answer the form is drawn with a password alone, as when the asking fails.
+    const ways = await inTime(desk.ways(), wait).catch(() => ({ password: true, google: false }));
     app.innerHTML = `<section class="door"><h1>Engine panel</h1>
       <p class="muted">The engine machine's control panel, for the people SignalShopper has let in.</p>
       <p class="said" role="alert" ${words ? '' : 'hidden'}>${esc(words)}</p>

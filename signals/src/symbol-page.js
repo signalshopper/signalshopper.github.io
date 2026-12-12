@@ -103,7 +103,7 @@ function buildPanel(section) {
     const url = new URL(live, document.baseURI);
     url.searchParams.set('provider', provider.id);
     url.searchParams.set('symbol', current);
-    head.append(make('a', { className: 'panel-link', href: url.href, textContent: 'Live Signals', title: `Open ${provider.name} in Live Signals` }));
+    head.append(make('a', { className: 'panel-link', href: url.href, textContent: 'This provider', title: `Open ${provider.name} on the Providers page` }));
   }
   const close = make('button', { type: 'button', className: 'close', title: `Hide ${name}` }, make('span', { textContent: '×' }));
   close.firstChild.setAttribute('aria-hidden', 'true');
