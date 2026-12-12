@@ -10,6 +10,10 @@
 //   </header>
 //   <script type="module" src="/assets/site-header.js"></script>
 //
+// A page with module scripts of its own names this one before them. The browser runs a page's module scripts
+// in the order the page names them, and each waits for every file it imports. Named first, the header is drawn
+// however long the page's own scripts take to load.
+//
 // data-current names the page's own link, so it is marked: home, my, live, symbols, store, host, engine or account.
 // data-slim asks for the lower header. data-private marks a page that is for signed-in people: signing out there
 // leads to the front page. An element marked data-slot inside the header is a line of the page's own, kept in the
@@ -52,7 +56,6 @@ const TRIAL = '/#pricing';
 const LOGO = '/assets/logo-mark.svg';
 // Where a person lands who signs in from the front page. My Signals, once that page shows an account's own signals.
 const AFTER_HOME = '/quantitative-signals/live.html';
-const STORE_KEY = 'signalshopper.desk'; // where desk.js keeps the session (only panelRole() below reads it)
 const SLOW = 300; // milliseconds to wait for the session before drawing the header as a visitor's
 
 const header = document.querySelector('[data-site-header]');
@@ -157,30 +160,6 @@ function point() {
   for (const one of header.querySelectorAll('.sh-signin')) one.href = signInAddress();
 }
 
-/**
- * What the signed-in person may do at the engine's panel: 'reader', 'sender', or null for nothing.
- * The database answers (ss_panel_role, panel/schema.sql). A newer desk.js asks it as desk.panelRole(),
- * and that is used where the installed copy has it. Until then this makes the same request. Once the
- * installed desk.js has panelRole(), everything here after the first line, and STORE_KEY, can go.
- */
-async function panelRole() {
-  if (typeof desk.panelRole === 'function') return desk.panelRole();
-  // desk.who() has just renewed the session if it was running out, so the token kept is good.
-  const base = String(DESK.url || '').replace(/\/+$/, '');
-  const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-  if (!saved || saved.url !== base || !saved.access_token) return null;
-  const response = await fetch(`${base}/rest/v1/rpc/ss_panel_role`, {
-    method: 'POST',
-    headers: { apikey: DESK.key, Authorization: `Bearer ${saved.access_token}`, 'Content-Type': 'application/json' },
-    body: '{}',
-  });
-  // The service no longer takes the session: it is over, as it is for desk.js.
-  if (response.status === 401) throw Object.assign(new Error('Signed out.'), { signedOut: true });
-  if (!response.ok) return null;
-  const text = await response.text();
-  return (text ? JSON.parse(text) : null) || null;
-}
-
 async function who() {
   try {
     await loaded;
@@ -198,7 +177,9 @@ async function look() {
   if (!email) return tell();
   let role = null;
   try {
-    role = await panelRole();
+    // What the person may do at the engine's panel: 'reader', 'sender', or null for nothing. The database
+    // answers (ss_panel_role), asked by desk.js.
+    role = await desk.panelRole();
   } catch (error) {
     // Any failure means no link. A session the service no longer takes is forgotten as well.
     if (error?.signedOut && shown === email) {
@@ -253,6 +234,7 @@ async function start() {
   addEventListener('hashchange', point);
   header.addEventListener('click', (event) => { if (event.target.closest?.('.sh-signin')) point(); });
   addEventListener('storage', look); // signed in or out in another tab
+  addEventListener('signalshopper:sign-in', look); // signed in or out by another part of this page (desk.js says so)
   addEventListener('pageshow', (event) => { if (event.persisted) look(); }); // back to this page from the sign-in page
   // A press anywhere else, or Escape, closes the account's menu. Escape closes the narrow menu too.
   document.addEventListener('click', (event) => { if (!event.target.closest?.('.sh-account')) closeMenus(false); });

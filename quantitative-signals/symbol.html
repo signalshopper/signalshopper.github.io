@@ -32,8 +32,9 @@
         .site-header { --sh-width: none; --sh-pad: 0; --sh-line: var(--line); }
         .panel-link { color: #60A5FA; }
     </style>
-    <script type="module" src="/signals/src/symbol-page.js"></script>
+    <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
     <script type="module" src="/assets/site-header.js"></script>
+    <script type="module" src="/signals/src/symbol-page.js"></script>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
         html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
