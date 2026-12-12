@@ -12,6 +12,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- Import Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="/assets/site-header.css">
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -26,7 +27,9 @@
             margin: 0 auto;
             padding: 20px;
         }
-        header {
+        /* The site's header, at the page's own width and side space. */
+        .site-header { --sh-width: 1200px; --sh-pad: 20px; }
+        .container > header {
             margin-bottom: 40px;
         }
         h1 {
@@ -38,42 +41,6 @@
             color: #9CA3AF;
             font-size: 1.1rem;
             margin-bottom: 30px;
-        }
-        .back-link {
-            display: inline-block;
-            margin-bottom: 20px;
-            color: #3B82F6;
-            text-decoration: none;
-            font-weight: 500;
-        }
-        .back-link:hover {
-            text-decoration: underline;
-            color: #60A5FA;
-        }
-        .tabs {
-            display: flex;
-            border-bottom: 1px solid #374151;
-            margin-bottom: 30px;
-        }
-        /* Four tabs on a small phone */
-        @media (max-width: 480px) {
-            .tabs .tab { padding: 10px 6px; font-size: 14px; white-space: nowrap; }
-        }
-        .tab {
-            padding: 12px 24px;
-            font-weight: 500;
-            color: #9CA3AF;
-            cursor: pointer;
-            text-decoration: none;
-            border-bottom: 2px solid transparent;
-            transition: all 0.3s ease;
-        }
-        .tab:hover {
-            color: white;
-        }
-        .tab.active {
-            color: #3B82F6;
-            border-bottom-color: #3B82F6;
         }
         .signal-grid {
             display: grid;
@@ -231,7 +198,7 @@
         }
         .proof-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 25px; }
         .fine { color: #9CA3AF; font-size: 0.85rem; margin: 30px 0 10px; max-width: 80ch; }
-        @media (max-width: 480px) { .container { padding: 14px; } }
+        @media (max-width: 480px) { .container { padding: 14px; } .site-header { --sh-pad: 14px; } }
     </style>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
@@ -239,20 +206,18 @@
     </style>
 </head>
 <body>
+    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <header class="site-header" data-site-header data-current="store">
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
     <div class="container">
         <header>
-            <a href="/" class="back-link">← Back to SignalShopper</a>
             <h1>Quantitative Signals Dashboard</h1>
             <p class="subtitle">Access and manage your data-driven trading signals</p>
         </header>
 
-        <div class="tabs">
-            <a href="index.html" class="tab">My Signals</a>
-            <a href="live.html" class="tab">Live Signals</a>
-            <a href="symbol.html" class="tab">Symbols</a>
-            <a href="store.html" class="tab active">Signal Store</a>
-        </div>
-        
         <div class="store-header">
             <p class="store-info">Signals are licensed to a trading desk for a year and delivered by API. Try any of them for 30 days first, with history to back-test. The signals agreement is <a href="signals-agreement.html" class="agreement-link">here</a>.</p>
         </div>
@@ -503,19 +468,7 @@
     </div>
 
     <script type="module" src="/signals/src/embed.js"></script>
-    <script>
-        // Simple JavaScript for tab functionality
-        document.addEventListener('DOMContentLoaded', function() {
-            const tabs = document.querySelectorAll('.tab');
-            
-            tabs.forEach(tab => {
-                tab.addEventListener('click', function() {
-                    tabs.forEach(t => t.classList.remove('active'));
-                    this.classList.add('active');
-                });
-            });
-        });
-    </script>
+    <script type="module" src="/assets/site-header.js"></script>
     <script defer src="/assets/trial-request.js"></script>
 </body>
 </html>
