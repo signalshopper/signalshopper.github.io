@@ -9,10 +9,19 @@
 <link rel="icon" type="image/png" href="/assets/favicon.png">
 <!-- The engine machine's control panel, for the people let in. The page and its code come from /signals/src (panel-live.js, panel/). -->
 <link rel="stylesheet" href="/signals/src/panel/panel.css">
+<link rel="stylesheet" href="/assets/site-header.css">
 <style>
-  .live { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 32px; border-bottom: 1px solid var(--line); font-size: 13px; min-height: 38px; }
+  /* The site's header, at the panel's own width, side space and line colour. Nothing in panel.css changes.
+     The page asks no other company for a font: the header is drawn in the panel's own font. */
+  .site-header { --sh-width: 1680px; --sh-pad: 32px; --sh-line: var(--line); --sh-card: var(--card); --sh-edge: var(--line); }
+  /* The header has taken the top of the page, so the panel gives back some of the space above its own heading. */
+  main { min-height: 0; padding-top: 16px; }
+  /* When the machine was last heard from: the panel's one line in the header. From 1280px it sits in the header's
+     row, and under that on a line of its own. The account and "Sign out" that panel-live.js also writes here are
+     not shown: the header has them. */
+  .live { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .live:empty { display: none; }
-  .live .grow { flex: 1; }
+  .live .grow, .live > .muted, .live > button { display: none; }
   .live .fresh::before, .live .late::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: var(--ok); }
   .live .late { color: var(--watch); }
   .live .late::before { background: var(--watch); }
@@ -23,12 +32,20 @@
   .door input { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; }
   .door button { padding: 10px 12px; font-weight: 600; }
   .door .said { color: var(--stopped); }
-  @media (max-width: 700px) { .live { padding: 8px 16px; } }
+  @media (max-width: 700px) { .site-header { --sh-pad: 16px; } }
 </style>
 </head>
 <body>
-<div id="live" class="live" aria-live="polite"></div>
+<!-- The site's header (assets/site-header.js draws the links and the account). The page is for the people let in:
+     signing out here leads to the front page. The panel's own line is kept in the header's row. -->
+<header class="site-header" data-site-header data-current="engine" data-slim data-private>
+  <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+    <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+  </a>
+  <div class="sh-slot"><div id="live" class="live" data-slot aria-live="polite"></div></div></div>
+</header>
 <main id="app"><p class="plain">Opening the panel.</p></main>
+<script type="module" src="/assets/site-header.js"></script>
 <script type="module" src="/signals/src/panel-live.js"></script>
 </body>
 </html>
