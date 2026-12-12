@@ -57,6 +57,7 @@
 
   function shown(link, who) {
     if (link.for === 'listed') return who.listed;
+    if (link.for === 'admin') return Boolean(who.admin); // mock-up/admin/ adds a link for owners only
     if (link.for === 'in') return Boolean(who.email);
     return true;
   }
