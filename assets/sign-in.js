@@ -6,6 +6,14 @@
 //
 // Where "back" is, is worked out in sign-in-way-back.js: the page named in the address, the page the
 // browser came from, or Live Signals. Only a path on this site is ever followed.
+//
+// As the page opens it asks, once, whether somebody is already signed in. A session that needs renewing
+// asks the service, which can be slow. The form does not wait past LIMIT for that answer, and two things
+// are then true:
+//   - an answer that comes late and says who is signed in is still taken: the page shows "Signed in",
+//     or goes straight back, as it would have done had the answer come in time;
+//   - an answer that comes after the person has signed in or out on this page is not taken, and can no
+//     longer write to what the browser keeps. The newer sign-in stands.
 
 import { createDesk, readReturn, cleanReturn } from '/signals/src/desk.js';
 import { DESK } from '/signals/src/desk-config.js';
@@ -13,12 +21,51 @@ import { sitePath, wayBack } from '/assets/sign-in-way-back.js';
 
 const NEXT_KEY = 'signalshopper.sign-in.next'; // where to go back to, kept across the trip to Google
 const SLOW = 2500; // milliseconds to wait for the service to say which ways it offers
-// Milliseconds to wait to learn whether somebody is already signed in. A session that needs renewing asks
-// the service, and a service that never answers must not keep the form from a person who came to sign in.
+// Milliseconds to wait to learn whether somebody is already signed in, before the form is shown anyway.
+// A service that never answers must not keep the form from a person who came to sign in.
+// Why six seconds. A renewal is one small request, and this page already calls the service slow at 2.5
+// seconds (SLOW), so six leaves a slow connection room. It stays under ten: the account page has the same
+// limit and then sends the person here, where the renewal is asked a second time, and the service's own
+// default takes a renewal asked twice only within ten seconds. A wrong guess costs little: an answer
+// that comes after the limit is still taken.
 const LIMIT = 6000;
+const STORE_KEY = 'signalshopper.desk'; // where signals/src/desk.js keeps the session
+const LATE = Symbol('no answer yet');
 
 const $ = (id) => document.getElementById(id);
-const desk = createDesk(DESK);
+
+// What the browser keeps, or this page's memory where the browser refuses to keep anything, as desk.js
+// does for itself. Two desks share it.
+const memory = new Map();
+const kept = {
+  getItem(key) { try { return localStorage.getItem(key); } catch { return memory.get(key) ?? null; } },
+  setItem(key, value) { try { localStorage.setItem(key, value); } catch { memory.set(key, value); } },
+  removeItem(key) { try { localStorage.removeItem(key); } catch { memory.delete(key); } },
+};
+let settled = false; // this page has stored a sign-in or a sign-out of its own
+let touched = false; // the person has pressed "Sign in" or the Google button
+
+// The desk that signs a person in and out. The moment it stores or removes a session, that is the newest
+// word on who is signed in.
+const desk = createDesk({
+  ...DESK,
+  storage: {
+    getItem: kept.getItem,
+    setItem(key, value) { if (key === STORE_KEY) settled = true; kept.setItem(key, value); },
+    removeItem(key) { if (key === STORE_KEY) settled = true; kept.removeItem(key); },
+  },
+});
+// The desk that asks, as the page opens, who is signed in. If that means renewing an old session, the
+// answer may come late. Once the page has stored a newer sign-in or sign-out, this desk writes nothing:
+// an old renewal can neither put the old session back nor take the new one away.
+const opening = createDesk({
+  ...DESK,
+  storage: {
+    getItem: kept.getItem,
+    setItem(key, value) { if (!settled) kept.setItem(key, value); },
+    removeItem(key) { if (!settled) kept.removeItem(key); },
+  },
+});
 
 // A window that refuses storage still signs in by password. Only the way back from Google is lost.
 const remember = (path) => { try { sessionStorage.setItem(NEXT_KEY, path); } catch { /* Live Signals, then */ } };
@@ -90,6 +137,7 @@ $('enter').addEventListener('submit', async (event) => {
     (email ? $('password') : $('email')).focus();
     return;
   }
+  touched = true;
   busy(true);
   tell('');
   try {
@@ -104,6 +152,7 @@ $('enter').addEventListener('submit', async (event) => {
 });
 
 $('google').addEventListener('click', async () => {
+  touched = true;
   busy(true);
   tell('');
   try {
@@ -132,13 +181,11 @@ addEventListener('pageshow', (event) => { if (event.persisted) busy(false); });
 
 async function start() {
   if (!desk.configured) return show('wait', 'Sign-in is not set up on this copy of the site.');
-  let who = null;
-  try {
-    // No answer within the limit: nobody is taken to be signed in, and the form is shown.
-    who = await Promise.race([desk.who(), new Promise((done) => setTimeout(() => done(null), LIMIT))]);
-  } catch {
-    who = null;
-  }
+  // No answer within the limit: the form is shown, and the answer is taken when it comes (see later()).
+  const check = opening.who().catch(() => null);
+  let who = await Promise.race([check, new Promise((done) => setTimeout(() => done(LATE), LIMIT))]);
+  const late = who === LATE;
+  if (late) who = null;
   let arrived = false;
   let trouble = '';
   if (back) {
@@ -157,7 +204,19 @@ async function start() {
   // Just signed in, or sent here by a "Sign in" link while already signed in: straight back.
   if (who && (arrived || asked)) return go();
   if (who) return showIn(who);
-  return showOut(trouble);
+  await showOut(trouble);
+  // Only now, with the form drawn, so the form is never drawn over what a late answer shows.
+  if (late) check.then(later);
+  return undefined;
+}
+
+// The answer to the opening check, come after the limit. If it names a signed-in person, and the person
+// at the page has not begun to sign in and nothing newer has been stored here, the page does what it does
+// for a signed-in person. Anything else changes nothing: the form stays as it is.
+function later(who) {
+  if (!who || settled || touched) return;
+  if (asked) go();
+  else showIn(who);
 }
 
 start();

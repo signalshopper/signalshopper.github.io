@@ -10,6 +10,8 @@
 // The page does not wait for ever. If the header has not found out within LIMIT who is signed in, the
 // person is treated as a visitor and sent to the sign-in page, as when nobody is signed in. That is what
 // happens when the browser holds a session that needs renewing and the sign-in service never answers.
+// The sign-in page asks again. If the renewal was only slow and answers there, that page sends the person
+// straight back here, signed in.
 // If the header knows who is signed in and only the database's answer about the Engine is missing, the
 // account is shown without the Engine's row, which is added if the answer comes.
 
@@ -19,7 +21,8 @@ const SIGN_IN = '/sign-in.html';
 const PANEL = '/quantitative-signals/panel.html';
 // Milliseconds to wait for the header to find out who is signed in. Long enough for a slow connection to
 // renew a session: leaving sooner would drop a renewal that was about to answer. Short enough that nobody
-// is left looking at "Checking" with no way on.
+// is left looking at "Checking" with no way on. And under ten seconds, because the sign-in page asks for
+// the renewal a second time, and the service's own default takes a renewal asked twice only within ten.
 const LIMIT = 6000;
 const $ = (id) => document.getElementById(id);
 
