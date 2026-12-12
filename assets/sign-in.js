@@ -4,34 +4,21 @@
 // (signals/src/desk.js): by email and password, and by Google where the service has it switched on.
 // Then it sends them back to the page they came from.
 //
-// Where "back" is, in this order: the page named in the address (?next=/a/path, which the header's
-// "Sign in" link writes), the page the browser came from, the front page. Only a path on this site is
-// ever followed.
+// Where "back" is, is worked out in sign-in-way-back.js: the page named in the address, the page the
+// browser came from, or Live Signals. Only a path on this site is ever followed.
 
 import { createDesk, readReturn, cleanReturn } from '/signals/src/desk.js';
 import { DESK } from '/signals/src/desk-config.js';
+import { sitePath, wayBack } from '/assets/sign-in-way-back.js';
 
-const HOME = '/';
 const NEXT_KEY = 'signalshopper.sign-in.next'; // where to go back to, kept across the trip to Google
 const SLOW = 2500; // milliseconds to wait for the service to say which ways it offers
 
 const $ = (id) => document.getElementById(id);
 const desk = createDesk(DESK);
 
-/** `value` as a path on this site, or '' when it is not one, or is this page. */
-function sitePath(value) {
-  if (!value) return '';
-  try {
-    const url = new URL(value, location.origin);
-    if (url.origin !== location.origin || url.pathname === location.pathname) return '';
-    return url.pathname + url.search + url.hash;
-  } catch {
-    return '';
-  }
-}
-
 // A window that refuses storage still signs in by password. Only the way back from Google is lost.
-const remember = (path) => { try { sessionStorage.setItem(NEXT_KEY, path); } catch { /* the front page, then */ } };
+const remember = (path) => { try { sessionStorage.setItem(NEXT_KEY, path); } catch { /* Live Signals, then */ } };
 function remembered() {
   try {
     const path = sessionStorage.getItem(NEXT_KEY);
@@ -45,7 +32,7 @@ function remembered() {
 const cameBackTo = location.href; // read before anything rewrites the address
 const back = readReturn(cameBackTo); // what Google sent, if this is the way back from it
 const asked = sitePath(new URLSearchParams(location.search).get('next'));
-const next = asked || (back ? sitePath(remembered()) : '') || sitePath(document.referrer) || HOME;
+const next = wayBack({ asked, remembered: back ? remembered() : '', referrer: document.referrer });
 
 const go = () => location.replace(next);
 
