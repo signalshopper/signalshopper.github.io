@@ -117,7 +117,8 @@ function path(value, max) {
 
 /** What was posted, cleaned and checked: { request }, or { error, field } in the form's own words. */
 function reading(p) {
-  const plan = PLANS[p.plan] ? p.plan : '';
+  // The list's own names only: "constructor" and the like are on every object, and are no licence.
+  const plan = typeof p.plan === 'string' && Object.hasOwn(PLANS, p.plan) ? p.plan : '';
   if (!plan) return { error: 'Choose a licence.', field: 'plan' };
 
   const name = line(p.name, 100);

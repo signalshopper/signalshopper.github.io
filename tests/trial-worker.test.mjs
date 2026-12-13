@@ -140,3 +140,14 @@ test('what follows a ? or a # in a page is not put in the mail', async () => {
   assert.match(mail, /Came from:\s+search\.example\/results\n/);
   for (const gone of ['SPENT', 'next=', 'code=', 'private', 'access_token']) assert.ok(!mail.includes(gone), gone);
 });
+
+test('a licence that is not one of ours is refused, whatever its name', async () => {
+  for (const plan of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf', '', 'Evaluation', 7, null, ['full'], { full: 1 }]) {
+    for (const path of ['/request', '/trial']) {
+      const { status, answer, mail } = await post({ ...free, plan }, { path });
+      assert.equal(status, 400, String(plan));
+      assert.equal(answer.field, 'plan', String(plan));
+      assert.equal(mail, '', String(plan));
+    }
+  }
+});
