@@ -138,14 +138,17 @@
 
         <div class="api-section">
             <h2>Getting Started</h2>
-            <p>When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. You will be given an API key to use for authentication. No key is issued today.</p>
+            <p>When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. No key is issued today.</p>
+
+            <h3>One key per account</h3>
+            <p>An account will have one API key. That one key covers every signal the account may read. There is not one key per signal, and a request says which signal it wants.</p>
             
             <h3>Base URL</h3>
             <p>All API requests should be made to:</p>
             <pre>https://api.signalshopper.com/v1</pre>
             
             <h3>Authentication</h3>
-            <p>Include your API key in the request header:</p>
+            <p>Include your account's API key in the request header:</p>
             <pre>Authorization: Bearer YOUR_API_KEY</pre>
         </div>
 
