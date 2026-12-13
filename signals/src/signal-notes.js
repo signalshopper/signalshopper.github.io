@@ -15,6 +15,7 @@
 import { loadNotes, validateNotes, noteTime, notesSince, notesSummary, agoText, fillTemplate, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName } from './kinds.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -109,7 +110,7 @@ export class SignalNotes extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'limit', 'compact', 'bare'];
 
   #root = this.attachShadow({ mode: 'open' });
-  #title = el('h2', { class: 'title', text: 'Symbol notes' });
+  #title = el('h2', { class: 'title', text: kindName('notes') });
   #note = el('span', { class: 'sub' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #list = el('div', { class: 'notes' });

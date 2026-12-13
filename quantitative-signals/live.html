@@ -21,7 +21,7 @@
             color-scheme: dark;
         }
         body { font-family: 'Inter', sans-serif; }
-        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts {
+        signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-run-line {
             --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
             --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
             --ss-font: 'Inter', sans-serif; border-radius: 8px; padding-top: 6px; padding-bottom: 6px;
@@ -72,6 +72,9 @@
     </div>
 
     <div id="page-error" class="page-error" role="alert" hidden></div>
+
+    <!-- Which run the provider shows and how old it is, for a provider whose feeds are held in the database. It takes no room for any other. -->
+    <signal-run-line id="run-line" theme="dark"></signal-run-line>
 
     <signal-notes id="notes" theme="dark" hidden></signal-notes>
     <signal-desk-notes id="desk" theme="dark" hidden></signal-desk-notes>

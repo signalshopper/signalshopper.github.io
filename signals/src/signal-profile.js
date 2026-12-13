@@ -13,6 +13,7 @@
 import { loadProfile, profileValueAt, profilePeaks, profileMoves, profileReach, profileRollOff, refreshDelay, formatValue, formatAsOf, shortDate } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName, kindWords, profileName } from './kinds.js';
 import { labelSpot } from './chart.js';
 
 const CSS = `
@@ -85,7 +86,7 @@ function titled(moves) {
     ? { ...move, name: "Model's forecast", against: "Against the model's forecast", unit: 'forecast' }
     : moves.length > 1
       ? { ...move, name: "Market's expected move", against: "Against the market's expected move", unit: 'expected' }
-      : { ...move, name: 'Expected move', against: 'Against the expected move', unit: 'expected' }));
+      : { ...move, name: kindName('moves'), against: `Against the ${kindWords('moves')}`, unit: 'expected' }));
 }
 
 /** Round axis values: a step of 1, 2 or 5 times a power of ten that gives at most `most` ticks. */
@@ -116,7 +117,7 @@ export class SignalProfile extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact'];
 
   #root = this.attachShadow({ mode: 'open' });
-  #title = el('h2', { class: 'title', text: 'Profile' });
+  #title = el('h2', { class: 'title', text: kindName('profile') });
   #note = el('span', { class: 'sub' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #facts = el('div', { class: 'facts' });
@@ -221,7 +222,7 @@ export class SignalProfile extends HTMLElement {
       const feed = await loadProfile(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
       this.#feed = feed;
-      this.#title.textContent = capital(feed.valueName || 'Profile');
+      this.#title.textContent = profileName(feed.valueName);
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       this.#body.replaceChildren(this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
       this.#draw();

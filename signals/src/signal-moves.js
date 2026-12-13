@@ -8,6 +8,7 @@
 import { loadMoves, movesDays, movesRecord, movesNext, movesVerdict, ONE_SIGMA_SHARE, yearlyRate, realizedVolatility, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName } from './kinds.js';
 import { svg, px, ticks, monthText, stamper } from './chart.js';
 
 const CSS = `
@@ -77,7 +78,7 @@ export class SignalMoves extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact'];
 
   #root = this.attachShadow({ mode: 'open' });
-  #title = el('h2', { class: 'title', text: 'Expected move' });
+  #title = el('h2', { class: 'title', text: kindName('moves') });
   #note = el('span', { class: 'sub' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
@@ -309,7 +310,7 @@ export class SignalMoves extends HTMLElement {
     chart.append(axis, marks, this.#cursor);
     this.#scale = { width, left, right, top, floor, slot, slots, x, span };
     this.#chart.replaceChildren(chart);
-    this.#chart.setAttribute('aria-label', `Expected move on ${feed.symbol} against what the price did. Use the left and right arrow keys to move between days.`);
+    this.#chart.setAttribute('aria-label', `${kindName('moves')} on ${feed.symbol} against what the price did. Use the left and right arrow keys to move between days.`);
     this.#picked = null;
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
@@ -361,7 +362,7 @@ export class SignalMoves extends HTMLElement {
     const feed = this.#feed;
     const next = this.#next;
     const record = movesRecord(this.#days);
-    return `Expected move for ${feed.symbol}. `
+    return `${kindName('moves')} for ${feed.symbol}. `
       + (next ? `Plus or minus ${amount(next.expected)} ${next.date ? `on ${longDate(next.date)}` : 'in the coming session'}, from ${amount(next.low)} to ${amount(next.high)}. ` : '')
       + (record.judged ? `The close stayed inside the expected move on ${record.inside} of ${record.judged} days.` : '');
   }
