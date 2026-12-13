@@ -7,7 +7,8 @@ import { SIGN_IN_EVENT } from './desk.js';
 import { openTo, openingProvider, pageNote, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown } from './source.js';
-import { readCustomProviders, CUSTOM_KEY } from './watch.js';
+import { readCustomProviders, readWatch, CUSTOM_KEY } from './watch.js';
+import { symbolPicker } from './signal-picker.js';
 import { KINDS, kindName, kindWords } from './kinds.js';
 
 const ADD = '__add';
@@ -23,6 +24,10 @@ const ui = {
   addresses: $('feed-addresses'), snippet: $('snippet'), copy: $('copy'), copied: $('copied'), remove: $('remove'),
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
 };
+
+// The symbol list is the pages' own picker (src/signal-picker.js). A host page written with a <select> there has
+// it swapped for one. The provider list stays a <select>: its names are long and it ends in "Add your own feed…".
+ui.symbol = symbolPicker(ui.symbol);
 
 // The one line under the pickers, and the one panel of a provider the visitor cannot read (src/page-states.js).
 // A host page may give each a place. One written before they were added does not: they then sit under the bar.
@@ -99,8 +104,10 @@ function choose(id, symbol) {
   const charts = CHARTS.filter(({ key }) => provider[key]);
   ui.symbol.hidden = ui.symbolLabel.hidden = !symbols.length;
   ui.symbolLabel.textContent = charts.length ? 'Symbol' : kindName('grid');
-  ui.symbol.replaceChildren(...symbols.map((s) => new Option(s, s)));
-  if (symbols.length) ui.symbol.value = symbols.includes(symbol) ? symbol : symbols[0];
+  ui.symbol.setAttribute('label', 'Symbol'); // what a screen reader calls it, whatever the label beside it says it is for
+  ui.symbol.symbols = symbols;
+  ui.symbol.watched = readWatch(); // the reader's watched symbols come first
+  ui.symbol.value = symbols.length ? (symbols.includes(symbol) ? symbol : symbols[0]) : '';
 
   placeDesk();
   asked = symbol && symbols.length && !symbols.includes(symbol) ? symbol : '';

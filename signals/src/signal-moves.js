@@ -6,9 +6,11 @@
 //   compact   a small version for a card: no frame, no title, a shorter chart, no table
 
 import { loadMoves, movesDays, movesRecord, movesNext, movesVerdict, ONE_SIGMA_SHARE, yearlyRate, realizedVolatility, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
-import { kindName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, say, marked } from './styles.js';
+import { kindName, kindWhat } from './kinds.js';
+import { readMoves, amount, share } from './readings.js';
 import { svg, px, ticks, monthText, stamper } from './chart.js';
 
 const CSS = `
@@ -54,17 +56,9 @@ thead th { border-top: 0; color: var(--_muted); font-weight: 500; font-size: 12p
 :host([compact]) .read .big { font-size: 14px; }
 `;
 
-/** A price or a move in the symbol's own units: two decimals for small prices, fewer for large ones. */
-function amount(value) {
-  const size = Math.abs(value);
-  const digits = size >= 10000 ? 0 : size >= 1000 ? 1 : 2;
-  return size.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-}
-
 const signed = (value) => `${value > 0 ? '+' : value < 0 ? '-' : ''}${amount(value)}`;
 // An axis value: whole numbers are written without decimals.
 const tickText = (value) => (value === 0 ? '0' : Number.isInteger(value) ? `${value > 0 ? '+' : '-'}${Math.abs(value).toLocaleString('en-US')}` : signed(value));
-const share = (value, digits = 2) => `${(value * 100).toFixed(digits)}%`;
 // A record against one standard deviation, in a few words, and the same in one word for the table.
 const VERDICT = {
   'in line': ['in line with one standard deviation', 'In line'],
@@ -80,6 +74,7 @@ export class SignalMoves extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #title = el('h2', { class: 'title', text: kindName('moves') });
   #note = el('span', { class: 'sub' });
+  #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -108,7 +103,7 @@ export class SignalMoves extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, this.#title, this.#note),
+      el('div', { class: 'head' }, this.#title, el('span', { class: 'what', text: kindWhat('moves') }), this.#note),
       this.#body,
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
@@ -184,10 +179,12 @@ export class SignalMoves extends HTMLElement {
       const feed = await loadMoves(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
       this.#feed = feed;
+      drawModelLine(this.#note, feed);
       this.#days = movesDays(feed);
       this.#next = movesNext(feed);
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#read, this.#chart, this.#table, this.#meaning, this.#foot);
+      say(this.#says, readMoves(feed, { named: !this.hasAttribute('headed') }));
+      this.#body.replaceChildren(this.#says, this.#read, this.#chart, this.#table, this.#meaning, this.#foot);
       this.#draw();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'moves', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
@@ -206,6 +203,16 @@ export class SignalMoves extends HTMLElement {
     const next = this.#next;
     const compact = this.hasAttribute('compact');
     const record = movesRecord(this.#days);
+    // The whole card's sentence, over this line, gives the move, its range and its record. Under it the line
+    // says only how large the move is: against the last price, and as a yearly rate beside what was realized.
+    if (!compact) {
+      const realized = realizedVolatility(this.#feed.days.map((one) => one.close));
+      const rate = next ? yearlyRate(next.expected, next.last) : null;
+      const size = next ? [el('b', { text: share(next.share) }), ` of the last price, ${amount(next.last)}`] : [];
+      if (rate === null || realized === null) return size;
+      return [...size, el('span', { class: 'why', text: ' · ' }), el('b', { text: share(rate, 1) }), ' as a yearly rate',
+        el('span', { class: 'why', text: ' · ' }), 'the last 20 days realized ', el('b', { text: share(realized, 1) })];
+    }
     const words = [];
     if (next) {
       words.push(el('b', { class: 'big', text: `±${amount(next.expected)}` }),
@@ -224,12 +231,6 @@ export class SignalMoves extends HTMLElement {
           el('b', { class: judged.verdict === 'narrow' ? 'out' : '', text: compact ? VERDICT[judged.verdict][1].toLowerCase() : VERDICT[judged.verdict][0] }),
           el('span', { class: 'why', text: compact ? ` against ${SHOULD}` : ` (${SHOULD})` }));
       }
-    }
-    if (compact) return words;
-    const realized = realizedVolatility(this.#feed.days.map((one) => one.close));
-    const rate = next ? yearlyRate(next.expected, next.last) : null;
-    if (rate !== null && realized !== null) {
-      words.push(el('br'), el('span', { class: 'why', text: `As a yearly rate the expected move is ${share(rate, 1)}. The last 20 days realized ${share(realized, 1)}.` }));
     }
     return words;
   }
@@ -316,11 +317,11 @@ export class SignalMoves extends HTMLElement {
     this.#read.replaceChildren(...this.#summary());
     this.#fillTable();
     // What the number is, the same for every provider, then the provider's own words on how it gets there.
-    this.#meaning.textContent = `An expected move is one standard deviation of the day's close-to-close move, so the close should land inside it on about ${SHOULD} of days.${feed.meaning ? ` ${feed.meaning}` : ''}`;
+    this.#meaning.replaceChildren(...marked(`One standard deviation of the day's close-to-close move: about ${SHOULD} of closes should land inside it.${feed.meaning ? ` ${feed.meaning}` : ''}`));
     this.#foot.replaceChildren(
-      el('span', {}, el('span', { class: 'swatch band' }), 'The move expected for the day'),
-      el('span', {}, el('span', { class: 'swatch' }), 'Closed inside it'),
-      el('span', {}, el('span', { class: 'swatch out' }), 'Closed outside it'),
+      el('span', {}, el('span', { class: 'swatch band' }), kindName('moves')),
+      el('span', {}, el('span', { class: 'swatch' }), 'Closed inside'),
+      el('span', {}, el('span', { class: 'swatch out' }), 'Closed outside'),
     );
   }
 

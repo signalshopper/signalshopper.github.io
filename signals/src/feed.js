@@ -14,7 +14,7 @@ export const PROVIDERS_FORMAT = 'signalshopper.providers/1';
 export const MANIFEST_FORMAT = 'signalshopper.provider/1';
 export const MIN_REFRESH_SECONDS = 5;
 
-const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6, notes: 200, noteText: 4000, noteLabel: 40, mentions: 20, contracts: 1000, notice: 600, facts: 12, factsTitle: 80 };
+const LIMITS = { items: 100, columns: 60, rows: 200, panels: 6, providers: 50, points: 500, markers: 12, bars: 400, expiries: 40, levels: 9, trades: 1000, measures: 6, notes: 200, noteText: 4000, noteLabel: 40, mentions: 20, contracts: 1000, notice: 600, facts: 12, factsTitle: 80, modelName: 80, modelOn: 160 };
 /** The most notes one notes feed may hold. */
 export const NOTES_MAX = LIMITS.notes;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -35,6 +35,43 @@ function checkValueFields(feed, errors) {
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
     errors.push(`"refreshSeconds" must be a number, ${MIN_REFRESH_SECONDS} or more.`);
   }
+}
+
+// Which model made a feed's numbers, and what it was priced on: "pricedBy", optional on every kind of feed.
+// A feed without it is the feed it was. "name" is what a reader sees; "on" is a clause that reads after the name
+// and a comma; "id" is the model's key in SignalShopper's registry of models; "about" is a page about a model
+// that is not in that registry. Each kind's checker calls this one check.
+const MODEL_ID = /^[a-z0-9-]+$/;
+const isHttps = (v) => {
+  if (typeof v !== 'string' || !/^https:\/\/\S+$/.test(v)) return false;
+  try { return new URL(v).protocol === 'https:'; } catch { return false; }
+};
+function checkPricedBy(feed, errors) {
+  const by = feed.pricedBy;
+  if (by === undefined) return;
+  if (!isObj(by)) return errors.push('"pricedBy" must be an object with a "name": the model that made these numbers. Leave it out when there is nothing to say.');
+  if (!isStr(by.name)) errors.push('pricedBy.name is missing: the model\'s name as a reader sees it.');
+  else if (by.name.length > LIMITS.modelName) errors.push(`pricedBy.name is longer than ${LIMITS.modelName} characters.`);
+  if (by.on !== undefined && !isStr(by.on)) errors.push('pricedBy.on must be text: what the model was priced on, as a clause that reads after the name and a comma. Leave it out when there is nothing to say.');
+  else if (isStr(by.on) && by.on.length > LIMITS.modelOn) errors.push(`pricedBy.on is longer than ${LIMITS.modelOn} characters.`);
+  if (by.id !== undefined && !(typeof by.id === 'string' && MODEL_ID.test(by.id))) errors.push('pricedBy.id must be lower-case letters, digits and hyphens, such as "demo-model".');
+  if (by.about !== undefined && !isHttps(by.about)) errors.push('pricedBy.about must be an address that starts with "https://".');
+}
+
+/**
+ * What a feed says of the model that made its numbers, read from the feed's own "pricedBy" and from nowhere
+ * else: { name, on, id, about }, each text and empty when the feed does not give it. Null when the feed
+ * names no model. A page draws it with src/model-line.js.
+ */
+export function pricedBy(feed) {
+  const by = feed?.pricedBy;
+  if (!isObj(by) || !isStr(by.name)) return null;
+  return {
+    name: by.name.trim(),
+    on: isStr(by.on) ? by.on.trim() : '',
+    id: typeof by.id === 'string' && MODEL_ID.test(by.id) ? by.id : '',
+    about: isHttps(by.about) ? by.about : '',
+  };
 }
 
 /** Edge is how far the model price sits from the market price: positive means the model is higher (buy side). */
@@ -98,6 +135,7 @@ export function validateRanked(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== RANKED_FORMAT) errors.push(`"format" must be "${RANKED_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (feed.side !== 'buy' && feed.side !== 'sell') errors.push('"side" must be "buy" or "sell".');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   for (const key of ['label', 'meaning']) {
@@ -150,6 +188,7 @@ export function validateGrid(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== GRID_FORMAT) errors.push(`"format" must be "${GRID_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   for (const key of ['rowLabel', 'columnLabel']) {
@@ -431,6 +470,7 @@ export function validateProfile(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== PROFILE_FORMAT) errors.push(`"format" must be "${PROFILE_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   if (feed.levelLabel !== undefined && !isStr(feed.levelLabel)) errors.push('"levelLabel" must be text.');
@@ -534,6 +574,7 @@ export function validateZones(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== ZONES_FORMAT) errors.push(`"format" must be "${ZONES_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
@@ -659,6 +700,7 @@ export function validateTrades(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== TRADES_FORMAT) errors.push(`"format" must be "${TRADES_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
@@ -786,6 +828,7 @@ export function validateHealth(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== HEALTH_FORMAT) errors.push(`"format" must be "${HEALTH_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
@@ -867,6 +910,7 @@ export function validateNotes(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== NOTES_FORMAT) errors.push(`"format" must be "${NOTES_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
@@ -960,6 +1004,7 @@ export function validateMoves(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== MOVES_FORMAT) errors.push(`"format" must be "${MOVES_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {
@@ -1153,6 +1198,7 @@ export function validateContracts(feed) {
   const errors = [];
   if (!isObj(feed)) return ['The feed is not a JSON object.'];
   if (feed.format !== CONTRACTS_FORMAT) errors.push(`"format" must be "${CONTRACTS_FORMAT}".`);
+  checkPricedBy(feed, errors);
   if (!isStr(feed.symbol)) errors.push('"symbol" is missing.');
   if (feed.asOf !== undefined && !isTime(feed.asOf)) errors.push('"asOf" must be a date and time, such as "2026-12-03T15:30:00Z".');
   if (feed.refreshSeconds !== undefined && !(isNum(feed.refreshSeconds) && feed.refreshSeconds >= MIN_REFRESH_SECONDS)) {

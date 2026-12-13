@@ -7,10 +7,12 @@
 // trusting the measures, shown over them.
 //   compact   a small version for a card: no frame, no title, shorter charts, no table and no facts
 
-import { loadHealth, measureHealthy, measureLatest, healthNow, formatMeasure, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { loadHealth, measureHealthy, measureLatest, healthNow, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
-import { kindName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, say } from './styles.js';
+import { kindName, kindWhat } from './kinds.js';
+import { readHealth, measureText as valueText, rangeText } from './readings.js';
 import { svg, px, day, ticks, monthsBetween, monthText, stamper } from './chart.js';
 
 const CSS = `
@@ -77,18 +79,6 @@ td.sell { color: var(--_sell); }
 :host([compact]) .measure + .measure { margin-top: 6px; }
 `;
 
-const valueText = (measure, value) => formatMeasure(value, measure.valueFormat, measure.valueUnit);
-
-/** The provider's healthy range for a measure, in words: "below 18.0%". Empty when it gives none. */
-function rangeText(measure) {
-  const below = measure.healthyBelow;
-  const above = measure.healthyAbove;
-  if (below !== undefined && above !== undefined) return `between ${valueText(measure, above)} and ${valueText(measure, below)}`;
-  if (below !== undefined) return `below ${valueText(measure, below)}`;
-  if (above !== undefined) return `above ${valueText(measure, above)}`;
-  return '';
-}
-
 const tone = (state) => (state === null ? '' : state ? 'buy' : 'sell');
 
 export class SignalHealth extends HTMLElement {
@@ -97,6 +87,7 @@ export class SignalHealth extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #title = el('h2', { class: 'title', text: kindName('health') });
   #note = el('span', { class: 'sub' });
+  #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the charts
   #facts = el('section', { class: 'facts', hidden: '' }); // single readings of the feed's own moment, under the charts
@@ -125,7 +116,7 @@ export class SignalHealth extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, this.#title, this.#note),
+      el('div', { class: 'head' }, this.#title, el('span', { class: 'what', text: kindWhat('health') }), this.#note),
       this.#body,
     );
     this.#charts.addEventListener('pointermove', (event) => this.#point(event));
@@ -201,9 +192,11 @@ export class SignalHealth extends HTMLElement {
       const feed = await loadHealth(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
       this.#feed = feed;
+      drawModelLine(this.#note, feed);
       this.#dates = [...new Set(feed.measures.flatMap((measure) => measure.points.map((point) => point.date)))].sort();
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#notice, this.#read, this.#charts, this.#facts, this.#table, this.#foot);
+      say(this.#says, readHealth(feed, { named: !this.hasAttribute('headed') }));
+      this.#body.replaceChildren(this.#says, this.#notice, this.#read, this.#charts, this.#facts, this.#table, this.#foot);
       this.#draw();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'health', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
@@ -220,6 +213,9 @@ export class SignalHealth extends HTMLElement {
   // What the line above the charts says when nothing is pointed at: whether the model is inside its healthy ranges now.
   #summary() {
     const feed = this.#feed;
+    // The whole card's sentence, over this line, says which measures are inside their ranges and which are
+    // not. The line is then left for the day that is pointed at.
+    if (!this.hasAttribute('compact')) return [];
     const { judged, healthy } = healthNow(feed);
     const newest = this.#dates[this.#dates.length - 1];
     if (!judged) return [`${feed.measures.length} measure${feed.measures.length === 1 ? '' : 's'}, newest reading ${shortDate(newest)}`];
@@ -311,7 +307,7 @@ export class SignalHealth extends HTMLElement {
       chart.append(axis, marks, cursor);
       return el('div', { class: 'measure' },
         el('div', { class: 'name' }, el('h3', { text: measure.label }), el('b', { class: tone(state), text: valueText(measure, latest.value) }),
-          state === null ? null : el('span', { class: `chip ${tone(state)}`, text: state ? 'Healthy' : 'Outside its healthy range' }),
+          state === null ? null : el('span', { class: `chip ${tone(state)}`, text: state ? 'Healthy' : 'Outside its range' }),
           ranged ? el('span', { class: 'why', text: `healthy ${rangeText(measure)}` }) : null),
         measure.meaning ? el('p', { class: 'meaning', text: measure.meaning }) : null,
         chart);
@@ -331,8 +327,8 @@ export class SignalHealth extends HTMLElement {
     const ranged = feed.measures.some((measure) => rangeText(measure));
     this.#foot.replaceChildren(...(ranged ? [
       el('span', {}, el('span', { class: 'swatch' }), 'Inside the healthy range'),
-      el('span', {}, el('span', { class: 'swatch out' }), 'Outside it'),
-      el('span', {}, el('span', { class: 'swatch dash' }), 'The limit this provider sets'),
+      el('span', {}, el('span', { class: 'swatch out' }), 'Outside'),
+      el('span', {}, el('span', { class: 'swatch dash' }), 'The provider’s limit'),
     ] : []));
     this.#foot.hidden = compact || !ranged;
   }

@@ -5,6 +5,8 @@
 //   limit="6"   how many notes to list before a "Show older" button (6 unless set)
 //   compact     a small version for a card: no frame, no title, the newest note only
 //   bare        no frame and no title, for a page that draws its own around the notes
+//   headed      the page has said what this is, whose it is and which symbol: the view says none of them again.
+//               Set it before the view is put on the page.
 //
 // A page that already holds the notes sets them with `element.feed = { ... }` (a notes feed) and nothing is
 // loaded. `element.canRemove = (note) => true` puts a "Take down" button on a note, which fires "ss-remove".
@@ -12,10 +14,13 @@
 // A reader's browser remembers the newest note it has shown for each feed, so that a later visit can mark
 // what was written since. Nothing about the reader leaves the browser.
 
-import { loadNotes, validateNotes, noteTime, notesSince, notesSummary, agoText, fillTemplate, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { loadNotes, validateNotes, noteTime, notesSince, notesSummary, agoText, fillTemplate, refreshDelay, formatAsOf } from './feed.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
-import { kindName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, say, marked } from './styles.js';
+import { plainText } from './emphasis.js';
+import { kindName, kindWhat } from './kinds.js';
+import { readNotes, whenText } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -73,16 +78,7 @@ button.link.remove { font-size: 12px; color: var(--_muted); padding: 2px 0; }
 `;
 
 const SEEN_KEY = 'signalshopper.notesSeen';
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const LEAN = { buy: 'Leans to buying', sell: 'Leans to selling' };
-
-/** When a note was written, as the reader would say it: "Dec 2, 2026", with the time when the feed gives one. */
-function whenText(at, withYear = true) {
-  if (ISO_DATE.test(at)) return withYear ? longDate(at) : shortDate(at);
-  const date = new Date(Date.parse(at));
-  const options = withYear ? { dateStyle: 'medium', timeStyle: 'short' } : { month: 'short', day: 'numeric' };
-  return date.toLocaleString(undefined, options);
-}
 
 // The newest note each feed has shown in this browser, by feed address. Storage can be refused; then nothing is "new".
 function readSeen() {
@@ -112,6 +108,7 @@ export class SignalNotes extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #title = el('h2', { class: 'title', text: kindName('notes') });
   #note = el('span', { class: 'sub' });
+  #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #list = el('div', { class: 'notes' });
   #body = el('div');
@@ -130,7 +127,7 @@ export class SignalNotes extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, this.#title, this.#note),
+      el('div', { class: 'head' }, this.#title, el('span', { class: 'what', text: kindWhat('notes') }), this.#note),
       this.#body,
     );
   }
@@ -241,8 +238,9 @@ export class SignalNotes extends HTMLElement {
       this.#all = false;
     }
     this.#feed = feed;
+    drawModelLine(this.#note, feed);
     this.#note.textContent = [feed.symbol, name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-    this.#body.replaceChildren(this.#read, this.#list);
+    this.#body.replaceChildren(this.#says, this.#read, this.#list);
     this.#draw();
     if (key && feed.notes.length && !this.hasAttribute('compact')) writeSeen(key, Math.max(noteTime(feed.notes[0]), this.#seen ?? 0));
     this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'notes', feeds: [feed] } }));
@@ -272,22 +270,26 @@ export class SignalNotes extends HTMLElement {
     return this.#seen !== null && noteTime(note) > this.#seen;
   }
 
-  // The line under the title: how fresh the newest note is, which way the desk last leaned, and how much there is.
-  #summary(now) {
+  // The line under the sentence. The sentence has said how fresh the newest note is and how many there are
+  // (`said`), and the newest note's own chip says which way it leans. So this line says only what neither
+  // does: which way the desk last leaned, when that was an older note, and what is new since the last visit.
+  // Notes with no sentence over them (a desk's own) get the whole of it here, as before.
+  #summary(now, said) {
     const notes = this.#feed.notes;
     const sum = notesSummary(notes, now);
     const newest = notes[0];
-    const ago = agoText(noteTime(newest), now);
-    const words = ['Newest note ', el('b', { text: ago || whenText(newest.at) })];
+    const words = [];
+    if (!said) words.push('Newest note ', el('b', { text: agoText(noteTime(newest), now) || whenText(newest.at) }));
     const leaning = notes.find((note) => note.side);
-    if (leaning) {
-      words.push(el('span', { class: 'why', text: ' · ' }),
-        el('b', { class: leaning.side, text: leaning === newest ? LEAN[leaning.side].toLowerCase() : `last leaned to ${leaning.side === 'buy' ? 'buying' : 'selling'}` }),
+    if (leaning && !(said && leaning === newest)) {
+      const way = leaning.side === 'buy' ? 'buying' : 'selling';
+      words.push(words.length ? el('span', { class: 'why', text: ' · ' }) : null,
+        el('b', { class: leaning.side, text: leaning === newest ? LEAN[leaning.side].toLowerCase() : `${said ? 'Last' : 'last'} leaned to ${way}` }),
         leaning === newest ? null : el('span', { class: 'why', text: ` on ${whenText(leaning.at, false)}` }));
     }
-    words.push(el('span', { class: 'why', text: ` · ${sum.count} note${sum.count === 1 ? '' : 's'}${sum.count > 1 ? `, ${sum.recent} in the last 30 days` : ''}` }));
+    if (!said) words.push(el('span', { class: 'why', text: ` · ${sum.count} note${sum.count === 1 ? '' : 's'}${sum.count > 1 ? `, ${sum.recent} in the last 30 days` : ''}` }));
     const fresh = notesSince(notes, this.#seen);
-    if (fresh) words.push(' ', el('span', { class: 'chip new', text: `${fresh} new since you last looked` }));
+    if (fresh) words.push(words.length ? ' ' : null, el('span', { class: 'chip new', text: `${fresh} new since you last looked` }));
     return words.filter(Boolean);
   }
 
@@ -319,10 +321,17 @@ export class SignalNotes extends HTMLElement {
     ];
   }
 
+  // A note's text, as its provider wrote it. Words the provider marked are underlined (src/emphasis.js), and
+  // nothing else in it is read as anything but text. Notes the page gave (a desk's own) are not a provider's
+  // feed: they are shown exactly as typed.
+  #words(text) {
+    return this.#given ? [text] : marked(text);
+  }
+
   // The newest note, whole. A long one is cut at seven lines with a button to read the rest.
   #first(note, now) {
     const ago = agoText(noteTime(note), now);
-    const text = el('div', { class: 'text clamp', text: note.text });
+    const text = el('div', { class: 'text clamp' }, ...this.#words(note.text));
     const more = el('button', { type: 'button', class: 'link', text: 'Read the whole note', hidden: '' });
     more.addEventListener('click', () => {
       text.classList.remove('clamp');
@@ -341,11 +350,12 @@ export class SignalNotes extends HTMLElement {
   // An older note: one line that opens to the whole of it.
   #older(note) {
     const line = el('span', { class: 'line' });
-    if (note.title) line.append(el('b', { text: note.title }), el('span', { class: 'rest why', text: ` ${note.text.replace(/\s+/g, ' ')}` }));
-    else line.append(el('span', { class: 'rest', text: note.text.replace(/\s+/g, ' ') }));
+    const brief = plainText(note.text).replace(/\s+/g, ' ');
+    if (note.title) line.append(el('b', { text: note.title }), el('span', { class: 'rest why', text: ` ${brief}` }));
+    else line.append(el('span', { class: 'rest', text: brief }));
     return el('details', { class: 'note' },
       el('summary', {}, el('span', { class: 'when', text: whenText(note.at, false) }), ...this.#chips(note), line),
-      el('div', { class: 'open' }, el('div', { class: 'text', text: note.text }), this.#names(note),
+      el('div', { class: 'open' }, el('div', { class: 'text' }, ...this.#words(note.text)), this.#names(note),
         el('div', { class: 'by', text: [whenText(note.at), note.author ? `by ${note.author}` : ''].filter(Boolean).join(' · ') }), this.#remove(note)));
   }
 
@@ -353,14 +363,19 @@ export class SignalNotes extends HTMLElement {
     const feed = this.#feed;
     const notes = feed.notes;
     const now = Date.now();
+    // The sentence reads a provider's notes. Notes a page gave (a desk's own) are not a provider's feed, and
+    // an empty list already says so in the line below.
+    const said = !this.#given && notes.length > 0;
+    say(this.#says, said ? readNotes(feed, now, { named: !this.hasAttribute('headed') }) : '');
     if (!notes.length) {
       this.#read.replaceChildren();
       this.#read.hidden = true;
-      this.#list.replaceChildren(el('div', { class: 'none', text: this.getAttribute('empty-text') || `Nothing has been written on ${feed.symbol}.` }));
+      this.#list.replaceChildren(el('div', { class: 'none', text: this.getAttribute('empty-text') || readNotes(feed, now, { named: !this.hasAttribute('headed') }) }));
       return;
     }
-    this.#read.hidden = false;
-    this.#read.replaceChildren(...this.#summary(now));
+    const words = this.#summary(now, said);
+    this.#read.hidden = !words.length;
+    this.#read.replaceChildren(...words);
     const asked = Number.parseInt(this.getAttribute('limit') || '', 10);
     const limit = Number.isFinite(asked) && asked > 0 ? asked : 6;
     const shown = this.#all ? notes : notes.slice(0, limit);

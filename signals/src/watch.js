@@ -3,8 +3,8 @@
 // The watch list is the symbols a reader has starred. It is kept in their own browser and sent nowhere, so
 // it needs no account and does not follow them to another device. Runs in the browser and in Node.
 
-import { validateProvider } from './feed.js';
-import { KINDS } from './kinds.js';
+import { validateProvider, formatAsOf, contractsNewestOnGrid } from './feed.js';
+import { KINDS, kindWhat, profileName } from './kinds.js';
 
 export const WATCH_KEY = 'signalshopper.watch';
 /** How many symbols the watch list holds. */
@@ -134,6 +134,36 @@ export function symbolSections(providers, symbol) {
     }
   }
   return out;
+}
+
+/**
+ * What the head of a panel on the symbol page says of the view under it, each fact once:
+ * `{ name, what, by, sample, asOf, more, label }`. The page is about one symbol and says so in its bar, so the
+ * symbol is not among them, and the view under the head is told to say none of them again (its "headed"
+ * attribute). `section` is one of `symbolSections`. `feed` is what the view has loaded, or null until it has.
+ *   name     what kind of view it is. A profile is named for its feed's own values once those are known:
+ *            "Dealer gamma profile".
+ *   what     what that kind is, in a few words, for a reader who asks (the name's tooltip)
+ *   by       whose numbers they are: the provider's name, whole, so a name that says its numbers are made up
+ *            is never cut short
+ *   sample   whether the numbers are invented. The head then carries the "Sample data" mark.
+ *   asOf     "as of Dec 2, 2026, 3:00 PM CST", from the feed. Empty until the feed is in, or when it gives none.
+ *   more     what else the view's own heading said of the feed: for a contract's history, that it runs to the
+ *            last day that is over
+ *   label    the panel's name for a screen reader
+ */
+export function panelHead(section, feed = null) {
+  const { key, provider } = section;
+  const name = key === 'profile' && feed ? profileName(feed.valueName) : section.name;
+  return {
+    name,
+    what: kindWhat(key),
+    by: provider.name,
+    sample: Boolean(provider.sample),
+    asOf: feed?.asOf ? `as of ${formatAsOf(feed.asOf)}` : '',
+    more: key === 'contracts' && feed && contractsNewestOnGrid(feed) ? 'to the last day that is over' : '',
+    label: `${name}, ${provider.name}`,
+  };
 }
 
 /**

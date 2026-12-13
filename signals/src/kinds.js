@@ -11,21 +11,26 @@
 /**
  * Each kind of view: `tag` is the element that draws it and `name` the one name a reader sees, in sentence
  * case and clear on its own. There is no short form: a chip carries the whole name.
+ * `what` is what the thing is, in a few words. The card says it beside its heading, and the Provider API page
+ * says the same words, so the two agree. It is fixed: it does not change with the numbers.
  */
 export const KINDS = {
-  ranked: { tag: 'signal-top10', name: 'Top 10' },
-  grid: { tag: 'signal-heatmap', name: 'Heat map' },
-  profile: { tag: 'signal-profile', name: 'Profile' },
-  zones: { tag: 'signal-zones', name: 'Probability zones' },
-  trades: { tag: 'signal-trades', name: 'Historical normalized profit' },
-  health: { tag: 'signal-health', name: 'Symbol health' },
-  moves: { tag: 'signal-moves', name: 'Expected move' },
-  notes: { tag: 'signal-notes', name: 'Symbol notes' },
-  contracts: { tag: 'signal-contracts', name: 'Contract history' },
+  ranked: { tag: 'signal-top10', name: 'Top 10', what: "The provider's signals in its own order, strongest first" },
+  grid: { tag: 'signal-heatmap', name: 'Heat map', what: 'A table of values for one symbol, rows by columns' },
+  profile: { tag: 'signal-profile', name: 'Profile', what: 'One value at each level of a price axis' },
+  zones: { tag: 'signal-zones', name: 'Probability zones', what: 'The chance of ending above each price, by expiry' },
+  trades: { tag: 'signal-trades', name: 'Historical normalized profit', what: "The signal's record: each trade's return, added up as the trades close" },
+  health: { tag: 'signal-health', name: 'Symbol health', what: 'How well the model is holding up on one symbol' },
+  moves: { tag: 'signal-moves', name: 'Expected move', what: "One standard deviation of the session's close-to-close move" },
+  notes: { tag: 'signal-notes', name: 'Symbol notes', what: 'What the provider has written about one symbol, newest first' },
+  contracts: { tag: 'signal-contracts', name: 'Contract history', what: "The market's price and the model's price for one contract, over time" },
 };
 
 /** A kind's name, as a reader sees it. Empty for a key that is not a kind. */
 export const kindName = (key) => KINDS[key]?.name || '';
+
+/** What a kind is, in a few words: the fixed clause its card says beside its heading. */
+export const kindWhat = (key) => KINDS[key]?.what || '';
 
 /** A kind's name inside a sentence: "probability zones". */
 export const kindWords = (key) => kindName(key).toLowerCase();

@@ -33,9 +33,11 @@ import {
   gridHasTimes, gridAge, gridOld, gridHasPrices, gridMeasure, gridMoney, gridScale, gridTop, gridPlace, gridRows, sortGridRows, gridSheet,
 } from './feed.js';
 import { csvCell } from './chart.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
-import { kindName, kindWords } from './kinds.js';
+import { BASE_CSS, el, errorBlock, say } from './styles.js';
+import { kindName, kindWords, kindWhat } from './kinds.js';
+import { readGrid, gridCellName } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -225,6 +227,8 @@ ${BASE_CSS}
 :host([compact]) .grid { grid-auto-rows: 11px; font-size: 10px; gap: 1px; }
 :host([compact]) .cell { border-radius: 2px; }
 :host([compact]) .foot { font-size: 11px; gap: 4px 10px; }
+/* A page that heads this view has said whose it is and as of when: the line under the map does not say it again. */
+:host([headed]) .source { display: none; }
 `;
 
 const DEFAULT_LEGEND = { positive: 'Model above market', negative: 'Model below market' };
@@ -272,6 +276,7 @@ export class SignalHeatmap extends HTMLElement {
   #opts = el('span', { class: 'opts' });
   #symbol = el('span', { class: 'sub' });
   #read = el('span', { class: 'read idle', 'aria-live': 'polite', text: prompt() });
+  #says = el('p', { class: 'says', hidden: '' });
   #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the map
   #body = el('div', { class: 'body' });
   #tops = el('div', { class: 'tops' });
@@ -308,10 +313,12 @@ export class SignalHeatmap extends HTMLElement {
       el('style', { text: CSS }),
       el('div', { class: 'head' },
         el('h2', { class: 'title', text: kindName('grid') }),
+        el('span', { class: 'what', text: kindWhat('grid') }),
         this.#symbol,
         this.#read,
         this.#opts,
         this.#seg),
+      this.#says,
       this.#notice,
       this.#body,
       this.#tops,
@@ -400,6 +407,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#foot.replaceChildren();
       this.#notice.hidden = true;
       this.#show(null);
+      say(this.#says, ''); // nothing to read until a feed is in; a load that fails leaves it so
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
     }
     try {
@@ -419,6 +427,7 @@ export class SignalHeatmap extends HTMLElement {
       }
       this.#selected = kept;
       this.#feed = feed;
+      drawModelLine(this.#symbol, feed);
       this.#providerName = source.name;
       this.#loadedKey = key;
       this.removeAttribute('empty');
@@ -501,6 +510,7 @@ export class SignalHeatmap extends HTMLElement {
     // What the provider says a reader should know before acting on this grid. It is shown on the small card too.
     this.#notice.textContent = feed.notice || '';
     this.#notice.hidden = !feed.notice;
+    say(this.#says, readGrid(feed, { named: !this.hasAttribute('headed') }));
     const shown = this.#shown();
     const all = this.getAttribute('panel') === 'all';
     const compact = this.hasAttribute('compact');
@@ -1005,9 +1015,7 @@ export class SignalHeatmap extends HTMLElement {
    */
   #detail(panel, rowLabel, r, c) {
     const feed = this.#feed;
-    const kind = feed.panels.length > 1 ? ` ${panel.label.toLowerCase().replace(/s$/, '')}` : '';
-    const subject = typeof rowLabel === 'number' ? `${feed.symbol} ${rowLabel}${kind}` : `${rowLabel}${kind}`;
-    const detail = { name: `${subject}, ${shortDate(feed.columns[c])}`, tone: '', label: '', value: '', money: '', prices: '', age: '', old: false };
+    const detail = { name: gridCellName(feed, panel, rowLabel, c), tone: '', label: '', value: '', money: '', prices: '', age: '', old: false };
     const value = r < 0 ? null : panel.values[r][c];
     if (value === null) {
       detail.label = 'No value';

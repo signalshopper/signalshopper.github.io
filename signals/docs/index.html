@@ -105,6 +105,7 @@
   <a href="#contracts">Contracts</a>
   <h2>Rules</h2>
   <a href="#values">Values and signs</a>
+  <a href="#priced-by">Which model made it</a>
   <a href="#server">What your server must do</a>
   <a href="#errors">Errors</a>
   <a href="#refresh">Freshness</a>
@@ -144,6 +145,21 @@
     </tbody>
   </table></div>
   <p>A call is named as the format names its feed. The view it fills has one name of its own, the same on every page: on its card, on its chip on the Symbols page, and in the form that adds a feed. A profile's card also says which profile it is, from your <code>valueName</code>: "Dealer gamma profile".</p>
+  <p>Each card says beside its name, in a few fixed words, what the view is. Under that it reads your numbers in one plain sentence: what they show now, never what to do with them and never what comes next. Where your feed cannot carry a reading, the sentence says what is shown and no more.</p>
+  <div class="table"><table>
+    <thead><tr><th>View</th><th>What its card says it is</th><th>What the sentence under it reads</th></tr></thead>
+    <tbody>
+      <tr><td>Top 10</td><td data-what="ranked">The provider's signals in its own order, strongest first</td><td>The entry you put first on each list, with its value.</td></tr>
+      <tr><td>Heat map</td><td data-what="grid">A table of values for one symbol, rows by columns</td><td>How many cells carry a value, how many sit each side of zero, and the largest one with its cell.</td></tr>
+      <tr><td>Profile</td><td data-what="profile">One value at each level of a price axis</td><td>The value at the last price, and the nearest two levels between which the curve changes sign.</td></tr>
+      <tr><td>Probability zones</td><td data-what="zones">The chance of ending above each price, by expiry</td><td>On the furthest expiry your model reaches: its even-odds price against the market's, and whether the last price is inside the market's outer levels.</td></tr>
+      <tr><td>Historical normalized profit</td><td data-what="trades">The signal's record: each trade's return, added up as the trades close</td><td>How many trades over what dates, what they add up to, the share that gained, and the running total against its own high.</td></tr>
+      <tr><td>Symbol health</td><td data-what="health">How well the model is holding up on one symbol</td><td>How many measures are inside your healthy range at their newest reading, with each value and range.</td></tr>
+      <tr><td>Expected move</td><td data-what="moves">One standard deviation of the session's close-to-close move</td><td>The coming session's move and its range, and how often past closes stayed inside the expected move, against 68%.</td></tr>
+      <tr><td>Symbol notes</td><td data-what="notes">What the provider has written about one symbol, newest first</td><td>How many notes there are, how long ago the newest was written, and how many are from the last 30 days.</td></tr>
+      <tr><td>Contract history</td><td data-what="contracts">The market's price and the model's price for one contract, over time</td><td>At the newest point with both prices, your price against the market's, and that gap against the first such point.</td></tr>
+    </tbody>
+  </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
   <div class="note"><p>There are no calls <em>to</em> SignalShopper, no keys, and no sign-up to try it. Open <a href="/quantitative-signals/live.html">Providers</a>, choose <b>Add your own feed</b> in the provider picker, and paste your provider address. It is saved in your browser only.</p></div>
 </section>
@@ -644,6 +660,32 @@
     <li><a href="../providers/demo-vol-spread/provider.json">Volatility spread</a>: forecast minus implied volatility in vol points, by symbol and tenor.</li>
     <li><a href="../providers/demo-order-flow/provider.json">Order flow</a>: net buying as a share of volume, by symbol and half hour.</li>
   </ul>
+</section>
+
+<section id="priced-by">
+  <h2>Which model made it</h2>
+  <p>Any feed, of any kind, can say which model made its numbers and what the model was priced on, in one optional object: <code>pricedBy</code>. Its card then shows one more line under its heading, such as "Priced by: Demo model (made-up), fitted to this symbol's own option prices". A feed without it is read as before, and its card shows no line.</p>
+<pre><code>"pricedBy": {
+  "id": "demo-model",
+  "name": "Demo model (made-up)",
+  "on": "fitted to this symbol's own option prices"
+}</code></pre>
+  <div class="table"><table>
+    <thead><tr><th>Field</th><th>Required</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td><code>pricedBy.name</code></td><td>yes, when <code>pricedBy</code> is given</td><td>The model's name as a reader sees it. Up to 80 characters.</td></tr>
+      <tr><td><code>pricedBy.on</code></td><td>no</td><td>What the model was priced on, as a clause that reads after the name and a comma. Up to 160 characters.</td></tr>
+      <tr><td><code>pricedBy.id</code></td><td>no</td><td>The model's key in SignalShopper's own registry of models: lower-case letters, digits and hyphens. The name becomes a link to that model's page when the site holds the key. It holds none yet, so today the name is drawn as plain words.</td></tr>
+      <tr><td><code>pricedBy.about</code></td><td>no</td><td>The address of your own page about the model, starting <code>https://</code>. The name becomes a link to it, opened in a new tab.</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li>The label is "Priced by" on a card of prices (top 10, heat map, contract history, zones, trades) and "Model" on the health, expected move and notes cards.</li>
+    <li>The profile view draws no line: say how a profile is made in its <code>method</code>.</li>
+    <li>Each card reads its own feed, so two of your feeds can name different models. The top 10 shows the line when both of its lists say the same.</li>
+    <li>The line says who priced a number. Keep advice out of it.</li>
+  </ul>
+  <p>The sample <a href="../providers/demo-made-up/grid-QQQ.json">made-up pricing provider</a> carries the field, with an invented model whose name says so.</p>
 </section>
 
 <section id="server">

@@ -20,6 +20,7 @@
 
 import { lockedOut, readerSignedIn, signInAddress, engineReader } from './source.js';
 import { SECTIONS, providersFor } from './watch.js';
+import { marked } from './styles.js';
 
 /** The name each kind of view goes by: the title its own card draws. */
 export const VIEW_NAMES = {
@@ -98,19 +99,21 @@ export function pageNote(provider, reader) {
 
 /**
  * The words of a locked provider's one panel: { name, about, publishes, rule }. With a `symbol` they are
- * those of its small card on the Symbols page, which names the views it has one symbol at a time.
+ * those of its small card on the Symbols page, which names the views it has one symbol at a time. That page
+ * is about the one symbol, so the card does not name it again, and it says what to do and what for in one
+ * sentence, the doing marked to be underlined (src/emphasis.js): the Sign in button stands beside it.
  * Everything here comes from the provider list, which anyone may read. No figure of the provider is in it.
  */
 export function lockedWords(provider, { symbol = '' } = {}) {
   const names = symbol ? viewNames(provider, SECTIONS.map(({ key }) => key)) : viewNames(provider);
   const publishes = !names.length ? '' : symbol
-    ? `${provider.name} has ${listWords(names)} for ${symbol}.`
+    ? `__Sign in__ to see ${provider.name}'s ${listWords(names)}.`
     : `${provider.name} publishes ${listWords(names)}.`;
   return {
     name: provider.name,
     about: provider.description || '',
     publishes,
-    rule: symbol ? 'They are for people who are signed in.' : 'These signals are for people who are signed in.',
+    rule: !symbol ? 'These signals are for people who are signed in.' : names.length ? '' : 'They are for people who are signed in.',
   };
 }
 
@@ -238,7 +241,7 @@ export function lockedPanel(words, { sample = null, small = false, place } = {})
     actions.append(link);
   }
   if (small) {
-    panel.append(make('span', { className: 'locked-say', textContent: [words.publishes, words.rule].filter(Boolean).join(' ') }), actions);
+    panel.append(make('span', { className: 'locked-say' }, ...marked([words.publishes, words.rule].filter(Boolean).join(' '))), actions);
     return panel;
   }
   panel.append(

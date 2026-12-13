@@ -1,3 +1,5 @@
+import { emphasisParts } from './emphasis.js';
+
 // Styles shared by both components. They follow the reader's light or dark setting unless the element
 // carries theme="light" or theme="dark". A host page can also restyle them by setting the --ss-* variables.
 
@@ -51,6 +53,19 @@ export const BASE_CSS = `
 .head { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .title { font-size: 15px; font-weight: 600; margin: 0; }
 .sub { color: var(--_muted); font-size: 13px; }
+/* What the thing is, beside its name, and under them the card's own numbers read in one sentence. */
+.what { font-size: 13px; }
+.says { font-size: 13px; margin: 0 0 6px; }
+:host([compact]) .what { display: none; }
+:host([compact]) .says { font-size: 12px; line-height: 1.4; margin-bottom: 4px; }
+/* The model line, under the head (src/model-line.js): which model made the card's numbers. It wraps inside the
+   card, a long name too. A small card has no source line and so has none of this; nor has a card with no feed in. */
+.priced { color: var(--_muted); font-size: 13px; margin: -2px 0 6px; overflow-wrap: anywhere; }
+/* A model's name that is a link is in the link colour, as every link on a card is: an underline in the text's own
+   colour is a sentence's subject and action, and the two are not to be taken for each other. */
+.priced a { color: var(--_focus); text-decoration: underline; text-underline-offset: 2px; }
+.priced a:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+:host([compact]) .priced, .priced:has(~ div > .state:only-child, ~ div > .error:only-child) { display: none; }
 .grow { flex: 1; }
 .seg { display: inline-flex; border: 1px solid var(--_line); border-radius: 8px; overflow: hidden; }
 .seg button {
@@ -72,8 +87,35 @@ button:focus-visible, select:focus-visible { outline: 2px solid var(--_focus); o
 }
 .signin:hover { border-color: var(--_text); }
 .signin:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+/* A sentence's subject and action (src/emphasis.js). A link is underlined too: this line is in the text's own
+   colour, heavier and set lower, and the words are not a link's colour, so the two are not taken for each other. */
+u { text-decoration: underline solid currentColor; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
+/* A page that heads this view itself (its kind, its provider, the symbol, "as of") sets "headed": the view
+   then says none of them a second time. Whatever else its head holds, a control say, stays, and so does the
+   heading of anything the view opens over the page (the zones "Explain" sheet): only its own top head is meant. */
+:host([headed]) > .head > .title, :host([headed]) > .head > .what, :host([headed]) > .head > .sub { display: none; }
+:host([headed]) > .head:not(:has(> :not(.title, .what, .sub, .grow))) { display: none; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 `;
+
+/**
+ * A sentence as nodes, its marked subject and action underlined (src/emphasis.js). The underline is a <u>:
+ * a screen reader reads the words as it reads the rest. Everything is put in as text, never as HTML.
+ */
+export function marked(text) {
+  return emphasisParts(text).map((part) => {
+    if (!part.strong) return document.createTextNode(part.text);
+    const strong = document.createElement('u');
+    strong.textContent = part.text;
+    return strong;
+  });
+}
+
+/** The line under a card's heading that reads its numbers. Empty text hides it. */
+export function say(node, text) {
+  node.replaceChildren(...marked(text || ''));
+  node.hidden = !text;
+}
 
 /** Build an element with text content, never HTML: feed text comes from outside and must not be parsed. */
 export function el(tag, props = {}, ...children) {

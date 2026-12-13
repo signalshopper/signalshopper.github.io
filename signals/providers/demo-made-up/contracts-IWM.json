@@ -3,6 +3,11 @@
  "provider": "demo-made-up",
  "symbol": "IWM",
  "asOf": "2026-12-02T21:00:00Z",
+ "pricedBy": {
+  "id": "demo-model",
+  "name": "Demo model (made-up)",
+  "on": "fitted to this symbol's own option prices"
+ },
  "contractSize": 100,
  "contracts": [
   {"type":"call","strike":226,"expiry":"2026-12-04","points":[{"time":"2026-11-12","market":17.06,"model":17.3962},{"time":"2026-11-13","market":15.79,"model":16.5504},{"time":"2026-11-16","market":12.39,"model":12.6955},{"time":"2026-11-17","market":12.26,"model":12.56},{"time":"2026-11-18","market":12.91,"model":13.3326},{"time":"2026-11-19","market":13.08,"model":13.4271},{"time":"2026-11-20","market":13.12,"model":13.772},{"time":"2026-11-23","market":14.78,"model":14.8167},{"time":"2026-11-24","market":13.7,"model":13.1722},{"time":"2026-11-25","market":15.33,"model":14.4854},{"time":"2026-11-26","market":15.67,"model":15.9653},{"time":"2026-11-27","market":17.07,"model":16.0783},{"time":"2026-11-30","market":17.95,"model":16.4669},{"time":"2026-12-01","market":13.99,"model":13.2798},{"time":"2026-12-02","market":14.54,"model":13.813}]},

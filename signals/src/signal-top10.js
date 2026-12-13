@@ -20,9 +20,11 @@
 // rows. A list where an entry has no note, or another one, keeps each note on its row.
 
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
-import { topName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, say } from './styles.js';
+import { topName, kindWhat } from './kinds.js';
+import { readRanked } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -145,6 +147,7 @@ export class SignalTop10 extends HTMLElement {
       el('style', { text: CSS }),
       el('div', { class: 'head' },
         this.#title,
+        el('span', { class: 'what', text: kindWhat('ranked') }),
         this.#note,
         el('span', { class: 'grow' }),
         this.#seg),
@@ -251,6 +254,7 @@ export class SignalTop10 extends HTMLElement {
       }));
       const asOf = this.#feeds.map((f) => f.feed?.asOf).filter(Boolean).sort().pop();
       this.#note.textContent = [source.name, asOf ? `as of ${formatAsOf(asOf)}` : ''].filter(Boolean).join(' · ');
+      drawModelLine(this.#note, this.#feeds.map((one) => one.feed));
       this.#render();
       // With one list on show and a feed that names its side, ask the other side for its name too,
       // so the switch doesn't offer "Sells" for a signal that has no sells.
@@ -288,7 +292,10 @@ export class SignalTop10 extends HTMLElement {
         shared ? el('p', { class: 'shared', text: `Every entry: ${shared}` }) : null,
         this.#table(items, side, feed, label, largest, shared !== null));
     });
-    this.#body.replaceChildren(el('div', { class: 'lists' }, ...lists));
+    // The sentence reads the lists that loaded. A list that failed says so in its own place.
+    const says = el('p', { class: 'says' });
+    say(says, readRanked(this.#feeds.map((entry) => entry.feed)));
+    this.#body.replaceChildren(says, el('div', { class: 'lists' }, ...lists));
     // The switch carries the feeds' own names for the two sides once they are known.
     for (const [key, button] of this.#buttons) {
       if (!this.#feeds.some((entry) => entry.side !== key && entry.feed?.label)) button.textContent = SIDES[key][0];

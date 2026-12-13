@@ -19,11 +19,13 @@
 
 import {
   loadContracts, loadGrid, contractsNewestOnGrid, contractsWithGrid, findContract, contractPoints, contractSummary, contractDefault, contractIntraday, contractModelName,
-  CONTRACT_TYPES, refreshDelay, shortDate, longDate, formatAsOf, formatGap, formatPercent,
+  CONTRACT_TYPES, refreshDelay, shortDate, formatAsOf, formatGap, formatPercent,
 } from './feed.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
-import { kindName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, say, marked } from './styles.js';
+import { kindName, kindWhat } from './kinds.js';
+import { readContracts, contractPrice as price, contractName, contractWhen } from './readings.js';
 import { svg, px, ticks, stamper } from './chart.js';
 
 const CSS = `
@@ -64,10 +66,6 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 `;
 
 const TYPE_NAMES = { call: 'Calls', put: 'Puts' };
-// An option under a dollar is quoted to more than two places: $0.0052, not $0.01.
-const price = (v) => (v === null ? '–' : v < 1
-  ? `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
-  : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const axisPrice = (v) => `$${v.toLocaleString('en-US', { minimumFractionDigits: v < 10 && !Number.isInteger(v) ? 2 : 0, maximumFractionDigits: 2 })}`;
 const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
 const nearest = (list, value) => list.reduce((best, one) => (Math.abs(one - value) < Math.abs(best - value) ? one : best), list[0]);
@@ -79,6 +77,7 @@ export class SignalContracts extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #note = el('span', { class: 'sub' });
   #picks = el('div', { class: 'picks' });
+  #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #foot = el('div', { class: 'foot' });
@@ -109,7 +108,7 @@ export class SignalContracts extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, el('h2', { class: 'title', text: kindName('contracts') }), this.#note),
+      el('div', { class: 'head' }, el('h2', { class: 'title', text: kindName('contracts') }), el('span', { class: 'what', text: kindWhat('contracts') }), this.#note),
       this.#body,
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
@@ -209,6 +208,7 @@ export class SignalContracts extends HTMLElement {
       if (request !== this.#request) return;
       const feed = contractsWithGrid(sent, grid);
       this.#feed = feed;
+      drawModelLine(this.#note, feed);
       this.#providerName = source.name;
       this.#loadedKey = key;
       this.#note.textContent = [
@@ -236,8 +236,7 @@ export class SignalContracts extends HTMLElement {
   }
 
   #name(contract) {
-    const kind = CONTRACT_TYPES.includes(contract.type) ? ` ${contract.type}` : '';
-    return `${this.#feed.symbol} ${contract.strike ?? ''}${kind}, ${contract.expiry ? shortDate(contract.expiry) : ''}`.replace(/\s+,/, ',').replace(/, $/, '');
+    return contractName(this.#feed, contract);
   }
 
   #render() {
@@ -254,8 +253,9 @@ export class SignalContracts extends HTMLElement {
     this.#points = contractPoints(feed, this.#contract);
     this.#intraday = contractIntraday(this.#points);
     this.#method.hidden = !feed.method;
-    this.#method.textContent = feed.method ? `How the model's price is worked out: ${feed.method}` : '';
-    this.#body.replaceChildren(this.#picks, this.#read, this.#chart, this.#foot, this.#method);
+    this.#method.replaceChildren(...(feed.method ? marked(`How the model's price is worked out: ${feed.method}`) : []));
+    say(this.#says, readContracts(feed, this.#contract));
+    this.#body.replaceChildren(this.#says, this.#picks, this.#read, this.#chart, this.#foot, this.#method);
     this.#draw();
   }
 
@@ -301,13 +301,8 @@ export class SignalContracts extends HTMLElement {
     );
   }
 
-  // A point's time in words: the day, and the time of day when the points fall inside a few days.
   #when(point, long = false) {
-    if (isDay(point.time)) return long ? longDate(point.time) : shortDate(point.time);
-    const options = this.#intraday
-      ? { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
-      : { month: 'short', day: 'numeric', ...(long ? { year: 'numeric' } : {}) };
-    return new Date(point.at).toLocaleString('en-US', options);
+    return contractWhen(point, this.#intraday, long);
   }
 
   #gapWords(point) {

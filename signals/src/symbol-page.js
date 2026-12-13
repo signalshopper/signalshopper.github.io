@@ -15,7 +15,12 @@
 // pointed at it. The views the visitor can read are drawn as they are for a symbol only samples serve
 // (src/page-states.js). Signed in, nothing of this applies.
 //
-// The host page gives: #symbol (a select), #watch (a button), #move, #show, #panels, #empty, #page-error,
+// Each panel has one head, and it says each thing once: what kind of view it is, whose numbers they are, the
+// "Sample data" mark where they are invented, and "as of" once the view's feed is in (`panelHead`, watch.js).
+// The view under it is told so with "headed", and writes no heading, provider or symbol of its own.
+//
+// The host page gives: #symbol (a <signal-picker>, or a <select>, which is swapped for one: signal-picker.js),
+// #watch (a button), #move, #show, #panels, #empty, #page-error,
 // and may give #sample, a <signal-watchlist id="watching">, a <signal-desk-notes id="desk">, #runs:
 // a place for the run line of each provider whose feeds are held in the database (signal-run-line.js),
 // and #locked, a place for the cards of providers a visitor cannot read. Without one they sit over the panels.
@@ -25,14 +30,16 @@
 import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
+import { symbolPicker } from './signal-picker.js';
 import { loadMoves, movesNext } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, onShown } from './source.js';
 import {
-  SECTIONS, symbolList, symbolSections, movesProvider, formatMove,
+  SECTIONS, symbolList, symbolSections, panelHead, movesProvider, formatMove,
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
 } from './watch.js';
 import { SIGN_IN_EVENT } from './desk.js';
 import { openTo, lockedWords, lockedPanel, symbolGaps, gapDrawer } from './page-states.js';
+import { marked } from './styles.js';
 
 const PREFS_KEY = 'signalshopper.symbolPage';
 const $ = (id) => document.getElementById(id);
@@ -55,6 +62,8 @@ for (const box of [ui.why, ui.whyFoot]) box.classList.add('why-list');
 const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body.dataset.engine || 'panel.html' });
 const theme = document.body.dataset.theme || '';
 const live = document.body.dataset.live || '';
+// The page's own picker stands where the host page put its symbol list, whichever way it wrote it.
+ui.symbol = symbolPicker(ui.symbol, { theme });
 
 let providers = [];
 let reader = openTo([]); // which providers the one looking can read: all of them once signed in
@@ -111,6 +120,8 @@ function buildPanel(section) {
   const { provider, key, tag, name } = section;
   const view = document.createElement(tag);
   if (theme) view.setAttribute('theme', theme);
+  // The panel's head says what the view is, whose it is and as of when. The view says none of it again.
+  view.setAttribute('headed', '');
   view.setAttribute('symbol', current);
   view.dataset.provider = provider.id;
   if (key === 'grid') {
@@ -121,26 +132,40 @@ function buildPanel(section) {
   // A note that names another symbol on this page's list offers it as a button.
   if (key === 'notes') view.linkSymbols = symbols;
 
-  const head = make('div', { className: 'panel-head' });
-  head.append(make('span', { className: 'panel-name', textContent: name }), make('span', { className: 'panel-by', textContent: provider.name }));
+  // The head's facts, each said once (`panelHead`). They wrap as words do, so a provider's name is never cut short.
+  const said = panelHead(section);
+  const title = make('h2', { className: 'panel-name', textContent: said.name, title: said.what });
+  const asOf = make('span', { className: 'panel-asof', hidden: true });
+  const facts = make('div', { className: 'panel-facts' }, title, make('span', { className: 'panel-by', textContent: said.by }));
   // Each panel of invented numbers says so itself, so a panel without the mark is a provider's real numbers.
-  if (provider.sample) head.append(make('span', { className: 'badge', textContent: 'Sample data' }));
+  if (said.sample) facts.append(make('span', { className: 'badge', textContent: 'Sample data' }));
+  facts.append(asOf);
+  // The way to the provider's own page sits at the head's end, beside the ×, in the same place on every panel.
+  let link = '';
   if (live) {
     const url = new URL(live, document.baseURI);
     url.searchParams.set('provider', provider.id);
     url.searchParams.set('symbol', current);
-    head.append(make('a', { className: 'panel-link', href: url.href, textContent: 'This provider', title: `Open ${provider.name} on the Providers page` }));
+    link = make('a', { className: 'panel-link', href: url.href, textContent: 'This provider', title: `Open ${provider.name} on the Providers page` });
   }
   const close = make('button', { type: 'button', className: 'close', title: `Hide ${name}` }, make('span', { textContent: '×' }));
   close.firstChild.setAttribute('aria-hidden', 'true');
   close.setAttribute('aria-label', `Hide ${name}`);
   close.addEventListener('click', () => setShown(key, false));
-  head.append(make('span', { className: 'grow' }), close);
+  const head = make('div', { className: 'panel-head' }, facts, link, close);
 
   const panel = make('section', { className: `panel${section.wide ? ' wide' : ''}` }, head, view);
   panel.dataset.id = panelId(section);
   panel.dataset.key = key;
-  panel.setAttribute('aria-label', `${name}, ${provider.name}`);
+  panel.setAttribute('aria-label', said.label);
+  // Once the view's feed is in, the head says as of when it is, and a profile is named for its own values.
+  view.addEventListener('ss-loaded', (event) => {
+    const now = panelHead(section, event.detail?.feeds?.[0] || event.detail?.feed || null);
+    title.textContent = now.name;
+    asOf.textContent = [now.asOf, now.more].filter(Boolean).join(', ');
+    asOf.hidden = !asOf.textContent;
+    panel.setAttribute('aria-label', now.label);
+  });
   return panel;
 }
 
@@ -163,7 +188,7 @@ function drawPanels() {
     }
   }
   if (!sections.length) ui.empty.textContent = `No listed provider has a view of ${current}.`;
-  else if (!wanted.length) ui.empty.textContent = `Every view of ${current} is hidden. Press a chip under "Show" to bring one back.`;
+  else if (!wanted.length) ui.empty.replaceChildren(...marked(`Every view of ${current} is hidden. __Press a chip__ beside "Show" to bring one back.`));
   // A locked provider's card already says what there is of the symbol, so "no view" is not said beside it.
   ui.empty.hidden = wanted.length > 0 || (!sections.length && ui.locked.childElementCount > 0);
 }
@@ -206,6 +231,7 @@ function drawWatch() {
   ui.watch.title = full ? `The watch list holds ${WATCH_LIMIT} symbols. Take one off to add another.`
     : on ? `Take ${current} off the watch list` : `Keep ${current} on the watch list`;
   ui.watching?.setAttribute('symbol', current);
+  ui.symbol.watched = watched; // the picker lists the watched symbols first
 }
 
 // The symbol's one-day expected move, from the first provider that gives one.
@@ -231,8 +257,7 @@ async function drawMove() {
 }
 
 function fillPicker() {
-  const listed = symbols.includes(current) ? symbols : [current, ...symbols];
-  ui.symbol.replaceChildren(...listed.map((symbol) => new Option(symbol, symbol)));
+  ui.symbol.symbols = symbols.includes(current) ? symbols : [current, ...symbols];
   ui.symbol.value = current;
 }
 

@@ -9,11 +9,15 @@
 // A feed that gives the provider's own forecast of the move as well gets two bands: the market's filled, the
 // model's outlined, each named as the market's or the model's, with the first marked level counted in each.
 //   compact   a small version for a card: no frame, no title, a shorter chart, and none of those additions
+//   headed    the page has said what this is, whose it is and which symbol: the view says none of them again.
+//             Set it before the view is put on the page.
 
 import { loadProfile, profileValueAt, profilePeaks, profileMoves, profileReach, profileRollOff, refreshDelay, formatValue, formatAsOf, shortDate } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
-import { kindName, kindWords, profileName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, say, marked } from './styles.js';
+import { plainText, mark } from './emphasis.js';
+import { kindName, kindWords, kindWhat, profileName } from './kinds.js';
+import { readProfile, levelText } from './readings.js';
 import { labelSpot } from './chart.js';
 
 const CSS = `
@@ -52,6 +56,9 @@ svg { display: block; width: 100%; height: auto; overflow: visible; touch-action
 .method { font-size: 12.5px; color: var(--_muted); background: var(--_soft); border-radius: 8px; padding: 8px 10px; margin: 10px 0 0; }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
 .swatch.move { background: var(--_focus); opacity: 0.45; }
+.swatch.dot { width: 9px; height: 9px; border-radius: 50%; vertical-align: 0; background: var(--_muted); }
+.swatch.dot.buy { background: var(--_buy); }
+.swatch.dot.sell { background: var(--_sell); }
 .swatch.forecast { box-sizing: border-box; border: 1.5px dashed var(--_focus); }
 .foot { margin-top: 8px; }
 @media (max-width: 640px) {
@@ -74,7 +81,6 @@ function svg(tag, attrs = {}, text) {
 }
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-const levelText = (value) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
 const px = (value) => Math.round(value * 10) / 10;
 
 /**
@@ -119,6 +125,7 @@ export class SignalProfile extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #title = el('h2', { class: 'title', text: kindName('profile') });
   #note = el('span', { class: 'sub' });
+  #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #facts = el('div', { class: 'facts' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
@@ -146,7 +153,7 @@ export class SignalProfile extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, this.#title, this.#note),
+      el('div', { class: 'head' }, this.#title, el('span', { class: 'what', text: kindWhat('profile') }), this.#note),
       this.#body,
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
@@ -224,7 +231,8 @@ export class SignalProfile extends HTMLElement {
       this.#feed = feed;
       this.#title.textContent = profileName(feed.valueName);
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
+      say(this.#says, readProfile(feed, { named: !this.hasAttribute('headed') }));
+      this.#body.replaceChildren(this.#says, this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
       this.#draw();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'profile', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
@@ -246,7 +254,9 @@ export class SignalProfile extends HTMLElement {
     return (this.#feed.markers || []).find((marker) => marker.kind === 'last') || null;
   }
 
-  // What the line above the chart says when nothing is pointed at: the value at the last price and what its sign means.
+  // What the line above the chart says when nothing is pointed at: what the sign of the value at the last
+  // price means, in the provider's own words, underlined where the provider marked them. The value itself is
+  // in the sentence over this line. A feed that says nothing of its signs gets the value here, as before.
   #summary() {
     const feed = this.#feed;
     const last = this.#last();
@@ -254,11 +264,8 @@ export class SignalProfile extends HTMLElement {
     if (value === null) return [el('span', { class: 'why', text: 'Point at the chart for the value at a level.' })];
     const tone = value > 0 ? 'buy' : value < 0 ? 'sell' : '';
     const meaning = value > 0 ? feed.legend?.positive : value < 0 ? feed.legend?.negative : '';
-    return [
-      `${last.label} ${levelText(last.level)}: `,
-      el('b', { class: tone, text: this.#value(value) }),
-      meaning ? el('span', { class: 'why', text: ` · ${meaning}` }) : null,
-    ];
+    if (meaning) return [el('span', { class: `swatch dot ${tone}` }), ...marked(meaning)];
+    return [`${last.label} ${levelText(last.level)}: `, el('b', { class: tone, text: this.#value(value) })];
   }
 
   #draw() {
@@ -393,12 +400,12 @@ export class SignalProfile extends HTMLElement {
     this.#facts.replaceChildren(...[...moves.map((move) => this.#moveFact(move)), this.#rollFact(roll)].filter(Boolean));
     this.#facts.hidden = !this.#facts.childElementCount;
 
-    this.#method.textContent = feed.method ? `How this is estimated: ${feed.method}` : '';
+    this.#method.replaceChildren(...(feed.method ? marked(`How it is estimated: ${feed.method}`) : []));
     this.#method.hidden = !feed.method || compact;
 
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
-      ...(feed.legend ? [swatch('--_buy-rgb', feed.legend.positive), swatch('--_sell-rgb', feed.legend.negative)] : []),
+      ...(feed.legend ? [swatch('--_buy-rgb', plainText(feed.legend.positive)), swatch('--_sell-rgb', plainText(feed.legend.negative))] : []),
       ...moves.map((move) => el('span', {}, el('span', { class: move.source === 'model' ? 'swatch forecast' : 'swatch move' }),
         `${move.name}, ${levelText(move.low)} to ${levelText(move.high)}`)),
     );
@@ -407,7 +414,7 @@ export class SignalProfile extends HTMLElement {
 
   // One of the facts above the chart: what it is about, what it says, and the detail under that.
   #fact(about, says, detail) {
-    return el('div', { class: 'fact' }, el('div', { class: 'k', text: about }), el('div', { class: 'v', text: says }), el('div', { class: 's', text: detail }));
+    return el('div', { class: 'fact' }, el('div', { class: 'k', text: about }), el('div', { class: 'v' }, ...marked(says)), el('div', { class: 's', text: detail }));
   }
 
   // The provider's first marked level, measured in one of the moves from the last price: is it in reach this session?
@@ -427,7 +434,7 @@ export class SignalProfile extends HTMLElement {
     if (!roll) return null;
     const name = this.#feed.valueName || 'value';
     const rest = roll.count === 1 ? 'the only expiry' : `the nearest of ${roll.count} expiries`;
-    return this.#fact('Rolling off', `${Math.round(roll.share * 100)}% expires ${shortDate(roll.date)}`, `of the ${name} at the last price, ${rest}`);
+    return this.#fact('Rolling off', `${mark(`${Math.round(roll.share * 100)}%`)} ${mark(`expires ${shortDate(roll.date)}`)}`, `of the ${name} at the last price, ${rest}`);
   }
 
   // The chart in words, for a screen reader.

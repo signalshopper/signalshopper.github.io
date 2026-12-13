@@ -5,13 +5,13 @@
  "asOf": "2026-12-02T21:00:00Z",
  "levelLabel": "Price",
  "legend": {
-  "positive": "Dealers long gamma: their hedging damps moves",
-  "negative": "Dealers short gamma: their hedging amplifies moves"
+  "positive": "__Dealers__ long gamma: their hedging __damps moves__",
+  "negative": "__Dealers__ short gamma: their hedging __amplifies moves__"
  },
  "valueName": "dealer gamma",
  "valueFormat": "number",
  "valueUnit": "$M",
- "method": "Calls are counted as held long by dealers and puts as held short. That is an assumption about who is on the other side of each contract, not a measurement.",
+ "method": "__Calls__ are __counted as held long__ by dealers and puts as held short: an assumption about who is on the other side of each contract, not a measurement.",
  "expectedMove": 2.06,
  "forecastMove": 1.83,
  "byExpiry": [
