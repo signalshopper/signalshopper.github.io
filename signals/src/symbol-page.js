@@ -11,12 +11,14 @@
 // a "Sample data" mark in its head. A host page's own #sample mark is kept hidden.
 //
 // The host page gives: #symbol (a select), #watch (a button), #move, #show, #panels, #empty, #page-error,
-// and may give #sample, a <signal-watchlist id="watching">, and a <signal-desk-notes id="desk">.
+// and may give #sample, a <signal-watchlist id="watching">, a <signal-desk-notes id="desk">, and #runs:
+// a place for the run line of each provider whose feeds are held in the database (signal-run-line.js).
 // On <body>: data-theme ("light" or "dark", for a page with one fixed look) and data-live (the Live Signals
 // page's address, to link each panel to its provider there).
 
 import './embed.js';
 import './signal-desk-notes.js';
+import './signal-run-line.js';
 import { loadMoves, movesNext } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders } from './source.js';
 import {
@@ -28,7 +30,7 @@ const PREFS_KEY = 'signalshopper.symbolPage';
 const $ = (id) => document.getElementById(id);
 const ui = {
   symbol: $('symbol'), watch: $('watch'), move: $('move'), show: $('show'), panels: $('panels'), empty: $('empty'),
-  pageError: $('page-error'), sample: $('sample'), watching: $('watching'), desk: $('desk'),
+  pageError: $('page-error'), sample: $('sample'), watching: $('watching'), desk: $('desk'), runs: $('runs'),
 };
 const theme = document.body.dataset.theme || '';
 const live = document.body.dataset.live || '';
@@ -224,6 +226,21 @@ function choose(symbol) {
   const url = new URL(location.href);
   url.searchParams.set('symbol', symbol);
   history.replaceState(null, '', url);
+  for (const line of ui.runs?.children || []) line.setAttribute('symbol', symbol);
+}
+
+// One run line for each listed provider whose feeds are held in the database: which run it shows, and how
+// old that is. A line draws nothing for a reader who may not read the provider. A host page may leave them out.
+function drawRuns() {
+  if (!ui.runs) return;
+  const held = providers.filter((provider) => (provider.live === true || provider.live === 'only') && !provider.custom);
+  ui.runs.replaceChildren(...held.map((provider) => {
+    const line = document.createElement('signal-run-line');
+    if (theme) line.setAttribute('theme', theme);
+    line.setAttribute('named', '');
+    line.setAttribute('provider', provider.id);
+    return line;
+  }));
 }
 
 // ---------- wiring ----------
@@ -240,6 +257,14 @@ window.addEventListener('ss-watch', drawWatch);
 
 ui.watching?.addEventListener('ss-pick', (event) => {
   if (event.detail.symbol !== current) choose(event.detail.symbol);
+});
+
+// A symbol pressed on a run line shows that symbol.
+ui.runs?.addEventListener('ss-pick', (event) => {
+  const { symbol } = event.detail;
+  if (!symbols.includes(symbol)) return;
+  event.preventDefault(); // taken here: the link is not followed
+  if (symbol !== current) choose(symbol);
 });
 
 // A contract chosen on a provider's heat map is the one its history draws, and one chosen in the history's
@@ -275,6 +300,7 @@ async function start() {
   }
   providers.push(...readCustomProviders().map((p) => ({ ...p, base: document.baseURI })));
   symbols = symbolList(providers);
+  drawRuns();
     // The symbol in the address, or the first one watched that a provider serves, or the first one served.
   // A symbol no provider serves is still shown when the reader watches it, so its star can be taken off.
   const asked = new URLSearchParams(location.search).get('symbol');

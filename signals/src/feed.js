@@ -1706,10 +1706,17 @@ export function longDate(text) {
   return `${shortDate(text)}, ${text.slice(0, 4)}`;
 }
 
-export function formatAsOf(text) {
+/**
+ * A feed's "as of" moment in the reader's own time, with the zone named: "Dec 14, 2026, 10:35 AM CST".
+ * A time with no zone beside it reads as the wrong hour to anyone in another zone.
+ * `zone` is for the tests. The views leave it out.
+ */
+export function formatAsOf(text, zone) {
   const time = Date.parse(text);
   if (Number.isNaN(time)) return '';
-  return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(time).toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: zone,
+  });
 }
 
 /** An age in a few characters: "8m" under an hour, "1h 05m" under two days, then "3d". "–" for no age. */

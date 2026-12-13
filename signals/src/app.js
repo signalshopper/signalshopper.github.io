@@ -2,6 +2,7 @@
 
 import './embed.js';
 import './signal-desk-notes.js';
+import './signal-run-line.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, listedProviders } from './source.js';
 import { readCustomProviders, CUSTOM_KEY } from './watch.js';
@@ -21,7 +22,7 @@ const CHARTS = [
 
 const ui = {
   provider: $('provider'), symbol: $('symbol'), symbolLabel: $('symbol-label'), sample: $('sample'), about: $('about'),
-  all: $('symbol-page'), pageError: $('page-error'), notes: $('notes'), desk: $('desk'), profile: $('profile'), zones: $('zones'), moves: $('moves'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'), contracts: $('contracts'),
+  all: $('symbol-page'), pageError: $('page-error'), runLine: $('run-line'), notes: $('notes'), desk: $('desk'), profile: $('profile'), zones: $('zones'), moves: $('moves'), trades: $('trades'), health: $('health'), top10: $('top10'), heatmap: $('heatmap'), contracts: $('contracts'),
   plug: $('plug'), plugOpen: $('plug-open'),
   addresses: $('feed-addresses'), snippet: $('snippet'), copy: $('copy'), copied: $('copied'), remove: $('remove'),
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
@@ -82,6 +83,17 @@ function choose(id, symbol) {
   ui.symbolLabel.textContent = charts.length ? 'Symbol' : 'Heat map';
   ui.symbol.replaceChildren(...symbols.map((s) => new Option(s, s)));
   if (symbols.length) ui.symbol.value = symbols.includes(symbol) ? symbol : symbols[0];
+
+  // The run line, for a provider whose feeds are held in the database: which run is shown, and how old it
+  // is. It draws nothing for any other provider. A host page may leave it out.
+  if (ui.runLine) {
+    if ((provider.live === true || provider.live === 'only') && !provider.custom) {
+      ui.runLine.setAttribute('provider', provider.id);
+      ui.runLine.setAttribute('symbol', symbols.length ? ui.symbol.value : '');
+    } else {
+      ui.runLine.removeAttribute('provider');
+    }
+  }
 
   // The charts. A page with one is taller than the window, so it scrolls. A host page may leave some of them out.
   roomy();
@@ -318,6 +330,7 @@ function showSymbol(symbol) {
   describe();
   remember();
   linkSymbol();
+  ui.runLine?.setAttribute('symbol', symbol);
 }
 
 ui.symbol.addEventListener('change', () => showSymbol(ui.symbol.value));
@@ -344,6 +357,16 @@ for (const dialog of [ui.plug, ui.addDialog]) {
 ui.notes?.addEventListener('ss-pick', (event) => {
   const { symbol } = event.detail;
   if (!current?.symbols?.includes(symbol) || ui.symbol.value === symbol) return;
+  ui.symbol.value = symbol;
+  showSymbol(symbol);
+});
+
+// A symbol pressed on the run line shows that symbol on every view.
+ui.runLine?.addEventListener('ss-pick', (event) => {
+  const { symbol } = event.detail;
+  if (ui.symbol.hidden || !current?.symbols?.includes(symbol)) return;
+  event.preventDefault(); // taken here: the link is not followed
+  if (ui.symbol.value === symbol) return;
   ui.symbol.value = symbol;
   showSymbol(symbol);
 });

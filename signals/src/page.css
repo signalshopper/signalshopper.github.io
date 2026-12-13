@@ -72,6 +72,10 @@ select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible
 
 signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist { --ss-bg: var(--card); padding: 8px 16px; }
 signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts { flex: none; }
+/* The run line: which run a provider shows, and how old it is. A slim card over the views, and no room at all when it has nothing to say. */
+signal-run-line { --ss-bg: var(--card); flex: none; padding: 5px 16px; }
+/* The symbol page's run lines sit in the page's own column, one a provider. Their holder takes no room of its own. */
+.runs { display: contents; }
 footer { color: var(--muted); font-size: 12px; }
 
 /* On a screen with room, the whole page is one view: the heat map takes the height that is left.
