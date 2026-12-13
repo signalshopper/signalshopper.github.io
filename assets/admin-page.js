@@ -5,14 +5,21 @@
 // person. The database checks again each time, so a person who is not an owner gets nothing by opening
 // this page, by changing it in their browser, or by asking the database themself.
 //
-// Who is signed in comes from the site's header (assets/site-header.js), and so does the link to the
-// database. The rules in the page's words are in assets/admin-rules.js. Nothing a person typed or the
+// Who is signed in comes from the account's script, which the site's header loads and shares
+// (assets/site-header.js), and so does the link to the database. The header says when the person signed
+// in changes. The rules in the page's words are in assets/admin-rules.js. Nothing a person typed or the
 // database sent is ever written into the page as HTML: every word goes in as text.
+//
+// Nothing here waits for ever. Each question has a time limit (LIMIT in assets/admin-rules.js), and when
+// none comes in time the page says so and offers to ask again. The words for each kind of no are the
+// page's own (assets/admin-rules.js): signed out, signed in and not an owner, and a service that could
+// not be reached each read differently.
 
-import { account, theDesk } from '/assets/site-header.js';
+import { theDesk } from '/assets/site-header.js';
 import {
   ROLES, FILTERS, roleName, today, dayAfter, dayWords, isEmail, holds, roleWords, tags, counts, shown, addresses, problem, locked, changes,
   KINDS, SIGNALS, licenceState, licenceWords, runsWords, covers, onLicence, seatWords, licencesOf, opens, licenceProblem, licenceChanges,
+  within, noKind, why, changeWords, gateFor,
 } from '/assets/admin-rules.js';
 
 const SIGN_IN = '/sign-in.html';
@@ -21,9 +28,10 @@ const TABS = [{ id: 'people', text: 'People' }, { id: 'licences', text: 'Licence
 const WAYS = { email: 'A password', google: 'Google' };
 
 let desk = null;
-let asked; // the email the database was last asked about
+let asked; // the email the database was last asked about. Not set until the page knows who is signed in.
+let turn = 0; // each look at who is here has a number, and an answer that comes back to an older look is dropped
 const state = {
-  gate: 'wait', // wait, no (not an owner), off (roles are not turned on), error, in
+  gate: 'wait', // wait, out (the sign-in ended while the page was open), no (not an owner), off (roles are not turned on), error, in
   me: '',
   tab: 'people',
   filter: 'all',
@@ -80,11 +88,9 @@ function openLicence(id) {
 
 // ---- Asking the database ----
 
-async function load() {
+// Reads the lists and changes nothing on the page, so that an answer which comes too late is dropped whole.
+async function read() {
   const [people, history] = await Promise.all([desk.accessPeople(), desk.accessChanges(500)]);
-  state.people = people;
-  state.history = history;
-  if (state.open && !person(state.open)) state.open = '';
   // Licences come with a later copy of desk.js and a later step in the database. Without either, roles alone.
   let licences = null;
   if (desk.accessLicences) {
@@ -94,6 +100,13 @@ async function load() {
       if (error?.status !== 404) throw error;
     }
   }
+  return { people, history, licences };
+}
+
+function take({ people, history, licences }) {
+  state.people = people;
+  state.history = history;
+  if (state.open && !person(state.open)) state.open = '';
   state.hasLicences = Boolean(licences);
   state.licences = licences || [];
   if (!state.hasLicences && state.tab === 'licences') state.tab = 'people';
@@ -101,21 +114,36 @@ async function load() {
 }
 
 // Does one thing, then reads the list again, so the page shows what the database holds and not what it was asked.
+// `doing` answers the words to say, or { text, oops } when part of it was not done. Each question it asks
+// has a time limit (ask), and so has the reading, so "Saving" always ends.
 async function act(doing) {
   if (state.busy) return;
   set({ busy: true, said: null });
+  const mine = turn;
   let said = null;
+  let lost = null; // why the change was not made, if it was not
   try {
-    said = { text: await doing() };
+    const done = await doing();
+    said = typeof done === 'string' ? { text: done } : done;
   } catch (error) {
-    if (error?.signedOut) return leave();
-    said = { text: error?.message || 'That did not work. Try again.', oops: true };
+    if (mine !== turn) return;
+    if (noKind(error) === 'out') return signedOut();
+    lost = error;
+    said = { text: changeWords(error), oops: true };
   }
+  if (mine !== turn) return; // somebody else signed in meanwhile, or nobody is
   try {
-    await load();
+    const lists = await within(read());
+    if (mine !== turn) return;
+    take(lists);
   } catch (error) {
-    if (error?.signedOut) return leave();
-    said = { text: `${said.oops ? `${said.text} ` : ''}The list could not be read again. Load the page again to see it as it is.`, oops: true };
+    if (mine !== turn) return;
+    const kind = noKind(error);
+    if (kind === 'out') return signedOut();
+    // The lists are refused to anyone who is not an owner: this person stopped being one while the page was open.
+    if (kind === 'refused') return set({ gate: 'no', busy: false, box: null, said: null });
+    const before = lost ? changeWords(lost, false) : said.oops ? said.text : '';
+    said = { text: `${before ? `${before} ` : ''}The list could not be read again. Load the page again to see it as it is.`, oops: true };
   }
   const kept = person(state.open);
   const keptLicence = licence(state.lic);
@@ -131,7 +159,20 @@ async function act(doing) {
   });
 }
 
-const leave = () => location.replace(`${SIGN_IN}?next=${encodeURIComponent(location.pathname)}`);
+// One question to the database, with the time limit.
+const ask = (asking) => within(asking);
+
+const signInAddress = () => `${SIGN_IN}?next=${encodeURIComponent(location.pathname)}`;
+// Nobody is signed in when the page opens: the sign-in page, and back here afterwards.
+const leave = () => location.replace(signInAddress());
+
+// The sign-in ended while the page was open: the service stopped taking it, or the person signed out in
+// another tab. The page says so and stays, so nobody is moved without being told why.
+function signedOut() {
+  turn += 1;
+  asked = undefined;
+  set({ gate: 'out', busy: false, box: null, said: null, people: [], history: [], licences: [], hasLicences: false, open: '', lic: '', licForm: null });
+}
 
 function save() {
   const one = person(state.open);
@@ -139,7 +180,7 @@ function save() {
   if (!one || problem({ role, lastDay }) || !changes(one, { role, lastDay })) return;
   if (role === 'owner' && one.role !== 'owner' && state.box?.kind !== 'owner') return set({ box: { kind: 'owner' } });
   act(async () => {
-    await desk.giveRole({ email: one.email, role, lastDay, note });
+    await ask(desk.giveRole({ email: one.email, role, lastDay, note }));
     return role === 'none' ? `${one.email} has no role now.`
       : role === 'guest' ? `${one.email} is a guest until ${dayWords(lastDay)}.`
         : `${one.email} is ${role === 'owner' ? 'an owner' : 'on the team'} now.`;
@@ -150,7 +191,7 @@ function block(blocked) {
   const one = person(state.open);
   if (!one) return;
   act(async () => {
-    await desk.blockAccount({ email: one.email, blocked, note: state.box?.note || '' });
+    await ask(desk.blockAccount({ email: one.email, blocked, note: state.box?.note || '' }));
     return blocked ? `${one.email} is blocked.` : `${one.email} is unblocked.`;
   });
 }
@@ -166,16 +207,25 @@ function add() {
   if (wrong) return set({ box: { ...state.box, wrong } });
   act(async () => {
     const failed = [];
+    let done = 0;
+    let stopped = '';
     for (const email of good) {
       try {
-        await desk.giveRole({ email, role, lastDay, note });
+        await ask(desk.giveRole({ email, role, lastDay, note }));
+        done += 1;
       } catch (error) {
-        if (error?.signedOut) throw error;
-        failed.push(`${email} (${error?.message || 'refused'})`);
+        const kind = noKind(error);
+        if (kind === 'out') throw error;
+        // A service that does not answer, or cannot be reached, is not asked about each of the rest in turn.
+        if (kind === 'slow' || kind === 'unreached') {
+          stopped = changeWords(error);
+          break;
+        }
+        failed.push(`${email} (${why(error)})`);
       }
     }
-    const done = good.length - failed.length;
-    if (failed.length) throw new Error(`${done} of ${good.length} done. Not done: ${failed.join('; ')}`);
+    if (stopped) return { oops: true, text: `${done} of ${good.length} done. ${stopped}${failed.length ? ` Refused: ${failed.join('; ')}` : ''}` };
+    if (failed.length) return { oops: true, text: `${done} of ${good.length} done. Not done: ${failed.join('; ')}` };
     return `${done === 1 ? good[0] : `${done} people`} ${role === 'guest' ? `${done === 1 ? 'is a guest' : 'are guests'} until ${dayWords(lastDay)}` : `${done === 1 ? 'is' : 'are'} on the team`}.`;
   });
 }
@@ -190,7 +240,7 @@ function saveLicence(isNew) {
   const firm = form.firm.trim();
   const sent = { ...form, firm, domain: form.domain.trim().toLowerCase(), note: form.note.trim() };
   return act(async () => {
-    const id = await desk.saveLicence({ id: one?.id || null, ...sent });
+    const id = await ask(desk.saveLicence({ id: one?.id || null, ...sent }));
     if (isNew) Object.assign(state, { tab: 'licences', lic: id });
     return isNew ? `${firm} has a licence: ${licenceWords(sent)}, to ${dayWords(sent.runsTo)}.` : `${firm}’s licence is saved.`;
   });
@@ -202,7 +252,7 @@ function put(id, email, on) {
   if (on && one.people.includes(email)) return set({ said: { text: `${email} is on it already.`, oops: true } });
   if (on && one.kind !== 'firm' && one.people.length >= one.seats) return set({ said: { text: `${one.firm}’s licence allows ${one.seats} ${one.seats === 1 ? 'person' : 'people'} and is full. Allow more, or take someone off.`, oops: true } });
   return act(async () => {
-    await desk.putOnLicence({ id, email, on });
+    await ask(desk.putOnLicence({ id, email, on }));
     return on ? `${email} is on ${one.firm}’s licence.` : `${email} is off ${one.firm}’s licence.`;
   });
 }
@@ -218,7 +268,7 @@ function end(ended) {
   const one = licence(state.lic);
   if (!one) return;
   act(async () => {
-    await desk.endLicence({ id: one.id, ended, note: state.box?.note || '' });
+    await ask(desk.endLicence({ id: one.id, ended, note: state.box?.note || '' }));
     return ended ? `${one.firm}’s licence is ended.` : `${one.firm}’s licence runs again.`;
   });
 }
@@ -689,9 +739,10 @@ function render() {
   const place = key && 'selectionStart' in at && at.type !== 'date' ? [at.selectionStart, at.selectionEnd] : null;
 
   const drawn = state.gate === 'wait' ? [gate('Admin', 'Checking whether this page is for you.')]
+    : state.gate === 'out' ? [gate('You are signed out', 'Your sign-in has ended. Sign in again to open this page.', el('a', { href: signInAddress(), text: 'Sign in', 'data-key': 'sign-in' }))]
     : state.gate === 'no' ? [gate('This page is for SignalShopper’s owners', `You are signed in as ${state.me}, and that account is not an owner. If it should be, ask an owner to make it one.`, el('a', { href: '/account.html', text: 'Your account' }))]
       : state.gate === 'off' ? [gate('Roles are not turned on yet', 'The site or its database does not have roles yet, so there is nothing to manage here.')]
-        : state.gate === 'error' ? [gate('The page could not be loaded', state.said?.text || 'The database did not answer. Load the page again.', button('Try again', () => { asked = undefined; enter(account); }, { class: 'btn' }))]
+        : state.gate === 'error' ? [gate('The page could not be loaded', state.said?.text || 'The service did not answer.', button('Try again', () => enter(), { class: 'btn', 'data-key': 'again' }))]
           : drawIn();
   app.replaceChildren(...drawn);
 
@@ -706,28 +757,56 @@ function render() {
 
 // ---- Who is here ----
 
-async function enter(now) {
-  if (!now.known) return; // the header is still finding out
-  if (!now.email) return leave();
-  if (asked === now.email) return undefined;
-  asked = now.email;
-  Object.assign(state, { gate: 'wait', me: now.email.toLowerCase(), open: '', lic: '', licForm: null, box: null, said: null, people: [], history: [], licences: [], hasLicences: false });
+// Finds out whether the page is for the person, and draws it if it is. `email` is who the header says is
+// signed in. Without it the page asks the account's script itself, so it does not wait on the header's own
+// questions: first when the page opens, and again when "Try again" is pressed.
+// The whole of it has one time limit. With no answer in that time the page says it could not check.
+async function enter(email) {
+  turn += 1;
+  const mine = turn;
+  asked = email || undefined;
+  Object.assign(state, { gate: 'wait', me: (email || '').toLowerCase(), open: '', lic: '', licForm: null, box: null, said: null, busy: false, people: [], history: [], licences: [], hasLicences: false });
   render();
-  const email = now.email;
-  try {
+  let reading = false; // true once the database has said this person is an owner, and the lists are being read
+  const finding = async () => {
     desk = await theDesk();
-    if (!desk?.accessRole) return asked === email && set({ gate: 'off' });
+    const who = email ?? (await desk?.who().catch(() => null))?.email ?? '';
+    if (mine !== turn) return undefined; // somebody else signed in meanwhile, or the limit has passed
+    if (!who) return leave();
+    asked = who;
+    state.me = who.toLowerCase();
+    if (!desk?.accessRole) return set({ gate: 'off' });
     const role = await desk.accessRole();
-    if (asked !== email) return undefined; // somebody else signed in meanwhile
+    if (mine !== turn) return undefined;
     if (role !== 'owner') return set({ gate: 'no' });
-    await load();
-    if (asked !== email) return undefined;
+    reading = true;
+    const lists = await read();
+    if (mine !== turn) return undefined;
+    take(lists);
     return set({ gate: 'in' });
+  };
+  try {
+    await within(finding());
   } catch (error) {
-    if (error?.signedOut) return leave();
-    if (asked !== email) return undefined;
-    return set({ gate: error?.status === 404 ? 'off' : 'error', said: { text: error?.message || '', oops: true } });
+    if (mine !== turn) return;
+    if (noKind(error) === 'out') { signedOut(); return; }
+    turn += 1; // whatever was asked is given up, so an answer that comes later changes nothing
+    const next = gateFor(error, reading);
+    set({ gate: next.gate, said: next.words ? { text: next.words, oops: true } : null });
   }
+}
+
+// The header says who is signed in each time it finds out, and again when that changes.
+function heard({ email }) {
+  if (!email) {
+    if (state.gate === 'out') return undefined; // the page has said so
+    if (asked) return signedOut(); // somebody was signed in here, and is not now
+    if (state.gate === 'wait') return undefined; // the page is asking for itself, and will find the same
+    return leave();
+  }
+  if (email === asked) return undefined;
+  if (!asked && state.gate === 'wait') return undefined; // the page is asking for itself
+  return enter(email);
 }
 
 document.addEventListener('keydown', (event) => {
@@ -736,5 +815,5 @@ document.addEventListener('keydown', (event) => {
   else if (state.tab === 'licences' && state.lic) set({ lic: '', said: null });
   else if (state.tab === 'people' && state.open) set({ open: '', said: null });
 });
-document.addEventListener('signalshopper:account', (event) => enter(event.detail));
-enter(account);
+document.addEventListener('signalshopper:account', (event) => heard(event.detail));
+enter();

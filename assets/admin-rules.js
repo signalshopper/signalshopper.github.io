@@ -3,7 +3,8 @@
 //
 // The database is the one that decides (access/schema.sql in the workspace repository). These are the
 // same rules said in the page's words, so the page can say no before asking and can explain a row.
-// Nothing here touches the page or the network, so it is tested as it is (tests/admin-rules.test.mjs).
+// Nothing here touches the page or the network, so it is tested as it is (tests/admin-rules.test.mjs,
+// tests/admin-answers.test.mjs).
 
 export const ROLES = [
   { id: 'none', name: 'No role', short: 'What a licence gives. Everyone who signs up starts here.' },
@@ -286,4 +287,95 @@ export function licenceChanges(licence, form) {
   if (form.kind === 'single' && !same(form.signal, licence.signal)) return true;
   if (form.kind === 'firm' && !same(String(form.domain || '').trim().toLowerCase(), licence.domain)) return true;
   return form.kind !== 'firm' && !same(form.seats, licence.seats);
+}
+
+// ---- When the service says no, or says nothing ----
+
+/** How long the page waits for an answer before it says none came, in milliseconds. */
+export const LIMIT = 15000;
+
+/**
+ * What `asking` answers, or after `limit` a refusal marked `slow`. Nothing waits for ever.
+ * The question itself cannot be taken back, so an answer that comes late is dropped by whoever asked.
+ */
+export function within(asking, limit = LIMIT) {
+  let clock;
+  const late = new Promise((_, refuse) => {
+    clock = setTimeout(() => refuse(Object.assign(new Error('No answer in time.'), { slow: true })), limit);
+  });
+  return Promise.race([Promise.resolve(asking), late]).finally(() => clearTimeout(clock));
+}
+
+/**
+ * The kind of no an error is, read from what the account's script (signals/src/desk.js) marks on it:
+ *   'slow'       no answer within the limit
+ *   'out'        nobody is signed in, or the service no longer takes the sign-in (401)
+ *   'refused'    signed in, and not allowed (403)
+ *   'missing'    the database does not have what was asked for (404)
+ *   'busy'       too many requests (429)
+ *   'fault'      the service's own fault (500 and above)
+ *   'said'       any other answer that is a no, such as a rule of the database's (400)
+ *   'unreached'  no answer at all: desk.js marks nothing on a call that never reached the service
+ */
+export function noKind(error) {
+  if (error?.slow) return 'slow';
+  const status = error?.status;
+  if (error?.signedOut || status === 401) return 'out';
+  if (status === 403) return 'refused';
+  if (status === 404) return 'missing';
+  if (status === 429) return 'busy';
+  if (status >= 500) return 'fault';
+  return status ? 'said' : 'unreached';
+}
+
+// desk.js was written for a desk's notes. Where the service sends no words of its own, desk.js puts
+// these in their place. They are about notes and about signing in, so this page never shows them.
+const DESK_WORDS = [/^You are signed out\. Sign in again\.$/, /^The notes service answered \d+\.$/, /^Too many tries\. /, /^Could not reach the notes service\. /];
+
+/** The words the database itself sent with a no, or '' when it sent none. */
+export function databaseWords(error) {
+  if (!error?.status) return '';
+  const said = String(error.message || '').trim();
+  return DESK_WORDS.some((words) => words.test(said)) ? '' : said;
+}
+
+/** Why something was not done, in one sentence of the page's own, or in the database's words when it gave a rule. */
+export function why(error) {
+  const kind = noKind(error);
+  if (kind === 'slow') return `The service did not answer in ${Math.round(LIMIT / 1000)} seconds.`;
+  if (kind === 'unreached') return 'The page could not reach the service.';
+  if (kind === 'out') return 'You are signed out.';
+  if (kind === 'missing') return 'The database does not have that yet.';
+  if (kind === 'busy') return 'The service is taking too many requests.';
+  if (kind === 'fault') return `The service had a fault (${error.status}).`;
+  return databaseWords(error) || (kind === 'refused' ? 'The database refused that.' : `The service refused that (${error.status}).`);
+}
+
+/**
+ * What to say when a change was not made, or may not have been. `listRead` says the list was read again
+ * afterwards. Where it was not, the page says so itself, and how to see the list as it is.
+ */
+export function changeWords(error, listRead = true) {
+  const kind = noKind(error);
+  const then = kind === 'slow' || kind === 'fault' ? `The change may or may not have been made.${listRead ? ' Load the page again in a moment to see.' : ''}`
+    : kind === 'unreached' ? 'Check your connection and try again.'
+      : kind === 'busy' ? 'Wait a minute and try again.'
+        : kind === 'out' ? 'Sign in again.'
+          : (kind === 'refused' || kind === 'said') && databaseWords(error) ? '' : 'Nothing was changed.'; // the database's own rule says enough
+  return [why(error), then].filter(Boolean).join(' ');
+}
+
+/**
+ * What the page shows when its first questions got a no: { gate, words }.
+ *   gate   'out' (signed out), 'no' (signed in, and not an owner), 'off' (the database has no roles yet)
+ *          or 'error', which shows `words` and a way to ask again
+ * `reading` says the person was found to be an owner and it was the lists that could not be read.
+ */
+export function gateFor(error, reading = false) {
+  const kind = noKind(error);
+  if (kind === 'out' || kind === 'missing') return { gate: kind === 'out' ? 'out' : 'off', words: '' };
+  if (kind === 'refused') return { gate: 'no', words: '' };
+  const what = reading ? 'read its lists' : 'check whether it is for you';
+  if (kind === 'unreached') return { gate: 'error', words: `The page could not reach the service, so it could not ${what}. Check your connection.` };
+  return { gate: 'error', words: `${why(error)} The page could not ${what}.${kind === 'busy' ? ' Wait a minute.' : ''}` };
 }

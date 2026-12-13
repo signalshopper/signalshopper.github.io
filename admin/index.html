@@ -26,11 +26,19 @@
     <main id="app">
         <section class="card gate">
             <h1>Admin</h1>
-            <p class="lead" role="status">Checking whether this page is for you.</p>
+            <p class="lead" role="status" data-before>Checking whether this page is for you.</p>
             <noscript><p class="lead">This page needs JavaScript.</p></noscript>
         </section>
     </main>
 
+    <!-- The page's script draws over the line above as soon as it runs, and keeps its own time limits.
+         If it never runs, the line says so after the same 15 seconds, so nobody is left waiting. -->
+    <script>
+        setTimeout(function () {
+            var line = document.querySelector('[data-before]');
+            if (line) line.textContent = 'The page did not load. Check your connection, then load it again.';
+        }, 15000);
+    </script>
     <script type="module" src="/assets/site-header.js"></script>
     <script type="module" src="/assets/admin-page.js"></script>
 </body>
