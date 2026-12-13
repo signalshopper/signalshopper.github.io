@@ -4,6 +4,7 @@
 // it needs no account and does not follow them to another device. Runs in the browser and in Node.
 
 import { validateProvider } from './feed.js';
+import { KINDS } from './kinds.js';
 
 export const WATCH_KEY = 'signalshopper.watch';
 /** How many symbols the watch list holds. */
@@ -14,19 +15,19 @@ export const CUSTOM_KEY = 'signalshopper.customProviders';
 
 /**
  * The views drawn one symbol at a time, in the order the symbol page shows them. `key` is the feed's key in
- * a provider entry, `tag` the element that draws it, `name` the word on its Show chip, and a `wide` view takes
- * the whole width of the page where others sit two abreast.
+ * a provider entry, `tag` the element that draws it, `name` the kind's one name (src/kinds.js), which is on its
+ * Show chip and over its panel, and a `wide` view takes the whole width of the page where others sit two abreast.
  */
 export const SECTIONS = [
-  { key: 'notes', tag: 'signal-notes', name: 'Notes' },
-  { key: 'zones', tag: 'signal-zones', name: 'Zones' },
-  { key: 'grid', tag: 'signal-heatmap', name: 'Heat map', wide: true },
-  { key: 'contracts', tag: 'signal-contracts', name: 'History', wide: true },
-  { key: 'profile', tag: 'signal-profile', name: 'Profile' },
-  { key: 'moves', tag: 'signal-moves', name: 'Moves' },
-  { key: 'trades', tag: 'signal-trades', name: 'Trades' },
-  { key: 'health', tag: 'signal-health', name: 'Health' },
-];
+  { key: 'notes' },
+  { key: 'zones' },
+  { key: 'grid', wide: true },
+  { key: 'contracts', wide: true },
+  { key: 'profile' },
+  { key: 'moves' },
+  { key: 'trades' },
+  { key: 'health' },
+].map((section) => ({ ...section, ...KINDS[section.key] }));
 
 /** A watch list as it should be kept: text symbols, none twice, no more than the limit. Anything else is dropped. */
 export function cleanWatch(value) {

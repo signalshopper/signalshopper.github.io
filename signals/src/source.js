@@ -15,6 +15,8 @@
 // their names. A visitor who is not signed in is shown one line and a Sign in button in each of its views,
 // and no request is made for them. Its name and what it offers still come from the list. So do its symbols,
 // until someone is signed in: then they are those of the run the database shows (runSymbols).
+// The Providers and Symbols pages ask `lockedOut` first, and draw one panel for such a provider in place of
+// its views (src/page-states.js). A view embedded on another page still says its own line.
 
 import { loadProviders, FeedError, FEED_KEYS } from './feed.js';
 import { createDesk } from './desk.js';
@@ -75,10 +77,16 @@ export function listedProviders(url = DEFAULT_PROVIDERS_URL, link) {
 
 async function withRunSymbols(loading, to) {
   const listed = await loading;
-  return Promise.all(listed.map(async (provider) => {
-    const symbols = await runSymbols(provider, to);
-    return symbols === provider.symbols ? provider : { ...provider, symbols };
-  }));
+  return Promise.all(listed.map(async (provider) => withListed(provider, await runSymbols(provider, to))));
+}
+
+/**
+ * A provider offered with the run's symbols. The list's own are kept beside them as `listed`, so that a page
+ * can say which symbols the list names and the run does not hold, and which the run holds and the list
+ * does not name (src/page-states.js). A provider whose symbols are the list's is given back as it is.
+ */
+export function withListed(provider, symbols) {
+  return symbols === provider.symbols ? provider : { ...provider, symbols, listed: provider.symbols };
 }
 
 const providerList = (url) => listedProviders(url);
@@ -103,8 +111,35 @@ function shownRun(to, provider, { fresh = false, kept = shown, now = Date.now() 
   if (!fresh && had && now - had.at < SHOWN_FRESH_MS) return had.answer;
   const entry = { at: now, answer: Promise.resolve().then(() => to.feedRun(provider)) };
   kept.set(provider, entry);
-  entry.answer.catch(() => { if (kept.get(provider) === entry) kept.delete(provider); });
+  entry.answer.then((row) => {
+    for (const tell of told) { try { tell(provider, row ?? null); } catch { /* a page's own trouble is not the read's */ } }
+  }, () => { if (kept.get(provider) === entry) kept.delete(provider); });
   return entry.answer;
+}
+
+const told = new Set();
+
+/**
+ * Have a page told what the database says of a provider's run, each time it answers: tell(provider, row),
+ * where `row` is null when it gave none to this reader. A read that failed tells nothing. Nothing is asked
+ * for this: it hands on what the views, the run line and the listener for new runs asked anyway. A page uses
+ * it to say once, in its own words, why a provider's views are empty (src/page-states.js). Returns a way to stop.
+ */
+export function onShown(tell) {
+  told.add(tell);
+  return () => told.delete(tell);
+}
+
+/**
+ * Whether the signed-in reader may open the Engine page: the database's own answer, as the site's header
+ * asks it (panelRole in src/desk.js). False for a visitor, which asks nothing, and whenever the answer is
+ * no or does not come. Signed in is not let in. One small request, so a page asks only when it has a gap
+ * whose cause the engine alone knows.
+ */
+export function engineReader(link) {
+  const to = link || (desk ||= createDesk(DESK));
+  if (!to.configured || !to.signedIn()) return Promise.resolve(false);
+  return Promise.resolve().then(() => to.panelRole()).then(Boolean, () => false);
 }
 
 /**
@@ -144,6 +179,26 @@ export function liveFor(provider, link) {
     signedIn: () => to.signedIn(),
     signIn: () => signInAddress(),
   };
+}
+
+/**
+ * Whether a sign-in is kept in this browser, on a site with a database set up. It reads what is saved and
+ * asks nobody. `link` is a stand-in for the database, for tests.
+ */
+export function readerSignedIn(link) {
+  const to = link || (desk ||= createDesk(DESK));
+  return Boolean(to.configured && to.signedIn());
+}
+
+/**
+ * Whether a provider is locked to the one looking: it is held in the database alone, for people who are
+ * signed in, and nobody is signed in. It is the very case in which each of its views would say "These
+ * signals are for people who are signed in" (src/feed.js, loadChecked). A page asks this first, and then
+ * points no view at the provider (src/page-states.js). It asks nobody.
+ */
+export function lockedOut(provider, link) {
+  const live = liveFor(provider, link);
+  return Boolean(live && live.only && !live.signedIn());
 }
 
 /** How long a view waits to try again when the load a new run asked for failed. */

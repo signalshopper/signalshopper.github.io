@@ -118,7 +118,7 @@
 
 <main>
 <h1>Provider API</h1>
-<p class="lead">How a pricing engine, or any other signal source, feeds the top 10 lists, the heat map, the profile chart, the probability zones, the record of trades, the model health charts, the expected move and the notes on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
+<p class="lead">How a pricing engine, or any other signal source, feeds the top 10, the heat map, the profile, the probability zones, the historical normalized profit, the symbol health, the expected move, the symbol notes and the contract history on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
 
 <section id="how">
   <h2>How it works</h2>
@@ -129,20 +129,21 @@
     <div><b>3. Grid</b>One table of values for one symbol, such as strike by expiry. Fills the heat map.</div>
   </div>
   <div class="table"><table>
-    <thead><tr><th>Call</th><th>Recommended address</th><th>Needed</th><th>Fills</th></tr></thead>
+    <thead><tr><th>Call</th><th>Recommended address</th><th>Needed</th><th>Fills the view</th></tr></thead>
     <tbody>
       <tr><td><a href="#provider">Provider description</a></td><td><code>GET /provider</code></td><td>To plug in with one address</td><td>The provider picker</td></tr>
-      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these nine</td><td>Top 10 buys and sells</td></tr>
-      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these nine</td><td>Heat map</td></tr>
-      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these nine</td><td>Profile chart</td></tr>
-      <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these nine</td><td>Probability zones chart</td></tr>
-      <tr><td><a href="#trades">Trades</a></td><td><code>GET /trades?symbol={symbol}</code></td><td>At least one of these nine</td><td>Historical normalized profit chart</td></tr>
-      <tr><td><a href="#health">Health</a></td><td><code>GET /health?symbol={symbol}</code></td><td>At least one of these nine</td><td>Symbol health charts</td></tr>
-      <tr><td><a href="#moves">Moves</a></td><td><code>GET /moves?symbol={symbol}</code></td><td>At least one of these nine</td><td>Expected move chart</td></tr>
-      <tr><td><a href="#notes">Notes</a></td><td><code>GET /notes?symbol={symbol}</code></td><td>At least one of these nine</td><td>Symbol notes</td></tr>
-      <tr><td><a href="#contracts">Contracts</a></td><td><code>GET /contracts?symbol={symbol}</code></td><td>At least one of these nine</td><td>Contract history chart</td></tr>
+      <tr><td><a href="#ranked">Ranked list</a></td><td><code>GET /ranked?side={side}</code></td><td>At least one of these nine</td><td data-view="ranked">Top 10</td></tr>
+      <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="grid">Heat map</td></tr>
+      <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="profile">Profile</td></tr>
+      <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="zones">Probability zones</td></tr>
+      <tr><td><a href="#trades">Trades</a></td><td><code>GET /trades?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="trades">Historical normalized profit</td></tr>
+      <tr><td><a href="#health">Health</a></td><td><code>GET /health?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="health">Symbol health</td></tr>
+      <tr><td><a href="#moves">Moves</a></td><td><code>GET /moves?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="moves">Expected move</td></tr>
+      <tr><td><a href="#notes">Notes</a></td><td><code>GET /notes?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="notes">Symbol notes</td></tr>
+      <tr><td><a href="#contracts">Contracts</a></td><td><code>GET /contracts?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="contracts">Contract history</td></tr>
     </tbody>
   </table></div>
+  <p>A call is named as the format names its feed. The view it fills has one name of its own, the same on every page: on its card, on its chip on the Symbols page, and in the form that adds a feed. A profile's card also says which profile it is, from your <code>valueName</code>: "Dealer gamma profile".</p>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
   <div class="note"><p>There are no calls <em>to</em> SignalShopper, no keys, and no sign-up to try it. Open <a href="/quantitative-signals/live.html">Providers</a>, choose <b>Add your own feed</b> in the provider picker, and paste your provider address. It is saved in your browser only.</p></div>
 </section>
@@ -676,7 +677,8 @@ Access-Control-Allow-Origin: *
     <tbody>
       <tr><td><code>200</code> with a valid feed</td><td>The view.</td></tr>
       <tr><td><code>200</code> with a feed that breaks the format</td><td>"The feed doesn't match the format", with the first five problems listed by field.</td></tr>
-      <tr><td><code>4xx</code> or <code>5xx</code></td><td>"The feed answered with an error (404)", followed by your <code>error.message</code> if you sent one (first 200 characters).</td></tr>
+      <tr><td><code>404</code> or <code>410</code></td><td>"There is no feed at this address (404). Either the provider has not published it, or the address is wrong.", followed by your <code>error.message</code> if you sent one (first 200 characters).</td></tr>
+      <tr><td>Any other <code>4xx</code> or <code>5xx</code></td><td>"The feed answered with an error (500)", followed by your <code>error.message</code> if you sent one (first 200 characters).</td></tr>
       <tr><td>Nothing, or no CORS header</td><td>"Couldn't reach the feed", after one retry.</td></tr>
     </tbody>
   </table></div>
@@ -727,15 +729,15 @@ Access-Control-Allow-Origin: *
   <div class="table"><table>
     <thead><tr><th>Attribute</th><th>On</th><th>Meaning</th></tr></thead>
     <tbody>
-      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for the heat map, the profile, the zones, the trades, the health, the moves, the notes and the contract history.</td></tr>
+      <tr><td><code>src</code></td><td>all</td><td>Your feed address, with <code>{side}</code> for the top 10 and <code>{symbol}</code> for every other view.</td></tr>
       <tr><td><code>provider</code></td><td>both</td><td>In place of <code>src</code>: the id of a listed provider.</td></tr>
       <tr><td><code>provider-name</code></td><td>both</td><td>The name to show under a view that uses <code>src</code>.</td></tr>
       <tr><td><code>side</code></td><td>top 10</td><td><code>both</code> for buys beside sells, or <code>buy</code> / <code>sell</code> for one list with a switch.</td></tr>
       <tr><td><code>limit</code></td><td>top 10</td><td>How many entries to show. 10 unless set.</td></tr>
-      <tr><td><code>limit</code></td><td>notes</td><td>How many notes to show before the button that shows the rest. 6 unless set.</td></tr>
+      <tr><td><code>limit</code></td><td>symbol notes</td><td>How many notes to show before the button that shows the rest. 6 unless set.</td></tr>
       <tr><td><code>fixed</code></td><td>top 10</td><td>No switch: the list stays on the side given.</td></tr>
-      <tr><td><code>symbol</code></td><td>heat map, profile, zones, trades, health, moves, notes, contract history</td><td>Required.</td></tr>
-      <tr><td><code>by</code></td><td>trades</td><td><code>month</code> to open on the month-by-month bars. Without it, the running total trade by trade.</td></tr>
+      <tr><td><code>symbol</code></td><td>heat map, profile, probability zones, historical normalized profit, symbol health, expected move, symbol notes, contract history</td><td>Required.</td></tr>
+      <tr><td><code>by</code></td><td>historical normalized profit</td><td><code>month</code> to open on the month-by-month bars. Without it, the running total trade by trade.</td></tr>
       <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel together (calls and puts become one map on one strike axis), or a panel's <code>key</code> for one panel with a switch.</td></tr>
       <tr><td><code>top</code></td><td>heat map</td><td><code>top="5"</code> numbers the five largest gaps of each panel on the map and lists them under it. Needs <code>market</code> and <code>model</code> in the feed.</td></tr>
       <tr><td><code>measure</code></td><td>heat map</td><td><code>measure="money"</code> colours and ranks by the gap in money, not by the feed's own value. The visitor can switch. Needs <code>market</code> and <code>model</code> too.</td></tr>

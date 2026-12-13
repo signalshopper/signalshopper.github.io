@@ -10,9 +10,15 @@
 // providers are left out (`providersFor` in watch.js). Where samples are shown, each of their panels carries
 // a "Sample data" mark in its head. A host page's own #sample mark is kept hidden.
 //
+// A provider whose signals are for signed-in people is not drawn for a visitor one locked panel a view. It
+// has one small card that says which views it has of the symbol, with one Sign in button, and no view is
+// pointed at it. The views the visitor can read are drawn as they are for a symbol only samples serve
+// (src/page-states.js). Signed in, nothing of this applies.
+//
 // The host page gives: #symbol (a select), #watch (a button), #move, #show, #panels, #empty, #page-error,
-// and may give #sample, a <signal-watchlist id="watching">, a <signal-desk-notes id="desk">, and #runs:
-// a place for the run line of each provider whose feeds are held in the database (signal-run-line.js).
+// and may give #sample, a <signal-watchlist id="watching">, a <signal-desk-notes id="desk">, #runs:
+// a place for the run line of each provider whose feeds are held in the database (signal-run-line.js),
+// and #locked, a place for the cards of providers a visitor cannot read. Without one they sit over the panels.
 // On <body>: data-theme ("light" or "dark", for a page with one fixed look) and data-live (the Live Signals
 // page's address, to link each panel to its provider there).
 
@@ -20,26 +26,44 @@ import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
 import { loadMoves, movesNext } from './feed.js';
-import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders } from './source.js';
+import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, onShown } from './source.js';
 import {
   SECTIONS, symbolList, symbolSections, movesProvider, formatMove,
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
 } from './watch.js';
+import { SIGN_IN_EVENT } from './desk.js';
+import { openTo, lockedWords, lockedPanel, symbolGaps, gapDrawer } from './page-states.js';
 
 const PREFS_KEY = 'signalshopper.symbolPage';
 const $ = (id) => document.getElementById(id);
 const ui = {
   symbol: $('symbol'), watch: $('watch'), move: $('move'), show: $('show'), panels: $('panels'), empty: $('empty'),
-  pageError: $('page-error'), sample: $('sample'), watching: $('watching'), desk: $('desk'), runs: $('runs'),
+  pageError: $('page-error'), sample: $('sample'), watching: $('watching'), desk: $('desk'), runs: $('runs'), locked: $('locked'),
 };
+// The cards of providers a visitor cannot read. A host page written before they were added has no place for them.
+if (!ui.locked) {
+  ui.locked = Object.assign(document.createElement('div'), { id: 'locked' });
+  ui.panels.before(ui.locked);
+}
+ui.locked.classList.add('locked-list');
+// What is missing and why, one line a gap: over the panels, and under them for the views nobody has of the symbol.
+ui.why = $('why') || Object.assign(document.createElement('div'), { id: 'why', hidden: true });
+if (!ui.why.isConnected) ui.locked.before(ui.why);
+ui.whyFoot = $('why-foot') || Object.assign(document.createElement('div'), { id: 'why-foot', hidden: true });
+if (!ui.whyFoot.isConnected) ui.panels.after(ui.whyFoot);
+for (const box of [ui.why, ui.whyFoot]) box.classList.add('why-list');
+const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body.dataset.engine || 'panel.html' });
 const theme = document.body.dataset.theme || '';
 const live = document.body.dataset.live || '';
 
 let providers = [];
+let reader = openTo([]); // which providers the one looking can read: all of them once signed in
 let symbols = [];
 let current = '';
 let sections = [];
 let moveRequest = 0;
+let missed = ''; // the symbol the address named, when no provider has a view of it
+const runs = new Map(); // what the database last said of each provider's run, by id: 'shown' or 'none'
 
 // ---------- what the reader has hidden (this browser only) ----------
 
@@ -140,7 +164,13 @@ function drawPanels() {
   }
   if (!sections.length) ui.empty.textContent = `No listed provider has a view of ${current}.`;
   else if (!wanted.length) ui.empty.textContent = `Every view of ${current} is hidden. Press a chip under "Show" to bring one back.`;
-  ui.empty.hidden = wanted.length > 0;
+  // A locked provider's card already says what there is of the symbol, so "no view" is not said beside it.
+  ui.empty.hidden = wanted.length > 0 || (!sections.length && ui.locked.childElementCount > 0);
+}
+
+// One small card for each provider that has views of the symbol and is for signed-in people, when nobody is.
+function drawLocked() {
+  ui.locked.replaceChildren(...reader.shutFor(current).map((provider) => lockedPanel(lockedWords(provider, { symbol: current }), { small: true })));
 }
 
 // One chip for each kind of view some provider has of this symbol. Pressed means shown.
@@ -183,7 +213,7 @@ async function drawMove() {
   const request = ++moveRequest;
   ui.move.replaceChildren();
   ui.move.hidden = true;
-  const provider = movesProvider(providers, current);
+  const provider = movesProvider(reader.open, current);
   if (!provider) return;
   let next = null;
   try {
@@ -206,13 +236,29 @@ function fillPicker() {
   ui.symbol.value = current;
 }
 
-function choose(symbol) {
+// What is missing for the symbol on show, and why (src/page-states.js).
+const why = () => drawWhy(symbolGaps(providers, current, { asked: missed, reader, runs }));
+
+// The database's own word on a provider's run, as the views and the run lines are told it. It costs no
+// request. No run for the one signed in is then said once on the page, and taken back when a run is shown.
+onShown((id, row) => {
+  const state = row && typeof row.run === 'string' ? 'shown' : 'none';
+  if (runs.get(id) === state) return;
+  runs.set(id, state);
+  if (current) why();
+});
+
+function choose(symbol, asked = '') {
   current = symbol;
-  sections = symbolSections(providers, symbol);
+  missed = asked;
+  reader = openTo(providers);
+  sections = symbolSections(reader.open, symbol);
   fillPicker();
   ui.panels.replaceChildren();
+  drawLocked();
   drawShow();
   drawPanels();
+  why();
   drawWatch();
   drawMove();
   // The page has no "Sample data" mark of its own: one over the whole page would sit over real panels too.
@@ -290,6 +336,13 @@ ui.panels.addEventListener('ss-pick', (event) => {
   }
 });
 
+// Someone signed in or out on this page: what they can read has changed, so the symbol is drawn again.
+globalThis.addEventListener(SIGN_IN_EVENT, () => {
+  runs.clear(); // what another reader was told is not this one's
+  drawWhy.forget();
+  if (current) choose(current);
+});
+
 async function start() {
   try {
     providers = await listedProviders(DEFAULT_PROVIDERS_URL);
@@ -312,7 +365,7 @@ async function start() {
     ui.watch.disabled = true;
     return;
   }
-  choose(first);
+  choose(first, asked && !known ? asked : '');
 }
 
 start();

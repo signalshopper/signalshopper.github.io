@@ -10,6 +10,7 @@
 import { loadHealth, measureHealthy, measureLatest, healthNow, formatMeasure, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName } from './kinds.js';
 import { svg, px, day, ticks, monthsBetween, monthText, stamper } from './chart.js';
 
 const CSS = `
@@ -94,7 +95,7 @@ export class SignalHealth extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact'];
 
   #root = this.attachShadow({ mode: 'open' });
-  #title = el('h2', { class: 'title', text: 'Symbol health' });
+  #title = el('h2', { class: 'title', text: kindName('health') });
   #note = el('span', { class: 'sub' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the charts
@@ -317,7 +318,7 @@ export class SignalHealth extends HTMLElement {
     });
     this.#scale = { width, left, right, x, scales };
     this.#charts.replaceChildren(...blocks);
-    this.#charts.setAttribute('aria-label', `Health of the model on ${feed.symbol}. Use the left and right arrow keys to move between days.`);
+    this.#charts.setAttribute('aria-label', `${kindName('health')} for ${feed.symbol}: how the model is holding up. Use the left and right arrow keys to move between days.`);
     this.#picked = null;
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
