@@ -88,25 +88,31 @@ export function tags(person, me) {
   return said;
 }
 
+// A person on a licence in force of one of these kinds, whether or not their account counts yet.
+const onLive = (person, day, licences, kinds) => licences.some((licence) => kinds.includes(licence.kind) && licenceState(licence, day).state === 'live' && covers(licence, person));
+const PAID = ['single', 'full', 'firm'];
+
 export const FILTERS = [
   { id: 'all', text: 'All', shows: () => true },
   { id: 'team', text: 'Team', shows: (person, day) => ['team', 'owner'].includes(holds(person, day).kept) },
   { id: 'guests', text: 'Guests', shows: (person, day) => holds(person, day).kept === 'guest' },
-  { id: 'none', text: 'No role', shows: (person, day) => holds(person, day).kept === 'none' && Boolean(person.joined) && !person.blocked },
+  { id: 'customers', text: 'Customers', licences: true, shows: (person, day, licences) => onLive(person, day, licences, PAID) },
+  { id: 'evaluating', text: 'Evaluating', licences: true, shows: (person, day, licences) => onLive(person, day, licences, ['evaluation']) && !onLive(person, day, licences, PAID) },
+  { id: 'none', text: 'No role', shows: (person, day, licences) => holds(person, day).kept === 'none' && Boolean(person.joined) && !person.blocked && !onLive(person, day, licences, [...PAID, 'evaluation']) },
   { id: 'waiting', text: 'Not signed up', shows: (person) => !person.joined },
   { id: 'blocked', text: 'Blocked', shows: (person) => Boolean(person.blocked) },
 ];
 
 /** How many people each filter shows: { all: 20, team: 6, ... }. */
-export function counts(people, day = today()) {
-  return Object.fromEntries(FILTERS.map((filter) => [filter.id, people.filter((person) => filter.shows(person, day)).length]));
+export function counts(people, day = today(), licences = []) {
+  return Object.fromEntries(FILTERS.map((filter) => [filter.id, people.filter((person) => filter.shows(person, day, licences)).length]));
 }
 
 /** The people a filter and a search show, in the order they came. */
-export function shown(people, { filter = 'all', search = '' } = {}, day = today()) {
+export function shown(people, { filter = 'all', search = '' } = {}, day = today(), licences = []) {
   const rule = FILTERS.find((one) => one.id === filter) || FILTERS[0];
   const words = search.trim().toLowerCase();
-  return people.filter((person) => rule.shows(person, day) && (!words || person.email.includes(words)));
+  return people.filter((person) => rule.shows(person, day, licences) && (!words || person.email.includes(words)));
 }
 
 /**
@@ -144,4 +150,140 @@ export function changes(person, { role, lastDay }) {
   const kept = person.role || 'none';
   if (role !== kept) return true;
   return role === 'guest' && (lastDay || null) !== (person.lastDay || null);
+}
+
+// ---- Licences: what a firm bought, the people on it, and the day it runs to ----
+
+export const KINDS = [
+  { id: 'evaluation', name: 'Evaluation', short: 'Every signal, until a day. Free. For a firm that may buy.' },
+  { id: 'single', name: 'Single signal', short: 'One signal, for the people named.' },
+  { id: 'full', name: 'Full suite', short: 'Every signal, for the people named.' },
+  { id: 'firm', name: 'Firm-wide', short: 'Every signal, for everyone with an email at the firm’s own domain.' },
+];
+export const SIGNALS = [
+  { id: 'pricing-engine', name: 'Pricing Engine' },
+  { id: 'dealer-gamma', name: 'Dealer Gamma' },
+  { id: 'probability-zones', name: 'Probability Zones' },
+  { id: 'volatility-pack', name: 'Volatility Pack' },
+];
+export const kindName = (id) => KINDS.find((one) => one.id === id)?.name || 'No licence';
+export const signalName = (id) => SIGNALS.find((one) => one.id === id)?.name || '';
+
+// Mail services anyone can join. A firm-wide licence for one would cover everyone who uses it.
+export const PUBLIC_MAIL = ['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'yahoo.com', 'ymail.com',
+  'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'pm.me', 'gmx.com', 'gmx.net',
+  'mail.com', 'zoho.com', 'yandex.com', 'qq.com', '163.com', 'fastmail.com', 'hey.com'];
+
+/** Whether the words are an email domain, such as firm.example. */
+export function isDomain(words) {
+  const domain = String(words || '').trim().toLowerCase();
+  return domain.length <= 253 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain);
+}
+
+const daysBetween = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+
+/**
+ * Where a licence stands today.
+ *   state   'live', 'early' (an owner ended it before its day) or 'ended' (its day has passed)
+ *   left    days left, counting today, when it is live
+ *   soon    true when it is live and ends within 30 days
+ */
+export function licenceState(licence, day = today()) {
+  if (licence.endedAt) return { state: 'early', left: 0, soon: false };
+  if (!licence.runsTo || licence.runsTo < day) return { state: 'ended', left: 0, soon: false };
+  const left = daysBetween(day, licence.runsTo);
+  return { state: 'live', left, soon: left <= 30 };
+}
+
+/** A licence in a few words: 'Full suite', 'Single signal, Dealer Gamma', 'Firm-wide, everyone at firm.example'. */
+export function licenceWords(licence) {
+  if (licence.kind === 'single') return `Single signal, ${signalName(licence.signal) || 'no signal'}`;
+  if (licence.kind === 'firm') return `Firm-wide, everyone at ${licence.domain || 'no domain'}`;
+  return kindName(licence.kind);
+}
+
+/** The day a licence runs to, and what there is to say about it: { words, more, tone }. */
+export function runsWords(licence, day = today()) {
+  const now = licenceState(licence, day);
+  const words = dayWords(licence.runsTo);
+  if (now.state === 'early') return { words, more: `Ended early, ${dayWords(licence.endedAt)}`, tone: 'ended' };
+  if (now.state === 'ended') return { words, more: 'Ended', tone: 'ended' };
+  if (!now.soon) return { words, more: '', tone: '' };
+  return { words, more: now.left === 0 ? 'Last day' : now.left === 1 ? '1 day left' : `${now.left} days left`, tone: 'soon' };
+}
+
+/** Whether a licence covers a person: they are named on it, or it is firm-wide and their address is at its domain. */
+export function covers(licence, person) {
+  if ((licence.people || []).includes(person.email)) return true;
+  return licence.kind === 'firm' && Boolean(licence.domain) && person.email.endsWith(`@${licence.domain}`);
+}
+
+/** Everyone a licence covers: [{ email, named }], the named first. An address at the domain counts once confirmed. */
+export function onLicence(licence) {
+  const named = [...(licence.people || [])].sort();
+  const others = (licence.atDomain || []).filter((email) => !named.includes(email)).sort();
+  return [...named.map((email) => ({ email, named: true })), ...others.map((email) => ({ email, named: false }))];
+}
+
+/** How many people a licence holds, in words: '2 of 5' or '3'. */
+export function seatWords(licence) {
+  const held = onLicence(licence).length;
+  return licence.kind === 'firm' ? String(held) : `${(licence.people || []).length} of ${licence.seats ?? 0}`;
+}
+
+/** The licences that cover a person, the ones in force first. */
+export function licencesOf(person, licences, day = today()) {
+  const live = (licence) => (licenceState(licence, day).state === 'live' ? 0 : 1);
+  return licences.filter((licence) => covers(licence, person)).sort((a, b) => live(a) - live(b));
+}
+
+/**
+ * What a person's role and licences open today, as the database counts it:
+ *   { all, signals, by, words }   by is 'role', 'licence' or 'nothing'
+ * An account that is blocked, has not signed up or has not confirmed its email opens nothing.
+ */
+export function opens(person, licences = [], day = today()) {
+  const nothing = (words) => ({ all: false, signals: [], by: 'nothing', words });
+  if (person.blocked) return nothing('Opens nothing while blocked');
+  if (!person.joined) return nothing('Opens nothing until they sign up');
+  if (!person.confirmed) return nothing('Opens nothing until the email is confirmed');
+  if (holds(person, day).role !== 'none') return { all: true, signals: [], by: 'role', words: 'Opens everything, by role' };
+  const live = licences.filter((licence) => licenceState(licence, day).state === 'live' && covers(licence, person));
+  if (live.some((licence) => licence.kind !== 'single')) return { all: true, signals: [], by: 'licence', words: 'Opens everything, by licence' };
+  const signals = [...new Set(live.map((licence) => licence.signal))].filter(Boolean).sort();
+  if (!signals.length) return nothing('Opens nothing by role or licence');
+  return { all: false, signals, by: 'licence', words: `Opens ${signals.map(signalName).join(' and ')} only, by licence` };
+}
+
+/**
+ * What is wrong with a licence before it is asked for, in words for the page. '' when nothing is.
+ * `named` is how many people are on it now, and `isNew` says it is being added.
+ */
+export function licenceProblem({ firm, kind, signal, domain, seats, runsTo }, { named = 0, isNew = true, started = '' } = {}, day = today()) {
+  const name = String(firm || '').trim();
+  if (!name) return 'A licence needs the firm’s name.';
+  if (name.length > 120) return 'The firm’s name is 120 letters at most.';
+  if (!KINDS.some((one) => one.id === kind)) return 'Choose a kind of licence.';
+  if (kind === 'single' && !SIGNALS.some((one) => one.id === signal)) return 'Choose the signal.';
+  if (kind === 'firm') {
+    if (!isDomain(domain)) return 'A firm-wide licence needs the firm’s own email domain, such as firm.example.';
+    if (PUBLIC_MAIL.includes(String(domain).trim().toLowerCase())) return 'That is a public mail service. A firm-wide licence would cover everyone who uses it.';
+  } else {
+    if (!Number.isInteger(seats) || seats < 1 || seats > 500) return 'Say how many people the licence allows, from 1 to 500.';
+    if (seats < named) return `${named} people are on it. Take some off first, or allow more.`;
+  }
+  if (!isDay(runsTo)) return 'A licence needs the day it runs to.';
+  if (isNew && runsTo < day) return 'A new licence runs to today or later.';
+  if (!isNew && started && runsTo < started) return 'A licence cannot run to a day before it started.';
+  return '';
+}
+
+/** Whether a licence's form differs from what is kept. */
+export function licenceChanges(licence, form) {
+  const same = (a, b) => (a ?? null) === (b ?? null);
+  if (String(form.firm || '').trim() !== licence.firm || form.kind !== licence.kind || form.runsTo !== licence.runsTo) return true;
+  if (String(form.note || '').trim() !== (licence.note || '')) return true;
+  if (form.kind === 'single' && !same(form.signal, licence.signal)) return true;
+  if (form.kind === 'firm' && !same(String(form.domain || '').trim().toLowerCase(), licence.domain)) return true;
+  return form.kind !== 'firm' && !same(form.seats, licence.seats);
 }
