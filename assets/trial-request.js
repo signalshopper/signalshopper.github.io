@@ -80,7 +80,8 @@
   ];
 
   // Where the person first arrived in this tab, kept so the request can say what brought them. Only the
-  // page they came from, if it was another site, and the first page of ours they opened.
+  // page they came from, if it was another site, and the first page of ours they opened. Each is a path
+  // alone: what follows a "?" or a "#" is never kept or sent, since it can hold what was meant for one page.
   var ARRIVED = (function () {
     var KEY = 'signalshopper.arrived';
     try {
@@ -92,7 +93,7 @@
       var came = new URL(document.referrer);
       if (came.host !== location.host) from = (came.host + came.pathname).slice(0, 200);
     } catch (e) { /* no page before this one */ }
-    var now = { from: from, landed: (location.pathname + location.search).slice(0, 200) };
+    var now = { from: from, landed: location.pathname.slice(0, 200) };
     try { sessionStorage.setItem(KEY, JSON.stringify(now)); } catch (e) { /* as above */ }
     return now;
   })();

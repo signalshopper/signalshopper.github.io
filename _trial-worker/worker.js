@@ -110,6 +110,11 @@ function lines(value, max) {
     .replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 }
 
+/** A page's address without what follows a "?" or a "#": that part can hold what was meant for one page alone. */
+function path(value, max) {
+  return line(value, 2000).split(/[?#]/)[0].slice(0, max);
+}
+
 /** What was posted, cleaned and checked: { request }, or { error, field } in the form's own words. */
 function reading(p) {
   const plan = PLANS[p.plan] ? p.plan : '';
@@ -136,8 +141,8 @@ function reading(p) {
   if (desks && !/^\d{1,4}$/.test(desks)) return { error: 'A number of desks, such as 3.', field: 'desks' };
 
   const role = line(p.role, 100);
-  const request = { plan, name, email, firm, signals, desks, role, message: lines(p.message, 1000), page: line(p.page, 200),
-    from: line(p.from, 200), landed: line(p.landed, 200), zone: line(p.zone, 60), lang: line(p.lang, 20), screen: line(p.screen, 30) };
+  const request = { plan, name, email, firm, signals, desks, role, message: lines(p.message, 1000), page: path(p.page, 200),
+    from: path(p.from, 200), landed: path(p.landed, 200), zone: line(p.zone, 60), lang: line(p.lang, 20), screen: line(p.screen, 30) };
   if (plan !== 'evaluation') return { request };
 
   // The free plan. One of a list, or '' for anything else. Several of a list, each once, in our order.

@@ -55,7 +55,7 @@ test('a free plan request gives every answer in the mail', async () => {
     'HOW THEY WOULD USE THE SIGNALS', 'For:          Find trades, Manage risk and hedges', 'Wants them:   By API', 'Uses today:   Our own models',
     'Would start:  Within a month', 'Heard of us:  A colleague',
     'WHAT THE REQUEST SHOWS', 'Address at:   firm.example, which matches the firm’s site', 'Sent from:    Chicago, Illinois, US',
-    'Network:      Example Capital LLC', 'Their clock:  America/Chicago', 'Came from:    search.example/results', 'First page:   /?utm_source=test',
+    'Network:      Example Capital LLC', 'Their clock:  America/Chicago', 'Came from:    search.example/results', 'First page:   /',
     'Their note:\nHello.',
   ]) assert.ok(got.mail.includes(words), `the mail lacks: ${words}`);
 });
@@ -130,4 +130,13 @@ test('another site, another address, too much, and what is not JSON are each ref
   assert.equal((await post(free, { path: '/other' })).status, 404);
   assert.equal((await post(free, { raw: 'x'.repeat(16001) })).status, 413);
   assert.equal((await post(free, { raw: 'not json' })).status, 400);
+});
+
+test('what follows a ? or a # in a page is not put in the mail', async () => {
+  const { mail } = await post({ ...free, page: '/sign-in.html?next=%2Faccount.html#access_token=SPENT',
+    landed: '/sign-in.html?code=SPENT-CODE&next=%2Fquantitative-signals%2F', from: 'search.example/results?q=private+words#top' });
+  assert.match(mail, /First page:\s+\/sign-in\.html\n/);
+  assert.match(mail, /Form on:\s+\/sign-in\.html\n/);
+  assert.match(mail, /Came from:\s+search\.example\/results\n/);
+  for (const gone of ['SPENT', 'next=', 'code=', 'private', 'access_token']) assert.ok(!mail.includes(gone), gone);
 });
