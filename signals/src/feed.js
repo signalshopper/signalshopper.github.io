@@ -1161,6 +1161,9 @@ export function validateContracts(feed) {
   if (feed.contractSize !== undefined && !(isNum(feed.contractSize) && feed.contractSize > 0)) errors.push('"contractSize" must be a number above zero, such as 100.');
   if (feed.modelName !== undefined && !isStr(feed.modelName)) errors.push('"modelName" must be text.');
   if (feed.method !== undefined && !isStr(feed.method)) errors.push('"method" must be text.');
+  if (feed.newest !== undefined && feed.newest !== CONTRACTS_NEWEST_ON_GRID) {
+    errors.push(`"newest" must be "${CONTRACTS_NEWEST_ON_GRID}" when it is given: each contract's newest point is then its cell on the grid feed. Leave it out when the newest point is in this feed.`);
+  }
   const contracts = feed.contracts;
   if (!Array.isArray(contracts) || contracts.length === 0) return [...errors, '"contracts" must be a non-empty list.'];
   if (contracts.length > LIMITS.contracts) errors.push(`"contracts" has more than ${LIMITS.contracts} entries.`);
@@ -1191,6 +1194,67 @@ export function validateContracts(feed) {
     });
   });
   return errors;
+}
+
+/** What a contracts feed says in "newest" when each contract's newest point is its cell on the grid feed. */
+export const CONTRACTS_NEWEST_ON_GRID = 'grid';
+
+/** Whether a contracts feed leaves each contract's newest point to the grid feed: it says `"newest": "grid"`. */
+export function contractsNewestOnGrid(feed) {
+  return feed?.newest === CONTRACTS_NEWEST_ON_GRID;
+}
+
+/**
+ * A contracts feed of past days and the same symbol's grid feed, as one contracts feed with the newest
+ * point in it: what the provider would have sent had it written the newest point itself.
+ *
+ * A provider that publishes many times a day can leave each contract's newest point out of its contracts
+ * feed and say `"newest": "grid"`. The file is then the same all day, and a page that holds it does not
+ * fetch it again at every run. The newest point is on the grid, which changes at every run anyway: the
+ * cell of the panel whose key is the contract's type ("call" or "put"), in the row of its strike and the
+ * column of its expiry, with the panel's "market" and "model" prices. Its time is the cell's own (the
+ * panel's "asOf" table) or else the grid's "asOf".
+ *
+ * The contracts given back are the grid's cells that have a price, in the order of expiry, strike and type,
+ * each with its past points from the feed and the cell's point last. A cell the feed has no history for has
+ * its own point alone. A contract of the feed with no cell on the grid is left out: it is not priced now,
+ * and the view opens on the contract whose newest gap is the largest. A cell whose time is not later than
+ * the contract's last point adds nothing to it. The feed given back carries the grid's "asOf" and no "newest".
+ *
+ * The feed is given back as it came when it does not say `"newest": "grid"`, and when the grid cannot serve:
+ * none given, no prices on it, no time to give a point, or no cell that is a call or a put with a strike
+ * and an expiry. A view then shows the history to its last day, and can say so (contractsNewestOnGrid).
+ */
+export function contractsWithGrid(feed, grid) {
+  if (!contractsNewestOnGrid(feed) || !isObj(grid) || !Array.isArray(grid.panels) || !Array.isArray(grid.columns)) return feed;
+  const cells = [];
+  for (const panel of grid.panels) {
+    if (!isObj(panel) || !CONTRACT_TYPES.includes(panel.key) || !Array.isArray(panel.rows)) continue;
+    if (!Array.isArray(panel.market) || !Array.isArray(panel.model)) continue;
+    panel.rows.forEach((strike, r) => {
+      if (!(isNum(strike) && strike > 0)) return;
+      grid.columns.forEach((expiry, c) => {
+        if (!(isStr(expiry) && ISO_DATE.test(expiry))) return;
+        const market = panel.market[r]?.[c];
+        const model = panel.model[r]?.[c];
+        if (!isNum(market) && !isNum(model)) return;
+        const time = isTime(panel.asOf?.[r]?.[c]) ? panel.asOf[r][c] : grid.asOf;
+        if (!isTime(time)) return;
+        cells.push({ type: panel.key, strike, expiry, point: { time, market: isNum(market) ? market : null, model: isNum(model) ? model : null } });
+      });
+    });
+  }
+  if (!cells.length) return feed;
+  const past = new Map(feed.contracts.map((contract) => [contractKey(contract), contract.points]));
+  cells.sort((a, b) => (a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : a.strike - b.strike || (a.type < b.type ? -1 : a.type > b.type ? 1 : 0)));
+  const contracts = cells.slice(0, LIMITS.contracts).map(({ point, ...contract }) => {
+    const before = past.get(contractKey(contract)) || [];
+    const last = before.length ? Date.parse(before[before.length - 1].time) : -Infinity;
+    const points = Date.parse(point.time) > last ? [...before, point] : before;
+    return { ...contract, points: points.slice(-LIMITS.points) };
+  });
+  const { newest, asOf, ...rest } = feed;
+  return { ...rest, ...(isTime(grid.asOf) ? { asOf: grid.asOf } : {}), contracts };
 }
 
 /** The name a contracts feed gives its model's line, or "Model" when it gives none. */
@@ -1446,6 +1510,21 @@ async function liveFeed(url, validate, live) {
 // view on the page. The same run as the file was read under: the file is as it was, and nothing more is
 // asked. Another run: the file's hash alone is asked for (`live.mark`), and its text only when the hash is
 // another. A file is never changed once sent, so the same run is the same bytes (feeds/README.md).
+// Two views that want one file at the same moment share one request for its text: the heat map and the
+// contracts view both read the grid when a run is shown (contractsWithGrid). By the map the page holds its
+// files in, then by "provider/name".
+const reading = new WeakMap();
+
+function readOnce(live, name, key) {
+  if (!live.held) return live.read(live.provider, name);
+  let flights = reading.get(live.held);
+  if (!flights) reading.set(live.held, flights = new Map());
+  if (!flights.has(key)) {
+    flights.set(key, Promise.resolve().then(() => live.read(live.provider, name)).finally(() => flights.delete(key)));
+  }
+  return flights.get(key);
+}
+
 async function liveRead(url, validate, live) {
   const name = feedFileName(url);
   if (!name) return {};
@@ -1475,15 +1554,18 @@ async function liveRead(url, validate, live) {
             live.held.delete(key);
             return { gone: true };
           }
-          if (mark !== had.sha256) had = undefined;
-          else if (run) had.run = run; // another run wrote the same bytes
+          if (mark !== had.sha256) {
+            // Another view may have fetched these very bytes while this one asked for the hash.
+            const now = live.held.get(key);
+            had = now && now.sha256 === mark ? now : undefined;
+          } else if (run) had.run = run; // another run wrote the same bytes
         }
       }
     }
     let text = had?.body;
     let fresh = null;
     if (!had) {
-      const row = await Promise.race([live.read(live.provider, name), late]);
+      const row = await Promise.race([readOnce(live, name, key), late]);
       if (row === LATE) return {};
       if (row === null || row === undefined) return { gone: true };
       if (typeof row.body !== 'string') return {};
