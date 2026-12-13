@@ -138,7 +138,7 @@
 
         <div class="api-section">
             <h2>Getting Started</h2>
-            <p>The SignalShopper API allows you to programmatically access all quantitative signals available in your dashboard. Each signal has its own unique API key that you'll use for authentication.</p>
+            <p>When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. You will be given an API key to use for authentication. No key is issued today.</p>
             
             <h3>Base URL</h3>
             <p>All API requests should be made to:</p>
@@ -158,7 +158,7 @@
             
             <h4>Example Request:</h4>
             <pre>curl -X GET "https://api.signalshopper.com/v1/signals/latest" \
--H "Authorization: Bearer sk_gamma_8f72hd92jd82h"</pre>
+-H "Authorization: Bearer YOUR_API_KEY"</pre>
             
             <h4>Example Response:</h4>
             <pre>{
