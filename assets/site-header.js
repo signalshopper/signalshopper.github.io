@@ -60,8 +60,9 @@ const ACCOUNT = '/account.html';
 const TRIAL = '/#pricing';
 const LOGO = '/assets/logo-mark.svg';
 const ADMIN = { id: 'admin', text: 'Admin', href: '/admin/' };
-// Where a person lands who signs in from the front page. My Signals, once that page shows an account's own signals.
-const AFTER_HOME = '/quantitative-signals/live.html';
+// Where a person lands who signs in from the front page: My Signals, which shows a signed-in person
+// SignalShopper's own signals. From any other page, signing in comes back to that page.
+const AFTER_HOME = '/quantitative-signals/index.html';
 const SLOW = 300; // milliseconds to wait for the session before drawing the header as a visitor's
 
 const header = document.querySelector('[data-site-header]');
