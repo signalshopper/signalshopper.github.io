@@ -15,26 +15,6 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <!-- The site's header -->
     <link rel="stylesheet" href="/assets/site-header.css">
-    <!-- Import Tailwind CSS via CDN -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        'inter': ['Inter', 'sans-serif'],
-                        'ibm-plex': ['"IBM Plex Sans"', 'sans-serif'],
-                    },
-                    colors: {
-                        'primary': '#3B82F6', // Blue accent color
-                        'dark': '#111827',
-                        'dark-lighter': '#1F2937',
-                        'light-gray': '#F3F4F6',
-                    }
-                },
-            }
-        }
-    </script>
     <style>
         body {
             font-family: 'Inter', sans-serif;
@@ -115,6 +95,10 @@
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
         html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
     </style>
+    <!-- The Tailwind classes this page uses, built into one file by "npm run build:css" (tailwind.front-page.config.js).
+         It is linked last, after the styles above, which is where the old Tailwind script put its rules.
+         Build it again after any change to the classes on this page. -->
+    <link rel="stylesheet" href="/assets/front-page.css">
 </head>
 <body class="min-h-screen">
     <!-- The site's header (assets/site-header.js draws the links and the account). -->
@@ -475,7 +459,7 @@
     <!-- Footer -->
     <footer id="contact" class="py-16 bg-dark-lighter">
         <div class="container">
-            <div class="grid md:grid-cols-4 gap-10">
+            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-10">
                 <div>
                     <h3 class="flex items-center gap-2 text-xl font-bold tracking-tight text-white mb-6">
                         <img src="/assets/logo-mark.svg" alt="" width="28" height="28">
