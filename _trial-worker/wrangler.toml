@@ -1,10 +1,11 @@
-# The trial request form's other end: the Cloudflare Worker that mails each request to SignalShopper
+# The request form's other end: the Cloudflare Worker that mails each request to SignalShopper
 # (worker.js; README.md).
 name = "signalshopper-trial"
 main = "worker.js"
 compatibility_date = "2025-07-18"
 
-# The form posts to https://forms.signalshopper.com/trial (assets/trial-request.js). Deploying makes the
+# The form posts to https://forms.signalshopper.com/request (assets/trial-request.js), and a page from before
+# to /trial. Deploying makes the
 # DNS record and the certificate for this name; the site itself stays on GitHub Pages.
 workers_dev = false
 routes = [{ pattern = "forms.signalshopper.com", custom_domain = true }]

@@ -1,9 +1,19 @@
-/*  The trial request form's other end: a Cloudflare Worker that takes what the form posts
+/*  The request form's other end: a Cloudflare Worker that takes what the form posts
     (assets/trial-request.js) and mails it to SignalShopper. README.md says how it is deployed.
 
-    POST /trial, JSON:
-      { plan, signals, name, email, firm, role, desks, message, page, website }
-    Answers { ok: true }, or { error, field } with the words the form shows under that field.
+    POST /request, JSON. Every licence sends:
+      { form, plan, signals, name, email, firm, role, desks, message, page, from, landed, zone, lang, screen, website }
+    The free plan (plan "evaluation") also sends what it asks about the person, the firm, what they trade
+    and how they would use the signals:
+      { phone, profile, firmSite, firmKind, aum, people, based, trades, symbols, horizon, uses, delivery, today, start, heard }
+    Answers { ok: true, took: 2 }, or { error, field } with the words the form shows under that field.
+
+    POST /trial is the same door under its first name. A page a browser still holds from before posts
+    there, with the short list of answers, and is taken as it always was.
+
+    The mail says what was typed, and then what the request itself shows: whether the address is at a
+    free mail service, whether it matches the firm's site, the page the person came from, and the
+    country and network Cloudflare saw the request come from. The form tells the person that this is noted.
 
     The address the mail goes to is the secret NOTIFY_TO. It is in no file of this repo and nothing this
     Worker answers ever carries it, so a visitor never learns it. The mail's Reply-To is the visitor's own
@@ -17,13 +27,29 @@
     This folder's name begins with an underscore so that GitHub Pages leaves it out of the site.            */
 
 const PLANS = {
-  evaluation: { name: 'Evaluation', terms: 'free, 30 days, one desk', subject: 'Trial request' },
-  single: { name: 'Single signal', terms: '$24,000 a year, per desk', subject: 'Trial request' },
-  full: { name: 'Full suite', terms: '$60,000 a year, per desk', subject: 'Trial request' },
+  evaluation: { name: 'Free plan', terms: 'free, 30 days, one desk', subject: 'Free plan request' },
+  single: { name: 'Single signal', terms: '$24,000 a year, per desk', subject: 'Licence request' },
+  full: { name: 'Full suite', terms: '$60,000 a year, per desk', subject: 'Licence request' },
   firm: { name: 'Firm-wide', terms: 'quote, several desks at one firm', subject: 'Firm-wide licence' },
 };
 const SIGNALS = ['Pricing Engine', 'Dealer Gamma', 'Probability Zones', 'Volatility Pack'];
-const MAX_BODY = 8000;   // bytes; the form's own limits come to well under this
+// What the free plan offers to choose from, as the form has them. No other answer is taken.
+const CHOICES = {
+  firmKind: ['Registered investment adviser', 'Hedge fund', 'Proprietary trading firm', 'Family office', 'Asset manager',
+    'Bank or broker-dealer', 'Trading my own account', 'Other'],
+  aum: ['Under $50 million', '$50 to $250 million', '$250 million to $1 billion', '$1 to $10 billion', 'Over $10 billion', 'Does not apply'],
+  people: ['Just me', '2 to 5', '6 to 20', 'More than 20'],
+  trades: ['Options', 'Stocks and ETFs', 'Futures', 'Volatility products', 'Crypto'],
+  horizon: ['Within the day', 'A few days', 'Weeks', 'Months or longer'],
+  uses: ['Find trades', 'Check our own models', 'Manage risk and hedges', 'Research and back-tests', 'Reports for clients'],
+  delivery: ['On this site', 'By API', 'As files', 'By email'],
+  start: ['Now', 'Within a month', 'Within three months', 'Just looking for now'],
+};
+// Mail services anyone can have an address at. An address at one of them says nothing about the firm.
+const FREE_MAIL = ['gmail.com', 'googlemail.com', 'yahoo.com', 'ymail.com', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com',
+  'icloud.com', 'me.com', 'mac.com', 'aol.com', 'proton.me', 'protonmail.com', 'gmx.com', 'mail.com', 'yandex.com', 'zoho.com'];
+const PATHS = ['/request', '/trial'];
+const MAX_BODY = 16000;   // bytes; the form's own limits come to well under this
 
 export default {
   async fetch(request, env) {
@@ -35,7 +61,7 @@ export default {
           'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Max-Age': '86400', 'Vary': 'Origin' }
       : { 'Vary': 'Origin' };
 
-    if (new URL(request.url).pathname !== '/trial') return json({ error: 'not found' }, 404, cors);
+    if (!PATHS.includes(new URL(request.url).pathname)) return json({ error: 'not found' }, 404, cors);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (request.method !== 'POST') return json({ error: 'POST only' }, 405, cors);
     if (!known) return json({ error: 'origin not allowed' }, 403, cors);
@@ -62,10 +88,10 @@ export default {
       await notify(env, read.request, request);
     } catch (e) {
       // Here the mail is the only record, so a mail that fails is a request that failed, and the form says so.
-      console.error('trial request not mailed:', e && e.message);
+      console.error('request not mailed:', e && e.message);
       return json({ error: 'not sent' }, 502, cors);
     }
-    return json({ ok: true }, 200, cors);
+    return json({ ok: true, took: 2 }, 200, cors);
   },
 };
 
@@ -84,9 +110,15 @@ function lines(value, max) {
     .replace(/\n{3,}/g, '\n\n').trim().slice(0, max);
 }
 
+/** A page's address without what follows a "?" or a "#": that part can hold what was meant for one page alone. */
+function path(value, max) {
+  return line(value, 2000).split(/[?#]/)[0].slice(0, max);
+}
+
 /** What was posted, cleaned and checked: { request }, or { error, field } in the form's own words. */
 function reading(p) {
-  const plan = PLANS[p.plan] ? p.plan : '';
+  // The list's own names only: "constructor" and the like are on every object, and are no licence.
+  const plan = typeof p.plan === 'string' && Object.hasOwn(PLANS, p.plan) ? p.plan : '';
   if (!plan) return { error: 'Choose a licence.', field: 'plan' };
 
   const name = line(p.name, 100);
@@ -109,30 +141,99 @@ function reading(p) {
   const desks = line(p.desks, 4);
   if (desks && !/^\d{1,4}$/.test(desks)) return { error: 'A number of desks, such as 3.', field: 'desks' };
 
-  return { request: { plan, name, email, firm, signals, desks, role: line(p.role, 100), message: lines(p.message, 1000), page: line(p.page, 200) } };
+  const role = line(p.role, 100);
+  const request = { plan, name, email, firm, signals, desks, role, message: lines(p.message, 1000), page: path(p.page, 200),
+    from: path(p.from, 200), landed: path(p.landed, 200), zone: line(p.zone, 60), lang: line(p.lang, 20), screen: line(p.screen, 30) };
+  if (plan !== 'evaluation') return { request };
+
+  // The free plan. One of a list, or '' for anything else. Several of a list, each once, in our order.
+  const one = (key) => (CHOICES[key].includes(p[key]) ? p[key] : '');
+  const some = (key) => CHOICES[key].filter((name) => Array.isArray(p[key]) && p[key].includes(name));
+  // The form that asks these also asks for the role and the kind of firm. A page from before does not.
+  if (Number(p.form) >= 2) {
+    if (!role) return { error: 'Your role on the desk.', field: 'role' };
+    if (!one('firmKind')) return { error: 'Choose the kind of firm.', field: 'firmKind' };
+  }
+  const phone = line(p.phone, 30);
+  if (phone && !/^[+(\d][\d\s().+-]{5,29}$/.test(phone)) return { error: 'A phone number, such as +1 801 555 0100.', field: 'phone' };
+
+  Object.assign(request, {
+    phone, profile: line(p.profile, 200), firmSite: line(p.firmSite, 200), firmKind: one('firmKind'), aum: one('aum'),
+    people: one('people'), based: line(p.based, 100), trades: some('trades'), symbols: line(p.symbols, 200),
+    horizon: one('horizon'), uses: some('uses'), delivery: some('delivery'), today: line(p.today, 200),
+    start: one('start'), heard: line(p.heard, 200),
+  });
+  return { request };
+}
+
+/** The host of a site as typed: "https://www.Example.com/about" and "example.com" both give "example.com". */
+function host(site) {
+  const found = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@\/\s]*@)?([a-z0-9.-]+)/i.exec(site || '');
+  return found ? found[1].toLowerCase().replace(/^www\./, '').replace(/\.$/, '') : '';
+}
+
+/**
+ * What the request shows without being asked: rows of [label, words] for the mail.
+ * The form's last line names every row here to the person. Add a row, and name it there and in the README.
+ */
+function shown(r, request) {
+  const cf = request.cf || {};
+  const domain = r.email.split('@').pop().toLowerCase();
+  const site = host(r.firmSite);
+  let address = FREE_MAIL.includes(domain) ? `${domain}, a free mail service: it says nothing about the firm` : `${domain}`;
+  if (site && !FREE_MAIL.includes(domain)) {
+    address += domain === site || domain.endsWith('.' + site) || site.endsWith('.' + domain)
+      ? ', which matches the firm\u2019s site' : `, which does not match the firm\u2019s site (${site})`;
+  }
+  return [
+    ['Address at', address],
+    ['Sent from', cf.country ? [cf.city, cf.region, cf.country].filter(Boolean).join(', ') : ''],
+    ['Network', line(cf.asOrganization, 100)],
+    ['Their clock', r.zone || line(cf.timezone, 60)],
+    ['Language', r.lang],
+    ['Screen', r.screen],
+    ['Came from', r.from],
+    ['First page', r.landed],
+    ['Form on', r.page],
+    ['Browser', line(request.headers.get('User-Agent'), 160)],
+    ['When', new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC'],
+  ].filter((row) => row[1]);
 }
 
 /** Mail the request to SignalShopper. Throws if it could not be sent. */
 async function notify(env, r, request) {
   const plan = PLANS[r.plan];
-  const subject = r.plan === 'firm' ? `${plan.subject}: ${r.firm} (${r.name})` : `${plan.subject}: ${plan.name}, ${r.firm} (${r.name})`;
-  const where = request.cf && request.cf.country ? [request.cf.city, request.cf.region, request.cf.country].filter(Boolean).join(', ') : '';
-  const rows = [
-    ['Licence', `${plan.name} (${plan.terms})`],
-    ['Signals', r.signals.length ? r.signals.join(', ') : 'none chosen'],
-    ['Name', r.name],
-    ['Email', r.email],
-    ['Firm', r.firm],
-    ['Role', r.role],
-    ['Desks', r.plan === 'firm' ? r.desks : ''],
-    ['From page', r.page],
-    ['Sent from', where],
-    ['When', new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC'],
-  ].filter((row) => row[1]);
+  // The licence is named where the subject does not already say it.
+  const subject = r.plan === 'single' || r.plan === 'full' ? `${plan.subject}: ${plan.name}, ${r.firm} (${r.name})` : `${plan.subject}: ${r.firm} (${r.name})`;
+  const list = (some) => (some && some.length ? some.join(', ') : '');
+  const parts = [
+    ['', [
+      ['Licence', `${plan.name} (${plan.terms})`],
+      ['Signals', r.signals.length ? r.signals.join(', ') : 'none chosen'],
+    ]],
+    ['Who', [
+      ['Name', r.name], ['Email', r.email], ['Role', r.role], ['Phone', r.phone], ['About them', r.profile],
+    ]],
+    ['Their firm', [
+      ['Firm', r.firm], ['Site', r.firmSite], ['Kind', r.firmKind], ['Assets', r.aum], ['On the desk', r.people],
+      ['Based', r.based], ['Desks', r.plan === 'firm' ? r.desks : ''],
+    ]],
+    ['What they trade', [
+      ['Trades', list(r.trades)], ['Symbols', r.symbols], ['Holds for', r.horizon],
+    ]],
+    ['How they would use the signals', [
+      ['For', list(r.uses)], ['Wants them', list(r.delivery)], ['Uses today', r.today], ['Would start', r.start], ['Heard of us', r.heard],
+    ]],
+    ['What the request shows', shown(r, request)],
+  ];
+  const wide = 13;
   const text = [
     `${plan.subject} from the SignalShopper site.`,
-    '',
-    ...rows.map(([label, value]) => `${(label + ':').padEnd(11)} ${value}`),
+    ...parts.flatMap(([title, rows]) => {
+      const said = rows.filter((row) => row[1]);
+      if (!said.length) return [];
+      return ['', ...(title ? [title.toUpperCase()] : []), ...said.map(([label, value]) => `${(label + ':').padEnd(wide)} ${value}`)];
+    }),
     '',
     r.message ? `Their note:\n${r.message}` : 'They left no note.',
     '',
