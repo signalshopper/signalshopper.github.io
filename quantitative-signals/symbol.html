@@ -21,12 +21,13 @@
             color-scheme: dark;
         }
         body { font-family: 'Inter', sans-serif; }
-        signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist {
+        signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist, signal-run-line {
             --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted);
             --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus);
             --ss-font: 'Inter', sans-serif;
         }
         signal-desk-notes { border-radius: 8px; padding-top: 6px; padding-bottom: 6px; }
+        signal-run-line { border-radius: 8px; }
         .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         /* The site's header is as wide as the page and sits inside the page's own margins. */
         .site-header { --sh-width: none; --sh-pad: 0; --sh-line: var(--line); }
@@ -69,6 +70,9 @@
 
     <div id="page-error" class="page-error" role="alert" hidden></div>
     <p id="empty" class="hint" hidden></p>
+
+    <!-- One run line for each provider whose feeds are held in the database: which run it shows and how old it is. -->
+    <div id="runs" class="runs"></div>
 
     <main id="panels" class="panels"></main>
 

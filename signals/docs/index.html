@@ -686,7 +686,7 @@ Access-Control-Allow-Origin: *
 <section id="refresh">
   <h2>Freshness</h2>
   <ul>
-    <li><b><code>asOf</code></b> is shown beside your name as "as of Dec 3, 3:30 PM" in the visitor's own time zone. Send it, so stale data is visible as stale.</li>
+    <li><b><code>asOf</code></b> is shown beside your name as "as of Dec 3, 2026, 3:30 PM CST": the visitor's own time, with the zone named. Send it, so stale data is visible as stale.</li>
     <li><b><code>refreshSeconds</code></b> asks the page to read the feed again after that many seconds, for as long as it is on screen. The lowest accepted value is 5. Leave it out for data that changes daily, and the feed is read once per page load.</li>
     <li>While a refresh loads, the old data stays up. If the refresh fails, the old data stays and the page tries again after the same wait.</li>
     <li>A page in a background tab does not ask.</li>
