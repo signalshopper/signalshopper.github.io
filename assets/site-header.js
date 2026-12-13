@@ -23,7 +23,8 @@
 //
 // Three kinds of visitor:
 //   signed out                  the links, "Sign in" and "Start free trial"
-//   signed in                   "My Signals" first, and a button with the account's email that opens Account and Sign out
+//   signed in                   "My Signals" first, and at the far right of the same row a round button with the
+//                               account's initial. It opens a menu: the whole email, Your account and Sign out.
 //   on the Engine's list        the same, and an "Engine" link last
 //   one of the owners           the same, and an "Admin" link last
 //
@@ -34,6 +35,11 @@
 // The "Admin" link is kept the same way. It is drawn only after the database has answered that this person is
 // one of SignalShopper's owners (ss_access_role). The link opens nothing by itself: the database refuses anyone
 // else what the admin page asks for.
+//
+// One row, signed in or out. The email is not written on the bar: an address is as long as it likes, and with
+// seven links beside it the row broke in two. The bar holds the initial alone, the menu holds the address whole,
+// and the header is as tall for a signed-in person as for a visitor. Under 1024px wide the links and the account
+// fold into the "Menu" button's panel, which lists the same links for the same person, then the account.
 //
 // In doubt, a visitor. If the account's script cannot be loaded, or the session cannot be read or renewed, or
 // nothing has answered within a moment, the header is drawn as a signed-out person's, with every link, and the
@@ -107,6 +113,11 @@ function link(one, apart = one.id === 'engine') {
 }
 
 function draw(email) {
+  // Drawn again for the same person (the database has answered about the Engine or the owners): what they had
+  // open stays open, and the account's button keeps the focus if it had it.
+  const before = header.querySelector('.sh-who');
+  const menuWasOpen = email === shown && before?.getAttribute('aria-expanded') === 'true';
+  const hadFocus = email === shown && Boolean(before) && document.activeElement === before;
   shown = email;
   const wasOpen = header.hasAttribute('data-open');
 
@@ -119,6 +130,7 @@ function draw(email) {
   if (email && ownerIs === email) links.append(link(ADMIN, !listed));
 
   const account = el('div', { class: 'sh-account' });
+  let refocus = null; // the account's button, when the one it replaces had the focus
   let quick = null; // what the narrow bar shows beside the menu's button
   if (!email) {
     if (!desk || desk.configured) {
@@ -127,23 +139,25 @@ function draw(email) {
     }
     account.append(el('a', { class: 'sh-trial', href: TRIAL, text: 'Start free trial' }));
   } else {
-    const button = el('button', { type: 'button', class: 'sh-who', 'aria-expanded': 'false', 'aria-controls': 'sh-menu', title: `Signed in as ${email}` }, [
+    // The bar holds the account's initial alone. The address is in the button's name, for a screen reader and
+    // for the pointer that rests on it, and whole in the menu.
+    const button = el('button', {
+      type: 'button', class: 'sh-who', 'aria-expanded': String(menuWasOpen), 'aria-controls': 'sh-menu',
+      'aria-label': `Account, signed in as ${email}`, title: `Signed in as ${email}`,
+    }, [
       el('span', { class: 'sh-letter', 'aria-hidden': 'true', text: email[0].toUpperCase() }),
-      el('span', { class: 'sh-email', text: email }),
       el('span', { class: 'sh-caret', 'aria-hidden': 'true' }),
     ]);
     const out = el('button', { type: 'button', text: 'Sign out' });
     out.addEventListener('click', signOut);
-    const menu = el('div', { class: 'sh-menu', id: 'sh-menu', hidden: '' }, [
+    const menu = el('div', { class: 'sh-menu', id: 'sh-menu', hidden: menuWasOpen ? false : '' }, [
       el('p', { class: 'sh-as' }, ['Signed in as', el('b', { text: email })]),
-      el('a', { href: ACCOUNT, 'aria-current': current === 'account' ? 'page' : false, text: 'Account' }),
+      el('a', { href: ACCOUNT, 'aria-current': current === 'account' ? 'page' : false, text: 'Your account' }),
       out,
     ]);
-    button.addEventListener('click', () => {
-      menu.hidden = !menu.hidden;
-      button.setAttribute('aria-expanded', String(!menu.hidden));
-    });
+    button.addEventListener('click', () => openMenu(menu.hidden));
     account.append(button, menu);
+    if (hadFocus) refocus = button;
     // Narrow: the bar still says the person is signed in, by the account's letter, which leads to the account.
     quick = el('a', { class: 'sh-me', href: ACCOUNT, title: `Signed in as ${email}`, 'aria-label': `Account, signed in as ${email}` }, [
       el('span', { class: 'sh-letter', 'aria-hidden': 'true', text: email[0].toUpperCase() }),
@@ -164,6 +178,38 @@ function draw(email) {
     el('div', { class: 'sh-slot' }, [slot]),
     el('div', { class: 'sh-end' }, [quick, toggle]),
   ]));
+  refocus?.focus();
+}
+
+// The account's menu, opened or closed. The button says which.
+function openMenu(open) {
+  const menu = header.querySelector('.sh-menu');
+  const button = header.querySelector('.sh-who');
+  if (!menu || !button) return;
+  menu.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+}
+
+// The arrow keys in the account: down or up on the button opens the menu at its first or last line, and in the
+// menu they go from line to line and round again. Home and End go to the first and the last. Tab, Enter and
+// Space are the browser's own: the button is a button and the lines are a link and a button.
+function arrows(event) {
+  const step = { ArrowDown: 1, ArrowUp: -1, Home: 0, End: 0 }[event.key];
+  if (step === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+  const menu = header.querySelector('.sh-menu');
+  const button = header.querySelector('.sh-who');
+  if (!menu || !event.target.closest?.('.sh-account')) return;
+  const onButton = event.target === button;
+  if (!onButton && !menu.contains(event.target)) return;
+  if (onButton && step === 0) return;
+  const lines = [...menu.querySelectorAll('a, button')];
+  if (!lines.length) return;
+  event.preventDefault();
+  if (onButton) openMenu(true);
+  const at = lines.indexOf(event.target);
+  const to = event.key === 'Home' ? 0 : event.key === 'End' ? lines.length - 1
+    : onButton ? (step > 0 ? 0 : lines.length - 1) : (at + step + lines.length) % lines.length;
+  lines[to].focus();
 }
 
 // The "Sign in" links are told which page they are on, afresh when the page's place changes and when one is pressed.
@@ -247,8 +293,7 @@ function closeMenus(focus) {
   const menu = header.querySelector('.sh-menu');
   const button = header.querySelector('.sh-who');
   if (menu && !menu.hidden && button) {
-    menu.hidden = true;
-    button.setAttribute('aria-expanded', 'false');
+    openMenu(false);
     if (focus) button.focus();
   }
 }
@@ -273,6 +318,13 @@ async function start() {
   addEventListener('pageshow', (event) => { if (event.persisted) look(); }); // back to this page from the sign-in page
   // A press anywhere else, or Escape, closes the account's menu. Escape closes the narrow menu too.
   document.addEventListener('click', (event) => { if (!event.target.closest?.('.sh-account')) closeMenus(false); });
+  // So does the Tab key, once it has taken the focus out of the account. A press with the pointer is left to the
+  // line above: some browsers give a pressed button no focus, and say only that the focus went nowhere.
+  header.addEventListener('focusout', (event) => {
+    const to = event.relatedTarget;
+    if (to && event.target.closest?.('.sh-account') && !to.closest?.('.sh-account')) closeMenus(false);
+  });
+  header.addEventListener('keydown', arrows);
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
     closeMenus(true);
