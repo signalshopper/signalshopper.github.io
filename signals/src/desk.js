@@ -366,6 +366,144 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
       return answer || null;
     },
 
+    /**
+     * The role SignalShopper gave the signed-in person: 'guest', 'team', 'owner', or null for none
+     * (access/schema.sql). Null too when nobody is signed in, and that asks the service nothing.
+     * A page uses it to decide whether to show the way to the admin page; the database decides what is done.
+     */
+    async accessRole() {
+      if (!(await session())) return null;
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_role', { method: 'POST', body: {} });
+      return ['guest', 'team', 'owner'].includes(answer) ? answer : null;
+    },
+
+    /**
+     * Everyone with an account, and every address given something before it signed up. For an owner:
+     * anyone else is refused by the database.
+     *   [{ email, joined, seen, confirmed, way, role, lastDay, blocked, machine }]
+     * joined and seen are times or null, way is how the account signs in ('email', 'google') or null,
+     * lastDay is a guest's last day ('2026-12-26') or null, machine says the account is the engine's own.
+     */
+    async accessPeople() {
+      const { answer: rows } = await asMe('/rest/v1/rpc/ss_access_people', { method: 'POST', body: {} });
+      return (Array.isArray(rows) ? rows : []).map((row) => ({
+        email: String(row.email || ''),
+        joined: row.joined || null,
+        seen: row.seen || null,
+        confirmed: row.confirmed === true,
+        way: row.way || null,
+        role: ['guest', 'team', 'owner'].includes(row.role) ? row.role : null,
+        lastDay: row.last_day || null,
+        blocked: row.blocked === true,
+        machine: row.panel === 'sender',
+      }));
+    },
+
+    /**
+     * Give a person a role, change it, or take it away (role 'none'). A guest needs a last day,
+     * as '2026-12-26'. For an owner, and never on their own account. Answers what the database did,
+     * in its words.
+     */
+    async giveRole({ email, role, lastDay = null, note = '' }) {
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_give', {
+        method: 'POST',
+        body: { p_email: String(email || ''), p_role: String(role || ''), p_until: role === 'guest' ? lastDay : null, p_note: String(note || '') },
+      });
+      return String(answer || '');
+    },
+
+    /** Block an account, or unblock it (blocked: false). A blocked account has no role. For an owner. */
+    async blockAccount({ email, blocked = true, note = '' }) {
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_block', {
+        method: 'POST',
+        body: { p_email: String(email || ''), p_blocked: blocked !== false, p_note: String(note || '') },
+      });
+      return String(answer || '');
+    },
+
+    /** The changes owners made, newest first: [{ at, by, who, what, note }]. For an owner. */
+    async accessChanges(most = 200) {
+      const { answer: rows } = await asMe('/rest/v1/rpc/ss_access_changes_list', { method: 'POST', body: { p_most: most } });
+      return (Array.isArray(rows) ? rows : []).map((row) => ({
+        at: row.made_at || null,
+        by: String(row.by_email || ''),
+        who: String(row.who || ''),
+        what: String(row.what || ''),
+        note: String(row.note || ''),
+      }));
+    },
+
+    /**
+     * What the signed-in person's role and licences open today (access/licences.sql):
+     *   { all, signals, by }   all is true for every signal, signals names the ones a single signal licence
+     *                          opens, by is 'role', 'licence' or 'nothing'
+     * Nothing, and the service is not asked, when nobody is signed in.
+     */
+    async accessOpens() {
+      const nothing = { all: false, signals: [], by: 'nothing' };
+      if (!(await session())) return nothing;
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_opens', { method: 'POST', body: {} });
+      if (!answer || typeof answer !== 'object' || !['role', 'licence'].includes(answer.by)) return nothing;
+      return { all: answer.all === true, signals: Array.isArray(answer.signals) ? answer.signals.map(String) : [], by: answer.by };
+    },
+
+    /**
+     * Every licence, the ones in force first. For an owner.
+     *   [{ id, firm, kind, signal, domain, seats, started, runsTo, endedAt, note, people, atDomain }]
+     * kind is 'evaluation', 'single', 'full' or 'firm'. people are the addresses named on it. atDomain
+     * are the confirmed accounts at a firm-wide licence's domain.
+     */
+    async accessLicences() {
+      const { answer: rows } = await asMe('/rest/v1/rpc/ss_access_licences', { method: 'POST', body: {} });
+      return (Array.isArray(rows) ? rows : []).map((row) => ({
+        id: String(row.id || ''),
+        firm: String(row.firm || ''),
+        kind: ['evaluation', 'single', 'full', 'firm'].includes(row.kind) ? row.kind : '',
+        signal: row.signal || null,
+        domain: row.domain || null,
+        seats: Number.isInteger(row.seats) ? row.seats : null,
+        started: row.started || null,
+        runsTo: row.runs_to || null,
+        endedAt: row.ended_at || null,
+        note: String(row.note || ''),
+        people: Array.isArray(row.people) ? row.people.map(String) : [],
+        atDomain: Array.isArray(row.at_domain) ? row.at_domain.map(String) : [],
+      }));
+    },
+
+    /** Add a licence (no id) or change one. Answers its id. For an owner. */
+    async saveLicence({ id = null, firm, kind, signal = null, domain = null, seats = null, runsTo, note = '' }) {
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_licence_save', {
+        method: 'POST',
+        body: {
+          p_id: id || null,
+          p_firm: String(firm || ''),
+          p_kind: String(kind || ''),
+          p_signal: kind === 'single' ? signal : null,
+          p_domain: kind === 'firm' ? domain : null,
+          p_seats: kind === 'firm' ? null : seats,
+          p_runs_to: runsTo || null,
+          p_note: String(note || ''),
+        },
+      });
+      return String(answer || '');
+    },
+
+    /** End a licence before its day, or start again one that was ended early (ended: false). For an owner. */
+    async endLicence({ id, ended = true, note = '' }) {
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_licence_end', { method: 'POST', body: { p_id: id, p_ended: ended !== false, p_note: String(note || '') } });
+      return String(answer || '');
+    },
+
+    /** Put a person on a licence, or take them off (on: false). For an owner. */
+    async putOnLicence({ id, email, on = true, note = '' }) {
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_licence_put', {
+        method: 'POST',
+        body: { p_id: id, p_email: String(email || ''), p_on: on !== false, p_note: String(note || '') },
+      });
+      return String(answer || '');
+    },
+
     /** Whether the signed-in person is let in to keep deliveries (deliveries/schema.sql). False when nobody is signed in. */
     async mayHaveDeliveries() {
       if (!(await session())) return false;
