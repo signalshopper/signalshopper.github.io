@@ -22,6 +22,7 @@
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { topName } from './kinds.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -120,7 +121,7 @@ export class SignalTop10 extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #note = el('span', { class: 'sub' });
   #seg = el('span', { class: 'seg', role: 'group', 'aria-label': 'Side' });
-  #title = el('h2', { class: 'title', text: 'Top 10' });
+  #title = el('h2', { class: 'title', text: topName() });
   #body = el('div');
   #buttons = new Map();
   #links = new Set();
@@ -228,7 +229,7 @@ export class SignalTop10 extends HTMLElement {
     const mode = this.side;
     const sides = mode === 'both' ? ['buy', 'sell'] : [mode];
     this.#seg.hidden = mode === 'both' || this.hasAttribute('fixed');
-    this.#title.textContent = `Top ${this.limit}`;
+    this.#title.textContent = topName(this.limit);
     for (const [key, button] of this.#buttons) button.setAttribute('aria-pressed', String(key === mode));
     if (!quiet) {
       this.#feeds = [];
@@ -363,7 +364,7 @@ export class SignalTop10 extends HTMLElement {
       return row;
     });
     return el('table', {},
-      el('caption', { class: 'sr', text: `Top ${items.length}: ${label}` }),
+      el('caption', { class: 'sr', text: `${topName(items.length)}: ${label}` }),
       el('thead', {}, head),
       el('tbody', {}, ...rows));
   }

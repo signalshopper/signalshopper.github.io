@@ -187,6 +187,20 @@ export function lineState({ name = '', row, listed, held, reading = false, now, 
 }
 
 /**
+ * The count button, which folds the symbols under it on a phone: { shown, words }.
+ * It carries the run's own count. While another run's symbols are being read it stays where it was and
+ * says "Symbols", with no count, since none is known: a reader who is on it with the keyboard is then not
+ * put off it at every new run. With no symbols and no read there is nothing to fold, and no button.
+ *   state   what lineState gives
+ *   was     whether the button was shown at the draw before
+ */
+export function foldButton(state, was = false) {
+  if (state?.symbols?.length) return { shown: true, words: state.count };
+  if (state?.reading && was) return { shown: true, words: 'Symbols' };
+  return { shown: false, words: '' };
+}
+
+/**
  * The line's reads and its clock, with no page: the element below draws what this hands to `draw`.
  *   provider   the provider's entry in the provider list: { id, name, symbols }
  *   live       how its row is read: what liveFor(provider) gives, { only, signedIn(), shown(id) }.
@@ -461,7 +475,7 @@ export class SignalRunLine extends Element {
   #age = el('span', { class: 'age' });
   #new = el('span', { class: 'new', text: 'New run', hidden: '' });
   #count = el('span', { class: 'count' });
-  #fold = el('button', { class: 'fold', type: 'button', 'aria-controls': 'syms' });
+  #fold = el('button', { class: 'fold', type: 'button', 'aria-controls': 'syms', hidden: '' });
   #syms = el('span', { class: 'syms', id: 'syms' });
   #staleWords = el('span');
   #stale = el('p', { class: 'stale', hidden: '' }, el('span', { 'aria-hidden': 'true', text: '⚠' }), this.#staleWords);
@@ -475,6 +489,8 @@ export class SignalRunLine extends Element {
   #place = ''; // the symbol whose link the reader was on when a new run took the links down
   #queued = false;
   #seen = () => { if (!document.hidden) this.#model?.look(); };
+  // A press anywhere on the page while the links are down: the reader has gone elsewhere, and is not put back.
+  #pressed = () => { this.#place = ''; };
 
   constructor() {
     super();
@@ -498,11 +514,13 @@ export class SignalRunLine extends Element {
     if (!this.hasAttribute('role')) this.setAttribute('role', 'group');
     if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', 'The run these signals are from');
     document.addEventListener('visibilitychange', this.#seen);
+    document.addEventListener('pointerdown', this.#pressed, true);
     this.#queue();
   }
 
   disconnectedCallback() {
     document.removeEventListener('visibilitychange', this.#seen);
+    document.removeEventListener('pointerdown', this.#pressed, true);
     this.#stop();
     this.#pointed = '';
   }
@@ -579,6 +597,8 @@ export class SignalRunLine extends Element {
       this.#symsKey = '';
       this.#syms.replaceChildren();
       this.#top.style.minHeight = '';
+      this.#fold.hidden = true; // no line: the button was not "there before" when a line is next drawn
+      this.#place = ''; // and the reader's place among the links is forgotten, however soon a line returns
       return;
     }
     // A new run's symbols are being read. The run before's are taken down at once, and the line keeps the
@@ -598,11 +618,18 @@ export class SignalRunLine extends Element {
     // The symbols. On a phone they fold under their count, and open by themselves when one is missing.
     const some = state.symbols.length > 0;
     const open = this.#open === null ? state.missing > 0 : this.#open;
-    this.#count.hidden = this.#fold.hidden = this.#syms.hidden = !some;
+    this.#count.hidden = this.#syms.hidden = !some;
     this.#count.textContent = state.count;
-    this.#fold.textContent = state.count;
-    this.#fold.setAttribute('aria-expanded', open ? 'true' : 'false');
-    this.#syms.toggleAttribute('data-folded', !open);
+    // The button stays through the read of a new run's symbols, with no count on it (foldButton). It is
+    // hidden only when there is nothing to fold, so the keyboard is not taken from a reader who is on it.
+    const button = foldButton(state, !this.#fold.hidden);
+    this.#fold.hidden = !button.shown;
+    this.#fold.textContent = button.words;
+    // Through that read the button stays open or shut as it was, unless the reader has chosen for themselves.
+    if (some || this.#open !== null) {
+      this.#fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+      this.#syms.toggleAttribute('data-folded', !open);
+    }
     const shown = this.getAttribute('symbol') || '';
     const key = JSON.stringify([state.symbols, shown, some ? this.#address('') : '']);
     if (key !== this.#symsKey) {
@@ -620,7 +647,7 @@ export class SignalRunLine extends Element {
         return one;
       }));
       // A new run takes the links down and puts its own up. A reader who was on one is put back on it,
-      // unless they have gone elsewhere on the page since.
+      // unless they have gone elsewhere on the page since: to another field, or by a press anywhere (#pressed).
       if (this.#place && some) {
         const again = [...this.#syms.children].find((one) => one.dataset?.symbol === this.#place);
         const taken = document.activeElement; // the page itself when nothing is: the link that was taken down had it

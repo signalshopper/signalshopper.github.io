@@ -1,0 +1,296 @@
+// What the Providers and Symbols pages show in place of views they cannot draw, and the words for it.
+//
+// A provider whose feeds are held in the database alone (`"live": "only"`, src/source.js) is for people who
+// are signed in. A visitor is not shown one locked box for each of its views. The Providers page opens on
+// the first provider the visitor can read, with one line that says whose signals wait behind a sign-in. A
+// link that names the locked provider is honoured with one panel: its name, what it publishes, and one
+// Sign in button. The Symbols page draws one small card for such a provider, and the views the visitor can
+// read as it always did. No view is pointed at a locked provider, so nothing is asked for it.
+//
+// Signed in, nothing here changes a page: no provider is locked, and the list's first is chosen first.
+//
+// A missing thing says why, where it is missing (providerGaps, symbolGaps). Each gap the page knows of has
+// one short sentence: a symbol the list names that the run shown does not hold, symbols the run holds that
+// the list does not name, a view the provider does not publish, a symbol the address named that is not
+// shown, and a provider whose run is not open to the account signed in. A cause the page cannot know is not
+// guessed: where two are possible both are said, and where the engine alone knows, a reader who may open
+// the Engine page is given the way there (gapDrawer). A view says its own gaps inside its card.
+//
+// The deciding is plain functions, so it runs in Node as well as in the browser. The drawing is at the end.
+
+import { lockedOut, readerSignedIn, signInAddress, engineReader } from './source.js';
+import { SECTIONS, providersFor } from './watch.js';
+
+/** The name each kind of view goes by: the title its own card draws. */
+export const VIEW_NAMES = {
+  notes: 'Symbol notes',
+  profile: 'Profile',
+  zones: 'Probability zones',
+  moves: 'Expected move',
+  trades: 'Historical normalized profit',
+  health: 'Symbol health',
+  ranked: 'Top 10',
+  grid: 'Heat map',
+  contracts: 'Contract history',
+};
+
+// The order the Providers page draws its views in.
+const PAGE_ORDER = ['notes', 'profile', 'zones', 'moves', 'trades', 'health', 'ranked', 'grid', 'contracts'];
+
+/** What the button that opens a provider's feed addresses and embed snippet is called. */
+export const PLUG_NAME = 'Feeds and embed code';
+
+/** The views a provider publishes, by name, in the order `keys` gives. */
+export function viewNames(provider, keys = PAGE_ORDER) {
+  return keys.filter((key) => provider?.[key]).map((key) => VIEW_NAMES[key]);
+}
+
+/** Names as a sentence lists them: "A", "A and B", "A, B and C". With `last` "or", as it lists what is absent. */
+export function listWords(names, last = 'and') {
+  if (names.length < 2) return names.join('');
+  return `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`;
+}
+
+/**
+ * The provider list as one reader may read it: { signedIn, locked, open, shut, shutFor }.
+ *   locked(provider)   whether the provider is for signed-in people and nobody is signed in
+ *   open, shut         the list's providers the reader can read, and those locked to them, in the list's order
+ *   shutFor(symbol)    the locked providers that have a view of one symbol
+ * `link` is a stand-in for the database, for tests. A page leaves it out.
+ */
+export function openTo(providers, link) {
+  const locked = (provider) => lockedOut(provider, link);
+  const shut = providers.filter(locked);
+  return {
+    signedIn: readerSignedIn(link),
+    locked,
+    open: providers.filter((provider) => !locked(provider)),
+    shut,
+    shutFor: (symbol) => shut.filter((provider) => Array.isArray(provider.symbols) && provider.symbols.includes(symbol) && SECTIONS.some(({ key }) => provider[key])),
+  };
+}
+
+/**
+ * The provider the Providers page opens on: { provider, fallback }.
+ * The one the address asks for, locked or not. With none asked for, the first the reader can read.
+ * `fallback` says the list's first was passed over because it is locked: the page then leaves the choice
+ * out of the address, so that the reader comes back from signing in to the list's first.
+ */
+export function openingProvider(providers, asked, locked) {
+  const named = asked ? providers.find((provider) => provider.id === asked) : null;
+  if (named) return { provider: named, fallback: false };
+  const first = providers.find((provider) => !locked(provider)) || providers[0] || null;
+  return { provider: first, fallback: Boolean(first) && first !== providers[0] };
+}
+
+/**
+ * The one line under the pickers, or null when the page has nothing to add: { sample, held, signIn }.
+ *   sample   for a sample provider: that its numbers are invented
+ *   held     for a visitor: whose signals are for signed-in people. `signIn` is then true.
+ * A locked provider's own panel says all of it, so it has no line.
+ */
+export function pageNote(provider, reader) {
+  if (!provider || reader.locked(provider)) return null;
+  const sample = provider.sample ? 'Sample data. Every number on this page is invented.' : '';
+  const held = reader.shut.length ? `The signals of ${listWords(reader.shut.map((one) => one.name))} are for people who are signed in.` : '';
+  return sample || held ? { sample, held, signIn: Boolean(held) } : null;
+}
+
+/**
+ * The words of a locked provider's one panel: { name, about, publishes, rule }. With a `symbol` they are
+ * those of its small card on the Symbols page, which names the views it has one symbol at a time.
+ * Everything here comes from the provider list, which anyone may read. No figure of the provider is in it.
+ */
+export function lockedWords(provider, { symbol = '' } = {}) {
+  const names = symbol ? viewNames(provider, SECTIONS.map(({ key }) => key)) : viewNames(provider);
+  const publishes = !names.length ? '' : symbol
+    ? `${provider.name} has ${listWords(names)} for ${symbol}.`
+    : `${provider.name} publishes ${listWords(names)}.`;
+  return {
+    name: provider.name,
+    about: provider.description || '',
+    publishes,
+    rule: symbol ? 'They are for people who are signed in.' : 'These signals are for people who are signed in.',
+  };
+}
+
+// ---------- what is missing, and why ----------
+
+const SYMBOL = /^[A-Z][A-Z0-9.]{0,9}$/;
+const few = (count, one, many) => (count === 1 ? one : many);
+const has = (provider, symbol, key = 'symbols') => Array.isArray(provider[key]) && provider[key].includes(symbol);
+// What an address named is a reader's own text. Only a symbol is said back.
+const named = (asked) => (SYMBOL.test(asked) ? asked : 'the symbol in the address');
+// Signed in is not let in. The page cannot tell a provider with no run from an account that may not read it.
+const noRun = (name) => `No run of ${name} is open to this account. Either none is published yet, or this account is not let in to it.`;
+
+/**
+ * What is missing from the Providers page for the provider on show, and why: [{ gap, words, engine, foot }].
+ *   asked    the symbol the address named
+ *   shown    the symbol on show
+ *   run      'none' when the database answered that it has no run of the provider for this reader
+ * A gap with `engine` has a cause only the engine knows. One with `foot` is said under the views.
+ *   none     a provider held in the database alone, with no run open to the account signed in
+ *   asked    the address named a symbol that is not shown
+ *   unheld   symbols the list names that the run shown does not hold (`listed`, src/source.js)
+ *   more     symbols the run shown holds that the list does not name: the run line's "and N more"
+ *   views    the views the provider does not publish
+ */
+export function providerGaps(provider, { asked = '', shown = '', run = '' } = {}) {
+  if (!provider) return [];
+  const gaps = [];
+  const { name } = provider;
+  const symbols = Array.isArray(provider.symbols) ? provider.symbols : [];
+  const listed = Array.isArray(provider.listed) ? provider.listed : symbols;
+  const unheld = listed.filter((symbol) => !symbols.includes(symbol));
+  const more = symbols.filter((symbol) => !listed.includes(symbol));
+  if (run === 'none' && provider.live === 'only' && !provider.custom) gaps.push({ gap: 'none', engine: true, words: `${noRun(name)} The views look again by themselves.` });
+  if (asked && shown && asked !== shown) {
+    gaps.push({ gap: 'asked', words: unheld.includes(asked) ? `The run shown has nothing for ${asked}, so ${shown} is shown.` : `${name} does not list ${named(asked)}, so ${shown} is shown.` });
+  }
+  if (unheld.length) {
+    gaps.push({ gap: 'unheld', engine: true, words: unheld.length > 5
+      ? `${name} lists ${unheld.length} symbols the run shown has nothing for, so they cannot be picked.`
+      : `${name} lists ${listWords(unheld)}. The run shown has nothing for ${few(unheld.length, 'it', 'them')}, so ${few(unheld.length, 'it', 'they')} cannot be picked.` });
+  }
+  if (more.length) gaps.push({ gap: 'more', words: `${more.length} ${few(more.length, 'symbol', 'symbols')} in this run ${few(more.length, 'is', 'are')} not on the list ${name} keeps. A run can hold more symbols than the list names.` });
+  const missing = PAGE_ORDER.filter((key) => !provider[key]).map((key) => VIEW_NAMES[key]);
+  if (missing.length && missing.length < PAGE_ORDER.length) gaps.push({ gap: 'views', foot: true, words: `${name} does not publish ${listWords(missing, 'or')}.` });
+  return gaps;
+}
+
+/**
+ * What is missing from the Symbols page for the symbol on show, and why, in the shape providerGaps gives.
+ *   asked    the symbol the address named, when no provider has a view of it
+ *   reader   what openTo gave: a visitor is told nothing of a provider locked to them but its own card
+ *   runs     what the database last said of each provider's run, by id: 'none' when it gave no row
+ * Beside the gaps of providerGaps:
+ *   kinds    the views no provider shown has of the symbol
+ *   samples  the sample providers left out because a provider that is not a sample covers the symbol (src/watch.js)
+ * A symbol nobody has a view of has the page's own line for that, and nothing here.
+ */
+export function symbolGaps(providers, symbol, { asked = '', reader = null, runs = new Map() } = {}) {
+  const open = reader ? reader.open : providers;
+  const draws = (provider) => SECTIONS.some(({ key }) => provider[key]);
+  const unheld = (one) => open.filter((provider) => draws(provider) && has(provider, one, 'listed') && !has(provider, one))
+    .map((provider) => ({ gap: 'unheld', engine: true, words: `${provider.name} lists ${one}. The run shown has nothing for it.` }));
+  const gaps = [];
+  if (asked && asked !== symbol) {
+    gaps.push({ gap: 'asked', words: `No provider here has a view of ${named(asked)}, so ${symbol} is shown.` });
+    if (SYMBOL.test(asked)) gaps.push(...unheld(asked));
+  }
+  gaps.push(...unheld(symbol));
+  for (const provider of open) {
+    if (!draws(provider) || !has(provider, symbol)) continue;
+    if (reader?.signedIn && provider.live === 'only' && !provider.custom && runs.get(provider.id) === 'none') {
+      gaps.push({ gap: 'none', engine: true, words: `${noRun(provider.name)} Its panels look again by themselves.` });
+    }
+    if (Array.isArray(provider.listed) && !provider.listed.includes(symbol)) {
+      gaps.push({ gap: 'more', words: `${symbol} is in the run ${provider.name} shows and not on the list it keeps. A run can hold more symbols than the list names.` });
+    }
+  }
+  const shown = providersFor(open, symbol).filter(draws);
+  if (!shown.length) return gaps;
+  const seen = [...shown, ...(reader ? reader.shutFor(symbol) : [])];
+  const missing = SECTIONS.filter(({ key }) => !seen.some((provider) => provider[key])).map(({ key }) => VIEW_NAMES[key]);
+  if (missing.length) gaps.push({ gap: 'kinds', foot: true, words: `No provider shown here publishes ${listWords(missing, 'or')} for ${symbol}.` });
+  const left = open.some((provider) => provider.sample && draws(provider) && has(provider, symbol) && !shown.includes(provider));
+  const real = shown.filter((provider) => !provider.sample && !provider.custom).map((provider) => provider.name);
+  if (left && real.length) gaps.push({ gap: 'samples', foot: true, words: `Sample data is not shown for ${symbol}, because ${listWords(real)} ${few(real.length, 'covers', 'cover')} it.` });
+  return gaps;
+}
+
+// ---------- drawing ----------
+
+const make = (tag, props = {}, ...children) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter((child) => child !== null && child !== undefined && child !== ''));
+  return node;
+};
+
+/**
+ * A Sign in link that comes back to the page as it is when pressed, or null on a site with no sign-in page.
+ * The page's address can change while the link is up (another symbol is chosen), so it is worked out again
+ * at the press. `place` gives another place to come back to.
+ */
+export function signInLink(place) {
+  const address = () => signInAddress(place ? place() : undefined);
+  if (!address()) return null;
+  const link = make('a', { className: 'signin', href: address(), textContent: 'Sign in' });
+  link.addEventListener('click', () => { link.href = address() || link.href; });
+  return link;
+}
+
+/**
+ * A locked provider's one panel. `sample` gives a way to the sample data: { href, show }, where `show` is
+ * called when the link is pressed. `small` draws the Symbols page's card: one line, and no description.
+ */
+export function lockedPanel(words, { sample = null, small = false, place } = {}) {
+  const panel = make('section', { className: small ? 'locked small' : 'locked' });
+  panel.setAttribute('aria-label', `${words.name}, for people who are signed in`);
+  const actions = make('span', { className: 'locked-actions' }, signInLink(place));
+  if (sample) {
+    const link = make('a', { className: 'locked-sample', href: sample.href, textContent: 'See sample data' });
+    link.addEventListener('click', (event) => {
+      event.preventDefault();
+      sample.show();
+    });
+    actions.append(link);
+  }
+  if (small) {
+    panel.append(make('span', { className: 'locked-say', textContent: [words.publishes, words.rule].filter(Boolean).join(' ') }), actions);
+    return panel;
+  }
+  panel.append(
+    make('h2', { textContent: words.name }),
+    words.about ? make('p', { className: 'hint', textContent: words.about }) : '',
+    words.publishes ? make('p', { textContent: words.publishes }) : '',
+    make('p', { className: 'locked-rule' }, make('span', { textContent: words.rule }), actions),
+  );
+  return panel;
+}
+
+/** Fill the one line under the pickers from what pageNote gave. Hidden when that is null. */
+export function drawNote(box, note, place) {
+  box.replaceChildren();
+  box.hidden = !note;
+  if (!note) return;
+  if (note.sample) box.append(make('span', { className: 'badge', textContent: 'Sample data' }), make('span', { textContent: note.sample.replace(/^Sample data\. /, '') }));
+  if (note.held) box.append(make('span', { textContent: note.held }));
+  const link = note.signIn ? signInLink(place) : null;
+  if (link) box.append(link);
+}
+
+/**
+ * A page's way to draw its gaps: draw(gaps) puts one line for each in `top`, and those marked `foot` in
+ * `foot`, a place under the views. A place with nothing to say is hidden.
+ *
+ * A gap whose cause only the engine knows ends in a link to the Engine page, for a reader the database lets
+ * in to it and for nobody else. That is asked once, and only when such a gap is drawn (engineReader in
+ * src/source.js). `engine` is the Engine page's address. forget() is for when another person signs in.
+ */
+export function gapDrawer({ top, foot = null, engine = 'panel.html', mayOpen = engineReader }) {
+  let open = false; // whether the reader may open the Engine page
+  let asking = null; // the one ask of it
+  let last = [];
+  const fill = (box, gaps) => {
+    box.replaceChildren(...gaps.map((gap) => make('p', { className: 'why' },
+      make('span', { textContent: gap.words }),
+      gap.engine && open === true ? make('a', { href: engine, textContent: 'Open the Engine page' }) : '')));
+    box.hidden = !gaps.length;
+  };
+  const draw = (gaps = last) => {
+    last = gaps;
+    fill(top, foot ? gaps.filter((gap) => !gap.foot) : gaps);
+    if (foot) fill(foot, gaps.filter((gap) => gap.foot));
+    if (!asking && gaps.some((gap) => gap.engine)) {
+      const mine = asking = mayOpen().then((yes) => {
+        if (!yes || asking !== mine) return;
+        open = true;
+        draw();
+      }, () => {});
+    }
+  };
+  draw.forget = () => { open = false; asking = null; };
+  return draw;
+}

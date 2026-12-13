@@ -14,6 +14,7 @@
 import { loadTrades, tradeReturn, tradesRunning, tradesByMonth, tradesSummary, tradeNotes, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName } from './kinds.js';
 import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, csvCell } from './chart.js';
 
 const CSS = `
@@ -97,7 +98,7 @@ export class SignalTrades extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact', 'by'];
 
   #root = this.attachShadow({ mode: 'open' });
-  #title = el('h2', { class: 'title', text: 'Historical normalized profit' });
+  #title = el('h2', { class: 'title', text: kindName('trades') });
   #note = el('span', { class: 'sub' });
   #modes = el('div', { class: 'seg', role: 'group', 'aria-label': 'How to add the trades up' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
@@ -341,7 +342,7 @@ export class SignalTrades extends HTMLElement {
     this.#cursor = svg('g');
     chart.append(axis, marks, this.#cursor);
     this.#chart.replaceChildren(chart);
-    this.#chart.setAttribute('aria-label', `Normalized profit for ${feed.symbol}. Use the left and right arrow keys to move between ${by === 'month' ? 'months' : 'trades'}.`);
+    this.#chart.setAttribute('aria-label', `${kindName('trades')} for ${feed.symbol}. Use the left and right arrow keys to move between ${by === 'month' ? 'months' : 'trades'}.`);
     this.#picked = null;
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
@@ -423,7 +424,7 @@ export class SignalTrades extends HTMLElement {
     const sum = tradesSummary(feed.trades);
     const worst = Math.min(...this.#running);
     const best = Math.max(...this.#running);
-    return `Normalized profit for ${feed.symbol}: ${plural(sum.count, 'trade')} from ${longDate(feed.trades[0].entered)} to ${longDate(feed.trades[feed.trades.length - 1].exited)}. `
+    return `${kindName('trades')} for ${feed.symbol}: ${plural(sum.count, 'trade')} from ${longDate(feed.trades[0].entered)} to ${longDate(feed.trades[feed.trades.length - 1].exited)}. `
       + `${Math.round((sum.won / sum.count) * 100)}% gained. The running total ended at ${sumText(sum.total)}, after a high of ${sumText(best)} and a low of ${sumText(worst)}.`;
   }
 

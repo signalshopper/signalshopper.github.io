@@ -12,6 +12,7 @@
 import { loadZones, zonesLast, evenLevel, zonesLargestGap, zonesChanceAbove, zonesRanges, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName } from './kinds.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -234,7 +235,7 @@ export class SignalZones extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact'];
 
   #root = this.attachShadow({ mode: 'open' });
-  #title = el('h2', { class: 'title', text: 'Probability zones' });
+  #title = el('h2', { class: 'title', text: kindName('zones') });
   #note = el('span', { class: 'sub' });
   #opts = el('div', { class: 'opts' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
@@ -617,7 +618,7 @@ export class SignalZones extends HTMLElement {
     this.#scale = scale;
     this.#cursor = cursor;
     this.#chart.replaceChildren(chart);
-    this.#chart.setAttribute('aria-label', `Probability zones for ${feed.symbol}. Use the left and right arrow keys to move between expiries, and up and down between zones.`);
+    this.#chart.setAttribute('aria-label', `${kindName('zones')} for ${feed.symbol}. Use the left and right arrow keys to move between expiries, and up and down between zones.`);
     this.#picked = null;
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
@@ -745,8 +746,8 @@ export class SignalZones extends HTMLElement {
     const list = el('ul', { class: 'parts' });
     const controls = el('dl', { class: 'controls' });
     const close = el('button', { type: 'button', class: 'x', title: 'Close', 'aria-label': 'Close', text: '×' });
-    const dialog = el('dialog', { class: 'sheet', 'aria-label': 'Probability zones, explained' }, el('div', { class: 'in' },
-      el('div', { class: 'head' }, el('h2', { class: 'title', text: 'Probability zones, explained' }),
+    const dialog = el('dialog', { class: 'sheet', 'aria-label': `${kindName('zones')}, explained` }, el('div', { class: 'in' },
+      el('div', { class: 'head' }, el('h2', { class: 'title', text: `${kindName('zones')}, explained` }),
         el('span', { class: 'sub', text: `${feed.symbol}, the chart on this page` }), el('span', { class: 'grow' }), close),
       el('div', { class: 'cols' },
         el('div', {}, wrap, el('h3', { text: 'Try it: the chance of ending above a price' }), chips,
@@ -901,7 +902,7 @@ export class SignalZones extends HTMLElement {
   #describe() {
     const feed = this.#feed;
     const last = zonesLast(feed);
-    const parts = [`Probability zones for ${feed.symbol}.`];
+    const parts = [`${kindName('zones')} for ${feed.symbol}.`];
     if (last !== null) parts.push(`Last price ${priceText(last)}.`);
     for (const expiry of feed.expiries) {
       const even = evenLevel(expiry.levels);

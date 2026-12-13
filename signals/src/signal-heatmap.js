@@ -35,6 +35,7 @@ import {
 import { csvCell } from './chart.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName, kindWords } from './kinds.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -306,7 +307,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#root.append(
       el('style', { text: CSS }),
       el('div', { class: 'head' },
-        el('h2', { class: 'title', text: 'Heat map' }),
+        el('h2', { class: 'title', text: kindName('grid') }),
         this.#symbol,
         this.#read,
         this.#opts,
@@ -420,6 +421,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#feed = feed;
       this.#providerName = source.name;
       this.#loadedKey = key;
+      this.removeAttribute('empty');
       this.#applyPending(false);
       this.#render();
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'grid', feed } }));
@@ -432,6 +434,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#loadedKey = '';
       this.#body.replaceChildren(errorBlock(error));
       this.#again(key, error.retry); // only a feed held in the database alone says when to look again
+      this.toggleAttribute('empty', true); // no map to draw: a page gives the view no more room than its one line
     }
   }
 
@@ -723,7 +726,7 @@ export class SignalHeatmap extends HTMLElement {
     const sorted = columns.find(([field]) => field === sort.field);
     const by = `${sorted[1]}${sorted[4] || ''}`;
     this.#body.replaceChildren(
-      el('div', { class: 'sheet', tabindex: '0', role: 'region', 'aria-label': `${feed.symbol} heat map as a table` },
+      el('div', { class: 'sheet', tabindex: '0', role: 'region', 'aria-label': `${feed.symbol} ${kindWords('grid')} as a table` },
         el('table', {}, el('thead', {}, head), body)),
       el('div', { class: 'tools' },
         el('span', { text: `${lines.length.toLocaleString('en-US')} ${lines.length === 1 ? 'line' : 'lines'}${what}, by ${by.toLowerCase()}, ${order}` }),

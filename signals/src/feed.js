@@ -1442,6 +1442,8 @@ async function fetchJson(url) {
     } catch {
       // No explanation given.
     }
+    // A feed that is not there is told apart from one that failed. Why it is not there the page cannot know.
+    if (response.status === 404 || response.status === 410) throw new FeedError(`There is no feed at this address (${response.status}). Either the provider has not published it, or the address is wrong.${said}`);
     throw new FeedError(`The feed answered with an error (${response.status}).${said}`);
   }
   try {
@@ -1470,7 +1472,9 @@ export const HELD_FILES = 40;
  */
 export class FeedHeld extends FeedError {
   constructor(held, { gone = false, signIn } = {}) {
-    super(held === 'sign-in' ? 'These signals are for people who are signed in.' : 'No signals right now. This view will look again by itself.');
+    // Signed in, the two are told apart: the database answered and had nothing for this reader, or it could not be read.
+    super(held === 'sign-in' ? 'These signals are for people who are signed in.'
+      : `${gone ? 'Nothing is published here for this account right now.' : 'Couldn\'t read these signals just now.'} This view will look again by itself.`);
     this.name = 'FeedHeld';
     this.held = held;
     this.gone = gone;

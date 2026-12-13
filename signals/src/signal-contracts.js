@@ -23,6 +23,7 @@ import {
 } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock } from './styles.js';
+import { kindName } from './kinds.js';
 import { svg, px, ticks, stamper } from './chart.js';
 
 const CSS = `
@@ -108,7 +109,7 @@ export class SignalContracts extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, el('h2', { class: 'title', text: 'Contract history' }), this.#note),
+      el('div', { class: 'head' }, el('h2', { class: 'title', text: kindName('contracts') }), this.#note),
       this.#body,
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));

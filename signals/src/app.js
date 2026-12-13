@@ -3,22 +3,18 @@
 import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
+import { SIGN_IN_EVENT } from './desk.js';
+import { openTo, openingProvider, pageNote, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
-import { DEFAULT_PROVIDERS_URL, listedProviders } from './source.js';
+import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown } from './source.js';
 import { readCustomProviders, CUSTOM_KEY } from './watch.js';
+import { KINDS, kindName, kindWords } from './kinds.js';
 
 const ADD = '__add';
 const $ = (id) => document.getElementById(id);
 
 // The charts drawn one symbol at a time, in the order they sit on the page. Each is the element with its key as its id.
-const CHARTS = [
-  { key: 'notes', tag: 'signal-notes', name: 'Notes' },
-  { key: 'profile', tag: 'signal-profile', name: 'Profile' },
-  { key: 'zones', tag: 'signal-zones', name: 'Zones' },
-  { key: 'moves', tag: 'signal-moves', name: 'Moves' },
-  { key: 'trades', tag: 'signal-trades', name: 'Trades' },
-  { key: 'health', tag: 'signal-health', name: 'Health' },
-];
+const CHARTS = ['notes', 'profile', 'zones', 'moves', 'trades', 'health'].map((key) => ({ key, ...KINDS[key] }));
 
 const ui = {
   provider: $('provider'), symbol: $('symbol'), symbolLabel: $('symbol-label'), sample: $('sample'), about: $('about'),
@@ -28,9 +24,27 @@ const ui = {
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
 };
 
+// The one line under the pickers, and the one panel of a provider the visitor cannot read (src/page-states.js).
+// A host page may give each a place. One written before they were added does not: they then sit under the bar.
+for (const [key, id, tag] of [['note', 'page-note', 'p'], ['locked', 'locked', 'div']]) {
+  ui[key] = $(id);
+  if (ui[key]) continue;
+  ui[key] = Object.assign(document.createElement(tag), { id, hidden: true });
+  ui.pageError.before(ui[key]);
+}
+ui.note.classList.add('page-note');
+// What is missing and why, one line a gap (providerGaps). Without a place of its own it sits under the run
+// line, which two of the gaps explain, or under the bar on a host page with no run line.
+ui.why = $('page-why') || Object.assign(document.createElement('div'), { id: 'page-why', hidden: true });
+if (!ui.why.isConnected) (ui.runLine || ui.pageError).after(ui.why);
+
 let providers = [];
 let current = null;
+let reader = openTo([]); // which providers the one looking can read: all of them once signed in
+let fallback = false; // whether the provider on show stands in for the list's first, which is locked to a visitor
 let deskOpen = false; // whether someone is signed in to their desk's notes, which then take room on the page
+let asked = ''; // the symbol the address named, when the provider on show has nothing to show for it
+const runs = new Map(); // what the database last said of each provider's run, by id: 'shown' or 'none'
 
 // ---------- saved custom providers (this browser only) ----------
 
@@ -63,7 +77,7 @@ function fillProviderPicker(selectedId) {
 
 // A page with a chart, or with a desk's notes open, is taller than the window, so it scrolls.
 function roomy() {
-  const charts = current ? CHARTS.some(({ key }) => current[key]) || Boolean(current.contracts && ui.contracts) : false;
+  const charts = current && !reader.locked(current) ? CHARTS.some(({ key }) => current[key]) || Boolean(current.contracts && ui.contracts) : false;
   document.body.classList.toggle('has-chart', charts || (deskOpen && Boolean(ui.desk) && !ui.desk.hidden));
 }
 
@@ -71,18 +85,28 @@ function choose(id, symbol) {
   const provider = providers.find((p) => p.id === id) || providers[0];
   if (!provider) return;
   current = provider;
+  reader = openTo(providers);
+  const locked = reader.locked(provider);
   ui.provider.value = provider.id;
   ui.about.textContent = provider.description || (provider.custom ? 'A feed you added in this browser.' : '');
-  ui.sample.hidden = !provider.sample;
+  // The line under the pickers says "Sample data" and what it means, so the bar's own mark is not shown as well.
+  ui.sample.hidden = true;
+  drawNote(ui.note, pageNote(provider, reader));
   ui.remove.hidden = !provider.custom;
 
   // The symbol picker serves the charts and the heat map, which are each drawn one symbol at a time.
   const symbols = SYMBOL_KEYS.some((key) => provider[key]) ? provider.symbols : [];
   const charts = CHARTS.filter(({ key }) => provider[key]);
   ui.symbol.hidden = ui.symbolLabel.hidden = !symbols.length;
-  ui.symbolLabel.textContent = charts.length ? 'Symbol' : 'Heat map';
+  ui.symbolLabel.textContent = charts.length ? 'Symbol' : kindName('grid');
   ui.symbol.replaceChildren(...symbols.map((s) => new Option(s, s)));
   if (symbols.length) ui.symbol.value = symbols.includes(symbol) ? symbol : symbols[0];
+
+  placeDesk();
+  asked = symbol && symbols.length && !symbols.includes(symbol) ? symbol : '';
+  if (locked) return showLocked(provider);
+  ui.locked.hidden = true;
+  ui.locked.replaceChildren();
 
   // The run line, for a provider whose feeds are held in the database: which run is shown, and how old it
   // is. It draws nothing for any other provider. A host page may leave it out.
@@ -141,6 +165,75 @@ function choose(id, symbol) {
   describe();
   remember();
   linkSymbol();
+  why();
+}
+
+// A provider the visitor cannot read: one panel in place of its views, with what it publishes and one Sign in
+// button. Every view is hidden and none is pointed at the provider, so nothing is asked for it.
+function showLocked(provider) {
+  ui.symbol.hidden = ui.symbolLabel.hidden = true; // one panel for every symbol: there is nothing to pick
+  ui.runLine?.removeAttribute('provider');
+  for (const view of allViews()) {
+    view.hidden = true;
+    // A view that was showing this provider when its reader signed out stops listening for its runs at once.
+    hearRuns(view, null);
+  }
+  if (ui.desk) ui.desk.hidden = true;
+  roomy();
+  const sample = reader.open.find((one) => one.sample);
+  const there = new URL(location.href);
+  if (sample) there.search = `?provider=${encodeURIComponent(sample.id)}`;
+  ui.locked.replaceChildren(lockedPanel(lockedWords(provider), {
+    sample: sample ? { href: there.href, show: () => { pick(sample.id); ui.provider.focus(); } } : null,
+  }));
+  ui.locked.hidden = false;
+  describe();
+  remember();
+  linkSymbol();
+  why();
+}
+
+// Every view the page draws, in no order. A host page may leave some of them out.
+const allViews = () => [...CHARTS.map(({ key }) => ui[key]), ui.top10, ui.heatmap, ui.contracts].filter(Boolean);
+
+// What the provider does not publish is said where its views end. A host page may give that a place too.
+ui.whyFoot = $('page-why-foot') || Object.assign(document.createElement('div'), { id: 'page-why-foot', hidden: true });
+if (!ui.whyFoot.isConnected) allViews().reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a)).after(ui.whyFoot);
+for (const box of [ui.why, ui.whyFoot]) box.classList.add('why-list');
+const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body.dataset.engine || 'panel.html' });
+
+// What is missing for the provider on show, and why, one line a gap (src/page-states.js). A locked provider's
+// panel says its own.
+function why() {
+  const locked = !current || reader.locked(current);
+  drawWhy(locked ? [] : providerGaps(current, { asked, shown: ui.symbol.hidden ? '' : ui.symbol.value, run: reader.signedIn ? runs.get(current.id) : '' }));
+}
+
+// The database's own word on a provider's run, as the views and the run line are told it. It costs no
+// request. No run for the one signed in is then said once on the page, and taken back when a run is shown.
+onShown((id, row) => {
+  const state = row && typeof row.run === 'string' ? 'shown' : 'none';
+  if (runs.get(id) === state) return;
+  runs.set(id, state);
+  if (current?.id === id) why();
+});
+
+// Signed out, a desk's notes bar is only one more way to sign in. It then sits under the views, where the
+// Symbols page has it, and not over them. Signed in, it is where the host page put it.
+const deskHome = ui.desk ? { parent: ui.desk.parentNode, next: ui.desk.nextElementSibling } : null;
+function placeDesk() {
+  if (!ui.desk) return;
+  if (reader.signedIn) {
+    if (ui.desk.nextElementSibling !== deskHome.next || ui.desk.parentNode !== deskHome.parent) deskHome.parent.insertBefore(ui.desk, deskHome.next);
+    return;
+  }
+  if (ui.whyFoot.nextElementSibling !== ui.desk) ui.whyFoot.after(ui.desk);
+}
+
+// A provider the reader chose by hand. It is kept in the address from then on.
+function pick(id, symbol) {
+  fallback = false;
+  choose(id, symbol);
 }
 
 // Built-in providers are looked up by id; custom ones are given to the component as an address.
@@ -161,10 +254,8 @@ function describe() {
   const base = p.custom ? document.baseURI : p.base;
   const show = (template) => resolveTemplate(template, base);
   const lines = [];
-  for (const { key, name } of CHARTS) if (p[key]) lines.push(`${name.padEnd(10)}${show(p[key])}`);
-  if (p.ranked) lines.push(`Top 10    ${show(p.ranked)}`);
-  if (p.grid) lines.push(`Heat map  ${show(p.grid)}`);
-  if (p.contracts) lines.push(`Contracts ${show(p.contracts)}`);
+  // Each address after its view's name. The names are of many lengths, so they are not set out in a column.
+  for (const { key } of [...CHARTS, { key: 'ranked' }, { key: 'grid' }, { key: 'contracts' }]) if (p[key]) lines.push(`${kindName(key)}: ${show(p[key])}`);
   // A provider held in the database alone has no file at these addresses: they only name its files there.
   ui.addresses.textContent = p.live === 'only'
     ? 'These signals are read from the site\'s database by people who are signed in. They have no file address.'
@@ -206,10 +297,12 @@ function linkSymbol() {
   ui.all.title = `Every provider's view of ${symbol}, on one page`;
 }
 
-// Keep the choice in the address bar so a link opens the same view.
+// Keep the choice in the address bar so a link opens the same view. A provider that only stands in for a
+// locked one is left out, so that a reader who signs in comes back to the list's first.
 function remember() {
   const url = new URL(location.href);
-  url.searchParams.set('provider', current.id);
+  if (fallback) url.searchParams.delete('provider');
+  else url.searchParams.set('provider', current.id);
   if (SYMBOL_KEYS.some((key) => current[key])) url.searchParams.set('symbol', ui.symbol.value);
   else url.searchParams.delete('symbol');
   history.replaceState(null, '', url);
@@ -260,7 +353,7 @@ function readForm() {
   const errors = {};
   if (!value.name) errors.name = 'Enter a name for this feed, or give a provider address above.';
   const bySymbol = SYMBOL_KEYS.filter((key) => value[key]);
-  if (!value.ranked && !bySymbol.length) errors.ranked = 'Enter at least one address: top 10, heat map, profile, probability zones, trades, health, expected move, notes or contract history.';
+  if (!value.ranked && !bySymbol.length) errors.ranked = `Enter at least one address: ${FEED_KEYS.map(kindWords).join(', ').replace(/, ([^,]*)$/, ' or $1')}.`;
   if (value.ranked) errors.ranked = checkAddress(value.ranked, '{side}');
   for (const key of bySymbol) errors[key] = checkAddress(value[key], '{symbol}');
   const symbols = value.symbols.split(',').map((s) => s.trim()).filter(Boolean);
@@ -297,7 +390,7 @@ async function submitForm(event) {
     fillProviderPicker(provider.id);
     ui.form.reset();
     ui.addDialog.close();
-    choose(provider.id);
+    pick(provider.id);
   } catch (error) {
     box.append(error instanceof FeedError ? error.message : 'Couldn\'t check that feed. Try again.');
     if (error.details?.length) {
@@ -315,7 +408,7 @@ async function submitForm(event) {
 
 ui.provider.addEventListener('change', () => {
   if (ui.provider.value === ADD) openForm();
-  else choose(ui.provider.value);
+  else pick(ui.provider.value);
 });
 
 // Show another symbol on every view the provider draws one symbol at a time.
@@ -331,6 +424,8 @@ function showSymbol(symbol) {
   remember();
   linkSymbol();
   ui.runLine?.setAttribute('symbol', symbol);
+  asked = ''; // the reader has chosen for themselves
+  why();
 }
 
 ui.symbol.addEventListener('change', () => showSymbol(ui.symbol.value));
@@ -342,6 +437,10 @@ ui.cancel.addEventListener('click', closeForm);
 ui.addClose.addEventListener('click', closeForm);
 ui.addDialog.addEventListener('cancel', () => { if (current) ui.provider.value = current.id; });
 
+// The button and its dialog say what they hold, whatever a host page written earlier calls them.
+ui.plugOpen.textContent = PLUG_NAME;
+ui.plugOpen.title = 'This provider\'s feed addresses, and the code that shows its views on another page';
+if ($('plug-title')) $('plug-title').textContent = PLUG_NAME;
 ui.plugOpen.addEventListener('click', () => ui.plug.showModal());
 ui.plug.querySelector('[data-close]').addEventListener('click', () => ui.plug.close());
 // A click on the dimmed area around a dialog closes it.
@@ -406,7 +505,7 @@ ui.remove.addEventListener('click', () => {
   writeCustom(customOnly());
   ui.plug.close();
   fillProviderPicker(providers[0]?.id ?? ADD);
-  if (providers.length) choose(providers[0].id);
+  if (providers.length) openPage();
 });
 
 ui.copy.addEventListener('click', async () => {
@@ -432,10 +531,30 @@ async function start() {
     openForm();
     return;
   }
-  const params = new URLSearchParams(location.search);
-  const wanted = providers.find((p) => p.id === params.get('provider')) || providers[0];
-  fillProviderPicker(wanted.id);
-  choose(wanted.id, params.get('symbol'));
+  fillProviderPicker(providers[0].id);
+  openPage(new URLSearchParams(location.search));
 }
+
+// Open on the provider the address names, or on the first the reader can read (openingProvider). A visitor
+// who was not shown the list's first is left with the address they came by.
+function openPage(params = new URLSearchParams()) {
+  const here = location.href;
+  reader = openTo(providers);
+  const named = providers.find((p) => p.id === params.get('provider'));
+  const first = openingProvider(providers, named?.id, reader.locked);
+  fallback = first.fallback;
+  const wanted = first.provider;
+  choose(wanted.id, params.get('symbol'));
+  if (fallback) history.replaceState(null, '', here);
+}
+
+// Someone signed in or out on this page: what they can read has changed, so the provider is drawn again.
+globalThis.addEventListener(SIGN_IN_EVENT, () => {
+  runs.clear(); // what another reader was told is not this one's
+  drawWhy.forget();
+  if (!current) return;
+  if (fallback) openPage(new URLSearchParams({ symbol: ui.symbol.value }));
+  else choose(current.id, ui.symbol.value);
+});
 
 start();
