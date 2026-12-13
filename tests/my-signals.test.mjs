@@ -163,3 +163,22 @@ test('the API page says one key per account', () => {
   assert.match(api, /There is not one key per signal/);
   assert.match(api, /No key is issued today\./);
 });
+
+test('the API page marks its example answer as sample data', () => {
+  const api = read('quantitative-signals/api-documentation.html');
+  const answers = api.split('<h4>Example Response').slice(1);
+  assert.ok(answers.length > 0, 'the page has an example answer');
+  for (const answer of answers) {
+    const lead = answer.slice(0, answer.indexOf('<pre>'));
+    assert.match(lead, /<span class="sample">Sample data<\/span>/, 'the example answer carries the mark');
+    assert.match(lead, /Every figure in this answer is invented/, 'and says so in words, before the figures');
+  }
+});
+
+test('signing in from the front page lands on My Signals', () => {
+  const header = read('assets/site-header.js');
+  const my = header.match(/id: 'my', text: 'My Signals', href: '([^']+)'/);
+  assert.ok(my, 'the header has a My Signals link');
+  assert.ok(header.includes(`const AFTER_HOME = '${my[1]}';`), 'the front page\'s sign-in leads to that same page');
+  assert.match(header, /current === 'home' \? AFTER_HOME : location\.pathname \+ location\.search \+ location\.hash/, 'and every other page still comes back to itself');
+});
