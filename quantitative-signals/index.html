@@ -14,363 +14,113 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="stylesheet" href="/assets/site-header.css">
     <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            line-height: 1.6;
-            margin: 0;
-            padding: 0;
-            background-color: #111827;
-            color: #F3F4F6;
-        }
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-        }
+        body { font-family: 'Inter', sans-serif; line-height: 1.6; margin: 0; padding: 0; background-color: #111827; color: #F3F4F6; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
         /* The site's header, at the page's own width and side space. */
         .site-header { --sh-width: 1200px; --sh-pad: 20px; }
-        .container > header {
-            margin-bottom: 40px;
+        /* The Engine link is the header's own, drawn only for a person the database lets in to the engine's panel
+           (assets/site-header.js). On this page it carries a lock. The header's files are not changed for it. */
+        .site-header .sh-links .sh-engine::after {
+            content: ""; order: -1; flex: none; width: 10px; height: 12px; margin-right: 6px; background: currentColor;
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath fill-rule='evenodd' d='M3 6V4a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm1.5 0h3V4a1.5 1.5 0 0 0-3 0z'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath fill-rule='evenodd' d='M3 6V4a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm1.5 0h3V4a1.5 1.5 0 0 0-3 0z'/%3E%3C/svg%3E") center / contain no-repeat;
         }
-        h1 {
-            color: white;
-            font-weight: 700;
-            margin-bottom: 10px;
+        .container > header { margin-bottom: 24px; }
+        h1 { color: white; font-weight: 700; margin-bottom: 10px; }
+        p.subtitle { color: #9CA3AF; font-size: 1.1rem; margin: 0; }
+
+        /* What the figures are, and how fresh. */
+        .fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 12px 16px; margin-bottom: 8px; font-size: 0.925rem; min-height: 26px; }
+        .fresh[hidden] { display: none; }
+        .fresh .real { white-space: nowrap; }
+        .fresh .dot { width: 9px; height: 9px; border-radius: 50%; background: #10B981; display: inline-block; margin-right: 8px; }
+        .fresh b { color: white; font-weight: 600; }
+        .fresh > span:not(.badge):not(.real) { flex: 1 1 300px; min-width: 0; color: #D1D5DB; }
+        /* Which run the signals are from (signals/src/signal-run-line.js), inside the line and without a frame of its own. */
+        .fresh signal-run-line {
+            --ss-bg: transparent; --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #4B5563;
+            --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
+            --ss-warn-bg: #78350F; --ss-warn-text: #FDE68A;
+            flex: 1 1 300px; min-width: 0; border: 0; border-radius: 0; padding: 0; background: transparent;
         }
-        p.subtitle {
-            color: #9CA3AF;
-            font-size: 1.1rem;
-            margin-bottom: 30px;
-        }
-        .signal-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
-            gap: 25px;
-        }
-        .signal-card {
-            background-color: #1F2937;
-            border-radius: 8px;
-            overflow: hidden;
-            border: 1px solid #374151;
-            transition: all 0.3s ease;
-        }
-        .signal-card:hover {
-            border-color: #3B82F6;
-            transform: translateY(-5px);
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-        }
-        .signal-header {
-            padding: 20px;
-            border-bottom: 1px solid #374151;
-        }
-        .signal-title {
-            font-size: 1.25rem;
-            font-weight: 600;
-            color: white;
-            margin: 0;
-            display: flex;
-            align-items: center;
-        }
-        .signal-title i {
-            color: #3B82F6;
-            margin-right: 10px;
-        }
-        .signal-body {
-            padding: 20px;
-        }
-        .signal-property {
-            margin-bottom: 15px;
-        }
-        .property-label {
-            display: block;
-            font-size: 0.875rem;
-            color: #9CA3AF;
-            margin-bottom: 5px;
-        }
-        .property-value {
-            display: flex;
-            align-items: center;
-        }
-        .api-key {
-            background-color: #374151;
-            color: #F3F4F6;
-            padding: 8px 12px;
-            border-radius: 4px;
-            font-family: monospace;
-            font-size: 0.875rem;
-            position: relative;
-            width: 180px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-        }
-        .copy-btn {
-            background-color: #3B82F6;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            padding: 8px 12px;
-            margin-left: 10px;
-            cursor: pointer;
-            font-size: 0.875rem;
-            transition: background-color 0.3s ease;
-        }
-        .copy-btn:hover {
-            background-color: #2563EB;
-        }
-        .delivery-time {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-start;
-        }
-        .time-select {
-            background-color: #374151;
-            color: #F3F4F6;
-            border: 1px solid #4B5563;
-            border-radius: 4px;
-            padding: 8px 12px;
-            font-size: 0.875rem;
-            margin-bottom: 10px;
-            width: 100%;
-        }
-        .time-select:focus {
-            outline: none;
-            border-color: #3B82F6;
-        }
-        .save-btn {
-            background-color: #10B981;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            padding: 8px 12px;
-            cursor: pointer;
-            font-size: 0.875rem;
-            transition: background-color 0.3s ease;
-            width: 100%;
-        }
-        .save-btn:hover {
-            background-color: #059669;
-        }
-        
-        .add-delivery-btn {
-            margin-top: 10px;
-            background: none;
-            border: 1px dashed #4B5563;
-            color: #9CA3AF;
-            padding: 6px 12px;
-            border-radius: 4px;
-            cursor: pointer;
-            font-size: 0.8rem;
-            width: 100%;
-            text-align: center;
-            transition: all 0.3s ease;
-        }
-        
-        .add-delivery-btn:hover {
-            background-color: #1F2937;
-            color: #3B82F6;
-            border-color: #3B82F6;
-        }
-        
-        .border-t {
-            border-top-width: 1px;
-        }
-        
-        .border-gray-700 {
-            border-color: #374151;
-        }
-        
-        .mt-4 {
-            margin-top: 1rem;
-        }
-        
-        .pt-4 {
-            padding-top: 1rem;
-        }
-        
-        .api-link {
-            color: #3B82F6;
-            text-decoration: none;
-            transition: color 0.3s ease;
-        }
-        
-        .api-link:hover {
-            color: #60A5FA;
-            text-decoration: underline;
-        }
-        .generate-btn {
-            background-color: #3B82F6;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            padding: 12px 20px;
-            cursor: pointer;
-            font-size: 1rem;
-            font-weight: 500;
-            width: 100%;
-            margin-top: 15px;
-            transition: background-color 0.3s ease;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-        .generate-btn i {
-            margin-right: 8px;
-        }
-        .generate-btn:hover {
-            background-color: #2563EB;
-        }
-        .image-preview {
-            background-color: #374151;
-            border-radius: 4px;
-            height: 120px;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            margin-bottom: 10px;
-            overflow: hidden;
-        }
-        .image-preview img {
-            max-width: 100%;
-            max-height: 100%;
-            object-fit: contain;
-        }
-        @media (max-width: 480px) {
-            .container { padding: 14px; }
-            .site-header { --sh-pad: 14px; }
-        }
-        /* A live view of the signal, in place of the preview image (see /signals). */
-        .live-preview {
-            background-color: #111827;
-            border: 1px solid #374151;
-            border-radius: 4px;
-            padding: 10px;
-            margin-bottom: 8px;
-            overflow: hidden;
-        }
+        /* Invented numbers say so. */
+        .badge { flex: none; background: #78350F; color: #FDE68A; font-size: 0.75rem; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+        .badge[hidden], .card-note[hidden], .live-link[hidden] { display: none; }
+        .signin { flex: none; font-size: 0.875rem; font-weight: 600; color: white; background: #3B82F6; border-radius: 6px; padding: 6px 16px; text-decoration: none; white-space: nowrap; }
+        .signin:hover { background: #2563EB; }
+        .signin:focus-visible, .pick select:focus-visible, .live-link:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+        /* What is missing and why, one line each. */
+        .why-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+        .why-list[hidden] { display: none; }
+        .why { margin: 0; color: #9CA3AF; font-size: 0.85rem; }
+        .why a { margin-left: 8px; white-space: nowrap; color: #60A5FA; }
+
+        .section-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 14px; }
+        .section-head h2 { font-size: 1.15rem; font-weight: 600; color: white; margin: 0; }
+        .section-words, .signal-words { color: #9CA3AF; }
+        .section-words { font-size: 0.925rem; margin: 0; }
+        section { margin-top: 32px; }
+
+        /* One symbol at a time. */
+        .pick { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; color: #9CA3AF; }
+        .pick select { font: inherit; font-weight: 600; color: #F3F4F6; background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 6px 10px; min-width: 96px; }
+
+        .signal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap: 22px; }
+        .signal-card { background-color: #1F2937; border-radius: 8px; overflow: hidden; border: 1px solid #374151; display: flex; flex-direction: column; min-width: 0; }
+        .signal-header { padding: 16px 18px 12px; }
+        .signal-title { font-size: 1.1rem; font-weight: 600; color: white; margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+        .signal-title i { color: #3B82F6; }
+        .signal-words { font-size: 0.875rem; margin: 6px 0 0; line-height: 1.45; }
+        .signal-body { padding: 0 18px 16px; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+        /* A live view of the signal (see /signals). */
+        .live-preview { background-color: #111827; border: 1px solid #374151; border-radius: 4px; padding: 10px; margin-bottom: 10px; position: relative; flex: 1; min-width: 0; min-height: 120px; }
+        /* A card shows a glimpse: a view taller than this is cut, with a fade, and the Providers page has the whole of it. */
+        .live-preview .clip { max-height: 344px; overflow: hidden; }
+        .live-preview.cut::after, .live-preview.cut.middle::before { content: ""; position: absolute; left: 1px; right: 1px; height: 44px; pointer-events: none; }
+        .live-preview.cut::after { bottom: 1px; background: linear-gradient(rgba(17, 24, 39, 0), #111827); }
+        .live-preview.cut.middle::before { top: 1px; background: linear-gradient(#111827, rgba(17, 24, 39, 0)); z-index: 1; }
         .live-preview signal-top10, .live-preview signal-heatmap, .live-preview signal-profile, .live-preview signal-zones,
-        .live-preview signal-trades, .live-preview signal-health, .live-preview signal-moves {
+        .live-preview signal-trades, .live-preview signal-health {
             --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
         }
+        .live-preview .nothing { margin: 0; color: #9CA3AF; font-size: 0.875rem; }
+        .card-note { margin: 0 0 8px; color: #9CA3AF; font-size: 0.8rem; }
         /* The watch list, under the page's heading. */
         signal-watchlist.watching {
             --ss-bg: #1F2937; --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
             border-radius: 8px; margin-bottom: 20px;
         }
-        .live-link {
-            display: inline-block;
-            color: #3B82F6;
-            font-size: 0.875rem;
-            font-weight: 500;
-            text-decoration: none;
-        }
-        .live-link:hover {
-            text-decoration: underline;
-            color: #60A5FA;
-        }
-        .image-preview.empty {
-            color: #9CA3AF;
-            font-size: 0.875rem;
-        }
-        .modal {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background-color: rgba(0, 0, 0, 0.7);
-            z-index: 1000;
-            justify-content: center;
-            align-items: center;
-        }
-        .modal-content {
-            background-color: #1F2937;
-            border-radius: 8px;
-            max-width: 600px;
-            width: 90%;
-            padding: 30px;
-            position: relative;
-            border: 1px solid #374151;
-        }
-        .close-modal {
-            position: absolute;
-            top: 15px;
-            right: 15px;
-            color: #9CA3AF;
-            font-size: 1.5rem;
-            cursor: pointer;
-            transition: color 0.3s ease;
-        }
-        .close-modal:hover {
-            color: white;
-        }
-        .modal-title {
-            margin-top: 0;
-            color: white;
-            font-weight: 600;
-            margin-bottom: 20px;
-        }
-        .modal-body {
-            margin-bottom: 20px;
-        }
-        .modal-footer {
-            display: flex;
-            justify-content: flex-end;
-        }
-        .modal-btn {
-            padding: 10px 20px;
-            border-radius: 4px;
-            font-weight: 500;
-            cursor: pointer;
-            transition: background-color 0.3s ease;
-        }
-        .modal-btn.primary {
-            background-color: #3B82F6;
-            color: white;
-            border: none;
-            margin-left: 10px;
-        }
-        .modal-btn.primary:hover {
-            background-color: #2563EB;
-        }
-        .modal-btn.secondary {
-            background-color: transparent;
-            color: #F3F4F6;
-            border: 1px solid #4B5563;
-        }
-        .modal-btn.secondary:hover {
-            background-color: #374151;
-        }
-        .loading-spinner {
-            border: 3px solid rgba(255, 255, 255, 0.3);
-            border-radius: 50%;
-            border-top: 3px solid #3B82F6;
-            width: 20px;
-            height: 20px;
-            animation: spin 1s linear infinite;
-            display: inline-block;
-            margin-right: 10px;
-            display: none;
-        }
-        @keyframes spin {
-            0% { transform: rotate(0deg); }
-            100% { transform: rotate(360deg); }
+        .live-link { display: inline-block; color: #3B82F6; font-size: 0.875rem; font-weight: 500; text-decoration: none; }
+        .live-link:hover { text-decoration: underline; color: #60A5FA; }
+
+        /* Signals with no engine behind them yet. */
+        .later { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+        .later div { border: 1px dashed #374151; border-radius: 8px; padding: 12px 14px; color: #9CA3AF; font-size: 0.925rem; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+        .later b { color: #D1D5DB; font-weight: 600; }
+        .later i { margin-right: 8px; color: #6B7280; }
+        .access { background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 16px 18px; font-size: 0.95rem; }
+        .access p { margin: 0 0 6px; }
+        .access p:last-child { margin-bottom: 0; }
+
+        @media (max-width: 480px) {
+            .container { padding: 14px; }
+            .site-header { --sh-pad: 14px; }
         }
     </style>
     <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
     <script type="module" src="/assets/site-header.js"></script>
-    <!-- The live previews in the signal cards -->
-    <script type="module" src="/signals/src/embed.js"></script>
+    <!-- The page's own script: which view each card draws, and for whom (assets/my-signals-cards.js). It loads the views from /signals/src. -->
+    <script type="module" src="/assets/my-signals-page.js"></script>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
         html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
     </style>
 </head>
 <body>
-    <!-- The site's header (assets/site-header.js draws the links and the account). -->
+    <!-- The site's header (assets/site-header.js draws the links and the account). Its Engine link is drawn only
+         for a signed-in person the database lets in to the engine's panel, and leads to panel.html. -->
     <header class="site-header" data-site-header data-current="my">
         <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
             <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
@@ -379,292 +129,146 @@
     <div class="container">
         <header>
             <h1>My Signals</h1>
-            <p class="subtitle">A preview of each signal, with sample data. Delivery times and API keys are not open yet.</p>
+            <p class="subtitle">SignalShopper's own signals, each as a small view. The Providers page has the whole of each.</p>
         </header>
 
         <!-- The symbols this reader has starred on the Symbols page, each a link to that symbol there. Kept in their browser. -->
         <signal-watchlist class="watching" href="symbol.html?symbol={symbol}" theme="dark"></signal-watchlist>
 
-        <div class="signal-grid">
-            <!-- Dealer Gamma Signal -->
-            <div class="signal-card">
+        <!-- What the figures are. Signed in: real market data, and which run they are from. Signed out: sample data,
+             and where to sign in. Filled by the page's script, which makes no view of the real signals for a visitor. -->
+        <div class="fresh" id="state" aria-live="polite" hidden></div>
+        <div class="why-list" id="why" hidden></div>
+
+        <section>
+            <div class="section-head">
+                <h2>By symbol</h2>
+                <span class="pick"><label for="symbol">Symbol</label><select id="symbol"></select></span>
+                <p class="section-words">Five views of one symbol. Pick another and all five follow.</p>
+            </div>
+            <div class="signal-grid">
+            <div class="signal-card" data-card="dealer-gamma">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-line"></i>
-                        Dealer Gamma
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Dealer Gamma</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">Where dealers' hedging is likely to damp moves or add to them, by price level.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-profile provider="demo-dealer-gamma" symbol="SPY" theme="dark" compact></signal-profile>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
-
-            <!-- Probability Zones Signal -->
-            <div class="signal-card">
+            <div class="signal-card" data-card="probability-zones">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-area"></i>
-                        Probability Zones
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-chart-area" aria-hidden="true"></i><span>Probability Zones</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">The price ranges the model gives even odds of holding, out to each expiry.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-zones provider="demo-probability-zones" symbol="SPY" theme="dark" compact></signal-zones>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-probability-zones&amp;symbol=SPY">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
-
-            <!-- Historical Normalized Profit Signal -->
-            <div class="signal-card">
+            <div class="signal-card" data-card="normalized-profit">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-line"></i>
-                        Historical Normalized Profit
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Historical Normalized Profit</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">The record of the trades the model would have made, put on one scale.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-trades provider="demo-normalized-profit" symbol="SPY" theme="dark" compact></signal-trades>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-normalized-profit&amp;symbol=SPY">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
-
-            <!-- Managed Symbol Health Signal -->
-            <div class="signal-card">
+            <div class="signal-card" data-card="symbol-health">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-heartbeat"></i>
-                        Managed Symbol Health
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-heartbeat" aria-hidden="true"></i><span>Managed Symbol Health</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">Whether the model's fit to this symbol is inside its healthy range.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-health provider="demo-symbol-health" symbol="SPY" theme="dark" compact></signal-health>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-symbol-health&amp;symbol=SPY">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
-
-            <!-- Pricing Engine Heatmap -->
-            <div class="signal-card">
+            <div class="signal-card" data-card="heatmap">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-fire"></i>
-                        Pricing Engine Heatmap
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-fire" aria-hidden="true"></i><span>Pricing Engine Heatmap</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">Each contract's model price against the market's, by strike and expiry.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-heatmap provider="demo-made-up" symbol="QQQ" theme="dark" compact></signal-heatmap>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
+            </div>
+        </section>
 
-            <!-- Pricing Engine Top 10 -->
-            <div class="signal-card">
+        <section>
+            <div class="section-head">
+                <h2>Across every symbol</h2>
+                <p class="section-words">Contracts ranked by how far the model's price is from the market's.</p>
+            </div>
+            <div class="signal-grid">
+            <div class="signal-card" data-card="top-10">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-trophy"></i>
-                        Pricing Engine Top 10
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-trophy" aria-hidden="true"></i><span>Pricing Engine Top 10</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">The ten contracts the model prices furthest above the market.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-top10 provider="demo-made-up" side="buy" theme="dark" compact></signal-top10>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
-
-            <!-- Pricing Engine 5 Sells -->
-            <div class="signal-card">
+            <div class="signal-card" data-card="five-buys">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-arrow-down"></i>
-                        Pricing Engine 5 Sells
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-arrow-up" aria-hidden="true"></i><span>Pricing Engine 5 Buys</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">The five the model prices furthest above the market.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-top10 provider="demo-made-up" side="sell" limit="5" theme="dark" fixed compact></signal-top10>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
-
-            <!-- Pricing Engine 5 Buys -->
-            <div class="signal-card">
+            <div class="signal-card" data-card="five-sells">
                 <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-arrow-up"></i>
-                        Pricing Engine 5 Buys
-                    </h2>
+                    <h2 class="signal-title"><i class="fas fa-arrow-down" aria-hidden="true"></i><span>Pricing Engine 5 Sells</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">The five the model prices furthest below the market.</p>
                 </div>
                 <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-top10 provider="demo-made-up" side="buy" limit="5" theme="dark" fixed compact></signal-top10>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-made-up&amp;symbol=QQQ">See it from its provider →</a>
-                    </div>
+                    <div class="live-preview"><div class="clip"></div></div>
+                    <p class="card-note" data-note hidden></p>
+                    <a class="live-link" href="live.html" hidden>Open in Providers →</a>
                 </div>
             </div>
-            <!-- One Day Expected Move Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-ruler"></i>
-                        One Day Expected Move
-                    </h2>
-                </div>
-                <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-moves provider="demo-expected-move" symbol="SPY" theme="dark" compact></signal-moves>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-expected-move&amp;symbol=SPY">See it from its provider →</a>
-                    </div>
-                </div>
             </div>
+        </section>
 
-
-
-            <!-- Option Volatility Forecast Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-bar"></i>
-                        Option Volatility Forecast
-                    </h2>
-                    <p class="signal-subtitle">Historical Realised Volatility</p>
-                </div>
-                <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Volatility+Forecast" alt="Option Volatility Forecast Chart">
-                        </div>
-                    </div>
-                </div>
+        <section>
+            <div class="section-head">
+                <h2>Not built yet</h2>
+                <p class="section-words">These have no engine behind them so far. Where a sample exists, its numbers are made up.</p>
             </div>
-
-            <!-- Short 1 Week Long 1 Month Vol Spread Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-compress-alt"></i>
-                        Short 1 Week Long 1 Month Vol Spread
-                    </h2>
-                </div>
-                <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-heatmap provider="demo-vol-spread" symbol="Megacaps" theme="dark" compact></signal-heatmap>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-vol-spread&amp;symbol=Megacaps">See it from its provider →</a>
-                    </div>
-                </div>
+            <div class="later">
+                <div><b><i class="fas fa-ruler" aria-hidden="true"></i>One Day Expected Move</b><a class="live-link" href="live.html?provider=demo-expected-move&amp;symbol=SPY">See a made-up sample →</a></div>
+                <div><b><i class="fas fa-chart-bar" aria-hidden="true"></i>Option Volatility Forecast</b><span>No preview yet</span></div>
+                <div><b><i class="fas fa-compress-alt" aria-hidden="true"></i>Short 1 Week Long 1 Month Vol Spread</b><a class="live-link" href="live.html?provider=demo-vol-spread&amp;symbol=Megacaps">See a made-up sample →</a></div>
+                <div><b><i class="fas fa-sort-amount-down" aria-hidden="true"></i>Trade Entry vs IV Rank</b><span>No preview yet</span></div>
+                <div><b><i class="fas fa-history" aria-hidden="true"></i>Historical Realized Vol</b><span>No preview yet</span></div>
+                <div><b><i class="fas fa-clock" aria-hidden="true"></i>Tick Data</b><a class="live-link" href="live.html?provider=demo-order-flow&amp;symbol=Megacaps">See a made-up sample →</a></div>
             </div>
+        </section>
 
-            <!-- Trade Entry vs Implied Volatility Rank Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-sort-amount-down"></i>
-                        Trade Entry vs IV Rank
-                    </h2>
-                </div>
-                <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=IV+Rank+Analysis" alt="Trade Entry vs IV Rank Chart">
-                        </div>
-                    </div>
-                </div>
+        <section>
+            <div class="section-head"><h2>API access</h2></div>
+            <div class="access">
+                <p><b>One key per account</b>, covering every signal the account may read. Not one per signal.</p>
+                <p class="section-words">It is not open yet, and no key is issued. <a class="live-link" href="api-documentation.html">Read the draft documentation →</a></p>
             </div>
-
-            <!-- Historical Realized Vol Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-history"></i>
-                        Historical Realized Vol
-                    </h2>
-                </div>
-                <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal</span>
-                        <div class="image-preview">
-                            <img src="https://via.placeholder.com/300x150/374151/FFFFFF?text=Historical+Vol+Chart" alt="Historical Realized Vol Chart">
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Tick Data Signal -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-clock"></i>
-                        Tick Data
-                    </h2>
-                </div>
-                <div class="signal-body">
-
-                    <div class="signal-property">
-                        <span class="property-label">Latest Signal (sample data)</span>
-                        <div class="live-preview">
-                            <signal-heatmap provider="demo-order-flow" symbol="Megacaps" theme="dark" compact></signal-heatmap>
-                        </div>
-                        <a class="live-link" href="live.html?provider=demo-order-flow&amp;symbol=Megacaps">See it from its provider →</a>
-                    </div>
-                </div>
-            </div>
-        </div>
+        </section>
     </div>
 
 </body>
