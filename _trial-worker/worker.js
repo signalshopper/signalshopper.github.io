@@ -172,7 +172,10 @@ function host(site) {
   return found ? found[1].toLowerCase().replace(/^www\./, '').replace(/\.$/, '') : '';
 }
 
-/** What the request shows without being asked: rows of [label, words] for the mail. */
+/**
+ * What the request shows without being asked: rows of [label, words] for the mail.
+ * The form's last line names every row here to the person. Add a row, and name it there and in the README.
+ */
 function shown(r, request) {
   const cf = request.cf || {};
   const domain = r.email.split('@').pop().toLowerCase();

@@ -362,8 +362,12 @@
       el('fieldset', {}, [el('legend', { text: 'Licence you are looking at' }), ui.plans]),
       el('fieldset', {}, [ui.signalsAsk, ui.chips, ui.signalsHint, ui.signalsErr]),
       grid,
-      el('p', { class: 'sst-note', text: 'What you send goes to SignalShopper and nobody else. We use it to reply to you and to set up your plan. '
-        + 'With it we note the page you came from, your time zone, and the country and network the request was sent from.' }),
+      // Every row the Worker adds to the mail is named here. Add a row there, and name it here.
+      el('p', { class: 'sst-note', text: 'What you send goes to SignalShopper. Cloudflare runs this form and carries the mail, and our mail provider holds it. '
+        + 'We use it to reply to you, to weigh your request and to set up your plan. '
+        + 'With it we note the site you came from, the first page of ours you opened and the page this form is on; '
+        + 'your browser, language, screen size and time zone; the city, region, country and network the request was sent from; the time; '
+        + 'and whether your address is at a free mail service and matches your firm\u2019s site.' }),
       el('div', { class: 'sst-trap', 'aria-hidden': 'true' }, [el('label', {}, ['Website', ui.trap])]),
     ]);
     ui.form = el('form', { novalidate: true }, [ui.body, el('div', { class: 'sst-foot' }, [ui.said, ui.cancel, ui.go])]);

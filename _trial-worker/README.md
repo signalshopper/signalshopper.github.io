@@ -13,7 +13,18 @@ The free plan asks the most. The mail gives it in parts:
 - **Their firm.** Its name, its site, the kind of firm, the assets it manages, how many are on the desk, and where.
 - **What they trade.** The kinds of thing, the symbols they follow most, and how long they hold a trade.
 - **How they would use the signals.** Which signals, what for, how they want to receive them, what they use today, when they would start, and how they heard of us.
-- **What the request shows.** Not asked, and said in the form's last line: whether the address is at a free mail service, whether it matches the firm's site, the page they came from, the first page of ours they opened, their time zone and language, and the country and network the request came from.
+- **What the request shows.** Not asked. The Worker adds these rows to every request, a paid licence's too:
+  - whether the address is at a free mail service, and whether it matches the firm's site;
+  - the site they came from, the first page of ours they opened, and the page the form was on, each as a path with nothing after a `?` or a `#`;
+  - the browser's own line about itself (its User-Agent, cut at 160 letters), its language, the screen's size and the time zone;
+  - the city, region and country, and the network, as Cloudflare sees the connection;
+  - the time, in UTC.
+
+  The form's last line names every one of these to the person. Add a row to the mail, and name it there and here.
+
+**Who handles a request.** SignalShopper reads it. Cloudflare runs the form and carries the mail. The mailbox's provider holds the mail. The form says so. There is no database.
+
+**What the page keeps in the browser.** One entry in the tab's session storage, `signalshopper.arrived`: the site the person came from and the first page of ours they opened. It is written on every page that loads the form's script, before any form is opened, and it goes when the tab is closed. The form sets no cookie. A privacy page should say this.
 
 A name, a work email, a role, a firm and the kind of firm must be given. The rest may be left empty.
 The lists to choose from are written twice, in `assets/trial-request.js` and in `worker.js`. Change both together.
