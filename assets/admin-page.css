@@ -1,0 +1,142 @@
+/* The look of the admin page (/admin/). The header's look is site-header.css. */
+
+*, *::before, *::after { box-sizing: border-box; }
+:root { --bg: #111827; --card: #1F2937; --text: #F3F4F6; --muted: #9CA3AF; --line: #374151; --blue: #60A5FA; --focus: #93C5FD; }
+/* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
+html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+body { margin: 0; min-height: 100vh; font-family: 'Inter', sans-serif; font-size: 14px; background: var(--bg); color: var(--text); line-height: 1.5; color-scheme: dark; }
+a { color: var(--blue); }
+a:hover { color: #93C5FD; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+[hidden] { display: none !important; }
+h1, h2, p { margin: 0; }
+h1 { font-size: 24px; line-height: 32px; font-weight: 700; color: #FFFFFF; }
+h2 { font-size: 16px; font-weight: 600; color: #FFFFFF; }
+small { display: block; color: var(--muted); font-size: 12px; }
+
+main { max-width: 80rem; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lead { color: var(--muted); max-width: 52rem; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+
+button { font: inherit; color: var(--text); background: transparent; border: 1px solid #4B5563; border-radius: 8px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--muted); }
+button:disabled { opacity: 0.45; cursor: default; }
+.btn.first { background: #2563EB; border-color: #2563EB; color: #FFFFFF; font-weight: 500; }
+.btn.first:hover:not(:disabled) { background: #1D4ED8; border-color: #1D4ED8; }
+button.name { border: 0; background: none; padding: 0; color: #FFFFFF; font-weight: 600; text-align: left; overflow-wrap: anywhere; }
+button.name:hover { text-decoration: underline; }
+input[type="search"], input[type="date"], input[type="text"], textarea {
+  font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px;
+}
+textarea { width: 100%; resize: vertical; }
+
+.tag { display: inline-block; font-size: 12px; line-height: 18px; padding: 0 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: #D1D5DB; white-space: nowrap; }
+.tag.role-owner { background: rgba(192, 132, 252, 0.2); color: #D8B4FE; }
+.tag.role-team { background: rgba(34, 197, 94, 0.18); color: #86EFAC; }
+.tag.role-guest { background: rgba(253, 230, 138, 0.14); color: #FDE68A; }
+.tag.role-none { background: none; padding: 0; color: var(--muted); font-size: 14px; }
+.tag.off { background: rgba(255, 255, 255, 0.07); color: var(--muted); text-decoration: line-through; }
+.tag.tag-blocked { background: rgba(248, 113, 113, 0.16); color: #FCA5A5; }
+.tag.tag-you { background: rgba(59, 130, 246, 0.2); color: #93C5FD; }
+
+.said { background: rgba(34, 197, 94, 0.14); color: #86EFAC; border-radius: 8px; padding: 6px 12px; overflow-wrap: anywhere; }
+.said.oops { background: rgba(248, 113, 113, 0.14); color: #FCA5A5; }
+.bad { color: #FCA5A5; min-height: 1.2em; overflow-wrap: anywhere; }
+
+/* Not let in, or still finding out. */
+.gate { max-width: 34rem; margin: 40px auto; padding: 24px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.gate h1 { font-size: 20px; line-height: 28px; }
+.gate .lead { overflow-wrap: anywhere; }
+
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 8px 14px; color: var(--muted); font-weight: 500; }
+.tabs button[aria-selected="true"] { color: #FFFFFF; border-bottom-color: #3B82F6; }
+
+/* What is in force, always in sight. */
+.rule { border-color: rgba(253, 230, 138, 0.5); background: rgba(253, 230, 138, 0.07); }
+.rule b { color: #FDE68A; }
+.rule p { color: #D1D5DB; }
+
+.tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tools input[type="search"] { flex: 1 1 12rem; min-width: 0; }
+.chip { border-radius: 999px; padding: 3px 12px; color: #D1D5DB; }
+.chip b { color: var(--muted); font-weight: 600; }
+.chip[aria-pressed="true"] { background: rgba(59, 130, 246, 0.2); border-color: #3B82F6; color: #FFFFFF; }
+.chip[aria-pressed="true"] b { color: #FFFFFF; }
+
+/* The list, and one person's panel beside it. */
+.main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.main.with-panel { grid-template-columns: minmax(0, 1fr) 400px; }
+.pane { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+.list { border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; }
+.row { display: grid; grid-template-columns: minmax(220px, 2.2fr) minmax(150px, 1.3fr) minmax(96px, 0.7fr) minmax(96px, 0.7fr); gap: 0 12px; align-items: center; padding: 8px 14px; border-top: 1px solid var(--line); min-width: 0; }
+.row > * { min-width: 0; overflow-wrap: anywhere; }
+.row.head { border-top: 0; color: var(--muted); font-size: 12px; padding-top: 6px; padding-bottom: 6px; }
+.row.open { background: rgba(59, 130, 246, 0.12); }
+.row.dim .name { color: var(--muted); }
+.c-who { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.hist .row { grid-template-columns: 110px minmax(180px, 1.4fr) minmax(150px, 1.2fr) minmax(170px, 1.3fr) minmax(120px, 1.2fr); }
+.hist .row .name { font-weight: 500; color: var(--blue); }
+.hist .by { color: var(--muted); }
+.none { padding: 16px; color: var(--muted); }
+.foot { font-size: 12px; color: var(--muted); }
+
+.panel { position: sticky; top: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px 18px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panel-head { display: flex; align-items: flex-start; gap: 8px; }
+.panel-head h2 { flex: 1; overflow-wrap: anywhere; }
+.close { border: 0; background: none; font-size: 22px; line-height: 1; padding: 0 4px; color: var(--muted); }
+.facts { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+dt { color: var(--muted); font-size: 12px; }
+dd { margin: 0; }
+.now { background: var(--bg); border-radius: 8px; padding: 8px 12px; }
+.now p, .why { color: var(--muted); font-size: 13px; }
+fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+fieldset:disabled { opacity: 0.6; }
+legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
+.choice { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+.choice.chosen { border-color: #3B82F6; background: rgba(59, 130, 246, 0.12); }
+.choice input { margin-top: 3px; }
+.choice b { display: block; }
+.until { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.until label, .note, .box > label { color: var(--muted); font-size: 13px; }
+.note { display: flex; flex-direction: column; gap: 4px; }
+.note input { width: 100%; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.danger, .part { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; }
+.danger p { color: var(--muted); font-size: 13px; }
+.danger button { color: #FCA5A5; border-color: rgba(248, 113, 113, 0.5); }
+.past-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
+.past-list small { overflow-wrap: anywhere; }
+
+.roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+.role-card { display: flex; flex-direction: column; gap: 8px; }
+.role-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.role-card p { color: var(--muted); font-size: 13px; flex: 1; }
+.role-card dl { margin: 0; display: grid; grid-template-columns: 1fr; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.role-card dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.role-card dd { text-align: right; }
+.role-card dd.yes { color: #86EFAC; }
+.notes ul { margin: 8px 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+
+.veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 40; }
+.box { position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(30rem, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
+.box h2 { overflow-wrap: anywhere; }
+
+@media (max-width: 1100px) {
+  /* The panel takes the list's place, as a sheet. */
+  .main.with-panel { grid-template-columns: minmax(0, 1fr); }
+  .main.with-panel .pane { display: none; }
+  .panel { position: static; }
+}
+@media (max-width: 700px) {
+  /* One person, two lines: the address, then the role and what there is to say about it. */
+  .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .row.head, .c-seen, .c-joined { display: none; }
+  .c-role { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
+  .c-role small { display: inline; }
+  .hist .row { grid-template-columns: 1fr; gap: 2px; }
+  .tools input[type="search"] { flex: 1 1 100%; order: 3; }
+  .tabs button { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

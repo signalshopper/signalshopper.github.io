@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>SignalShopper - Admin</title>
+    <!-- For SignalShopper's owners. Search engines are asked to leave it out. -->
+    <meta name="robots" content="noindex">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site-header.css">
+    <link rel="stylesheet" href="/assets/admin-page.css">
+</head>
+<body>
+    <!-- The site's header (assets/site-header.js). The page is for signed-in people: signing out here leads to the front page. -->
+    <header class="site-header" data-site-header data-current="admin" data-private>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
+
+    <!-- Nothing about anyone is written here. The script draws the page, and only once the database has said
+         the person signed in is one of SignalShopper's owners. Anyone else is told the page is not for them. -->
+    <main id="app">
+        <section class="card gate">
+            <h1>Admin</h1>
+            <p class="lead" role="status">Checking whether this page is for you.</p>
+            <noscript><p class="lead">This page needs JavaScript.</p></noscript>
+        </section>
+    </main>
+
+    <script type="module" src="/assets/site-header.js"></script>
+    <script type="module" src="/assets/admin-page.js"></script>
+</body>
+</html>
