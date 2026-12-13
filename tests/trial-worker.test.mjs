@@ -13,10 +13,10 @@ const ORIGIN = 'https://signalshopper.com';
 const env = { DRY_RUN: '1', ALLOWED_ORIGINS: `${ORIGIN},https://www.signalshopper.com` };
 
 /** Post to the Worker and give back its status, its answer and the mail it would have sent. */
-async function post(body, { path = '/request', origin = ORIGIN, cf, raw } = {}) {
+async function post(body, { path = '/request', origin = ORIGIN, cf, raw, from, limit } = {}) {
   const request = new Request(`https://forms.signalshopper.com${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: origin, 'User-Agent': 'A test' },
+    headers: { 'Content-Type': 'application/json', Origin: origin, 'User-Agent': 'A test', ...(from ? { 'CF-Connecting-IP': from } : {}) },
     body: raw ?? JSON.stringify(body),
   });
   if (cf) Object.defineProperty(request, 'cf', { value: cf });
@@ -24,8 +24,8 @@ async function post(body, { path = '/request', origin = ORIGIN, cf, raw } = {}) 
   let mail = '';
   console.log = (words) => { mail += words; };
   try {
-    const answer = await worker.fetch(request, env);
-    return { status: answer.status, answer: await answer.json(), mail };
+    const answer = await worker.fetch(request, limit ? { ...env, LIMIT: limit } : env);
+    return { status: answer.status, answer: await answer.json(), mail, headers: answer.headers };
   } finally {
     console.log = log;
   }
@@ -150,4 +150,96 @@ test('a licence that is not one of ours is refused, whatever its name', async ()
       assert.equal(mail, '', String(plan));
     }
   }
+});
+
+// The limit on requests from one address (wrangler.toml, [[ratelimits]]; README.md, "The limit").
+
+/** A stand-in for Cloudflare's rate limit binding: so many for each key inside a period, by a clock the test moves. */
+function limiter(limit, period) {
+  const seen = new Map();
+  const made = { now: 0, asked: [] };
+  made.limit = async ({ key }) => {
+    made.asked.push(key);
+    const within = (seen.get(key) || []).filter((at) => made.now - at < period);
+    const success = within.length < limit;
+    if (success) within.push(made.now);
+    seen.set(key, within);
+    return { success };
+  };
+  return made;
+}
+
+/** The figures the settings file gives the binding, read from the file itself. */
+function settings() {
+  const toml = readFileSync(new URL('../_trial-worker/wrangler.toml', import.meta.url), 'utf8');
+  const live = toml.split('\n').filter((row) => !row.trim().startsWith('#')).join('\n');
+  const block = live.split('[[ratelimits]]')[1] || '';
+  const number = (name) => Number((block.match(new RegExp(`^\\s*${name}\\s*=\\s*(\\d+)\\s*$`, 'm')) || [])[1]);
+  return { on: live.includes('[[ratelimits]]'), name: (block.match(/^name\s*=\s*"(\w+)"/m) || [])[1], limit: number('limit'), period: number('period') };
+}
+
+test('the limit is on in the settings file: 5 requests in 60 seconds, under the name the Worker asks', () => {
+  assert.deepEqual(settings(), { on: true, name: 'LIMIT', limit: 5, period: 60 });
+  assert.ok(source.toString().includes('env.LIMIT.limit('));
+});
+
+test('one address is taken up to the limit, then refused with nothing mailed, and taken again a minute on', async () => {
+  const { limit, period } = settings();
+  const door = limiter(limit, period);
+  const here = { limit: door, from: '203.0.113.7' };
+  for (let n = 1; n <= limit; n += 1) {
+    const got = await post(short, here);
+    assert.equal(got.status, 200, `request ${n}`);
+    assert.match(got.mail, /^Subject: Free plan request: Example Capital/m, `request ${n}`);
+  }
+  const over = await post(short, here);
+  assert.equal(over.status, 429);
+  assert.deepEqual(over.answer, { error: 'too many requests' });
+  assert.equal(over.mail, '');
+  // The page must be let to read the refusal, or the form could only say that the connection failed.
+  assert.equal(over.headers.get('Access-Control-Allow-Origin'), ORIGIN);
+
+  door.now = period - 1;
+  assert.equal((await post(short, here)).status, 429);
+  door.now = period;
+  const later = await post(short, here);
+  assert.equal(later.status, 200);
+  assert.match(later.mail, /^Subject: Free plan request: Example Capital/m);
+});
+
+test('the limit is each address’s own: one over it does not stop another', async () => {
+  const door = limiter(1, 60);
+  assert.equal((await post(short, { limit: door, from: '203.0.113.7' })).status, 200);
+  assert.equal((await post(short, { limit: door, from: '203.0.113.7' })).status, 429);
+  assert.equal((await post(short, { limit: door, from: '198.51.100.9' })).status, 200);
+  assert.deepEqual(door.asked, ['203.0.113.7', '203.0.113.7', '198.51.100.9']);
+});
+
+test('only a request that would be mailed uses the limit up', async () => {
+  const door = limiter(1, 60);
+  const here = { limit: door, from: '203.0.113.7' };
+  assert.equal((await post({ ...short, email: 'not an address' }, here)).status, 400);
+  assert.equal((await post({ ...short, website: 'http://spam.example' }, here)).status, 200);
+  assert.equal((await post(short, { ...here, origin: 'https://elsewhere.example' })).status, 403);
+  assert.equal((await post(short, { ...here, raw: 'not json' })).status, 400);
+  assert.deepEqual(door.asked, []);
+  assert.equal((await post(short, here)).status, 200);
+  assert.deepEqual(door.asked, ['203.0.113.7']);
+});
+
+test('a Worker with no limit set takes every request, as it did', async () => {
+  for (let n = 0; n < 8; n += 1) assert.equal((await post(short, { from: '203.0.113.7' })).status, 200);
+});
+
+test('the form tells a person over the limit to try again in a minute', () => {
+  const form = readFileSync(new URL('../assets/trial-request.js', import.meta.url), 'utf8');
+  assert.ok(form.includes("got.res.status === 429) return fail('Too many requests from here just now. Please try again in a minute.')"));
+});
+
+test('the README’s lines name a wrangler that knows the limit: 4.36 or later', () => {
+  const readme = readFileSync(new URL('../_trial-worker/README.md', import.meta.url), 'utf8');
+  const named = [...readme.matchAll(/wrangler@(\d+)(?:\.(\d+))?/g)];
+  assert.ok(named.length >= 4);
+  for (const [, major, minor] of named) assert.ok(Number(major) > 4 || (Number(major) === 4 && Number(minor) >= 36), `wrangler@${major}.${minor}`);
+  assert.match(readme, /wrangler@[\d.]+ deploy --config _trial-worker\/wrangler\.toml/);
 });

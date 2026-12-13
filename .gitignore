@@ -21,3 +21,6 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# What "wrangler dev" leaves behind when the request Worker is tried on this computer (_trial-worker/README.md)
+.wrangler/

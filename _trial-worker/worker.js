@@ -23,6 +23,8 @@
     NOTIFY_FROM (an address on the domain, which receives nothing); the secret NOTIFY_TO; the send_email
     binding NOTIFY, which needs Cloudflare Email Routing on the zone and NOTIFY_TO verified there.
     With the var DRY_RUN set, the mail is written to the log and not sent: for a test on your own computer.
+    The rate limit binding LIMIT, also in wrangler.toml: so many requests a minute from one address, and
+    no more. A Worker without the binding has no such limit.
 
     This folder's name begins with an underscore so that GitHub Pages leaves it out of the site.            */
 
@@ -78,7 +80,9 @@ export default {
     const read = reading(p);
     if (read.error) return json({ error: read.error, field: read.field }, 400, cors);
 
-    // Optional: at most a few requests a minute from one address (wrangler.toml says how to turn it on).
+    // At most so many requests a minute from one address (wrangler.toml has the figure and the binding).
+    // It is asked here, after every check above, so only a request that would be mailed uses one up: a
+    // person who is told to mend a field is not counted for it. One over the limit is mailed to nobody.
     if (env.LIMIT) {
       const { success } = await env.LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
       if (!success) return json({ error: 'too many requests' }, 429, cors);

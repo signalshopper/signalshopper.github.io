@@ -24,12 +24,18 @@ ALLOWED_ORIGINS = "https://signalshopper.com,https://www.signalshopper.com"
 [[send_email]]
 name = "NOTIFY"
 
-# Optional: at most 5 requests a minute from one address. Needs wrangler 4.36 or later; with it, take the
-# comment marks off and deploy again. Without it the Worker runs the same, with no such limit.
-# [[ratelimits]]
-# name = "LIMIT"
-# namespace_id = "1001"
-#
-#   [ratelimits.simple]
-#   limit = 5
-#   period = 60
+# At most 5 requests a minute from one address: the visitor's IP address, as Cloudflare sees it. One more
+# inside the minute is answered 429 and nothing is mailed, and the form asks the person to try again in a
+# minute (README.md, "The limit"). On since 13 December 2026, the owner's decision. It takes hold when the
+# Worker is next deployed, which needs wrangler 4.36 or later.
+# `period` is in seconds and Cloudflare takes only 10 or 60. `namespace_id` is a number of our own choosing:
+# every Worker of the account that names the same one counts together, and no other Worker does.
+# To turn it off, put a comment mark on each line of the block and deploy again: the Worker runs the same
+# with no such limit.
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 5
+  period = 60

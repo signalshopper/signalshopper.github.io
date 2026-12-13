@@ -44,7 +44,11 @@ This folder's name begins with an underscore so that GitHub Pages leaves it out 
 ## Deploying (once)
 
 From the root of this repo, with `wrangler` signed in to the Cloudflare account that holds the
-signalshopper.com zone (`npx -y wrangler@3 login`):
+signalshopper.com zone (`npx -y wrangler@4.76.0 login`).
+
+**Which wrangler.** The limit on requests (below) needs wrangler 4.36 or later: an older one does not
+know the `[[ratelimits]]` block in `wrangler.toml`. The lines here name 4.76.0, the newest that runs on
+Node 20, and the one the limit was tried with. A later wrangler 4 does as well and needs Node 22.
 
 1. **Turn on Email Routing.** In the Cloudflare dashboard, open the signalshopper.com zone, then
    Email → Email Routing, and enable it. It adds the mail records to the zone. Under Destination addresses,
@@ -52,11 +56,11 @@ signalshopper.com zone (`npx -y wrangler@3 login`):
 
 2. **Tell the Worker that address.** It is asked for at the prompt and kept by Cloudflare:
 
-       npx -y wrangler@3 secret put NOTIFY_TO --config _trial-worker/wrangler.toml
+       npx -y wrangler@4.76.0 secret put NOTIFY_TO --config _trial-worker/wrangler.toml
 
 3. **Deploy.**
 
-       npx -y wrangler@3 deploy --config _trial-worker/wrangler.toml
+       npx -y wrangler@4.76.0 deploy --config _trial-worker/wrangler.toml
 
    This also makes the DNS record and certificate for `forms.signalshopper.com`, the name the form posts to.
 
@@ -67,13 +71,13 @@ Deploy again (step 3) after any change to `worker.js` or `wrangler.toml`.
 
 If a request does not arrive, watch the Worker while you send one:
 
-    npx -y wrangler@3 tail --config _trial-worker/wrangler.toml
+    npx -y wrangler@4.76.0 tail --config _trial-worker/wrangler.toml
 
 ## Trying it on your own computer
 
 Run the Worker here, writing each mail to the terminal and sending nothing:
 
-    npx -y wrangler@3 dev --config _trial-worker/wrangler.toml --port 8788 --var DRY_RUN:1 --var ALLOWED_ORIGINS:http://localhost:8000
+    npx -y wrangler@4.76.0 dev --config _trial-worker/wrangler.toml --port 8788 --var DRY_RUN:1 --var ALLOWED_ORIGINS:http://localhost:8000
 
 and, in another terminal, the site:
 
@@ -82,7 +86,29 @@ and, in another terminal, the site:
 Then open http://localhost:8000/#pricing. On a page served from `localhost`, the form posts to
 `http://localhost:8788/request` and not to the deployed Worker.
 
+The Worker run this way keeps the limit too, counted on this computer alone: send the form six times
+inside a minute and the sixth is refused.
+
 The Worker's own checks run with `node --test tests/`.
+
+## The limit
+
+**At most 5 requests a minute from one address.** The address is the visitor's IP address, as Cloudflare
+sees the connection. The figures are in `wrangler.toml`, and they take hold when the Worker is deployed.
+
+- **What a person over the limit sees.** The form stays open with everything they typed, and says
+  beside its buttons, in red: "Too many requests from here just now. Please try again in a minute."
+  Nothing is mailed for that request. A minute later the same button sends it.
+- **What counts.** Only a request that would have been mailed. One sent back to mend a field, one from
+  another site, and one that fills the field no person sees are not counted.
+- **Why 5, and why a minute.** Cloudflare counts over 10 seconds or over 60 and nothing longer. A person
+  sends one request, or two after a slip. A desk behind one office address may send a few close
+  together, and 5 leaves them room. A script at one address is held to 5 mails a minute, where it had
+  no limit at all.
+- **What it does not do.** It is one address's limit, so a script that comes from many addresses is not
+  held by it. And Cloudflare counts in each of its locations apart and a little behind, so the figure
+  is close to 5 and not exact.
+- **To change it or turn it off:** the block in `wrangler.toml`, and deploy again.
 
 ## What keeps it from being misused
 
@@ -91,4 +117,4 @@ The Worker's own checks run with `node --test tests/`.
 - Everything typed is cut to a set length and stripped of control characters before it goes in the mail.
 - A choice from a list is taken only if it is on the list.
 - It can only mail the one address in `NOTIFY_TO`, whatever is posted to it.
-- Optional: a limit of 5 requests a minute from one address. `wrangler.toml` says how to turn it on.
+- At most 5 requests a minute are taken from one address. "The limit", above, says what a person sees.
