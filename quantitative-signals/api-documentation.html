@@ -126,6 +126,11 @@
             <p class="subtitle">Access quantitative signals programmatically via our REST API</p>
         </header>
 
+        <div class="api-section" style="border-color: #92400E;">
+            <h2>Not open yet</h2>
+            <p>This page says how reading signals by program is planned to work. No key is issued yet, and the address below does not answer. Until it opens, signals are read on this site.</p>
+        </div>
+
         <div class="api-section">
             <h2>Publishing a signal?</h2>
             <p>This page is for reading signals. If you run a pricing engine or another signal source and want it shown on SignalShopper, start with <a href="/host/" style="color: #3B82F6;">Host your signals</a>. The full reference is the <a href="/signals/docs/" style="color: #3B82F6;">Provider API</a>: the three calls your server answers, a feed checker and an example server.</p>
@@ -133,7 +138,7 @@
 
         <div class="api-section">
             <h2>Getting Started</h2>
-            <p>The SignalShopper API allows you to programmatically access all quantitative signals available in your dashboard. Each signal has its own unique API key that you'll use for authentication.</p>
+            <p>When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. You will be given an API key to use for authentication. No key is issued today.</p>
             
             <h3>Base URL</h3>
             <p>All API requests should be made to:</p>
@@ -153,7 +158,7 @@
             
             <h4>Example Request:</h4>
             <pre>curl -X GET "https://api.signalshopper.com/v1/signals/latest" \
--H "Authorization: Bearer sk_gamma_8f72hd92jd82h"</pre>
+-H "Authorization: Bearer YOUR_API_KEY"</pre>
             
             <h4>Example Response:</h4>
             <pre>{
