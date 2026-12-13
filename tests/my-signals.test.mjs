@@ -182,3 +182,21 @@ test('signing in from the front page lands on My Signals', () => {
   assert.ok(header.includes(`const AFTER_HOME = '${my[1]}';`), 'the front page\'s sign-in leads to that same page');
   assert.match(header, /current === 'home' \? AFTER_HOME : location\.pathname \+ location\.search \+ location\.hash/, 'and every other page still comes back to itself');
 });
+
+test('the sign-in page leads to My Signals, and says what signing in gives there', async () => {
+  const { AFTER, wayBack } = await import(`data:text/javascript;base64,${Buffer.from(read('assets/sign-in-way-back.js')).toString('base64')}`);
+  const my = '/quantitative-signals/index.html';
+  const here = { origin: 'https://signalshopper.com', pathname: '/sign-in.html' };
+  assert.equal(AFTER, my);
+  assert.equal(wayBack({}, here), my, 'from nowhere');
+  assert.equal(wayBack({ referrer: 'https://signalshopper.com/' }, here), my, 'from the front page');
+  assert.equal(wayBack({ asked: '/quantitative-signals/symbol.html?symbol=SPY' }, here), '/quantitative-signals/symbol.html?symbol=SPY', 'a page that is named is still gone back to');
+  assert.equal(wayBack({ referrer: 'https://signalshopper.com/quantitative-signals/live.html' }, here), '/quantitative-signals/live.html', 'and so is the page the person came from');
+  assert.equal(wayBack({ asked: 'https://elsewhere.example/a' }, here), my, 'an address off this site is not followed');
+
+  const signIn = read('sign-in.html');
+  assert.ok(signIn.includes(`<a class="btn first" href="${my}">Go to My Signals</a>`), 'a signed-in person is offered My Signals first');
+  const gives = signIn.match(/<p id="gives"[^>]*>([\s\S]*?)<\/p>/)[1];
+  assert.ok(gives.includes(`<a href="${my}">My Signals</a>`), 'the line names My Signals');
+  assert.match(gives, /Providers<\/a> and Symbols pages/, 'and still names Providers and Symbols');
+});

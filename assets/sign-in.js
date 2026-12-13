@@ -5,7 +5,7 @@
 // Then it sends them back to the page they came from.
 //
 // Where "back" is, is worked out in sign-in-way-back.js: the page named in the address, the page the
-// browser came from, or Live Signals. Only a path on this site is ever followed.
+// browser came from, or My Signals. Only a path on this site is ever followed.
 //
 // As the page opens it asks, once, whether somebody is already signed in. A session that needs renewing
 // asks the service, which can be slow. The form does not wait past LIMIT for that answer, and two things
@@ -68,7 +68,7 @@ const opening = createDesk({
 });
 
 // A window that refuses storage still signs in by password. Only the way back from Google is lost.
-const remember = (path) => { try { sessionStorage.setItem(NEXT_KEY, path); } catch { /* Live Signals, then */ } };
+const remember = (path) => { try { sessionStorage.setItem(NEXT_KEY, path); } catch { /* My Signals, then */ } };
 function remembered() {
   try {
     const path = sessionStorage.getItem(NEXT_KEY);
