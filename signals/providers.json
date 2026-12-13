@@ -16,7 +16,22 @@
    "symbols": [
     "SPY",
     "AAPL",
-    "TSLA"
+    "TSLA",
+    "NVDA",
+    "AMZN",
+    "GOOG",
+    "AMD",
+    "GLD",
+    "KO",
+    "JNJ",
+    "XOM",
+    "T",
+    "HD",
+    "PG",
+    "COST",
+    "V",
+    "BAC",
+    "DIS"
    ],
    "live": "only"
   },
