@@ -8,7 +8,7 @@
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="icon" type="image/png" href="/assets/favicon.png">
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@500&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
     <!-- The page takes a password, so it loads no script but its own: the styles are written here, in the front page's colours. -->
     <style>
         *, *::before, *::after { box-sizing: border-box; }
@@ -50,6 +50,16 @@
         .btn[disabled] { opacity: 0.6; cursor: progress; }
 
         #google-way { margin-top: 1.25rem; }
+        /* Light button and standard G from https://developers.google.com/identity/branding-guidelines */
+        .btn.google {
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            min-height: 48px; padding: 10px 12px;
+            background: #fff; border-color: #747775; color: #1f1f1f;
+            font: 500 0.875rem/1.25rem 'Google Sans', 'Inter', sans-serif;
+        }
+        .google img { flex: none; width: 20px; height: 20px; object-fit: contain; }
+        .google:enabled:hover { box-shadow: inset 0 0 0 100px rgb(31 31 31 / 8%); }
+        .google:enabled:active { box-shadow: inset 0 0 0 100px rgb(31 31 31 / 12%); }
         .or { display: flex; align-items: center; gap: 0.75rem; margin-top: 1.25rem; color: #9CA3AF; font-size: 0.875rem; }
         .or::before, .or::after { content: ""; flex: 1; border-top: 1px solid #374151; }
         .or + form { margin-top: 1rem; }
@@ -88,7 +98,10 @@
             <div id="out" hidden>
                 <p id="said" class="said bad" role="alert"></p>
                 <div id="google-way" hidden>
-                    <button type="button" id="google" class="btn second">Continue with Google</button>
+                    <button type="button" id="google" class="btn google">
+                        <img src="/assets/google-g.png" alt="" width="20" height="20">
+                        Sign in with Google
+                    </button>
                 </div>
                 <p id="or" class="or" hidden>or use a password</p>
                 <form id="enter" method="post" novalidate>
