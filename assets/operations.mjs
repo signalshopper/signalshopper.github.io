@@ -1,5 +1,6 @@
 import {operatorNotice,nightIssue,statusFor,readerRecord,newest} from './operator-notice.mjs';
-import {comparison,health,summary} from './operations-data.mjs';
+import {timingPanel,savedTimings,timingLine,matchTiming} from './run-timing.mjs';
+import {comparison,health} from './operations-data.mjs';
 
 const zone='America/Chicago';
 const clock = (t,options={hour:'numeric',minute:'2-digit'}) => Number.isFinite(t) ?
@@ -101,7 +102,10 @@ function groups(s) {
     `<li><strong><span>${n}</span> ${name}</strong><div>${impact}</div><div><b>Operator</b> ${check}</div></li>`).join('')}</ul>`;
 }
 function details(r,match,data) {
-  const timing=r.pull!==undefined?'Wait and pull '+seconds(r.pull)+' · Total from '+clock(r.due)+' due time '+seconds(r.total):'Engine time '+seconds(r.seconds);
+  const checked=matchTiming(data.timing,r);
+  const timing=checked?timingLine(checked)+(checked.exact?'':' · Compute from whole-second clocks')+
+    (Number.isFinite(checked.posted)?' · Posted '+precise(checked.posted)+' CT · '+seconds(checked.toPost)+' from due':''):
+    r.state==='finished'?'Timing unverified':'';
   const run=r.id?'Run <code>'+esc(r.id)+'</code>':(r.state==='skipped'?'Scheduled ':'Started ')+full(r.start)+' CT';
   const meta=[r.simulated?'Simulated input':'',run,r.state==='skipped'?'':timing,Number.isFinite(r.end)?'Ended '+precise(r.end):''].filter(Boolean).join(' · ');
   const feed=r.state==='finished'?feedNote[match]:'';
@@ -138,46 +142,14 @@ function details(r,match,data) {
 }
 
 export function dashboard(root,refresh) {
-  let data,range=24,filter='all',limit=6,selected;
+  const chart=timingPanel();
+  let data,filter='all',limit=6;
   const announce=statusFor(root);
   let lastNote,lastBox;
   const by=id=>root.querySelector('#'+id);
   function buttonSet(items,value,group) {
     return `<div class="switch" role="group" aria-label="${group}">${items.map(([id,name])=>
       `<button type="button" data-choice="${id}" aria-pressed="${id===value}">${name}</button>`).join('')}</div>`;
-  }
-  function plot() {
-    const runs=data.runs.filter(r=>r.state==='finished' && Number.isFinite(r.seconds)).slice(0,range).reverse();
-    const {median,max}=summary(runs.map(r=>r.seconds));
-    const header=`<div class="row"><h2>Engine time</h2>${buttonSet([[12,'12 runs'],[24,'24 runs'],[Infinity,'All']],range,'Chart range')}</div>`;
-    if(!runs.length) return header+'<p class="empty">No completed engine timings in this report.</p>';
-    const hi=Math.max(5,Math.ceil(max/4)*4), width=700, height=128;
-    const x=i=>runs.length===1?width/2:width*i/(runs.length-1);
-    const y=n=>height*(1-n/hi);
-    const points=runs.map((r,i)=>x(i)+','+y(r.seconds));
-    const pos=Math.max(0,selected==null?runs.length-1:Math.min(selected,runs.length-1));
-    const axis=Array.from(new Set([0,Math.round((runs.length-1)/2),runs.length-1])).map(i=>`<span>${clock(runs[i].start)}</span>`).join('');
-    return header+`<div class="plot-info"><span>Median <b>${seconds(median)}</b></span><span>Peak <b>${seconds(max)}</b></span><output id="reading"></output></div>
-      <div class="chart"><div class="ticks"><span>${hi}s</span><span>${hi/2}s</span><span>0s</span></div>
-        <div class="graph">
-        <svg viewBox="0 0 700 128" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="wash" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#50bcff" stop-opacity=".36"/><stop offset="1" stop-color="#3287ff" stop-opacity=".01"/></linearGradient></defs>
-        <path d="M0 0H700M0 64H700M0 128H700" stroke="#2b3951" stroke-dasharray="4 5"/>
-        <polygon points="${x(0)},128 ${points.join(' ')} ${x(runs.length-1)},128" fill="url(#wash)"/>
-        <polyline points="${points.join(' ')}" stroke="#65bcff" stroke-width="2.5" vector-effect="non-scaling-stroke" stroke-linejoin="round" fill="none"/></svg>
-        <i id="cursor"></i><input id="scrub" aria-label="Inspect engine duration by run" type="range" min="0" max="${runs.length-1}" value="${pos}">
-        <div class="axis">${axis}</div></div></div>
-        <p class="caption">${runs.length} completed runs · Engine processing only, excluding the data pull.</p>`;
-  }
-  function inspect() {
-    if(!by('scrub'))return;
-    const list=data.runs.filter(r=>r.state==='finished' && Number.isFinite(r.seconds)).slice(0,range).reverse();
-    const i=Number(by('scrub').value),r=list[i],hi=Math.max(5,Math.ceil(Math.max(...list.map(r=>r.seconds))/4)*4);
-    by('cursor').style.left=(list.length===1?50:100*i/(list.length-1))+'%';
-    by('cursor').style.setProperty('--y',100*(1-r.seconds/hi)+'%');
-    const value=clock(r.start)+' · '+seconds(r.seconds);
-    by('reading').textContent=value;
-    by('scrub').setAttribute('aria-valuetext',value);
   }
   function history() {
     const rows=data.runs.map(r=>({r,match:comparison(r,data.feed),impact:triage(r)}));
@@ -211,7 +183,8 @@ export function dashboard(root,refresh) {
         return `<details class="entry ${impact.kind}${focused?' featured':''}" data-key="${esc(id)}">
           <summary class="run-line">
             <span class="outcome"><b class="${tone}">${published?icon('check'):''}${outcome}${published?'<span class="at-check">at check</span>':''}</b>
-              <span>${r.simulated?'Simulated · ':''}${showTime}${precise(r.start)}${finished?' · Finished':''}${Number.isFinite(r.seconds)?' · '+seconds(r.seconds):''}</span></span>
+              <span>${r.simulated?'Simulated · ':''}${showTime}${precise(r.start)}${finished?' · Finished':''}</span>
+              ${finished?'<span class="rt-run">'+timingLine(matchTiming(data.timing,r))+'</span>':''}</span>
             <span class="effect"><strong>${heading}</strong>${scope}${hint?'<span>'+hint+'</span>':''}</span>
             <span class="drill"><span>${impact.audit||'Run details'}</span>${icon('down')}</span>
           </summary>${details(r,match,data)}</details>`;
@@ -220,6 +193,7 @@ export function dashboard(root,refresh) {
       <p class="caption">Times are engine starts in Central time. Each finding applies only to that run. Only the latest feed can be matched.</p>`;
   }
   function paint(focus=false) {
+    const timingFocus=chart.capture(by('plot'));
     const active=document.activeElement;
     const target=focus&&root.contains(active)?active:null;
     const {session:s,runs,feed:f,checked,snapshot}=data;
@@ -251,7 +225,7 @@ export function dashboard(root,refresh) {
         <div class="metrics"><span>Stopped <b class="${s?.failed?'bad':''}">${s?.failed??'—'}</b></span><span>Skipped <b class="${s?.skipped?'warn':''}">${s?.skipped??'—'}</b></span>
         <span>Interval <b>${s?Number((s.every/60).toFixed(1))+' min':'—'}</b></span></div>
         <div class="note" id="machine"></div><p id="session-check" class="detail" hidden></p></section>
-        <section class="panel chart-box" id="plot">${plot()}</section></div>
+        <section class="panel chart-box" id="plot"></section></div>
       <div class="pair"><section class="panel private">
       <div class="row"><h2>${icon('lock')} Intraday calculation</h2>${badge(latest?.state==='failed'?'bad':latest?.state==='skipped'?'warn':'muted',label[latest?.state]||'Unknown')}</div>
       <h3>${latest?full(latest.end??latest.start):'Awaiting daytime report'}</h3>
@@ -280,7 +254,8 @@ export function dashboard(root,refresh) {
       </section>
       <section id="history" class="panel">${history()}</section>
       <footer>${snapshot?'Saved observations · Reload this file after the next project check.':'Read-only · Refreshes every 30 seconds while visible.'} Posting time does not verify a reader’s screen or inbox.</footer>`;
-    inspect(); tick();
+    chart.paint(by('plot'),data.timing,timingFocus);
+    tick();
     if(target) {
       if(target.id) by(target.id)?.focus({preventScroll:true});
       else if(target.dataset.choice) root.querySelector('[data-choice="'+target.dataset.choice+'"]')?.focus({preventScroll:true});
@@ -334,7 +309,6 @@ export function dashboard(root,refresh) {
     by('machine').textContent=data.local?'Private report saved '+full(data.local):!s?'Daytime report unavailable. Nightly status is shown separately.':(snapshot?'Last completion · '+precise(data.runs.find(r=>r.state==='finished')?.end):
       'Mini report · '+(Number.isFinite(heartbeat)?full(heartbeat):'Unknown'))+(s?.state==='running'?' · Computing':'');
   }
-  root.addEventListener('input',e=>{if(e.target.id==='scrub'){selected=Number(e.target.value);inspect();}});
   root.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.closest('#imports'))return;
     if(b.hasAttribute('data-copy')) {
@@ -346,7 +320,7 @@ export function dashboard(root,refresh) {
       return;
     }
     if(b.id==='refresh') return refresh();
-    if(b.closest('#plot')) {range=Number(b.dataset.choice);selected=null;by('plot').innerHTML=plot();inspect();}
+    if(b.closest('#plot'))return;
     if(b.closest('#history')) {
       if(b.id==='more')limit=limit===6?Infinity:6;
       else {filter=b.dataset.choice;limit=6;}
@@ -361,11 +335,11 @@ export function dashboard(root,refresh) {
     const detail=active?.closest('details');
     const restore=detail&&(detail.dataset.key||detail.parentElement.className);
     const focusKey=['[data-copy]','[data-check]','[data-feed]'].find(key=>active?.matches(key))||'summary';
-    data=next; paint(true);
+    data=next.local||next.snapshot?{...next,timing:savedTimings(next)}:next; paint(true);
     for(const d of root.querySelectorAll('details')) {
       const name=d.dataset.key||d.parentElement.className;
       if(expanded.includes(name))d.open=true;
       if(restore===name)(d.querySelector(focusKey)||d.querySelector('summary')).focus({preventScroll:true});
     }
-  },clear(){data=null;lastBox=lastNote=null;root.replaceChildren();announce();}};
+  },clear(){chart.reset();data=null;lastBox=lastNote=null;root.replaceChildren();announce();}};
 }

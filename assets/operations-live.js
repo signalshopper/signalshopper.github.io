@@ -1,3 +1,4 @@
+import {timings} from './run-timing.mjs';
 import {dayResult} from './operator-notice.mjs';
 import {account,theDesk} from './site-header.js';
 import {engineData,feedData,nightData,localDay} from './operations-data.mjs';
@@ -85,7 +86,7 @@ async function update() {
     catch(error){if(error?.signedOut) throw error;}
     if(!current())return;
     if(!desk.signedIn())return notice('Sign in again to view Live Operations.',true);
-    currentReport={...parsed,feed,checked:Date.now()};
+    currentReport={...parsed,feed,checked:Date.now(),timing:timings(day,rows,Date.now(),feed)};
     draw();
   } catch(error) {
     if(current())notice(error?.signedOut?'Sign in again to view Live Operations.':'The Engine report is unavailable. Retrying automatically.',Boolean(error?.signedOut));

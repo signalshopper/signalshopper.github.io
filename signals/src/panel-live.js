@@ -175,10 +175,19 @@ export async function start({ document = globalThis.document, location = globalT
       throw error;
     }
   };
+  const {timings,timingPanel}=await import('../../assets/run-timing.mjs');
+  const chart=timingPanel();
+  let timing=null;
+  const forgetTiming=()=>{timing=null;chart.reset();app.querySelector('#plot')?.remove()};
+  source.timingFocus=()=>chart.capture(app.querySelector('#plot'));
+  source.paintTiming=focus=>{
+    if(timing)chart.paint(app.querySelector('#plot'),timing,focus);
+    else app.querySelector('#plot')?.remove();
+  };
   if (machine === 'mac-mini') {
     const {processes,cards} = await import('../../assets/processes.mjs');
     let report=null, generation=0;
-    const forget=()=>{generation++; report=null; document.querySelector('.processes')?.remove(); source.announce();};
+    const forget=()=>{forgetTiming();generation++; report=null; document.querySelector('.processes')?.remove(); source.announce();};
     source.overview=(market,utc)=>report?cards(report,Date.now(),market,utc):'';
     source.loadOverview=async()=>{
       const turn=++generation;
@@ -190,11 +199,21 @@ export async function start({ document = globalThis.document, location = globalT
       if(turn!==generation)return;
       if (!desk.signedIn() || !source.rows().length || document.hidden) return forget();
       report=processes(Array.isArray(day)?day:[],source.rows(),feed,Date.now());
+      timing=timings(day,source.rows(),Date.now(),report.feed);
     };
     for (const event of ['pagehide','storage','signalshopper:sign-in','signalshopper:access-change'])
       globalThis.addEventListener(event,forget);
     document.addEventListener('visibilitychange',()=>{if(document.hidden)forget();});
     source.forgetOverview=forget;
+  } else if(machine==='mac-mini-day'){
+    source.loadOverview=()=>{
+      if(document.hidden||!desk.signedIn()||!source.rows().length)return forgetTiming();
+      timing=timings(source.rows(),[],Date.now());
+    };
+    source.forgetOverview=forgetTiming;
+    for(const event of ['pagehide','storage','signalshopper:sign-in','signalshopper:access-change'])
+      globalThis.addEventListener(event,forgetTiming);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetTiming()});
   }
   globalThis.signalshopperPanel = source;
   // Do not announce the changing age each second or replace the focused button.
