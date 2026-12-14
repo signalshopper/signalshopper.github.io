@@ -61,9 +61,8 @@ output{margin-left:auto;color:#97d5ff}
 #operations .text-link:hover,.explain summary:hover{text-decoration:underline}
 #operations .text-link svg,#operations .explain svg{width:16px;height:16px}
 .explain p,.more{font-size:14px;margin:10px 0;overflow-wrap:anywhere}
-summary{list-style:none}summary::-webkit-details-marker{display:none}details[open]>summary svg{transform:rotate(180deg)}
+summary{list-style:none}summary::-webkit-details-marker{display:none}details[open]>summary:not(.run-line) svg{transform:rotate(180deg)}
 #history .row{margin-bottom:14px}small{font-weight:500;color:var(--soft)}
-.columns{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr 1fr 20px;align-items:center;gap:10px}
 .headings{padding:10px 0}
 .entry{border-top:1px solid var(--edge)}
 .entry summary{padding:13px 0;font-size:14px}
@@ -89,8 +88,6 @@ footer{text-align:center;margin-top:22px}
  .private{order:1}.publication{order:2}.chart-box{order:3}#history{order:4}footer{order:5}
  .chart{min-height:136px}
  #history .row{align-items:flex-start;flex-direction:column}
- .columns{grid-template-columns:1.2fr 1fr 1fr 19px;gap:4px}
- .columns>span:nth-child(3),.columns>span:nth-child(5){display:none}
  .entry summary{font-size:13px;min-height:46px}
  #operations .switch button{min-height:34px}
  .preview{font-size:12px;gap:5px}.preview strong{font-size:17px}.preview em{font-size:12px;text-align:right}
@@ -122,8 +119,6 @@ footer{text-align:center;margin-top:22px}
 @media(max-width:760px){#imports{margin:0;order:0}}
 
 /* Run evidence stays inside the expanded history row. */
-.entry .count{display:inline-block;margin-left:6px;font-size:12px;white-space:nowrap}
-.hidden-word{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .remedy{margin:0;padding:12px 16px 14px;background:#101d30;border-left:3px solid #ecb95e;line-height:1.5}
 .remedy:has(h3.bad){border-color:#ff969e}
 .remedy h3{font-size:17px;letter-spacing:-.2px;margin:0 0 4px}
@@ -147,7 +142,6 @@ footer{text-align:center;margin-top:22px}
 #operations .remedy-actions a:hover{text-decoration:underline}
 .remedy-actions [role=status]:empty{position:absolute}
 @media(max-width:760px){
- .entry .count{display:block;margin:0}
  .remedy{padding-inline:10px}
  .cause-head{display:none}
  .causes li{grid-template-columns:1fr;gap:4px}
@@ -155,3 +149,60 @@ footer{text-align:center;margin-top:22px}
  .remedy dd+dt{margin-top:6px}
  .remedy-actions{gap:4px 12px}
 }
+
+/* Run history keeps the outcome, impact and evidence separate. */
+#history .row{gap:12px;flex-wrap:wrap;margin-bottom:18px}
+#history .switch{flex-wrap:wrap;justify-content:flex-start;max-width:100%}
+#history .switch button{min-height:36px}
+.history-note{font-size:14px;margin:8px 0 14px;color:#bed4ea}
+#history-note{color:#ffcf90}
+#history .entry{border-top:1px solid var(--edge);background:none}
+#history .run-line{padding:16px 8px;display:grid;align-items:center;gap:20px;grid-template-columns:minmax(190px,1fr) minmax(0,2.25fr) auto;border-radius:10px}
+#history .featured{border:1px solid #375271;border-radius:12px;background:linear-gradient(105deg,#152942,#111f33);margin:8px 0}
+#history .featured+.entry{border-top:0}
+#history .featured .run-line{padding:19px 16px}
+#history .run-line:hover,#history .entry[open] .run-line{background:#1b304b}
+#history .outcome,#history .effect{display:grid;gap:5px}
+.outcome b{display:flex;gap:6px;align-items:center;font-size:15px;font-weight:600}
+#history .outcome svg{color:inherit;width:17px;height:17px;border:1.5px solid;border-radius:50%;padding:2px;stroke-width:3}
+.outcome>span,.effect>span,.drill{color:#aebfd9;font-size:13px}
+.effect strong{font-weight:500;font-size:15px;color:#c4d5eb}
+.featured .effect strong{font-size:18px;color:var(--ink);letter-spacing:-.25px;font-weight:620}
+.featured .outcome b{font-size:18px}
+.partial.featured .effect strong,.review .effect strong{color:#ffcf90}
+.stopped .effect strong{color:#ff9ea6}
+.effect>span{font-size:14px;color:#c4d5eb}
+.drill{display:flex;align-items:center;justify-content:flex-end;gap:9px}
+#history .drill svg{width:16px;height:16px;color:#9ab8da}
+#history .entry[open] .drill svg{transform:rotate(180deg)}
+#history .remedy{border-left:0;border-radius:0 0 12px 12px;padding:16px}
+#history .more{margin:0}
+#history .more:not(.remedy){padding:12px 16px}
+@media(max-width:980px){
+ #history .run-line{grid-template-columns:minmax(180px,.85fr) minmax(0,2fr);gap:8px 14px}
+ .drill{grid-column:2;justify-content:flex-start}
+}
+@media(max-width:760px){
+ #history .row{align-items:stretch}
+ #history .switch{display:grid;grid-template-columns:repeat(5,auto);justify-content:stretch}
+ #history .switch button{padding:6px 4px;font-size:12px}
+ #history .run-line,#history .featured .run-line{grid-template-columns:1fr;gap:7px;padding:14px 10px}
+ #history .outcome{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:5px}
+ .featured .outcome b{font-size:16px}
+ .outcome>span{font-size:12px}
+ .drill{grid-column:1;justify-content:space-between;min-height:25px}
+ .featured .effect strong{font-size:16px}
+ #history .remedy{padding:12px 10px}
+}
+@media(max-width:380px){
+ #history .switch{display:flex}
+ #history .switch button{flex:auto;min-height:34px}
+}
+#history .at-check{display:none}
+#history.as-observed .outcome .ok{color:#bac9de}
+#history.as-observed .outcome .ok svg{display:none}
+#history.as-observed .at-check{display:inline}
+
+.effect .scope{color:var(--ink);font-weight:550;overflow-wrap:anywhere}
+.effect .scope-more{color:var(--blue);white-space:nowrap}
+.entry[open] .scope-more,.entry:not([open]) .scope-rest{display:none}

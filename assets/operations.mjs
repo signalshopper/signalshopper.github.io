@@ -9,6 +9,7 @@ const date = t => clock(t,{weekday:'short',month:'short',day:'numeric',year:'num
 const seconds = n=>Number.isFinite(n)?Number(n.toFixed(1))+' s':'—';
 const esc = text=>String(text??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const icons={
+  check:'M4 12l5 5L20 6',
   pulse:'M2 12h5l3-9 4 18 3-9h5', lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
   send:'M4 14v6h16v-6M12 16V3m-5 5 5-5 5 5', arrow:'M6 18 18 6M6 6h12v12',
   refresh:'M21 5v6h-6M3 19v-6h6M4 9a8 8 0 0 1 15-2l2 4M3 13l2 4a8 8 0 0 0 15-2',
@@ -25,6 +26,38 @@ const duration = (at,now) => {
   if (n<1) return n< -60?'Overdue':'Due now';
   return [n>=3600?Math.floor(n/3600):null,Math.floor(n/60)%60,n%60].filter(x=>x!==null).map(x=>String(x).padStart(2,'0')).join(':');
 };
+
+// Publication and impact are independent. An old or absent feed match does
+// not identify a fault. Only validated event summaries can name an expiry.
+export function triage(r) {
+  const n=r.warnings,s=r.warningSummary;
+  const audit=n?warningCount(n)+' · Diagnostics':'Diagnostics';
+  if(r.state==='failed')return {kind:'stopped',head:'Run stopped · Operator review',tip:'Check the last published time before using the feed.',audit};
+  if(r.state==='skipped')return {kind:'review',head:'No run for this slot',tip:'Check the session log for the skip reason.',audit};
+  if(r.state==='unknown')return {kind:'review',head:'Completion unconfirmed',tip:'Check for a later report before relying on this result.',audit};
+  if(n&&!s)return {kind:'review',head:'Impact unknown',tip:'Share the run ID with Operations for review.',audit};
+  if(s?.currentCorrelation) {
+    const affected=[...new Map(s.affected.map(a=>[a.symbol+'|'+a.expiry,a])).values()];
+    const extra=n-s.currentCorrelation;
+    const unknown=s.other?' · '+s.other+' unclassified':'';
+    const scopes=affected.map(item=>{
+      const stamp=new Date(item.expiry+'T00:00:00Z');
+      const fmt={month:'short',day:'numeric',timeZone:'UTC'};
+      if(Number.isFinite(r.start)&&stamp.getUTCFullYear()!==new Date(r.start).getUTCFullYear())fmt.year='numeric';
+      return esc(item.symbol)+' · '+stamp.toLocaleDateString('en-US',fmt);
+    });
+    const head=scopes.length===1?scopes[0]+' · Price unavailable':
+      scopes.length+' expirations unpriced';
+    return {kind:'partial',head:head+unknown,scopes:scopes.length>1?scopes:null,
+      tip:'If affected, check '+(scopes.length===1?'this expiration':'these expirations')+' on the next published run.',
+      audit:extra?extra+' other notice'+(extra===1?'':'s')+' · Diagnostics':'Diagnostics'};
+  }
+  if(s?.other)return {kind:'review',head:s.other+' unclassified · Impact unknown',tip:'Ask Operations to review this run.',audit};
+  if(s?.dailyPrior)return {kind:'recency',head:'Daily history · Prior close unverified',audit:n+' notice'+(n===1?'':'s')+' · Diagnostics'};
+  if(n)return {kind:'background',head:'Historical calculations only',audit:n+' background notice'+(n===1?'':'s')+' · Diagnostics'};
+  if(r.state==='running')return {kind:'running',head:'Calculation in progress'};
+  return {kind:'plain',head:n===0?'No warnings recorded':'Timing only · Warning details unavailable'};
+}
 
 const hasIssue=r=>['failed','unknown','skipped'].includes(r.state)||r.warnings>0;
 const warningCount=n=>n+' warning'+(n===1?'':'s');
@@ -69,7 +102,7 @@ function groups(s) {
 function details(r,match,data) {
   const timing=r.pull!==undefined?'Wait and pull '+seconds(r.pull)+' · Total from '+clock(r.due)+' due time '+seconds(r.total):'Engine time '+seconds(r.seconds);
   const run=r.id?'Run <code>'+esc(r.id)+'</code>':(r.state==='skipped'?'Scheduled ':'Started ')+full(r.start)+' CT';
-  const meta=[r.simulated?'Simulated input':'',run,r.state==='skipped'?'':timing].filter(Boolean).join(' · ');
+  const meta=[r.simulated?'Simulated input':'',run,r.state==='skipped'?'':timing,Number.isFinite(r.end)?'Ended '+precise(r.end):''].filter(Boolean).join(' · ');
   const feed=r.state==='finished'?feedNote[match]:'';
   const symbols=r.symbols?.length?'Completed symbols · '+esc(r.symbols.join(' · ')):'';
   if(!hasIssue(r))return `<div class="more">${meta}. ${feed}<br>${symbols}</div>`;
@@ -81,11 +114,11 @@ function details(r,match,data) {
   const warned=r.warningSymbols?.length?'Symbols with warnings · '+esc(r.warningSymbols.join(', '))+(r.unnamed?' · '+warningCount(r.unnamed)+' without a symbol':''):'';
   const saved=data.local||data.snapshot;
   const href=(data.snapshot?'https://signalshopper.com':'')+'/quantitative-signals/panel.html?machine=mac-mini-day';
-  const user=stop?'Check the feed timestamp before using the last published result.':
+  const user=match==='Not current'?'Read the latest published run for current coverage.':triage(r).kind==='recency'?'Compare the prior daily bar with the last completed session.':triage(r).kind==='background'?'Review these checks when comparing historical results or daily coverage.':stop?'Check the feed timestamp before using the last published result.':
     s?.currentCorrelation?'A blank price is unavailable. Never count it as zero. Use a priced expiration or wait.':
     'Check the feed time and symbol coverage in Providers. Copy the run ID and share it with Operations for review.';
   return `<div class="more remedy">
-    <h3 class="${r.state==='failed'?'bad':'warn'}">${title}</h3>
+    <h3 class="${r.state==='failed'?'bad':'muted'}">${title}</h3>
     <p>${problem}</p>
     ${warned?'<p class="affected">'+warned+'</p>':''}
     ${groups(s)}
@@ -144,20 +177,44 @@ export function dashboard(root,refresh) {
     by('scrub').setAttribute('aria-valuetext',value);
   }
   function history() {
-    const list=data.runs.filter(r=>filter==='all'||(filter==='issues'?hasIssue(r):comparison(r,data.feed)===filter));
+    const rows=data.runs.map(r=>({r,match:comparison(r,data.feed),impact:triage(r)}));
+    const list=rows.filter(({impact,match})=>{
+      if(filter==='all')return true;
+      if(filter==='issues')return ['stopped','partial','review','recency'].includes(impact.kind);
+      if(filter==='background')return impact.kind==='background';
+      return match===filter;
+    });
+    const saved=data.local||data.snapshot;
     return `<div class="row"><h2>Run history <small>${list.length}</small></h2>
-      ${buttonSet([['all','All'],['Private','Private'],['Published','Published'],['issues','Issues']],filter,'History filter')}</div>
-      <div class="columns headings"><span>Engine start</span><span>Result</span><span>Engine time</span><span>Reader feed</span><span>Finished</span></div>
-      ${list.slice(0,limit).map(r=>{
-        const match=comparison(r,data.feed);
+      ${buttonSet([['all','All'],['issues','Issues'],['background','Background'],['Published','Published'],['Private','Private']],filter,'History filter')}</div>
+      <p class="history-note" id="history-note" ${saved?'':'hidden'}>${saved?'Saved report · Status at capture only.':''}</p>
+      ${filter==='issues'&&!data.feed?'<p class="history-note warn">Feed unconfirmed. Check the latest publication time before relying on these results.</p>':''}
+      ${filter==='issues'?'<p class="history-note">Includes stops, gaps, pricing exceptions and unverified checks.</p>':''}
+      ${list.slice(0,limit).map(({r,match,impact})=>{
         const id=r.id?'run-'+r.id:r.state+'-'+r.start;
-        return `<details class="entry" data-key="${esc(id)}">
-        <summary class="columns"><span>${precise(r.start)}</span><span class="${hue[r.state]}">${label[r.state]}${r.warnings?'<span class="warn count"><span aria-hidden="true">⚠ </span>'+r.warnings+'<span class="hidden-word"> '+(r.warnings===1?'warning':'warnings')+'</span></span>':''}</span><span>${seconds(r.seconds)}</span>
-        <span class="${match==='Published'?'ok':match==='Private'?'blue':'muted'}">${r.state==='finished'?match:'—'}</span><span>${precise(r.end)}</span>${icon('down')}</summary>
-        ${details(r,match,data)}</details>`;
-      }).join('') || '<p class="empty">No matching runs in the available history.</p>'}
+        const published=match==='Published';
+        const finished=r.state==='finished';
+        const outcome=finished?match==='Unknown'?'Feed unconfirmed':match:label[r.state];
+        const tone=finished?published?'ok':match==='Private'?'blue':'muted':hue[r.state];
+        const focused=published||r===data.runs[0]&&match!=='Not current';
+        const older=match==='Not current';
+        const hint=!older&&focused&&impact.tip;
+        const heading=older&&impact.kind==='partial'?
+          impact.head.replace('Price unavailable','Unpriced in this run').replace('expirations unpriced','expirations unpriced in this run'):impact.head;
+        const scopes=impact.scopes;
+        const scope=scopes?`<span class="scope">${scopes.slice(0,3).join(' / ')}${scopes.length>3?
+          '<span class="scope-more"> · Show all '+scopes.length+'</span><span class="scope-rest"> / '+scopes.slice(3).join(' / ')+'</span>':''}</span>`:'';
+        const showTime=r.state==='skipped'?'Scheduled ':'';
+        return `<details class="entry ${impact.kind}${focused?' featured':''}" data-key="${esc(id)}">
+          <summary class="run-line">
+            <span class="outcome"><b class="${tone}">${published?icon('check'):''}${outcome}${published?'<span class="at-check">at check</span>':''}</b>
+              <span>${r.simulated?'Simulated · ':''}${showTime}${precise(r.start)}${finished?' · Finished':''}${Number.isFinite(r.seconds)?' · '+seconds(r.seconds):''}</span></span>
+            <span class="effect"><strong>${heading}</strong>${scope}${hint?'<span>'+hint+'</span>':''}</span>
+            <span class="drill"><span>${impact.audit||'Run details'}</span>${icon('down')}</span>
+          </summary>${details(r,match,data)}</details>`;
+      }).join('') || `<p class="empty">${rows.length?'No matching runs in this report.':'Run history unavailable. Check when the daytime report last arrived.'}</p>`}
       ${list.length>6?`<button id="more" class="more-btn">${limit===6?'Show all '+list.length+' runs':'Show fewer runs'}</button>`:''}
-      <p class="caption">Only the current publication can be matched. Earlier publications may have been replaced.</p>`;
+      <p class="caption">Times are engine starts in Central time. Each finding applies only to that run. Only the latest feed can be matched.</p>`;
   }
   function paint(focus=false) {
     const active=document.activeElement;
@@ -247,6 +304,17 @@ export function dashboard(root,refresh) {
       'Run delayed':'Check the active stage in daytime diagnostics. Verify the run reaches a finish or stop event.',
       'Run overdue':'Check daytime diagnostics for the scheduled start. Verify a new start or a recorded skip.'
     }[state[1]]||'';
+    const historyNote=by('history-note');
+    if(saved)by('history').classList.add('as-observed');
+    if(historyNote&&!saved) {
+      const stale=[heartbeat,data.historyHeartbeat].some(t=>!Number.isFinite(t)||now-t>90000||t>now+5000);
+      const reason=s?.state==='waiting'&&now-s.next>60000?'Run overdue':state[1];
+      const overdue=['Run delayed','Run overdue','Session unknown','Schedule unknown','Session stopped'].includes(reason);
+      const context=stale?'Daytime report delayed or unavailable. Status reflects the last observation.':
+        overdue?reason+' · Check the intraday session before relying on this report.':'';
+      by('history').classList.toggle('as-observed',stale||overdue);
+      if(historyNote.textContent!==context){historyNote.textContent=context;historyNote.hidden=!context;}
+    }
     const note=by('session-check');
     if(note.textContent!==advice){note.textContent=advice;note.hidden=!advice;}
     by('machine').textContent=data.local?'Private report saved '+full(data.local):!s?'Daytime report unavailable. Nightly status is shown separately.':(snapshot?'Last completion · '+precise(data.runs.find(r=>r.state==='finished')?.end):
@@ -268,7 +336,7 @@ export function dashboard(root,refresh) {
     if(b.closest('#history')) {
       if(b.id==='more')limit=limit===6?Infinity:6;
       else {filter=b.dataset.choice;limit=6;}
-      by('history').innerHTML=history();
+      by('history').innerHTML=history();tick();
     }
     const next=b.id?by(b.id):root.querySelector('[data-choice="'+b.dataset.choice+'"]');
     next?.focus({preventScroll:true});
