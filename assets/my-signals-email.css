@@ -1,6 +1,6 @@
 #signal-email {
-  margin: 18px 0;
-  padding: 14px 18px;
+  box-sizing: border-box; min-width: 0; max-width: 100%;
+  padding: 9px 14px;
   border: 1px solid #475569;
   border-radius: 10px;
   background: #182233;
@@ -8,6 +8,8 @@
   color: #e2e8f0;
   overflow-wrap: anywhere;
 }
+#signal-email[open] { flex-basis: 100%; padding: 14px 18px; }
+#signal-email > summary { font-size: .9rem; }
 #signal-email summary { cursor: pointer; font-weight: 600; color: #93c5fd; }
 #signal-email .email-body { display: grid; gap: 14px; padding-top: 14px; }
 #signal-email .email-body > div, #signal-email fieldset {
@@ -29,14 +31,16 @@
 #signal-email button:disabled { opacity: .55; cursor: default; }
 #signal-email :focus-visible { outline: 2px solid #93c5fd; outline-offset: 3px; }
 @media (max-width: 540px) {
-  #signal-email { padding: 12px; }
+  #signal-email { padding: 9px 10px; }
+  #signal-email[open] { padding: 12px; }
   #signal-email select, #signal-email fieldset label { width: 100%; }
 }
 .schedule-email {
-  align-self: flex-start; border: 1px solid #64748b; border-radius: 6px;
-  background: transparent; color: #bfdbfe; font: inherit; cursor: pointer;
-  margin-top: 12px; min-height: 44px; padding: 6px 12px;
+  grid-area: 3 / 2; align-self: center; border: 1px solid #64748b; border-radius: 6px;
+  background: transparent; color: #bfdbfe; font: 500 .875rem/1.4 'Inter', sans-serif; cursor: pointer;
+  min-height: 44px; padding: 6px 12px;
 }
+.schedule-email:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
 .schedule-email:hover, .schedule-email:focus-visible { background: #1d4ed8; color: white; }
 #signal-email .email-times {
   height: 2px; background: #64748b; position: relative; margin: 20px 16px 32px;
