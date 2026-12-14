@@ -1,8 +1,8 @@
 {
  "format": "signalshopper.provider/1",
- "name": "Demo historical normalized profit (made-up numbers)",
- "kind": "Historical normalized profit",
- "description": "A back-test of a pricing signal. For each weekly expiry it takes the call and the put where the model's price sat furthest from the market's, buys when the model was higher, sells when it was lower, and holds to expiry. Each trade's profit is divided by what the contract cost at entry, so the trades add up. Invented numbers.",
+ "name": "Demo historical trade performance (made-up numbers)",
+ "kind": "Historical trade performance",
+ "description": "Compare simulated returns across trades of different sizes. For each weekly expiration, the backtest selects the call and put with the largest pricing gaps. It buys when the model price is higher, sells when it is lower and holds to expiration. Each gain or loss is divided by the entry cost. Invented numbers.",
  "trades": "trades-{symbol}.json",
  "ranked": "ranked-{side}.json",
  "symbols": [

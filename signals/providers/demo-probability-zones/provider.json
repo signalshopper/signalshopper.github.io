@@ -2,7 +2,7 @@
  "format": "signalshopper.provider/1",
  "name": "Demo probability zones (made-up numbers)",
  "kind": "Probability zones",
- "description": "Where the price is likely to be on each coming expiry: the price options give a 15%, 30%, 50%, 70% and 85% chance of ending above, next to a model's price for the same chances. The gap between the two is the signal. Invented numbers.",
+ "description": "See how the options market and the model differ on where a stock could finish at expiration. Compare the price levels each gives the same chance of finishing above, from 15% to 85%. Invented numbers.",
  "zones": "zones-{symbol}.json",
  "ranked": "ranked-{side}.json",
  "symbols": [

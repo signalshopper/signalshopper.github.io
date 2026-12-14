@@ -115,6 +115,13 @@ function draw(email) {
     el('span', {}, ['Signal', el('span', { class: 'sh-blue', text: 'Shopper' })]),
   ]);
   const links = el('nav', { class: 'sh-links', 'aria-label': 'Site' }, LINKS.filter((one) => !one.signedIn || email).map((one) => link(one)));
+  const homeTrial = header.hasAttribute('data-home-trial');
+  if (homeTrial) {
+    links.prepend(link({ id: 'signals', text: 'Signals', href: '#signals' }));
+    links.append(link({ id: 'pricing', text: 'Pricing', href: '#pricing' }));
+    // The signed-in header needs room for My Signals, the account and any owner links.
+    links.classList.toggle('sh-member', Boolean(email));
+  }
   if (email && listed) links.append(link(ENGINE));
   if (email && ownerIs === email) links.append(link(ADMIN, !listed));
 
@@ -125,7 +132,12 @@ function draw(email) {
       account.append(el('a', { class: 'sh-signin', href: signInAddress(), text: 'Sign in' }));
       quick = el('a', { class: 'sh-signin', href: signInAddress(), text: 'Sign in' });
     }
-    account.append(el('a', { class: 'sh-trial', href: TRIAL, text: 'Start free trial' }));
+    const trial = el('a', { class: 'sh-trial', href: homeTrial ? '#trial' : TRIAL, text: 'Start free trial' });
+    if (homeTrial) {
+      trial.dataset.trial = 'evaluation';
+      quick = trial.cloneNode(true);
+    }
+    account.append(trial);
   } else {
     const button = el('button', { type: 'button', class: 'sh-who', 'aria-expanded': 'false', 'aria-controls': 'sh-menu', title: `Signed in as ${email}` }, [
       el('span', { class: 'sh-letter', 'aria-hidden': 'true', text: email[0].toUpperCase() }),
@@ -156,13 +168,15 @@ function draw(email) {
   toggle.addEventListener('click', () => {
     const open = header.toggleAttribute('data-open');
     toggle.setAttribute('aria-expanded', String(open));
+    if (homeTrial && open) links.querySelector('a')?.focus({ preventScroll: true });
   });
 
   header.replaceChildren(el('div', { class: 'sh-in' }, [
     brand,
+    // Put the narrow menu button before the links it opens in keyboard order.
+    el('div', { class: 'sh-end' }, [quick, toggle]),
     el('div', { class: 'sh-panel', id: 'sh-panel' }, [links, account]),
     el('div', { class: 'sh-slot' }, [slot]),
-    el('div', { class: 'sh-end' }, [quick, toggle]),
   ]));
 }
 
@@ -266,6 +280,14 @@ async function start() {
     tell();
   });
 
+  if (header.hasAttribute('data-home-trial')) {
+    header.addEventListener('click', (event) => {
+      if (event.target.closest('a') && header.hasAttribute('data-open')) {
+        header.removeAttribute('data-open');
+        header.querySelector('.sh-toggle').setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
   addEventListener('hashchange', point);
   header.addEventListener('click', (event) => { if (event.target.closest?.('.sh-signin')) point(); });
   addEventListener('storage', look); // signed in or out in another tab
@@ -279,6 +301,7 @@ async function start() {
     if (header.hasAttribute('data-open')) {
       header.removeAttribute('data-open');
       header.querySelector('.sh-toggle')?.setAttribute('aria-expanded', 'false');
+      if (event.target.closest?.('.sh-panel')) header.querySelector('.sh-toggle')?.focus();
     }
   });
 }

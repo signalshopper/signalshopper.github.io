@@ -134,7 +134,7 @@ function buildPanel(section) {
   const close = make('button', { type: 'button', className: 'close', title: `Hide ${name}` }, make('span', { textContent: '×' }));
   close.firstChild.setAttribute('aria-hidden', 'true');
   close.setAttribute('aria-label', `Hide ${name}`);
-  close.addEventListener('click', () => setShown(key, false));
+  close.addEventListener('click', () => setShown(key, false, document.activeElement === close));
   head.append(make('span', { className: 'grow' }), close);
 
   const panel = make('section', { className: `panel${section.wide ? ' wide' : ''}` }, head, view);
@@ -177,22 +177,30 @@ function drawLocked() {
 function drawShow() {
   const kinds = SECTIONS.filter(({ key }) => sections.some((section) => section.key === key));
   ui.show.replaceChildren(...kinds.map(({ key, name }) => {
-    const count = sections.filter((section) => section.key === key).length;
     const chip = make('button', { type: 'button', className: 'chip', textContent: name });
-    chip.setAttribute('aria-pressed', hidden.has(key) ? 'false' : 'true');
-    chip.title = `${hidden.has(key) ? 'Show' : 'Hide'} ${name}${count > 1 ? ` (${count} providers)` : ''}`;
+    chip.dataset.view = key;
+    updateChip(chip, key);
     chip.addEventListener('click', () => setShown(key, hidden.has(key)));
     return chip;
   }));
   ui.show.parentElement.hidden = kinds.length === 0;
 }
 
-function setShown(key, shown) {
+function updateChip(chip, key) {
+  const count = sections.filter(section => section.key === key).length;
+  chip.setAttribute('aria-pressed', hidden.has(key) ? 'false' : 'true');
+  chip.title = `${hidden.has(key) ? 'Show' : 'Hide'} ${chip.textContent}${count > 1 ? ` (${count} providers)` : ''}`;
+}
+
+function setShown(key, shown, returnFocus = false) {
   if (shown) hidden.delete(key);
   else hidden.add(key);
   writeHidden(hidden);
-  drawShow();
+  // Keep the focused button in the document when hiding or showing its panels.
+  const chip = ui.show.querySelector(`[data-view="${key}"]`);
+  updateChip(chip, key);
   drawPanels();
+  if (returnFocus) chip.focus();
 }
 
 function drawWatch() {

@@ -2,7 +2,7 @@
  "format": "signalshopper.provider/1",
  "name": "Demo dealer gamma (made-up numbers)",
  "kind": "Dealer gamma",
- "description": "An estimate of the total gamma options dealers would hold if the price were at each level, in millions of dollars, counting calls as dealer-long and puts as dealer-short. The zero-GEX level is the price where that total turns from negative to positive: above it dealer hedging tends to damp moves; below it, to amplify them. Invented numbers.",
+ "description": "Find the price levels where dealer hedging could slow a move or amplify it. Positive gamma may slow moves and negative gamma may amplify them. Zero GEX marks where estimated gamma changes sign. The estimate assumes dealers hold calls long and puts short. Values are in millions of dollars. Invented numbers.",
  "profile": "profile-{symbol}.json",
  "ranked": "ranked-{side}.json",
  "grid": "grid-{symbol}.json",

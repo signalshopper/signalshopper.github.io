@@ -319,7 +319,7 @@
    "get": {
     "operationId": "getTrades",
     "summary": "Trades",
-    "description": "A provider's record for one symbol: every trade its signal would have made, and what each returned as a fraction of what it cost to enter. Fills the historical normalized profit chart.",
+    "description": "A provider's record for one symbol: every trade its signal would have made, and what each returned as a fraction of what it cost to enter. Fills the historical trade performance chart.",
     "parameters": [
      {
       "name": "symbol",
@@ -384,7 +384,7 @@
    "get": {
     "operationId": "getHealth",
     "summary": "Health",
-    "description": "How well the provider's model is holding up on one symbol: a few measures over time, each with the range the provider calls healthy. Fills the symbol health charts.",
+    "description": "How well the provider's model is holding up on one symbol: a few measures over time, each with the range the provider calls healthy. Fills the model health charts.",
     "parameters": [
      {
       "name": "symbol",

@@ -39,10 +39,10 @@
   // The four licences, as the pricing table has them. `pick` says how the signals are chosen:
   // any number of them, exactly one, or all four with nothing to choose.
   var PLANS = [
-    { id: 'evaluation', name: 'Free plan', price: 'Free', per: '30 days, one desk', pick: 'any',
+    { id: 'evaluation', name: 'Free trial', price: 'Free', per: '30 days, one desk', pick: 'any',
       ask: 'Which signals would you like to try?', hint: 'Any of them, or all four.',
-      title: 'Request a free plan', send: 'Request a free plan',
-      sub: 'Free for 30 days, for one desk. Tell us about yours: the more we know, the better we can set it up.' },
+      title: 'Request a free trial', send: 'Request a free trial',
+      sub: 'Request 30 days of access for one desk. We’ll review your request and reply by email.' },
     { id: 'single', name: 'Single signal', price: '$24,000', per: 'a year, per desk', pick: 'one',
       ask: 'Which signal?', hint: 'One signal of your choice.',
       title: 'Request a licence', send: 'Request this licence',
@@ -241,7 +241,9 @@
     },
   };
 
-  var dialog = null;   // built the first time it is opened
+  // The homepage embeds the same request flow. Other pages still use the dialog.
+  var inline = document.querySelector('[data-trial-inline]');
+  var dialog = null;   // the inline section or a dialog built on demand
   var ui = {};         // the parts of it the code below reaches for
   var state = { plan: 'evaluation', signals: [], signalsAsked: false, sending: false, opener: null };
 
@@ -379,13 +381,32 @@
     ui.done = el('div', { class: 'sst-done', hidden: true }, [el('div', { class: 'sst-tick', 'aria-hidden': 'true' }), ui.doneTitle, ui.doneSay, ui.doneClose]);
 
     ui.head = el('div', { class: 'sst-head' }, [el('div', {}, [ui.title, ui.sub]), ui.x]);
+    ui.form.addEventListener('submit', send);
+    if (inline) {
+      // Keep the required questions in sight. Optional details still go through the
+      // same validation, disclosure and request handler as the stand-alone dialog.
+      var main = el('div', { class: 'sst-grid' }, ['name', 'email', 'firm', 'role', 'firmKind', 'desks'].map(function (key) {
+        return ui.fields[key].box;
+      }));
+      parts[0].remove();
+      parts[1].textContent = 'More about you and your firm';
+      ui.options = el('details', {}, [el('summary', { text: 'More about your desk (optional)' }), grid]);
+      ui.plans.parentElement.remove();
+      ui.body.prepend(main);
+      ui.body.querySelector('.sst-note').before(ui.options);
+      ui.x.remove();
+      ui.cancel.remove();
+      ui.doneClose.addEventListener('click', function () { open('evaluation'); });
+      dialog = el('section', { class: 'ss-trial', 'aria-labelledby': 'ss-trial-title' }, [ui.head, ui.form, ui.done]);
+      inline.replaceChildren(dialog);
+      return;
+    }
     dialog = el('dialog', { class: 'ss-trial', 'aria-labelledby': 'ss-trial-title' }, [ui.head, ui.form, ui.done]);
     document.body.append(dialog);
 
     ui.x.addEventListener('click', close);
     ui.cancel.addEventListener('click', close);
     ui.doneClose.addEventListener('click', close);
-    ui.form.addEventListener('submit', send);
     // A click on the dimmed page behind the form closes it. The form fills the dialog, so a click whose
     // target is the dialog itself landed outside the form.
     dialog.addEventListener('mousedown', function (e) { if (e.target === dialog) close(); });
@@ -445,6 +466,12 @@
       card.querySelector('input').checked = on;
     });
 
+    if (inline) {
+      var copy = document.getElementById('trialcopy');
+      copy.querySelectorAll('[data-for-plan]').forEach(function (node) {
+        node.hidden = node.dataset.forPlan !== plan.id;
+      });
+    }
     ui.title.textContent = plan.title;
     ui.sub.textContent = plan.sub;
     ui.go.textContent = plan.send;
@@ -487,12 +514,13 @@
 
   function open(planId, signal, opener) {
     if (!dialog) build();
-    if (dialog.open) return;
+    if (dialog.open || state.sending) return;
     state.opener = opener || null;
 
     // A form that has already gone starts again clean. One that was only closed keeps what was typed.
     if (!ui.done.hidden) {
       ui.form.reset();
+      if (inline) ui.options.open = false;
       Object.keys(ui.fields).forEach(function (key) {
         var f = ui.fields[key];
         f.touched = false; f.err.textContent = ''; f.box.classList.remove('bad', 'good'); f.input.removeAttribute('aria-invalid');
@@ -521,6 +549,12 @@
     }
     busy(false);
 
+    if (inline) {
+      ui.title.tabIndex = -1;
+      ui.title.focus({ preventScroll: true });
+      document.getElementById('trial').scrollIntoView({ block: 'start' });
+      return;
+    }
     document.documentElement.style.overflow = 'hidden';
     dialog.showModal();
     ui.fields.name.input.focus();
@@ -561,6 +595,7 @@
     state.signalsAsked = true;
     var signalsRight = checkSignals();
     if (!signalsRight || firstWrong) {
+      if (inline && firstWrong && ui.options.contains(firstWrong)) ui.options.open = true;
       if (!signalsRight) ui.chips.scrollIntoView({ block: 'center' });
       (signalsRight ? firstWrong : ui.chips.querySelector('input')).focus();
       return;
@@ -619,6 +654,7 @@
           f.err.textContent = got.answer.error || 'Please check this.';
           f.box.classList.add('bad');
           busy(false);
+          if (inline && ui.options.contains(f.input)) ui.options.open = true;
           f.input.focus();
           return;
         }
@@ -653,7 +689,7 @@
     var first = body.name.split(/\s+/)[0];
     ui.doneTitle.textContent = 'Thank you, ' + first + '.';
     if (body.plan === 'evaluation') {
-      ui.doneSay.replaceChildren('Your request for a free plan is with us. We read each one ourselves, and will reply to ', el('b', { text: body.email }), '.');
+      ui.doneSay.replaceChildren('Your free trial request is with us. We read each one ourselves, and will reply to ', el('b', { text: body.email }), '.');
     } else if (body.plan === 'firm') {
       ui.doneSay.replaceChildren('Your request is with us. We will reply to ', el('b', { text: body.email }), '.');
     } else {
@@ -666,11 +702,16 @@
     ui.doneTitle.focus();
   }
 
+  if (inline) {
+    build();
+    setPlan('evaluation');
+  }
+
   // One listener for the whole page, so a link added later opens the form too.
   document.addEventListener('click', function (e) {
     var link = e.target.closest && e.target.closest('[data-trial]');
     if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
-    if (typeof HTMLDialogElement !== 'function') return;   // a browser without <dialog> follows the link
+    if (!inline && typeof HTMLDialogElement !== 'function') return;   // a browser without <dialog> follows the link
     e.preventDefault();
     open(link.getAttribute('data-trial'), link.getAttribute('data-trial-signal'), link);
   });

@@ -9,7 +9,7 @@
    "at": "2026-11-24T13:05:00Z",
    "author": "Demo desk, morning letter",
    "title": "Morning letter: Options read cheap",
-   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Dealer gamma is negative at this level, which tends to amplify moves. We will say so here if that changes.\n\nAcross the book this morning: GOOG and JNJ carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. Estimated dealer gamma is negative here, so hedging may amplify a move. We will say so here if that changes.\n\nAcross the book this morning: GOOG and JNJ carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
    "side": "buy",
    "contracts": [
     "AAPL 2026-12-11 234 P"

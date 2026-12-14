@@ -88,6 +88,12 @@
             border-radius: 4px;
             color: #E5E7EB;
         }
+        .api-section { overflow-wrap: anywhere; }
+        @media (max-width: 500px) {
+            .container { padding: 14px; }
+            .container .api-section { padding: 14px; }
+            .api-section th, .api-section td { padding: 8px 5px; font-size: 14px; }
+        }
         table {
             width: 100%;
             border-collapse: collapse;
@@ -133,14 +139,14 @@
     </header>
     <div class="container">
         <header>
-            <a href="index.html" class="back-link">← Back to Signals Dashboard</a>
+            <a href="index.html" class="back-link">← Back to My Signals</a>
             <h1>SignalShopper API Documentation</h1>
-            <p class="subtitle">Access quantitative signals programmatically via our REST API</p>
+            <p class="subtitle">Draft reference for the planned reader API</p>
         </header>
 
         <div class="api-section" style="border-color: #92400E;">
             <h2>Not open yet</h2>
-            <p>This page says how reading signals by program is planned to work. No key is issued yet, and the address below does not answer. Until it opens, signals are read on this site.</p>
+            <p>The examples below show how the reader API is expected to work. Keys are not available yet. For now, sign in to read signals on this site.</p>
         </div>
 
         <div class="api-section">

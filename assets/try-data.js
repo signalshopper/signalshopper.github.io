@@ -24,8 +24,8 @@ export const KINDS = [
   { id: 'pricing', name: 'Pricing Engine', limits: `On the top 10 about four nights in ten. A rank from ${LIMITS.pricing.rankLow} to ${LIMITS.pricing.rankHigh}. The model ${LIMITS.pricing.gapLow}% to ${LIMITS.pricing.gapHigh}% above the market for a buy, below it for a sell.` },
   { id: 'gamma', name: 'Dealer Gamma', limits: `Positive or negative, with even odds. It turns ${LIMITS.gamma.turnLow}% to ${LIMITS.gamma.turnHigh}% from the last price: below it when positive, above it when negative.` },
   { id: 'zones', name: 'Probability Zones', limits: `Even odds of holding within ${LIMITS.zones.weekLow}% to ${LIMITS.zones.weekHigh}% each side for the week. The month's range is ${LIMITS.zones.monthLow} to ${LIMITS.zones.monthHigh} times as wide.` },
-  { id: 'trades', name: 'Record of trades', limits: `${LIMITS.trades.count} past trades. ${LIMITS.trades.wonLow} to ${LIMITS.trades.wonHigh} made money, ${LIMITS.trades.gainLow}% to ${LIMITS.trades.gainHigh}% of their cost. The rest lost ${LIMITS.trades.lossLow}% to ${LIMITS.trades.lossHigh}% of it.` },
-  { id: 'health', name: 'Model health', limits: `The model's error over ${LIMITS.health.days} days, between ${LIMITS.health.low}% and ${LIMITS.health.high}%. Healthy below ${LIMITS.health.limit}%, which it is about six nights in seven.` },
+  { id: 'trades', name: 'Historical Trade Performance', limits: `${LIMITS.trades.count} past trades. ${LIMITS.trades.wonLow} to ${LIMITS.trades.wonHigh} made money, ${LIMITS.trades.gainLow}% to ${LIMITS.trades.gainHigh}% of their cost. The rest lost ${LIMITS.trades.lossLow}% to ${LIMITS.trades.lossHigh}% of it.` },
+  { id: 'health', name: 'Model Health', limits: `The model's error over ${LIMITS.health.days} days, between ${LIMITS.health.low}% and ${LIMITS.health.high}%. Healthy below ${LIMITS.health.limit}%, which it is about six nights in seven.` },
 ];
 
 /** What the day's move keeps to, in words. */

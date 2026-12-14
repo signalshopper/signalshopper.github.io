@@ -4,7 +4,7 @@
  "side": "sell",
  "asOf": "2026-12-02T21:00:00Z",
  "label": "Below zero GEX",
- "meaning": "dealer hedging amplifies moves",
+ "meaning": "dealer hedging may amplify moves",
  "valueName": "last vs zero GEX",
  "valueFormat": "number",
  "valueUnit": "%",

@@ -130,7 +130,7 @@
     <div class="container">
         <header>
             <h1>My Signals</h1>
-            <p class="subtitle">SignalShopper's own signals, each as a small view. The Providers page has the whole of each.</p>
+            <p class="subtitle">Choose a symbol to compare signals. Open any card in Providers for the full chart.</p>
         </header>
 
         <!-- The symbols this reader has starred on the Symbols page, each a link to that symbol there. Kept in their browser. -->
@@ -156,7 +156,7 @@
             <div class="signal-card" data-card="dealer-gamma">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Dealer Gamma</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Where dealers' hedging is likely to damp moves or add to them, by price level.</p>
+                    <p class="signal-words">Find the price levels where dealer hedging could slow a move or amplify it.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -167,7 +167,7 @@
             <div class="signal-card" data-card="probability-zones">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-chart-area" aria-hidden="true"></i><span>Probability Zones</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">The price ranges the model gives even odds of holding, out to each expiry.</p>
+                    <p class="signal-words">See how the options market and the model differ on where a stock could finish at expiration.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -177,8 +177,8 @@
             </div>
             <div class="signal-card" data-card="normalized-profit">
                 <div class="signal-header">
-                    <h2 class="signal-title"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Historical Normalized Profit</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">The record of the trades the model would have made, put on one scale.</p>
+                    <h2 class="signal-title"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Historical Trade Performance</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">Compare simulated Pricing Engine returns across trades of different sizes.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -188,8 +188,8 @@
             </div>
             <div class="signal-card" data-card="symbol-health">
                 <div class="signal-header">
-                    <h2 class="signal-title"><i class="fas fa-heartbeat" aria-hidden="true"></i><span>Managed Symbol Health</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Whether the model's fit to this symbol is inside its healthy range.</p>
+                    <h2 class="signal-title"><i class="fas fa-heartbeat" aria-hidden="true"></i><span>Model Health</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">Check whether the model is performing within its usual range for this symbol before relying on a signal.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -199,8 +199,8 @@
             </div>
             <div class="signal-card" data-card="heatmap">
                 <div class="signal-header">
-                    <h2 class="signal-title"><i class="fas fa-fire" aria-hidden="true"></i><span>Pricing Engine Heatmap</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Each contract's model price against the market's, by strike and expiry.</p>
+                    <h2 class="signal-title"><i class="fas fa-fire" aria-hidden="true"></i><span>Pricing Engine Heat Map</span><span class="badge" data-sample hidden>Sample data</span></h2>
+                    <p class="signal-words">See whether a pricing gap is isolated to one contract or extends across strikes and expirations.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -220,7 +220,7 @@
             <div class="signal-card" data-card="top-10">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-trophy" aria-hidden="true"></i><span>Pricing Engine Top 10</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">The ten contracts the model prices furthest above the market.</p>
+                    <p class="signal-words">Switch between Buys and Sells to find the ten largest gaps between model and market prices on each side.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -231,7 +231,7 @@
             <div class="signal-card" data-card="five-buys">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-arrow-up" aria-hidden="true"></i><span>Pricing Engine 5 Buys</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">The five the model prices furthest above the market.</p>
+                    <p class="signal-words">Find the five contracts that look most underpriced relative to the model.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -242,7 +242,7 @@
             <div class="signal-card" data-card="five-sells">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-arrow-down" aria-hidden="true"></i><span>Pricing Engine 5 Sells</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">The five the model prices furthest below the market.</p>
+                    <p class="signal-words">Find the five contracts that look most overpriced relative to the model.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -255,11 +255,11 @@
 
         <section>
             <div class="section-head">
-                <h2>Not built yet</h2>
-                <p class="section-words">These have no engine behind them so far. Where a sample exists, its numbers are made up.</p>
+                <h2>In development</h2>
+                <p class="section-words">These signals are not available yet. The samples use invented figures.</p>
             </div>
             <div class="later">
-                <div><b><i class="fas fa-ruler" aria-hidden="true"></i>One Day Expected Move</b><a class="live-link" href="live.html?provider=demo-expected-move&amp;symbol=SPY">See a made-up sample →</a></div>
+                <div><b><i class="fas fa-ruler" aria-hidden="true"></i>Expected Move</b><span>See the expected move for the next trading day and how often past moves exceeded expectations.</span><a class="live-link" href="live.html?provider=demo-expected-move&amp;symbol=SPY">See a made-up sample →</a></div>
                 <div><b><i class="fas fa-chart-bar" aria-hidden="true"></i>Option Volatility Forecast</b><span>No preview yet</span></div>
                 <div><b><i class="fas fa-compress-alt" aria-hidden="true"></i>Short 1 Week Long 1 Month Vol Spread</b><a class="live-link" href="live.html?provider=demo-vol-spread&amp;symbol=Megacaps">See a made-up sample →</a></div>
                 <div><b><i class="fas fa-sort-amount-down" aria-hidden="true"></i>Trade Entry vs IV Rank</b><span>No preview yet</span></div>
@@ -271,7 +271,7 @@
         <section>
             <div class="section-head"><h2>API access</h2></div>
             <div class="access">
-                <p><b>One key per account</b>, covering every signal the account may read. Not one per signal.</p>
+                <p><b>One key per account</b> is planned for all the signals your account can access.</p>
                 <p class="section-words">It is not open yet, and no key is issued. <a class="live-link" href="api-documentation.html">Read the draft documentation →</a></p>
             </div>
         </section>

@@ -50,7 +50,7 @@
    "at": "2026-10-08T20:45:00Z",
    "author": "Demo desk",
    "title": "Model error rising",
-   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. Dealer gamma is negative at this level, which tends to amplify moves. We will say so here if that changes."
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. Estimated dealer gamma is negative here, so hedging may amplify a move. We will say so here if that changes."
   },
   {
    "id": "COST-2026-09-29-4",

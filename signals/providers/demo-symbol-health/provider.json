@@ -1,8 +1,8 @@
 {
  "format": "signalshopper.provider/1",
- "name": "Demo symbol health (made-up numbers)",
- "kind": "Symbol health",
- "description": "How well a pricing model is holding up on each symbol it covers: its average pricing error against the market day by day, and the symbol's Hurst exponent, each with the limit the provider calls healthy. A signal is worth less on a symbol where its model has drifted. Invented numbers.",
+ "name": "Demo model health (made-up numbers)",
+ "kind": "Model health",
+ "description": "Check whether the model is within its usual range for this symbol. Compare the daily pricing error and the Hurst exponent, a measure of how rough volatility has been, with the provider's limits. Invented numbers.",
  "health": "health-{symbol}.json",
  "ranked": "ranked-{side}.json",
  "symbols": [

@@ -54,7 +54,7 @@
    "at": "2026-11-02T13:05:00Z",
    "author": "Demo desk, volatility",
    "title": "Model above market",
-   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. Dealer gamma is positive at this level, which tends to damp moves. Worth another look before Friday's expiry.",
+   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. Estimated dealer gamma is positive here, so hedging may slow a move. Worth another look before Friday's expiry.",
    "side": "buy",
    "contracts": [
     "SPX 2026-12-11 5940 C"
@@ -118,7 +118,7 @@
    "at": "2026-09-18T14:40:00Z",
    "author": "Demo desk",
    "title": "Options read rich",
-   "text": "Our forecast volatility fell again and the market has not followed, so the front expiries read rich. Dealer gamma is negative at this level, which tends to amplify moves. Worth another look before Friday's expiry.",
+   "text": "Our forecast volatility fell again and the market has not followed, so the front expiries read rich. Estimated dealer gamma is negative here, so hedging may amplify a move. Worth another look before Friday's expiry.",
    "side": "sell",
    "contracts": [
     "SPX 2026-12-11 5820 P"

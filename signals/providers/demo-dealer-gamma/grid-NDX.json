@@ -6,8 +6,8 @@
  "rowLabel": "Price",
  "columnLabel": "Expiry",
  "legend": {
-  "positive": "Dealers long gamma if the price were here",
-  "negative": "Dealers short gamma if the price were here"
+  "positive": "Positive gamma here. Dealer hedging may slow moves.",
+  "negative": "Negative gamma here. Dealer hedging may amplify moves."
  },
  "valueName": "dealer gamma",
  "valueFormat": "number",

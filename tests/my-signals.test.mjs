@@ -146,7 +146,7 @@ test('the six signals that are not built say so, and a sample among them says it
     assert.match(words, /made-up sample/);
   }
   assert.equal((later.match(/No preview yet/g) || []).length, 3);
-  assert.match(page, /These have no engine behind them so far\. Where a sample exists, its numbers are made up\./);
+  assert.match(page, /These signals are not available yet\. The samples use invented figures\./);
 });
 
 test('the Engine link is the header\'s own, which asks the database first', () => {
