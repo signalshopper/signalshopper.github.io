@@ -13,7 +13,7 @@
 // how they would use the signals. A name, a work email, a role, a firm and the kind of firm must be
 // given. The rest is asked and may be left empty. The other licences ask what they always did.
 //
-// The form is posted to SignalShopper's Cloudflare Worker (_trial-worker/), which mails it on. No address
+// The form is posted to SignalShopper's Cloudflare Worker, which mails it on. No address
 // of ours is in this file or on the page: the Worker alone knows where the mail goes.
 //
 // The form carries its own styles, each under .ss-trial, so it looks the same on a page with Tailwind
@@ -23,7 +23,7 @@
   'use strict';
 
   // Where the form is posted. On a page served from this computer it is a Worker run on this computer
-  // (_trial-worker/README.md says how).
+  // (see the request Worker guide in the private workspace).
   var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var WORKER = LOCAL ? 'http://localhost:8788' : 'https://forms.signalshopper.com';
   var ENDPOINT = WORKER + '/request';

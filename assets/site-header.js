@@ -14,7 +14,7 @@
 // in the order the page names them, and each waits for every file it imports. Named first, the header is drawn
 // however long the page's own scripts take to load.
 //
-// data-current names the page's own link, so it is marked: home, my, live, symbols, store, host, engine, admin or account.
+// data-current names the page's own link, so it is marked: home, my, live, symbols, lab, store, host, engine, admin or account.
 // data-slim asks for the lower header. data-private marks a page that is for signed-in people: signing out there
 // leads to the front page. An element marked data-slot inside the header is a line of the page's own, kept in the
 // header's row (the Engine page: when its machine was last heard from).
@@ -50,6 +50,7 @@ const LINKS = [
   { id: 'my', text: 'My Signals', href: '/quantitative-signals/index.html', signedIn: true },
   { id: 'live', text: 'Providers', href: '/quantitative-signals/live.html' },
   { id: 'symbols', text: 'Symbols', href: '/quantitative-signals/symbol.html' },
+  { id: 'lab', text: 'Signal Lab', href: '/quantitative-signals/lab.html', signedIn: true },
   { id: 'store', text: 'Store', href: '/quantitative-signals/store.html' },
   { id: 'host', text: 'For providers', href: '/host/' },
 ];

@@ -279,3 +279,12 @@
   .site-header[data-home-trial] .sh-links.sh-operations a { padding-inline: 3px; }
   .site-header[data-home-trial] .sh-in:has(.sh-operations) .sh-brand { font-size: 1.25rem; gap: .25rem; }
 }
+
+/* Keep the complete owner menu on one line when the Lab and Operations are both visible. */
+@media (min-width: 1024px) and (max-width: 1119px) {
+  .site-header .sh-in:has(.sh-operations) { column-gap: 0.5rem; }
+  .site-header .sh-in:has(.sh-operations) .sh-brand { font-size: 1.125rem; gap: 0.25rem; }
+  .site-header .sh-in .sh-links.sh-operations a { font-size: 13px; padding-inline: 3px; }
+  .site-header .sh-links.sh-operations .sh-engine { margin-left: 0.5rem; }
+  .site-header .sh-links.sh-operations .sh-engine::before { left: -0.3125rem; }
+}
