@@ -54,6 +54,7 @@ const LINKS = [
   { id: 'store', text: 'Store', href: '/quantitative-signals/store.html' },
   { id: 'host', text: 'For providers', href: '/host/' },
 ];
+const OPERATIONS = { id: 'operations', text: 'Live Operations', href: '/quantitative-signals/operations.html' };
 const ENGINE = { id: 'engine', text: 'Engine', href: '/quantitative-signals/panel.html' };
 const HOME = '/';
 const SIGN_IN = '/sign-in.html';
@@ -124,6 +125,10 @@ function draw(email) {
     links.classList.toggle('sh-member', Boolean(email));
   }
   if (email && listed) links.append(link(ENGINE));
+  if (email && listed) {
+    links.classList.add('sh-operations');
+    links.append(link(OPERATIONS));
+  }
   if (email && ownerIs === email) links.append(link(ADMIN, !listed));
 
   const account = el('div', { class: 'sh-account' });

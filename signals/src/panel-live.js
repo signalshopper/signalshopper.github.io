@@ -165,6 +165,27 @@ export async function start({ document = globalThis.document, location = globalT
       throw error;
     }
   };
+  if (machine === 'mac-mini') {
+    const {processes,cards} = await import('../../assets/processes.mjs');
+    let report=null, generation=0;
+    const forget=()=>{generation++; report=null; document.querySelector('.processes')?.remove();};
+    source.overview=(market,utc)=>cards(report||{},Date.now(),market,utc);
+    source.loadOverview=async()=>{
+      const turn=++generation;
+      if(document.hidden || !desk.signedIn() || !source.rows().length){forget();return;}
+      const [day,feed]=await Promise.all([
+        inTime(desk.panelFiles('mac-mini-day'),wait).catch(()=>[]),
+        inTime(desk.publishedRun('signalshopper'),wait).catch(()=>null)
+      ]);
+      if(turn!==generation)return;
+      if (!desk.signedIn() || !source.rows().length || document.hidden) return forget();
+      report=processes(Array.isArray(day)?day:[],source.rows(),feed,Date.now());
+    };
+    for (const event of ['pagehide','storage','signalshopper:sign-in','signalshopper:access-change'])
+      globalThis.addEventListener(event,forget);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)forget();});
+    source.forgetOverview=forget;
+  }
   globalThis.signalshopperPanel = source;
   const say = () => {
     const heard = heardAt(source.rows().length ? source.rows() : rows);

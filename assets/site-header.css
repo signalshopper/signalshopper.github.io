@@ -269,3 +269,18 @@
   .site-header .sh-in, .site-header .sh-end { gap: 0.375rem; }
   .site-header .sh-toggle { font-size: 0; gap: 0; padding: 8px; }
 }
+
+/* Retain the Engine shortcut alongside Live Operations on a listed account. */
+@media (min-width: 1024px) {
+  .site-header .sh-links.sh-operations a { padding-inline: .45rem; }
+  .site-header .sh-in:has(.sh-operations) { gap: 0 .75rem; }
+  .site-header .sh-in:has(.sh-operations) .sh-who { max-width: 10rem; }
+}
+@media (min-width: 1024px) and (max-width: 1199px) {
+  .site-header .sh-links.sh-operations a { padding-inline: .3rem; font-size: 14px; }
+  .site-header .sh-in:has(.sh-operations) .sh-who { max-width: 6rem; }
+}
+@media (min-width: 1024px) and (max-width: 1119px) {
+  .site-header[data-home-trial] .sh-links.sh-operations a { padding-inline: 3px; }
+  .site-header[data-home-trial] .sh-in:has(.sh-operations) .sh-brand { font-size: 1.25rem; gap: .25rem; }
+}

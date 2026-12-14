@@ -1,0 +1,101 @@
+import {account,theDesk} from './site-header.js';
+import {engineData,feedData,nightData,localDay} from './operations-data.mjs';
+import {dashboard} from './operations.mjs';
+
+const root=document.getElementById('operations');
+const board=dashboard(root,()=>update());
+let revision=0,busy=false,imported=null,currentReport=null;
+const controls=document.createElement('div');
+controls.id='imports';
+controls.hidden=true;
+controls.innerHTML='<label>Load private report<input type="file" accept=".json" aria-label="Load private report"></label><button hidden>Clear</button><span role="status"></span>';
+const file=controls.querySelector('input'),clear=controls.querySelector('button'),message=controls.querySelector('span');
+function draw() {
+  controls.hidden=!!currentReport.session && !imported;
+  clear.hidden=!imported;
+  message.textContent=imported?'Saved intraday report · Only in this tab':'Choose the saved daytime JSON. Your file stays in this tab.';
+  board.show({...currentReport,...imported});
+  root.querySelector('.title').after(controls);
+}
+file.addEventListener('change',async()=>{
+  const picked=file.files[0],original=currentReport;
+  file.value='';
+  if(!picked||!original)return;
+  try {
+    if(picked.size>512000)throw Error();
+    const report=localDay(JSON.parse(await picked.text()),Date.now());
+    if(currentReport!==original)return;
+    imported=report;
+    draw();
+  } catch {
+    if(currentReport===original)message.textContent='Could not load that report. Choose the daytime JSON from Live Operations.';
+  }
+});
+clear.onclick=()=>{imported=null;draw();};
+function notice(message,signIn=false) {
+  board.clear();imported=null;currentReport=null;controls.remove();
+  const box=document.createElement('section');
+  box.className='panel';
+  const p=document.createElement('p');
+  p.setAttribute('role','status');
+  p.textContent=message;
+  const link=document.createElement('a');
+  link.className='text-link';
+  link.href=signIn?'/sign-in.html?next='+encodeURIComponent(location.pathname):location.pathname;
+  link.textContent=signIn?'Sign in':'Try again';
+  box.append(p,link);root.append(box);
+}
+function limited(work) {
+  let timer;
+  return Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),9000);})])
+    .finally(()=>clearTimeout(timer));
+}
+function reset() {
+  revision++;busy=false;root.removeAttribute('aria-busy');
+  board.clear();imported=null;currentReport=null;controls.remove();
+}
+async function update() {
+  if(busy || document.hidden)return;
+  if(!account.known || !account.email || !account.listed) {
+    if(!account.known) return;
+    return notice(!account.email?'Sign in to view Live Operations.':'Engine access is required for Live Operations.',!account.email);
+  }
+  const request=++revision,email=account.email;
+  const current=()=>revision===request && account.email===email && account.listed;
+  busy=true;
+  root.setAttribute('aria-busy','true');
+  try {
+    const desk=await limited(theDesk());
+    if(!current()) return;
+    // mac-mini reports night/status. The daytime schedule has a different folder.
+    // Missing separate rows are expected until an authorized day source exists.
+    const [rows,day]=await Promise.all([limited(desk.panelFiles('mac-mini')),
+      limited(desk.panelFiles('mac-mini-day')).catch(()=>[])]);
+    if(!current())return;
+    if(!Array.isArray(rows)||!rows.length) return notice('No Engine records are available to this account.');
+    const parsed=engineData(Array.isArray(day)?day:[],Date.now());
+    Object.assign(parsed,nightData(rows));
+    let feed=null;
+    try {feed=feedData(await limited(desk.publishedRun('signalshopper')),Date.now());}
+    catch(error){if(error?.signedOut) throw error;}
+    if(!current())return;
+    if(!desk.signedIn())return notice('Sign in again to view Live Operations.',true);
+    currentReport={...parsed,feed,checked:Date.now()};
+    draw();
+  } catch(error) {
+    if(current())notice(error?.signedOut?'Sign in again to view Live Operations.':'The Engine report is unavailable. Retrying automatically.',Boolean(error?.signedOut));
+  } finally {
+    if(request===revision){busy=false;root.removeAttribute('aria-busy');}
+  }
+}
+function accountChanged(){reset();update();}
+document.addEventListener('signalshopper:account',accountChanged);
+window.addEventListener('storage',reset);
+window.addEventListener('signalshopper:sign-in',reset);
+window.addEventListener('pagehide',reset);
+window.addEventListener('pageshow',e=>{if(e.persisted)update();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)update();});
+setInterval(()=>{if(!document.hidden)board.tick();},1000);
+setInterval(()=>update(),30000);
+setTimeout(()=>{if(!account.known)notice('The account service has not answered.');},10000);
+update();
