@@ -49,6 +49,10 @@ export const BASE_CSS = `
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 .head { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; margin-bottom: 6px; }
+/* The Symbols wrapper supplies one heading, timestamp and provider link for the chart. */
+:host([data-symbol-panel]) > .head > :is(.title, .sub),
+:host([data-symbol-panel]) > .foot .source { display: none; }
+:host([data-symbol-panel]) > .head { margin-bottom: 0; }
 .title { font-size: 15px; font-weight: 600; margin: 0; }
 .sub { color: var(--_muted); font-size: 13px; }
 .grow { flex: 1; }

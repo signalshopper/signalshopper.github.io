@@ -412,7 +412,7 @@ export class SignalContracts extends HTMLElement {
       el('span', {}, el('span', { class: 'swatch' }), 'Model above market'),
       el('span', {}, el('span', { class: 'swatch below' }), 'Model below market'),
       el('span', { class: 'grow' }),
-      el('span', { text: source }),
+      this.hasAttribute('data-symbol-panel') ? null : el('span', { text: source }),
     );
   }
 

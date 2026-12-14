@@ -16,6 +16,7 @@
     <script type="module" src="/signals/src/symbol-page.js"></script>
     <link rel="stylesheet" href="/assets/inside.css">
     <link rel="stylesheet" href="/assets/research.css">
+    <link rel="stylesheet" href="/assets/symbols.css">
 </head>
 <body class="research symbol" data-theme="dark" data-live="live.html">
     <!-- The site's header (assets/site-header.js draws the links and the account). -->
@@ -29,13 +30,17 @@
     <div class="strip">
         <div class="row chooser">
             <h1>Symbols</h1>
-            <span class="pick"><label class="sr-only" for="symbol">Symbol</label><select id="symbol"></select></span>
-            <button type="button" id="watch" class="chip" aria-pressed="false">☆ Watch</button>
+            <div class="ticker">
+                <span class="pick"><label class="sr-only" for="symbol">Symbol</label><select id="symbol"></select></span>
+                <button type="button" id="watch" class="chip" aria-pressed="false">☆ Watch</button>
+            </div>
             <span id="move" class="move" hidden></span>
-            <span id="sample" class="badge" hidden>Sample data</span>
+            <details id="view-picker" hidden>
+                <summary>Views <span id="view-count"></span></summary>
+                <div id="show" role="group" aria-label="Visible charts"></div>
+            </details>
         </div>
         <signal-watchlist id="watching" hidden bare theme="dark"></signal-watchlist>
-        <div class="row" hidden><span id="show" class="row" role="group" aria-label="Visible charts"></span></div>
     </div>
 
     <div id="page-error" class="page-error" role="alert" hidden></div>

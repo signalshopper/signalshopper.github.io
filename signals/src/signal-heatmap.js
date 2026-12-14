@@ -42,6 +42,10 @@ ${BASE_CSS}
 .head { flex-wrap: nowrap; min-height: 22px; }
 .head .title, .head .sub { flex: none; }
 .read { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:host([data-symbol-panel]) .head { flex-wrap: wrap; margin-bottom: 6px; }
+:host([data-symbol-panel]) .read { white-space: normal; min-width: min(100%, 195px); flex-basis: 0; order: 0; min-height: 0; }
+:host([data-symbol-panel]) .cell.peak { box-shadow: inset 0 0 0 2px var(--_text); }
+:host([data-symbol-panel]) .read .d-tone { font-weight: 600; }
 .read.idle { color: var(--_muted); }
 .d-lead { color: var(--_muted); }
 .d-name { font-weight: 600; }
@@ -286,6 +290,7 @@ export class SignalHeatmap extends HTMLElement {
   #providerName = '';
   #sort = null; // { field, order }: the heading the reader ordered the table by; none yet, largest gap first
   #selected = null; // { key, r, c }: panel key and indexes into that panel's rows and the feed's columns
+  #peak = null; // cell matching the summary on the Symbols page
   #largest = null; // the detail of the largest gap on screen, read out when nothing else is
   #pending = null;
   #hot = null; // the cell a sliding finger is on
@@ -392,6 +397,7 @@ export class SignalHeatmap extends HTMLElement {
     if (!quiet) {
       this.#feed = null;
       this.#selected = null;
+      this.#peak = null;
       this.#largest = null;
       this.#symbol.textContent = symbol;
       this.#seg.replaceChildren();
@@ -595,6 +601,8 @@ export class SignalHeatmap extends HTMLElement {
       .map((panel) => ({ panel, top: firsts[panel.key][0] }))
       .filter((one) => one.top)
       .sort((a, b) => Math.abs(b.top.size) - Math.abs(a.top.size))[0];
+    this.#peak = first && this.hasAttribute('data-symbol-panel')
+      ? this.#cells.get(`${first.panel.key}:${first.top.r}:${first.top.c}`) : null;
     this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
     this.#show(this.#selectedDetail());
   }
@@ -1045,10 +1053,18 @@ export class SignalHeatmap extends HTMLElement {
       d.prices ? el('span', { class: 'd-part', text: d.prices }) : null,
       d.age ? el('span', { class: d.old ? 'd-part d-old' : 'd-part', text: d.age }) : null,
     ].filter(Boolean);
+    this.#peak?.classList.toggle('peak', !detail);
     const read = detail || this.#largest;
     this.#read.classList.toggle('idle', !read);
     if (read) {
-      this.#read.replaceChildren(...(detail ? [] : [el('span', { class: 'd-lead', text: 'Largest: ' })]), ...parts(read));
+      // The legend explains the colours. Keep the headline numeric until a cell is chosen.
+      let summary = read;
+      if (!detail && this.hasAttribute('data-symbol-panel') && read.value) {
+        const gamma = this.#feed.valueName?.toLowerCase() === 'dealer gamma';
+        const label = gamma ? read.value.replace(/^dealer gamma /i, '').replace(/^([+-]?)([0-9,.]+) \$M$/, '$1$$$2M') : read.value;
+        summary = { ...read, label, value: '', prices: '' };
+      }
+      this.#read.replaceChildren(...(detail ? [] : [el('span', { class: 'd-lead', text: 'Largest: ' })]), ...parts(summary));
       this.#read.title = read.text;
     } else {
       this.#read.textContent = prompt();

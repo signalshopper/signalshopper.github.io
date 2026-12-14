@@ -388,7 +388,7 @@ export class SignalZones extends HTMLElement {
     const model = this.#modelAt(date).find((level) => level.above === even.above);
     const last = zonesLast(feed);
     const parts = [];
-    if (last !== null) parts.push(`Last ${priceText(last)} · `);
+    if (last !== null && !this.hasAttribute('data-symbol-panel')) parts.push(`Last ${priceText(last)} · `);
     parts.push(`${even.above === 0.5 ? 'Even odds' : `${chanceText(even.above)} above`} on ${shortDate(date)}: `, el('b', { text: priceText(even.price) }));
     if (model) {
       const gap = (model.price - even.price) / even.price;
@@ -400,7 +400,7 @@ export class SignalZones extends HTMLElement {
       parts.push(el('span', { class: 'why', text: ` · ${chanceText(bottom.above - top.above)} chance between ${priceText(bottom.price)} and ${priceText(top.price)}` }));
     }
     // The largest gap between the model and the market anywhere on the chart, in the units of the price.
-    const widest = this.hasAttribute('compact') ? null : zonesLargestGap(feed);
+    const widest = this.hasAttribute('compact') || this.hasAttribute('data-symbol-panel') ? null : zonesLargestGap(feed);
     if (widest && widest.diff) {
       parts.push(el('span', { class: 'why', text: ` · Largest gap: ${shortDate(widest.date)}, ${chanceText(widest.above)} line, ` }),
         el('span', { class: 'model', text: `${this.#modelName()} ` }),
@@ -419,9 +419,9 @@ export class SignalZones extends HTMLElement {
     return offered.find((range) => range.key === this.#prefs.range) || offered[narrow ? 0 : 1];
   }
 
-  // The table lists every expiry unless the reader has turned that off.
+  // Start at the selected expiry on Symbols. An explicit preference wins on every page.
   #all() {
-    return this.#prefs.all !== false;
+    return this.#prefs.all ?? !this.hasAttribute('data-symbol-panel');
   }
 
   #choose(change) {
