@@ -316,7 +316,7 @@ export class SignalMoves extends HTMLElement {
     this.#read.replaceChildren(...this.#summary());
     this.#fillTable();
     // What the number is, the same for every provider, then the provider's own words on how it gets there.
-    this.#meaning.textContent = `An expected move is one standard deviation of the day's close-to-close move, so the close should land inside it on about ${SHOULD} of days.${feed.meaning ? ` ${feed.meaning}` : ''}`;
+    this.#meaning.textContent = `Compare the next session’s expected range with how often past closes fell outside it. The range is one standard deviation of the close-to-close move. The ${SHOULD} benchmark assumes a normal distribution.${feed.meaning ? ` ${feed.meaning}` : ''}`;
     this.#foot.replaceChildren(
       el('span', {}, el('span', { class: 'swatch band' }), 'The move expected for the day'),
       el('span', {}, el('span', { class: 'swatch' }), 'Closed inside it'),

@@ -4,7 +4,7 @@
  "side": "buy",
  "asOf": "2026-12-02T21:00:00Z",
  "label": "Above zero GEX",
- "meaning": "dealer hedging damps moves",
+ "meaning": "dealer hedging may slow moves",
  "valueName": "last vs zero GEX",
  "valueFormat": "number",
  "valueUnit": "%",

@@ -37,7 +37,7 @@ export const CARDS = [
 ];
 
 /** The words of a view, for a card's note: "heat map". */
-const KIND_WORDS = { profile: 'profile', zones: 'probability zones', trades: 'record of trades', health: 'symbol health', grid: 'heat map', ranked: 'ranked list' };
+const KIND_WORDS = { profile: 'profile', zones: 'probability zones', trades: 'historical trade performance', health: 'model health', grid: 'heat map', ranked: 'ranked list' };
 
 const symbolsOf = (provider) => (Array.isArray(provider?.symbols) ? provider.symbols.filter((symbol) => typeof symbol === 'string' && symbol) : []);
 

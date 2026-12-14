@@ -43,7 +43,11 @@
             .controls .grow { display: none; }
             .page-title { flex: 1 1 100%; }
             .controls .pick.wide { flex: 1 1 100%; }
-            .controls .pick.wide select#provider { flex: 1; max-width: none; }
+            .controls .pick.wide select#provider { flex: 1; max-width: none; text-overflow: ellipsis; }
+        }
+        @media (max-width: 380px) {
+            .controls .pick.wide { flex-direction: column; align-items: stretch; gap: 4px; }
+            .controls .pick.wide select#provider { flex: none; width: 100%; }
         }
     </style>
     <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
@@ -150,12 +154,12 @@
               <div class="err" id="add-zones-err"></div>
             </div>
             <div class="field">
-              <label for="add-trades">Trades address</label>
+              <label for="add-trades">Historical trade performance address</label>
               <input id="add-trades" type="text" placeholder="https://api.acme.com/v1/trades?symbol={symbol}" autocomplete="off" spellcheck="false">
               <div class="err" id="add-trades-err"></div>
             </div>
             <div class="field">
-              <label for="add-health">Symbol health address</label>
+              <label for="add-health">Model health address</label>
               <input id="add-health" type="text" placeholder="https://api.acme.com/v1/health?symbol={symbol}" autocomplete="off" spellcheck="false">
               <div class="err" id="add-health-err"></div>
             </div>

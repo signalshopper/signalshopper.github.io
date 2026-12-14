@@ -1,527 +1,391 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#111827">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1424" />
     <title>SignalShopper - Trading Signals for RIAs and Serious Traders</title>
     <!-- Favicon -->
-    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-    <link rel="icon" type="image/png" href="/assets/favicon.png">
-    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-    <!-- Import Google Fonts -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Import Font Awesome for icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
-    <!-- The site's header -->
-    <link rel="stylesheet" href="/assets/site-header.css">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background-color: #111827;
-            color: #F3F4F6;
-        }
-        .container {
-            padding-left: 1rem;
-            padding-right: 1rem;
-            margin-left: auto;
-            margin-right: auto;
-            max-width: 80rem;
-        }
-        .btn {
-            padding: 0.75rem 1.5rem;
-            font-weight: 500;
-            border-radius: 0.375rem;
-            transition: all 0.2s;
-        }
-        .btn-primary {
-            background-color: #3B82F6;
-            color: white;
-        }
-        .btn-primary:hover {
-            background-color: #2563EB;
-        }
-        .btn-secondary {
-            background-color: transparent;
-            border: 1px solid #4B5563;
-            color: #D1D5DB;
-        }
-        .btn-secondary:hover {
-            border-color: #9CA3AF;
-            color: white;
-        }
-        .section-title {
-            font-size: 1.875rem;
-            font-weight: 700;
-            margin-bottom: 1.5rem;
-            color: white;
-        }
-        .section-subtitle {
-            font-size: 1.25rem;
-            color: #9CA3AF;
-            margin-bottom: 2.5rem;
-            max-width: 48rem;
-        }
-        /* The front page's own sections, in a slim row under the site's header. They are places on this page,
-           so they are not among the header's links. On a narrow screen the row is swept sideways. */
-        .on-page { border-bottom: 1px solid #1F2937; font-size: 0.875rem; }
-        .on-page .container { display: flex; align-items: center; gap: 0 1.5rem; min-height: 2.5rem; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-        .on-page .container::-webkit-scrollbar { display: none; }
-        .on-page span { color: #6B7280; }
-        .on-page a { color: #9CA3AF; padding: 0.5rem 0; }
-        .on-page a:hover { color: #FFFFFF; }
-        /* The rook in the corner opens the "beat the model" game. On hover or keyboard focus it opens into a label. */
-        .rook {
-            position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 20;
-            height: 46px; min-width: 46px; padding: 0 10px; display: flex; align-items: center; justify-content: center;
-            border-radius: 9999px; background: #1F2937; border: 1px solid #374151; color: #9CA3AF;
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
-            transition: color 0.2s, border-color 0.2s, transform 0.2s;
-        }
-        .rook svg { flex: none; width: 24px; height: 24px; }
-        .rook span {
-            max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0;
-            font-size: 14px; font-weight: 500; transition: max-width 0.25s ease, opacity 0.2s, margin 0.25s;
-        }
-        .rook:hover, .rook:focus-visible { color: #FFFFFF; border-color: #3B82F6; transform: translateY(-2px); }
-        .rook:hover span, .rook:focus-visible span { max-width: 140px; opacity: 1; margin: 0 6px 0 8px; }
-        .rook:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
-        @media (prefers-reduced-motion: reduce) {
-            .rook, .rook span { transition: none; }
-            .rook:hover, .rook:focus-visible { transform: none; }
-        }
-    </style>
-    <style>
-        /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
-        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-    </style>
-    <!-- The Tailwind classes this page uses, built into one file by "npm run build:css" (tailwind.front-page.config.js).
-         It is linked last, after the styles above, which is where the old Tailwind script put its rules.
-         Build it again after any change to the classes on this page. -->
-    <link rel="stylesheet" href="/assets/front-page.css">
-</head>
-<body class="min-h-screen">
-    <!-- The site's header (assets/site-header.js draws the links and the account). -->
-    <header class="site-header" data-site-header data-current="home">
-        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
-            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
-        </a></div>
-    </header>
-
-    <!-- This page's own sections. -->
-    <nav class="on-page" aria-label="On this page">
-        <div class="container">
-            <span>On this page</span>
-            <a href="#signals">Signal types</a>
-            <a href="#professionals">For professionals</a>
-            <a href="#samples">Signal samples</a>
-            <a href="#pricing">Pricing</a>
-        </div>
-    </nav>
-
-    <!-- Hero Section -->
-    <section class="py-20 border-b border-gray-800">
-        <div class="container">
-            <div class="max-w-3xl mx-auto text-center">
-                <h1 class="text-4xl md:text-5xl lg:text-6xl font-bold text-white leading-tight mb-6">
-                    Actionable Trading Signals Built for RIAs and Professional Traders
-                </h1>
-                <p class="text-xl text-gray-400 mb-10">
-                    Our pricing model values every listed option and shows where the market disagrees. Each signal comes with its track record and a running check on the model behind it.
-                </p>
-                <div class="flex flex-col sm:flex-row justify-center gap-4">
-                    <a href="#pricing" class="btn btn-primary flex items-center justify-center gap-2">
-                        Start Free Trial <i class="fas fa-arrow-right"></i>
-                    </a>
-                    <a href="/quantitative-signals/live.html?provider=demo-dealer-gamma&amp;symbol=SPY" class="btn btn-secondary flex items-center justify-center gap-2">
-                        See a Sample Signal <i class="far fa-file-alt"></i>
-                    </a>
-                </div>
-            </div>
-        </div>
-    </section>
-    
-    <!-- Signal Types Section -->
-    <section id="signals" class="py-20 border-b border-gray-800">
-        <div class="container">
-            <div class="text-center mb-16">
-                <h2 class="section-title">Two Kinds of Signal</h2>
-                <p class="section-subtitle mx-auto">
-                    Numbers from our pricing model, and written notes to read beside them
-                </p>
-            </div>
-            
-            <div class="grid md:grid-cols-2 gap-10">
-                <!-- Quantitative Signals -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300">
-                    <div class="flex items-center mb-6">
-                        <div class="bg-blue-900/30 p-3 rounded-lg mr-4">
-                            <a href="/quantitative-signals/store.html" title="See the four signals">
-                                <i class="fas fa-chart-line text-primary text-2xl cursor-pointer hover:text-blue-400"></i>
-                            </a>
-                        </div>
-                        <h3 class="text-2xl font-bold text-white">Quantitative Signals</h3>
-                    </div>
-                    <p class="text-gray-400 mb-6">
-                        Our model prices every listed option and sets its price next to the market’s. Where the two part is the signal. Each one comes with its track record.
-                    </p>
-                    <ul class="space-y-3">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Pricing Engine: model against market for every listed option</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Dealer Gamma: the gamma dealers hold at each price, and where it turns</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Probability Zones: where option prices put a symbol by each expiry</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Volatility Pack: expected move, realized volatility and Hurst exponent</span>
-                        </li>
-                    </ul>
-                </div>
-                
-                <!-- Qualitative Signals -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300">
-                    <div class="flex items-center mb-6">
-                        <div class="bg-blue-900/30 p-3 rounded-lg mr-4">
-                            <a href="/qualitative-signals/index.html" title="View Qualitative Signals">
-                                <i class="far fa-lightbulb text-primary text-2xl cursor-pointer hover:text-blue-400"></i>
-                            </a>
-                        </div>
-                        <h3 class="text-2xl font-bold text-white">Qualitative Signals</h3>
-                    </div>
-                    <p class="text-gray-400 mb-6">
-                        Written notes on the market, to read beside the numbers. An archive of premarket trading notes is on the site.
-                    </p>
-                    <ul class="space-y-3">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Premarket trading notes, written before the open</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>An archive to read back through</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>One note free to read, to see the style</span>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- Designed for Professionals Section -->
-    <section id="professionals" class="py-20 border-b border-gray-800">
-        <div class="container">
-            <div class="text-center mb-16">
-                <h2 class="section-title">Designed for Financial Professionals</h2>
-                <p class="section-subtitle mx-auto">
-                    For advisers and traders who want to check a signal before they rely on it
-                </p>
-            </div>
-            
-            <div class="grid md:grid-cols-2 gap-10">
-                <!-- For RIAs -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300">
-                    <div class="flex items-center mb-6">
-                        <div class="bg-blue-900/30 p-3 rounded-lg mr-4">
-                            <i class="far fa-building text-primary text-2xl"></i>
-                        </div>
-                        <h3 class="text-2xl font-bold text-white">For Registered Investment Advisors</h3>
-                    </div>
-                    <p class="text-gray-400 mb-6">
-                        One licence covers the desk. Each signal comes with the record you need to judge it yourself.
-                    </p>
-                    <ul class="space-y-3">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>One price for a desk, whatever its size</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>The <a href="/quantitative-signals/signals-agreement.html" class="text-primary hover:underline">signals agreement</a> is here to read before you ask</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Every signal’s track record, trade by trade</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>A running check on the model behind each signal</span>
-                        </li>
-                    </ul>
-                </div>
-                
-                <!-- For Traders -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300">
-                    <div class="flex items-center mb-6">
-                        <div class="bg-blue-900/30 p-3 rounded-lg mr-4">
-                            <i class="fas fa-user-tie text-primary text-2xl"></i>
-                        </div>
-                        <h3 class="text-2xl font-bold text-white">For Serious Traders</h3>
-                    </div>
-                    <p class="text-gray-400 mb-6">
-                        See where our model and the market disagree, symbol by symbol, and how that call has done before.
-                    </p>
-                    <ul class="space-y-3">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Model price next to market price for every listed option</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>The ten widest gaps on each side, ranked</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>A watch list of the symbols you follow</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Your desk’s own notes beside each view</span>
-                        </li>
-                    </ul>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- What a signal looks like: links to the sample providers -->
-    <section id="samples" class="py-20 border-b border-gray-800">
-        <div class="container">
-            <div class="text-center mb-16">
-                <h2 class="section-title">What a Signal Looks Like</h2>
-                <p class="section-subtitle mx-auto">
-                    Sample views with made-up numbers. Our own signals are for people who are signed in.
-                </p>
-            </div>
-            
-            <div class="grid md:grid-cols-3 gap-6">
-                <a href="/quantitative-signals/live.html?provider=demo-dealer-gamma&amp;symbol=SPY" class="block bg-dark-lighter p-6 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300">
-                    <div class="flex justify-between items-center mb-4">
-                        <span class="text-xl font-bold text-white">Dealer Gamma</span>
-                        <span class="px-2 py-1 bg-amber-900/40 text-amber-200 text-xs rounded">Sample data</span>
-                    </div>
-                    <p class="text-gray-400 mb-4 text-sm">
-                        The gamma options dealers hold at each price level, and the level where it turns from negative to positive.
-                    </p>
-                    <span class="text-primary text-sm font-medium">See the sample <i class="fas fa-arrow-right ml-1"></i></span>
-                </a>
-
-                <a href="/quantitative-signals/live.html?provider=demo-probability-zones&amp;symbol=SPY" class="block bg-dark-lighter p-6 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300">
-                    <div class="flex justify-between items-center mb-4">
-                        <span class="text-xl font-bold text-white">Probability Zones</span>
-                        <span class="px-2 py-1 bg-amber-900/40 text-amber-200 text-xs rounded">Sample data</span>
-                    </div>
-                    <p class="text-gray-400 mb-4 text-sm">
-                        Where option prices put a symbol by each coming expiry, next to a model’s zones for the same odds.
-                    </p>
-                    <span class="text-primary text-sm font-medium">See the sample <i class="fas fa-arrow-right ml-1"></i></span>
-                </a>
-
-                <a href="/quantitative-signals/live.html?provider=demo-made-up&amp;symbol=QQQ" class="block bg-dark-lighter p-6 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300">
-                    <div class="flex justify-between items-center mb-4">
-                        <span class="text-xl font-bold text-white">Pricing Engine</span>
-                        <span class="px-2 py-1 bg-amber-900/40 text-amber-200 text-xs rounded">Sample data</span>
-                    </div>
-                    <p class="text-gray-400 mb-4 text-sm">
-                        A model’s price for every listed option next to the market’s, as a heat map by strike and expiry.
-                    </p>
-                    <span class="text-primary text-sm font-medium">See the sample <i class="fas fa-arrow-right ml-1"></i></span>
-                </a>
-            </div>
-            
-            <div class="mt-12 text-center">
-                <a href="#pricing" class="btn btn-primary">See the Licences</a>
-            </div>
-        </div>
-    </section>
-
-    <!-- Pricing Section -->
-    <section id="pricing" class="py-20 border-b border-gray-800">
-        <div class="container">
-            <div class="text-center mb-16">
-                <h2 class="section-title">Licensed by the Desk, by the Year</h2>
-                <p class="section-subtitle mx-auto">
-                    One price for a desk, whatever its size. A desk is one trading team at one firm.
-                </p>
-            </div>
-            
-            <div class="grid md:grid-cols-2 xl:grid-cols-4 gap-8">
-                <!-- The free plan -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300 relative flex flex-col">
-                    <h3 class="text-2xl font-bold text-white mb-2">Free plan</h3>
-                    <div class="text-primary text-4xl font-bold mb-1">Free</div>
-                    <p class="text-gray-400 mb-6">30 days, one desk</p>
-                    <ul class="space-y-3 mb-8">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Any signal, or all of them</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>History to back-test</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>No commitment</span>
-                        </li>
-                    </ul>
-                    <a href="#contact" data-trial="evaluation" class="btn btn-secondary w-full block text-center mt-auto">Request a free plan</a>
-                </div>
-
-                <!-- Single signal -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300 relative flex flex-col">
-                    <h3 class="text-2xl font-bold text-white mb-2">Single signal</h3>
-                    <div class="text-primary text-4xl font-bold mb-1">$24,000</div>
-                    <p class="text-gray-400 mb-6">a year, per desk</p>
-                    <ul class="space-y-3 mb-8">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>One signal of your choice</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Delivered by API</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Its track record and model health</span>
-                        </li>
-                    </ul>
-                    <a href="#contact" data-trial="single" class="btn btn-secondary w-full block text-center mt-auto">Request this licence</a>
-                </div>
-
-                <!-- Full suite -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-primary transition-all duration-300 relative flex flex-col">
-                    <div class="absolute top-0 right-0 bg-primary text-white text-xs px-3 py-1 rounded-bl-lg rounded-tr-lg font-medium">ALL FOUR SIGNALS</div>
-                    <h3 class="text-2xl font-bold text-white mb-2">Full suite</h3>
-                    <div class="text-primary text-4xl font-bold mb-1">$60,000</div>
-                    <p class="text-gray-400 mb-6">a year, per desk</p>
-                    <ul class="space-y-3 mb-8">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>All four signals</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Delivered by API</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Every track record and model health</span>
-                        </li>
-                    </ul>
-                    <a href="#contact" data-trial="full" class="btn btn-primary w-full block text-center mt-auto">Request this licence</a>
-                </div>
-
-                <!-- Firm-wide -->
-                <div class="bg-dark-lighter p-8 rounded-lg border border-gray-800 hover:border-primary transition-all duration-300 relative flex flex-col">
-                    <h3 class="text-2xl font-bold text-white mb-2">Firm-wide</h3>
-                    <div class="text-primary text-4xl font-bold mb-1">Quote</div>
-                    <p class="text-gray-400 mb-6">several desks at one firm</p>
-                    <ul class="space-y-3 mb-8">
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Every desk you name</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Use in your own systems</span>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-check text-primary mt-1 mr-2"></i>
-                            <span>Terms to fit your firm</span>
-                        </li>
-                    </ul>
-                    <a href="#contact" data-trial="firm" class="btn btn-secondary w-full block text-center mt-auto">Talk to us</a>
-                </div>
-            </div>
-
-            <p class="mt-8 rounded-lg border border-emerald-800 bg-emerald-900 text-emerald-100 px-5 py-3">
-                <b class="text-white">Founding desks.</b> The first five desks to take a licence pay half in their first year.
-            </p>
-
-            <div class="mt-10 text-center">
-                <a href="/quantitative-signals/store.html" class="btn btn-secondary">See the four signals <i class="fas fa-arrow-right ml-1"></i></a>
-                <p class="text-gray-500 text-sm mt-6">Prices are in US dollars and billed yearly.</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- Footer -->
-    <footer id="contact" class="py-16 bg-dark-lighter">
-        <div class="container">
-            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-10">
-                <div>
-                    <h3 class="flex items-center gap-2 text-xl font-bold tracking-tight text-white mb-6">
-                        <img src="/assets/logo-mark.svg" alt="" width="28" height="28">
-                        <span>Signal<span class="text-primary">Shopper</span></span>
-                    </h3>
-                    <p class="text-gray-400 mb-6">
-                        Trading signals for RIAs and serious traders. Data and analysis, not investment advice.
-                    </p>
-                </div>
-                
-                <div>
-                    <h3 class="text-lg font-medium text-white mb-6">Quick Links</h3>
-                    <ul class="space-y-4">
-                        <li><a href="#signals" class="text-gray-400 hover:text-primary">Signal Types</a></li>
-                        <li><a href="#professionals" class="text-gray-400 hover:text-primary">For Professionals</a></li>
-                        <li><a href="#samples" class="text-gray-400 hover:text-primary">Signal Samples</a></li>
-                        <li><a href="#pricing" class="text-gray-400 hover:text-primary">Pricing</a></li>
-                        <li><a href="/quantitative-signals/live.html" class="text-gray-400 hover:text-primary">Providers</a></li>
-                        <li><a href="/host/" class="text-gray-400 hover:text-primary">Host Your Signals</a></li>
-                    </ul>
-                </div>
-                
-                <div>
-                    <h3 class="text-lg font-medium text-white mb-6">Legal</h3>
-                    <ul class="space-y-4">
-                        <li><a href="/quantitative-signals/signals-agreement.html" class="text-gray-400 hover:text-primary">Signals Agreement</a></li>
-                        <li class="text-gray-500 text-sm">SignalShopper publishes data and analysis. It is not investment advice, and a record of past trades does not say what comes next.</li>
-                    </ul>
-                </div>
-                
-                <div>
-                    <h3 class="text-lg font-medium text-white mb-6">Contact Us</h3>
-                    <ul class="space-y-4">
-                        <li class="flex items-start">
-                            <i class="fas fa-phone text-primary mt-1 mr-3"></i>
-                            <a href="tel:+18012525155" class="text-gray-400 hover:text-primary">+1 (801) 252-5155</a>
-                        </li>
-                        <li class="flex items-start">
-                            <i class="fas fa-envelope text-primary mt-1 mr-3"></i>
-                            <a href="mailto:info@signalshopper.com" class="text-gray-400 hover:text-primary">info@signalshopper.com</a>
-                        </li>
-                    </ul>
-                    <div class="mt-8">
-                        <a href="#pricing" data-trial="firm" class="btn btn-primary block text-center">Talk to Us</a>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="mt-12 pt-8 border-t border-gray-800 text-center">
-                <p class="text-gray-500">&copy; <script>document.write(new Date().getFullYear())</script> SignalShopper. All rights reserved.</p>
-            </div>
-        </div>
-    </footer>
-    <a class="rook" href="/game/" aria-label="Play a game against the model">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 3h3v2h2V3h2v2h2V3h3v4l-2 2H8L6 7z"/>
-            <path d="M9 9l-1 9h8l-1-9"/>
-            <path d="M6 18h12v3H6z"/>
-        </svg>
-        <span aria-hidden="true">Beat the model</span>
-    </a>
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="icon" type="image/png" href="/assets/favicon.png" />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <meta
+      name="description"
+      content="Explore option pricing gaps with the Top 10 and an interactive heat map. Compare SignalShopper’s four signals and request a 30-day trial for your desk."
+    />
+    <link rel="stylesheet" href="/assets/front-page.css" />
+    <link rel="stylesheet" href="/assets/site-header.css" />
+    <link rel="stylesheet" href="/assets/home.css" />
     <script defer src="/assets/trial-request.js"></script>
     <script type="module" src="/assets/site-header.js"></script>
-</body>
+    <script type="module" src="/assets/home.js"></script>
+  </head>
+  <body id="top">
+    <a class="skip" href="#ranked">Skip to the Top 10</a>
+    <header class="site-header" data-site-header data-current="home" data-home-trial>
+      <div class="sh-in">
+        <a class="sh-brand" href="/" aria-label="SignalShopper home">
+          <img src="/assets/logo-mark.svg" alt="" width="32" height="32" /><span
+            >Signal<span class="sh-blue">Shopper</span></span
+          >
+        </a>
+      </div>
+    </header>
+    <div id="product">
+      <main>
+        <div class="inside" id="ranked">
+          <div class="lead">
+            <div>
+              <h1>Where option prices differ</h1>
+              <p>Pick a Top 10 contract to see if its pricing gap extends to nearby strikes and expirations.</p>
+            </div>
+            <div class="stamp flex items-center whitespace-nowrap">
+              <span>Sample data</span> Illustrative prices · Dec 11, 2026
+            </div>
+          </div>
+          <noscript
+            >Enable JavaScript for the interactive Top 10 and heat map.
+            <a href="#signals">See all four signals</a></noscript
+          >
+          <div class="boards" hidden>
+            <section class="board" aria-label="Top 10 contracts">
+              <div class="cap flex items-center justify-between">
+                <h2>Top 10</h2>
+                <div class="switch inline-flex items-center">
+                  <button id="above" aria-pressed="true">Buys</button
+                  ><button id="below" aria-pressed="false">Sells</button>
+                </div>
+              </div>
+              <p class="hint" id="definition">Largest gaps · Model above market</p>
+              <div class="line labels text-right" aria-hidden="true">
+                <span>#</span><span>Symbol</span><span>Contract</span><span>Market</span><span>Model</span
+                ><span>Gap</span>
+              </div>
+              <div id="orders"></div>
+              <button id="more" aria-controls="orders" aria-expanded="false">Show all 10 ↓</button>
+            </section>
+            <section class="board map flex flex-col" aria-label="Contract heat map">
+              <div class="cap flex items-center justify-between">
+                <h2>Heat map</h2>
+                <span id="active"></span>
+              </div>
+              <p class="hint" id="guide" aria-live="polite">Model vs. market by strike and expiry</p>
+              <div id="spot" aria-live="polite" aria-atomic="true"></div>
+              <div
+                id="matrix"
+                role="group"
+                aria-label="Strike by expiry. Select a cell or use arrow keys for price details."
+              ></div>
+              <div class="scale flex items-center justify-center">
+                <span>− Below market</span><i aria-hidden="true"></i><span>+ Above market</span>
+              </div>
+            </section>
+          </div>
+
+          <div class="under" hidden>
+            <span>Fictional prices in USD per share. Gaps are relative to the market price.</span>
+            <button id="about" aria-controls="explain" aria-expanded="false">How to read the heat map ↓</button>
+          </div>
+          <div id="explain" hidden>
+            <strong>Does the pricing gap extend to other contracts?</strong>
+            <p>
+              The Buys tab shows contracts where the model price exceeds the market price. The Sells tab shows the
+              reverse. The gap is the difference divided by the market price. A gap of +20% means the model values
+              the option 20% above the market price.
+            </p>
+            <p>
+              The white outline marks your contract. Read across for later expirations or down for lower strikes.
+              Look for nearby gaps with the same sign. Select any cell to compare both prices. A gap does not predict a return.
+            </p>
+          </div>
+        </div>
+        <section id="signals" class="block band">
+          <div class="inside">
+            <div class="sectionhead flex flex-wrap items-end justify-between">
+              <div>
+                <div class="eyebrow">Signal library</div>
+                <h2>Four ways to read the options market</h2>
+              </div>
+              <a href="/quantitative-signals/store.html">Explore the Store →</a>
+            </div>
+            <div class="four library grid gap-4" id="samples">
+              <article>
+                <h3>Pricing Engine</h3>
+                <p>Find options that look overpriced or underpriced relative to the model and see how large the gap is.</p>
+                <svg
+                  role="img"
+                  aria-label="Illustration of option price gaps"
+                  viewBox="0 0 240 92"
+                  id="tilemap"
+                ></svg>
+                <a href="#ranked">Explore the Top 10 ↑</a>
+              </article>
+              <article>
+                <h3>Probability Zones</h3>
+                <p>See how the options market and the model differ on where a stock could finish at expiration.</p>
+                <svg
+                  role="img"
+                  aria-label="Illustration of forecast ranges widening across expiries"
+                  viewBox="0 0 240 92"
+                >
+                  <path d="M2 25H238M2 48H238M2 72H238" stroke="#33425a" />
+                  <path d="M92 48L145 20L189 11L238 4V87L189 80L145 70Z" fill="#245aa1" opacity=".58" />
+                  <path d="M92 48L145 32L189 26L238 21V69L189 66L145 61Z" fill="#367ed3" opacity=".69" />
+                  <path d="M92 48L145 42L189 39L238 36V56L189 55L145 53Z" fill="#65adff" />
+                  <path d="M92 5V87" stroke="#d0ddf0" stroke-dasharray="3 4" />
+                  <path
+                    d="M2 68L9 58L14 65L20 52L27 51L31 45L36 56L42 55L47 43L51 45L57 33L63 38L68 31L74 51L81 45L88 55L92 48L238 46"
+                    fill="none"
+                    stroke="#caeaff"
+                    stroke-width="2"
+                  />
+                </svg>
+                <a
+                  aria-label="See Probability Zones sample"
+                  href="/quantitative-signals/live.html?provider=demo-probability-zones&amp;symbol=SPY"
+                  >See sample →</a
+                >
+              </article>
+              <article>
+                <h3>Dealer Gamma</h3>
+                <p>Find the price levels where dealer hedging could slow a move or amplify it.</p>
+                <svg
+                  viewBox="0 0 240 92"
+                  role="img"
+                  aria-label="In this example, hedging may amplify moves in the negative gamma region and slow them in the positive gamma region."
+                >
+                  <path d="M2 25H238M2 48H238M2 72H238" stroke="#33425a" />
+                  <path d="M2 48C68 49 75 116 120 48Z" fill="#9d435d" opacity=".8" />
+                  <path d="M120 48C159 -34 179 44 238 47H120Z" fill="#157566" opacity=".9" />
+                  <path d="M120 6V88" stroke="#d0ddf0" stroke-dasharray="3 4" />
+                  <path
+                    d="M2 48C68 49 75 116 120 48C159 -34 179 44 238 47"
+                    stroke="#e2edfb"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <circle cx="120" cy="48" r="3" fill="white" />
+                  <g font-size="12" font-weight="600" text-anchor="middle">
+                    <text x="58" y="19" fill="#ffb3bc">May amplify</text>
+                    <text x="180" y="87" fill="#87e7c7">May slow</text>
+                  </g>
+                </svg>
+                <a
+                  aria-label="See Dealer Gamma sample"
+                  href="/quantitative-signals/live.html?provider=demo-dealer-gamma&amp;symbol=SPY"
+                  >See sample →</a
+                >
+              </article>
+              <article>
+                <h3>Volatility Pack</h3>
+                <p>Compare how far a stock is expected to move with how much it has moved recently.</p>
+                <svg
+                  viewBox="0 0 240 92"
+                  role="img"
+                  aria-label="Illustration of daily moves around the expected range"
+                  id="volbars"
+                ></svg>
+                <a href="#contact" data-trial="evaluation" data-trial-signal="Volatility Pack"
+                  >Try this signal →</a
+                >
+              </article>
+            </div>
+            <p class="subnote">
+              Illustrative charts with invented data.
+              <a href="/quantitative-signals/try.html">Try sample data with your own symbols →</a>
+            </p>
+          </div>
+        </section>
+        <section class="block" id="professionals">
+          <div class="inside split">
+            <div>
+              <div class="eyebrow">For advisers and trading desks</div>
+              <h2>How has the pricing model performed?</h2>
+              <p>
+                Explore simulated trades, check model health and add your desk’s observations.
+              </p>
+              <a href="/qualitative-signals/index.html">Explore premarket notes →</a>
+            </div>
+            <div class="tools">
+              <details open>
+                <summary>Historical Trade Performance</summary>
+                <p>
+                  Review the trades the Pricing Engine would have flagged and download the results as a CSV.
+                  Each trade’s gain or loss is shown as a share of its entry cost.
+                </p>
+              </details>
+              <details>
+                <summary>Model Health</summary>
+                <p>
+                  Check whether the model is performing within its usual range for this symbol before relying on a signal.
+                  Compare its recent pricing errors with the provider’s limits.
+                </p>
+              </details>
+              <details>
+                <summary>Watch lists and desk notes</summary>
+                <p>
+                  Keep the symbols you follow together. Add private desk notes alongside each symbol’s views when
+                  you sign in.
+                </p>
+              </details>
+            </div>
+          </div>
+        </section>
+        <section id="pricing" class="block band">
+          <div class="inside">
+            <div class="sectionhead flex flex-wrap items-end justify-between">
+              <div>
+                <div class="eyebrow">Pricing</div>
+                <h2>One licence for the whole desk</h2>
+                <p>A desk is one trading team at one firm. Annual prices are in US dollars.</p>
+              </div>
+              <a href="/quantitative-signals/signals-agreement.html">Signals agreement →</a>
+            </div>
+            <div class="four rates grid gap-4">
+              <article class="featured">
+                <h3>Free trial</h3>
+                <div class="price font-bold">$0</div>
+                <div class="term">30 days · one desk</div>
+                <ul>
+                  <li>Try any or all four signals</li>
+                  <li>Pricing Engine trade record</li>
+                  <li>No commitment</li>
+                </ul>
+                <a
+                  class="primary inline-flex items-center justify-center whitespace-nowrap"
+                  href="#contact"
+                  data-trial="evaluation"
+                  >Start free trial →</a
+                >
+              </article>
+              <article>
+                <h3>Single signal</h3>
+                <div class="price font-bold">$24,000</div>
+                <div class="term">per desk · per year</div>
+                <ul>
+                  <li>One signal of your choice</li>
+                  <li>Access on this site</li>
+                  <li>Model health checks</li>
+                </ul>
+                <a
+                  class="plan-link inline-flex items-center justify-center whitespace-nowrap"
+                  href="#contact"
+                  data-trial="single"
+                  >Request single signal</a
+                >
+              </article>
+              <article>
+                <h3>Full suite</h3>
+                <div class="price font-bold">$60,000</div>
+                <div class="term">per desk · per year</div>
+                <ul>
+                  <li>All four signals</li>
+                  <li>Access on this site</li>
+                  <li>Model health checks</li>
+                </ul>
+                <a
+                  class="plan-link inline-flex items-center justify-center whitespace-nowrap"
+                  href="#contact"
+                  data-trial="full"
+                  >Request full suite</a
+                >
+              </article>
+              <article>
+                <h3>Firm-wide</h3>
+                <div class="price font-bold">Custom</div>
+                <div class="term">multiple desks · one firm</div>
+                <ul>
+                  <li>Coverage for multiple teams</li>
+                  <li>Discuss integration needs</li>
+                  <li>Terms tailored to your firm</li>
+                </ul>
+                <a
+                  class="plan-link inline-flex items-center justify-center whitespace-nowrap"
+                  href="#contact"
+                  data-trial="firm"
+                  >Talk to us</a
+                >
+              </article>
+            </div>
+            <div class="founding rounded-lg">
+              <b>Founding desk offer</b> The first five desks to license a signal pay half price for their first
+              year.
+            </div>
+          </div>
+        </section>
+        <section id="trial" class="block">
+          <div class="inside split trial min-w-0">
+            <div id="trialcopy">
+              <div class="eyebrow">Get started</div>
+              <div data-for-plan="evaluation">
+                <h2 id="trialtitle">Try SignalShopper for 30 days.</h2>
+                <p id="trialtext">
+                  Choose the signals you want to explore. We’ll review your request and email you about access.
+                  You can download the Pricing Engine’s simulated trades to compare with your research.
+                </p>
+                <div class="points" id="benefits">
+                  One desk <span>·</span> Any combination of signals <span>·</span> No commitment
+                </div>
+              </div>
+              <div data-for-plan="single" hidden>
+                <h2>Choose one signal.</h2>
+                <p>Request a year of access for one desk, including the Pricing Engine’s simulated trade record and model health checks.</p>
+                <div class="points">$24,000 per desk per year</div>
+              </div>
+              <div data-for-plan="full" hidden>
+                <h2>Get all four signals.</h2>
+                <p>
+                  Request a year of access to all four signals, the Pricing Engine’s simulated trade record and model health checks.
+                </p>
+                <div class="points">$60,000 per desk per year</div>
+              </div>
+              <div data-for-plan="firm" hidden>
+                <h2>Cover multiple desks.</h2>
+                <p>Tell us which signals your teams need so we can discuss terms for your firm.</p>
+                <div class="points">Custom pricing</div>
+              </div>
+              <a href="#pricing">Compare plans ↑</a>
+            </div>
+            <div data-trial-inline>
+              <p>To request access, <a href="#contact">contact SignalShopper</a>.</p>
+            </div>
+          </div>
+        </section>
+      </main>
+      <footer id="contact">
+        <div class="inside">
+          <div class="footgrid grid">
+            <div>
+              <a href="#top" class="logo flex items-center"
+                ><img src="/assets/logo-mark.svg" alt="" width="33" height="33" />
+                <span>Signal<span>Shopper</span></span></a
+              >
+              <p>Options research for advisers and professional traders.</p>
+            </div>
+            <div>
+              <h3>Explore</h3>
+              <a href="#ranked">Top 10 &amp; heat map</a><a href="#signals">All four signals</a
+              ><a href="#pricing">Pricing</a>
+            </div>
+            <div>
+              <h3>Resources</h3>
+              <a href="/host/">For providers →</a><a href="/qualitative-signals/index.html">Premarket notes →</a
+              ><a href="/game/">Beat the model →</a>
+            </div>
+            <div>
+              <h3>Contact</h3>
+              <a href="#contact" data-trial="firm">Talk to us</a
+              ><a href="mailto:info@signalshopper.com">info@signalshopper.com</a
+              ><a href="tel:+18012525155">+1 (801) 252-5155</a>
+            </div>
+          </div>
+          <div class="bottom flex flex-wrap items-center justify-between">
+            <span>© SignalShopper. All rights reserved.</span
+            ><span>For research only. Past results do not predict future performance.</span
+            ><a href="/quantitative-signals/signals-agreement.html">Signals agreement →</a>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </body>
 </html>

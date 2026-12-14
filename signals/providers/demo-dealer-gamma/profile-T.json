@@ -5,8 +5,8 @@
  "asOf": "2026-12-02T21:00:00Z",
  "levelLabel": "Price",
  "legend": {
-  "positive": "Dealers long gamma: their hedging damps moves",
-  "negative": "Dealers short gamma: their hedging amplifies moves"
+  "positive": "Dealers long gamma: their hedging may slow moves",
+  "negative": "Dealers short gamma: their hedging may amplify moves"
  },
  "valueName": "dealer gamma",
  "valueFormat": "number",

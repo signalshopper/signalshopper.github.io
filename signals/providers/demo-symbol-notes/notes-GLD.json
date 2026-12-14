@@ -45,7 +45,7 @@
    "at": "2026-10-06T14:40:00Z",
    "author": "Demo desk, volatility",
    "title": "Options read rich",
-   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 3 sessions. Dealer gamma is negative at this level, which tends to amplify moves. No change to our view from the last note.",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 3 sessions. Estimated dealer gamma is negative here, so hedging may amplify a move. No change to our view from the last note.",
    "side": "sell",
    "contracts": [
     "GLD 2026-12-11 267 P"

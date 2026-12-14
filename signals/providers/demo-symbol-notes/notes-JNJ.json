@@ -55,7 +55,7 @@
    "at": "2026-09-10T13:05:00Z",
    "author": "Demo desk",
    "title": "Front week looks underpriced",
-   "text": "Our price for the front-week calls has sat above the market for 4 sessions running. Dealer gamma is negative at this level, which tends to amplify moves. No change to our view from the last note.",
+   "text": "Our price for the front-week calls has sat above the market for 4 sessions running. Estimated dealer gamma is negative here, so hedging may amplify a move. No change to our view from the last note.",
    "side": "buy",
    "contracts": [
     "JNJ 2026-12-18 160 P"

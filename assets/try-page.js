@@ -77,13 +77,13 @@ const CARDS = {
     : ['Not on the top 10', 'No contract among the ten furthest from the market', dots(pricing)]),
   gamma: ({ gamma }) => [
     gamma.positive ? 'Positive' : 'Negative',
-    gamma.positive ? `Dealers’ hedging damps moves. Turns negative ${gamma.turn}% below the last price` : `Dealers’ hedging adds to moves. Turns positive ${gamma.turn}% above the last price`,
+    gamma.positive ? `Dealer hedging may slow a move. Gamma turns negative ${gamma.turn}% below the last price.` : `Dealer hedging may amplify a move. Gamma turns positive ${gamma.turn}% above the last price.`,
     twoWay(gamma.levels.map((level) => level.value), 'Dealer gamma at each price level, from 5% below the last price to 5% above', 1),
   ],
-  zones: ({ zones }) => [`±${zones.week}% this week`, `Even odds of holding. ±${zones.month}% for the month`, band(zones)],
+  zones: ({ zones }) => [`±${zones.week}% this week`, `A 50% chance of finishing inside this range. ±${zones.month}% for the month`, band(zones)],
   trades: ({ trades }) => [
     `${trades.won} of ${trades.results.length} made money`,
-    `Average ${signed(trades.average)} of what each trade cost`,
+    `Average return of ${signed(trades.average)} relative to each trade’s entry cost`,
     twoWay(trades.results, 'Each past trade’s profit or loss, as a share of its cost', LIMITS.trades.gainHigh),
   ],
   health: ({ health }) => [

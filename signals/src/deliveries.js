@@ -9,9 +9,9 @@
 export const DELIVERY_SIGNALS = {
   'dealer-gamma': { title: 'Dealer Gamma', perSymbol: true },
   'probability-zones': { title: 'Probability Zones', perSymbol: true },
-  'normalized-profit': { title: 'Historical Normalized Profit', perSymbol: true },
-  'symbol-health': { title: 'Managed Symbol Health', perSymbol: true },
-  heatmap: { title: 'Pricing Engine Heatmap', perSymbol: true },
+  'normalized-profit': { title: 'Historical Trade Performance', perSymbol: true },
+  'symbol-health': { title: 'Model Health', perSymbol: true },
+  heatmap: { title: 'Pricing Engine Heat Map', perSymbol: true },
   'top-10': { title: 'Pricing Engine Top 10', perSymbol: false },
   buys: { title: 'Pricing Engine 5 Buys', perSymbol: false },
   sells: { title: 'Pricing Engine 5 Sells', perSymbol: false },

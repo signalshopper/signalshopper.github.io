@@ -118,7 +118,7 @@
 
 <main>
 <h1>Provider API</h1>
-<p class="lead">How a pricing engine, or any other signal source, feeds the top 10, the heat map, the profile, the probability zones, the historical normalized profit, the symbol health, the expected move, the symbol notes and the contract history on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
+<p class="lead">How a pricing engine, or any other signal source, feeds the top 10, the heat map, the profile, the probability zones, the historical trade performance, the model health, the expected move, the symbol notes and the contract history on SignalShopper. You serve a few small JSON calls. SignalShopper's pages read them.</p>
 
 <section id="how">
   <h2>How it works</h2>
@@ -136,8 +136,8 @@
       <tr><td><a href="#grid">Grid</a></td><td><code>GET /grid?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="grid">Heat map</td></tr>
       <tr><td><a href="#profile">Profile</a></td><td><code>GET /profile?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="profile">Profile</td></tr>
       <tr><td><a href="#zones">Zones</a></td><td><code>GET /zones?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="zones">Probability zones</td></tr>
-      <tr><td><a href="#trades">Trades</a></td><td><code>GET /trades?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="trades">Historical normalized profit</td></tr>
-      <tr><td><a href="#health">Health</a></td><td><code>GET /health?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="health">Symbol health</td></tr>
+      <tr><td><a href="#trades">Trades</a></td><td><code>GET /trades?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="trades">Historical trade performance</td></tr>
+      <tr><td><a href="#health">Health</a></td><td><code>GET /health?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="health">Model health</td></tr>
       <tr><td><a href="#moves">Moves</a></td><td><code>GET /moves?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="moves">Expected move</td></tr>
       <tr><td><a href="#notes">Notes</a></td><td><code>GET /notes?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="notes">Symbol notes</td></tr>
       <tr><td><a href="#contracts">Contracts</a></td><td><code>GET /contracts?symbol={symbol}</code></td><td>At least one of these nine</td><td data-view="contracts">Contract history</td></tr>
@@ -315,8 +315,8 @@
   "valueFormat": "number",
   "valueUnit": "$M",
   "legend": {
-    "positive": "Dealers long gamma: their hedging damps moves",
-    "negative": "Dealers short gamma: their hedging amplifies moves"
+    "positive": "Dealers long gamma: their hedging may slow moves",
+    "negative": "Dealers short gamma: their hedging may amplify moves"
   },
   "method": "Calls are counted as held long by dealers and puts as held short.",
   "expectedMove": 5.67,
@@ -736,8 +736,8 @@ Access-Control-Allow-Origin: *
       <tr><td><code>limit</code></td><td>top 10</td><td>How many entries to show. 10 unless set.</td></tr>
       <tr><td><code>limit</code></td><td>symbol notes</td><td>How many notes to show before the button that shows the rest. 6 unless set.</td></tr>
       <tr><td><code>fixed</code></td><td>top 10</td><td>No switch: the list stays on the side given.</td></tr>
-      <tr><td><code>symbol</code></td><td>heat map, profile, probability zones, historical normalized profit, symbol health, expected move, symbol notes, contract history</td><td>Required.</td></tr>
-      <tr><td><code>by</code></td><td>historical normalized profit</td><td><code>month</code> to open on the month-by-month bars. Without it, the running total trade by trade.</td></tr>
+      <tr><td><code>symbol</code></td><td>heat map, profile, probability zones, historical trade performance, model health, expected move, symbol notes, contract history</td><td>Required.</td></tr>
+      <tr><td><code>by</code></td><td>historical trade performance</td><td><code>month</code> to open on the month-by-month bars. Without it, the running total trade by trade.</td></tr>
       <tr><td><code>panel</code></td><td>heat map</td><td><code>all</code> for every panel together (calls and puts become one map on one strike axis), or a panel's <code>key</code> for one panel with a switch.</td></tr>
       <tr><td><code>top</code></td><td>heat map</td><td><code>top="5"</code> numbers the five largest gaps of each panel on the map and lists them under it. Needs <code>market</code> and <code>model</code> in the feed.</td></tr>
       <tr><td><code>measure</code></td><td>heat map</td><td><code>measure="money"</code> colours and ranks by the gap in money, not by the feed's own value. The visitor can switch. Needs <code>market</code> and <code>model</code> too.</td></tr>
