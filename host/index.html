@@ -22,35 +22,28 @@
     </header>
 
     <main>
-        <div class="opening">
-            <div class="hero">
-                <p class="eyebrow">For providers</p>
-                <h1>Turn your feed into interactive charts</h1>
-                <p class="lead">Host your JSON files on your own server. SignalShopper turns them into ranked lists, heat maps and charts that readers can explore.</p>
-                <div class="cta">
-                    <a class="btn primary" href="#files">Start with an example</a>
-                    <a class="btn" href="/signals/docs/">Provider API reference →</a>
+        <section id="check">
+            <div class="check-title">
+                <h1>Check your feed</h1>
+                <div class="resources">
+                    <a href="#files">Example files</a>
+                    <a href="/signals/docs/">API docs →</a>
                 </div>
             </div>
-            <section class="card" id="check">
-                <h2>Check your feed</h2>
-                <p class="sub">Enter the public URL of a provider file, ranked list or grid. Your browser checks the format and access headers.</p>
-                <form class="check" id="check-form">
-                    <label for="check-url" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">Feed address</label>
-                    <input id="check-url" type="url" required placeholder="https://example.com/signals/provider.json" autocomplete="off" spellcheck="false">
-                    <button type="submit" id="check-go">Check feed</button>
-                </form>
-                <ul id="check-out" aria-live="polite"></ul>
-                <p class="caption">No feed yet? <a href="/signals/providers/demo-made-up/provider.json" id="sample-link">Check a sample feed →</a></p>
-            </section>
-        </div>
+            <form class="check" id="check-form">
+                <label for="check-url" class="sr-only">Public feed URL</label>
+                <input id="check-url" type="url" required placeholder="Public feed URL" autocomplete="off" spellcheck="false">
+                <button type="submit" id="check-go">Check feed</button>
+                <a href="/signals/providers/demo-made-up/provider.json" id="sample-link">Try a sample</a>
+            </form>
+            <ul id="check-out" aria-live="polite"></ul>
+        </section>
 
         <section id="preview">
             <div class="preview-title">
-                <h2>What readers see</h2>
+                <h2>Preview</h2>
                 <span class="example-label">Sample data</span>
             </div>
-            <p class="sub">Choose an example to see how each type of feed appears on the Providers page.</p>
             <div class="kinds" role="group" aria-label="Example signal">
                 <button type="button" data-provider="demo-made-up" data-symbol="QQQ" aria-pressed="true">Pricing gap</button>
                 <button type="button" data-provider="demo-dealer-gamma" data-symbol="SPY" data-profile aria-pressed="false">Dealer gamma</button>
@@ -62,19 +55,19 @@
             </div>
             <div class="preview">
                 <div class="card wide" id="demo-profile-card" hidden>
-                    <h3>Your profile</h3>
+                    <h3>Dealer gamma</h3>
                     <signal-profile id="demo-profile" theme="dark" compact></signal-profile>
                 </div>
                 <div class="card wide" id="demo-zones-card" hidden>
-                    <h3>Your probability zones</h3>
+                    <h3>Probability zones</h3>
                     <signal-zones id="demo-zones" theme="dark" compact></signal-zones>
                 </div>
                 <div class="card wide" id="demo-trades-card" hidden>
-                    <h3>Your historical trade performance</h3>
+                    <h3>Historical trade performance</h3>
                     <signal-trades id="demo-trades" theme="dark" compact></signal-trades>
                 </div>
                 <div class="card wide" id="demo-health-card" hidden>
-                    <h3>Your model's health</h3>
+                    <h3>Model health</h3>
                     <signal-health id="demo-health" theme="dark" compact></signal-health>
                 </div>
                 <div class="card">
@@ -86,14 +79,14 @@
                     <signal-heatmap id="demo-heatmap" provider="demo-made-up" symbol="QQQ" theme="dark" compact></signal-heatmap>
                 </div>
             </div>
-            <p class="caption">These examples use invented data. <a href="/quantitative-signals/live.html">Explore Providers →</a></p>
+            <p class="caption"><a href="/quantitative-signals/live.html">Explore Providers →</a></p>
         </section>
 
         <section id="how">
             <h2>How to publish a feed</h2>
             <div class="grid3">
-                <div class="card step"><span class="n">1</span><div><h3>Publish your files</h3><p>Start with a provider description and the files for the views you want to share. A ranked list needs one file for each side.</p></div></div>
-                <div class="card step"><span class="n">2</span><div><h3>Check them</h3><p>Use the <a href="#check">feed checker</a> to catch missing fields or access problems before sharing the address.</p></div></div>
+                <div class="card step"><span class="n">1</span><div><h3>Publish your files</h3><p>Host a provider description and the JSON files for your views on your own server. A ranked list needs one file for each side.</p></div></div>
+                <div class="card step"><span class="n">2</span><div><h3>Check them</h3><p>The <a href="#check">feed checker</a> tests your public provider file, list or grid for missing fields and access errors in your browser.</p></div></div>
                 <div class="card step"><span class="n">3</span><div><h3>Preview your signals</h3><p>Add your feed on the <a href="/quantitative-signals/live.html">Providers page</a>. When it looks right, <a href="#listed">ask to be listed</a> for everyone.</p></div></div>
             </div>
         </section>
@@ -234,8 +227,16 @@
 
         // The example switch points both views at another demo provider.
         const buttons = [...document.querySelectorAll('.kinds button')];
+        // Offer the same seven examples without four rows of buttons on small screens.
+        const picker = document.createElement('select');
+        picker.setAttribute('aria-label', 'Example signal');
+        buttons.forEach((button, i) => picker.add(new Option(button.textContent, String(i))));
+        picker.addEventListener('change', () => buttons[picker.selectedIndex].click());
+        document.querySelector('.preview-title').append(picker);
+
         for (const button of buttons) {
             button.addEventListener('click', () => {
+                picker.selectedIndex = buttons.indexOf(button);
                 buttons.forEach((other) => other.setAttribute('aria-pressed', String(other === button)));
                 // Probability zones, trades and health come with ranked lists and no grid, so that card steps aside for their chart.
                 const chart = button.dataset.chart || '';

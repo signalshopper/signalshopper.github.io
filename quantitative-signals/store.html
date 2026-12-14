@@ -21,10 +21,7 @@
     </header>
     <main>
         <header class="intro">
-            <div>
-                <h1>Find the right signal for your desk</h1>
-                <p>Explore the four signals with sample data. Try any combination free for 30 days.</p>
-            </div>
+            <h1>Store</h1>
             <a href="#pricing">Compare plans ↓</a>
         </header>
         <section aria-label="Explore signals">
@@ -36,84 +33,92 @@
             </div>
             <article class="feature" id="pricing-engine">
                 <div class="copy">
-                    <div class="eyebrow">Pricing Engine</div>
-                    <h2>Where do option prices differ?</h2>
-                    <p>Start with the largest gaps between market and model prices. Explore nearby strikes and expirations to see how far the gap extends.</p>
-                    <ul>
-                        <li>Top 10 pricing gaps on each side</li>
-                        <li>Heat map across strikes and expirations</li>
-                        <li>Options near the money expiring within a month</li>
-                    </ul>
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Pricing Engine">Request a free trial</a>
+                    <h2>Spot pricing gaps</h2>
+                    <p>Compare model and market prices across strikes and expirations.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Top 10 pricing gaps on each side</li>
+                            <li>Heat map across strikes and expirations</li>
+                            <li>Options near the money expiring within a month</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Pricing Engine">Request a free 30-day trial</a>
                 </div>
                 <div class="graphic">
                     <div class="chart-title"><h3>QQQ heat map</h3><span class="example-label">Sample data</span></div>
                     <template><signal-heatmap provider="demo-made-up" symbol="QQQ" theme="dark" compact></signal-heatmap></template>
-                    <a href="live.html?provider=demo-made-up&amp;symbol=QQQ">Open the full heat map →</a>
+                    <a href="live.html?provider=demo-made-up&amp;symbol=QQQ">Full heat map →</a>
                 </div>
             </article>
             <article class="feature" id="dealer-gamma">
                 <div class="copy">
-                    <div class="eyebrow">Dealer Gamma</div>
-                    <h2>Where could hedging change a move?</h2>
-                    <p>Find the price levels where dealer hedging could slow a move or amplify it. In a selloff, buying by dealers may cushion a drop. Selling may deepen it.</p>
-                    <ul>
-                        <li>Gamma by price level for each symbol</li>
-                        <li>Zero gamma compared with the last price</li>
-                        <li>Exposure by expiration</li>
-                    </ul>
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Dealer Gamma">Request a free trial</a>
+                    <h2>Where might hedging matter?</h2>
+                    <p>Find the price levels where dealer hedging may slow a move or amplify it.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Gamma by price level for each symbol</li>
+                            <li>Zero gamma compared with the last price</li>
+                            <li>Exposure by expiration</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Dealer Gamma">Request a free 30-day trial</a>
                 </div>
                 <div class="graphic">
                     <div class="chart-title"><h3>SPY dealer gamma</h3><span class="example-label">Sample data</span></div>
                     <template><signal-profile provider="demo-dealer-gamma" symbol="SPY" theme="dark" compact></signal-profile></template>
-                    <a href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">Explore the Dealer Gamma profile →</a>
+                    <a href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">Full profile →</a>
                 </div>
             </article>
             <article class="feature" id="probability-zones">
                 <div class="copy">
-                    <div class="eyebrow">Probability Zones</div>
                     <h2>Where could the stock finish?</h2>
-                    <p>Compare the price levels implied by the options market with the model’s estimates for the same expiration. See where the two disagree most.</p>
-                    <ul>
-                        <li>Expirations in the month ahead</li>
-                        <li>Market and model estimates at five probabilities</li>
-                        <li>Symbols ranked by the gap at even odds</li>
-                    </ul>
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Probability Zones">Request a free trial</a>
+                    <p>Compare the model and the options market at the same expiration.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Expirations in the month ahead</li>
+                            <li>Market and model estimates at five probabilities</li>
+                            <li>Symbols ranked by the gap at even odds</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Probability Zones">Request a free 30-day trial</a>
                 </div>
                 <div class="graphic">
                     <div class="chart-title"><h3>SPY probability zones</h3><span class="example-label">Sample data</span></div>
                     <template><signal-zones provider="demo-probability-zones" symbol="SPY" theme="dark" compact></signal-zones></template>
-                    <a href="live.html?provider=demo-probability-zones&amp;symbol=SPY">Explore Probability Zones →</a>
+                    <a href="live.html?provider=demo-probability-zones&amp;symbol=SPY">All zones →</a>
                 </div>
             </article>
             <article class="feature" id="volatility-pack">
                 <div class="copy">
-                    <div class="eyebrow">Volatility Pack</div>
-                    <h2>How big a move is expected?</h2>
-                    <p>Compare the next session’s expected move with recent price changes. See how often the close fell outside the expected range.</p>
-                    <ul>
-                        <li>Expected Move for the next trading day</li>
-                        <li>Realized volatility from past price changes</li>
-                        <li>The Hurst exponent, a measure of volatility’s roughness</li>
-                    </ul>
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Volatility Pack">Request a free trial</a>
+                    <h2>How far might it move?</h2>
+                    <p>Compare the next session’s expected range with recent price swings.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Expected Move for the next trading day</li>
+                            <li>Realized volatility from past price changes</li>
+                            <li>The Hurst exponent, a measure of volatility’s roughness</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Volatility Pack">Request a free 30-day trial</a>
                 </div>
                 <div class="graphic">
                     <div class="chart-title"><h3>SPY expected move</h3><span class="example-label">Sample data</span></div>
                     <template><signal-moves provider="demo-expected-move" symbol="SPY" theme="dark" compact></signal-moves></template>
-                    <a href="live.html?provider=demo-expected-move&amp;symbol=SPY">Explore Expected Move →</a>
+                    <a href="live.html?provider=demo-expected-move&amp;symbol=SPY">Expected move history →</a>
                 </div>
             </article>
         </section>
         <section id="pricing">
             <div class="intro">
                 <div>
-                    <h2>One licence for the whole desk</h2>
-                    <p>A desk is one trading team at one firm, whatever its size. Annual prices are in US dollars.</p>
+                    <h2>Desk licences</h2>
+                    <p>One trading team at one firm. Annual prices in USD.</p>
                 </div>
-                <a href="signals-agreement.html">Read the signals agreement →</a>
+                <a href="signals-agreement.html">Signals agreement →</a>
             </div>
             <div class="plan-grid">
                 <div class="plan">
@@ -164,7 +169,7 @@
             <p class="founding"><b>Founding desks.</b> The first five desks to take a licence pay half in their first year.</p>
         </section>
         <section id="included">
-            <h2 class="section-title">Included with every signal</h2>
+            <h2 class="section-title">Included with every licence</h2>
             <p class="section-sub">Each desk licence includes the Pricing Engine’s simulated trade record and model health checks. Download the trade record as a CSV for your own analysis.</p>
             <div class="proof-grid">
                 <!-- Historical Trade Performance -->
@@ -172,7 +177,6 @@
                     <div class="signal-header">
                         <h3 class="signal-title">
                             Historical Trade Performance
-                            <span class="included">Included</span>
                         </h3>
                     </div>
                     <div class="signal-body">
@@ -180,7 +184,7 @@
                             See how the Pricing Engine would have performed over time, accounting for differences in trade size. Compare simulated trades or monthly results. Each gain or loss is divided by the cost of entering that trade.
                         </p>
                         <div class="signal-property">
-                            <span class="property-label">What it looks like (sample data)</span>
+                            <span class="property-label">Sample data</span>
                             <div class="live-preview">
                                 <signal-trades provider="demo-normalized-profit" symbol="SPY" theme="dark" compact></signal-trades>
                             </div>
@@ -193,7 +197,6 @@
                     <div class="signal-header">
                         <h3 class="signal-title">
                             Model Health
-                            <span class="included">Included</span>
                         </h3>
                     </div>
                     <div class="signal-body">
@@ -201,7 +204,7 @@
                             Check whether the model is performing within its usual range for this symbol before relying on a signal. Compare its daily pricing error and the roughness of volatility (the Hurst exponent) with the provider’s limits.
                         </p>
                         <div class="signal-property">
-                            <span class="property-label">What it looks like (sample data)</span>
+                            <span class="property-label">Sample data</span>
                             <div class="live-preview">
                                 <signal-health provider="demo-symbol-health" symbol="SPY" theme="dark" compact></signal-health>
                             </div>

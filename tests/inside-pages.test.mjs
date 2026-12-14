@@ -53,3 +53,26 @@ test('the provider checker starts with a public example and offers only sample f
     assert.ok(feed.symbols.includes(symbol));
   }
 });
+
+test('compact titles lead directly into the page tools', () => {
+  for (const [page, title, control] of [
+    [read('quantitative-signals/live.html'), 'Providers', 'id="provider"'],
+    [read('quantitative-signals/symbol.html'), 'Symbols', 'id="symbol"'],
+    [store, 'Store', 'aria-controls="pricing-engine"'],
+    [host, 'Check your feed', 'id="check-form"'],
+  ]) {
+    const start = page.indexOf('<h1>' + title + '</h1>');
+    const end = page.indexOf(control, start);
+    assert.ok(start >= 0 && end > start, title);
+    assert.doesNotMatch(page.slice(start, end), /<p[ >]/);
+  }
+});
+
+test('each Store example keeps the feature list optional and its trial outside the disclosure', () => {
+  const features = store.split('<article class="feature"').slice(1);
+  assert.equal(features.length, 4);
+  for (const feature of features) {
+    const article = feature.split('</article>')[0];
+    assert.match(article, /<details>\s*<summary>What’s included<\/summary>[\s\S]+?<\/details>[\s\S]+?data-trial=/);
+  }
+});

@@ -32,7 +32,7 @@ import {
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
 } from './watch.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, lockedWords, lockedPanel, symbolGaps, gapDrawer } from './page-states.js';
+import { openTo, providerLabel, lockedWords, lockedPanel, symbolGaps, gapDrawer } from './page-states.js';
 
 const PREFS_KEY = 'signalshopper.symbolPage';
 const $ = (id) => document.getElementById(id);
@@ -122,14 +122,17 @@ function buildPanel(section) {
   if (key === 'notes') view.linkSymbols = symbols;
 
   const head = make('div', { className: 'panel-head' });
-  head.append(make('span', { className: 'panel-name', textContent: name }), make('span', { className: 'panel-by', textContent: provider.name }));
+  // The chart already names the view. Use the provider name itself for the link.
+  const by = providerLabel(provider);
   // Each panel of invented numbers says so itself, so a panel without the mark is a provider's real numbers.
   if (provider.sample) head.append(make('span', { className: 'badge', textContent: 'Sample data' }));
   if (live) {
     const url = new URL(live, document.baseURI);
     url.searchParams.set('provider', provider.id);
     url.searchParams.set('symbol', current);
-    head.append(make('a', { className: 'panel-link', href: url.href, textContent: 'This provider', title: `Open ${provider.name} on the Providers page` }));
+    head.append(make('a', { className: 'panel-by panel-link', href: url.href, textContent: by, title: `Open ${provider.name} on the Providers page` }));
+  } else {
+    head.append(make('span', { className: 'panel-by', textContent: by }));
   }
   const close = make('button', { type: 'button', className: 'close', title: `Hide ${name}` }, make('span', { textContent: '×' }));
   close.firstChild.setAttribute('aria-hidden', 'true');
@@ -213,7 +216,10 @@ function drawWatch() {
   ui.watch.disabled = full;
   ui.watch.title = full ? `The watch list holds ${WATCH_LIMIT} symbols. Take one off to add another.`
     : on ? `Take ${current} off the watch list` : `Keep ${current} on the watch list`;
-  ui.watching?.setAttribute('symbol', current);
+  if (ui.watching) {
+    ui.watching.hidden = watched.length === 0;
+    ui.watching.setAttribute('symbol', current);
+  }
 }
 
 // The symbol's one-day expected move, from the first provider that gives one.
@@ -233,7 +239,7 @@ async function drawMove() {
   ui.move.replaceChildren(
     make('span', { className: 'move-label', textContent: '1-day expected move' }),
     make('b', { textContent: formatMove(next.expected) }),
-    make('span', { className: 'move-label', textContent: `${(next.share * 100).toFixed(2)}% · ${provider.name}` }),
+    make('span', { className: 'move-label', textContent: `${(next.share * 100).toFixed(2)}% · ${providerLabel(provider)}` }),
   );
   ui.move.hidden = false;
 }

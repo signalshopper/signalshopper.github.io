@@ -47,7 +47,7 @@ body {
 .site-header .sh-brand .sh-blue { color: #6ba6ff; }
 h1 {
     margin: 0;
-    font-size: clamp(32px, 3.45vw, 50px);
+    font-size: clamp(26px, 2.6vw, 36px);
     letter-spacing: -.045em;
     line-height: 1.12;
     font-weight: 710;

@@ -4,7 +4,7 @@ import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, openingProvider, pageNote, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer } from './page-states.js';
+import { openTo, providerLabel, openingProvider, pageNote, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown } from './source.js';
 import { readCustomProviders, CUSTOM_KEY } from './watch.js';
@@ -68,7 +68,7 @@ function fillProviderPicker(selectedId) {
   for (const p of providers) {
     const kind = p.custom ? 'Your feeds' : p.kind || 'Other signals';
     if (!groups.has(kind)) groups.set(kind, Object.assign(document.createElement('optgroup'), { label: kind }));
-    groups.get(kind).append(new Option(p.name, p.id));
+    groups.get(kind).append(new Option(providerLabel(p), p.id));
   }
   ui.provider.append(...groups.values());
   ui.provider.append(new Option('Add your own feed…', ADD));

@@ -12,7 +12,7 @@
     justify-content: space-between;
     align-items: center;
 }
-.store .intro { padding: clamp(24px, 4vh, 46px) 0 24px; }
+.store .intro { padding: 24px 0 18px; }
 .store .intro p { margin-top: 10px; font-size: clamp(15px, 1.33vw, 18px); }
 .store .intro > a { white-space: nowrap; font-size: 15px; }
 .choices {
@@ -48,7 +48,9 @@
     border-radius: 16px;
     min-width: 0;
 }
-.copy .eyebrow { font-size: 13px; font-weight: 650; color: var(--blue); margin-bottom: 10px; }
+.copy details { margin: 14px 0 20px; }
+.copy summary { color: var(--blue); cursor: pointer; font-size: 15px; font-weight: 600; padding-block: 6px; }
+.copy summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .copy { max-width: 470px; }
 .store .copy p { margin-top: 12px; }
 .store main ul { list-style: none; padding: 0; margin: 18px 0 20px; }
@@ -77,7 +79,7 @@
 }
 .graphic { display: grid; gap: 14px; grid-template-columns: minmax(0,1fr); }
 .graphic > a { justify-self: start; }
-#pricing, #included { margin-top: 44px; border-top: 1px solid var(--line); }
+#pricing, #included { margin-top: 28px; border-top: 1px solid var(--line); }
 .store #pricing .intro p { font-size: 16px; }
 .plan-grid, .proof-grid { display: grid; gap: 16px; grid-template-columns: repeat(4,minmax(0,1fr)); }
 .plan, .signal-card { display: flex; flex-direction: column; padding: 22px; }
@@ -93,7 +95,6 @@
 .store .section-sub { margin: 10px 0 24px; max-width: 75ch; }
 .proof-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .store .signal-card .signal-title { font-size: 21px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.included { color: var(--green); font-size: 13px; font-weight: 600; letter-spacing: 0; }
 .signal-body { display: flex; flex-flow: column; flex: 1; gap: 16px; padding-top: 10px; font-size: 15px; }
 .signal-property { margin-top: auto; }
 .property-label { font-size: 13px; color: var(--muted); }
@@ -107,12 +108,17 @@
 @media (max-width: 850px) {
     .feature, .proof-grid { grid-template-columns: minmax(0,1fr); }
     .copy { max-width: none; }
+    .feature .graphic { grid-row: 1; }
+    .store .feature h2 { font-size: 24px; }
+    .store .feature p { margin-top: 6px; }
+    .copy details { margin: 6px 0 12px; }
+    .graphic { gap: 8px; }
     .choices { display: grid; grid-template-columns: 1fr 1fr; }
     .choices button { padding: 10px 4px; font-size: 14px; min-height: 44px; }
     .graphic, .signal-property { padding: 12px; }
     .feature, .signal-card { padding: 16px; }
     .chart-title h3 { font-size: 16px; }
-    .store .intro { padding-bottom: 15px; }
+    .store .intro { padding: 16px 0 12px; }
 }
 @media (max-width: 560px) {
     .plan-grid { grid-template-columns: minmax(0,1fr); }

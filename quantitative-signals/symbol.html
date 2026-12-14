@@ -28,14 +28,14 @@
     <!-- The symbol, its star, the watch list and what to show. Every provider's view of the symbol follows as a panel. -->
     <div class="strip">
         <div class="row chooser">
-            <div class="page-title"><h1>Symbols</h1><span>Compare providers for a single symbol.</span></div>
-            <span class="pick"><label for="symbol">Symbol</label><select id="symbol"></select></span>
+            <h1>Symbols</h1>
+            <span class="pick"><label class="sr-only" for="symbol">Symbol</label><select id="symbol"></select></span>
             <button type="button" id="watch" class="chip" aria-pressed="false">☆ Watch</button>
             <span id="move" class="move" hidden></span>
             <span id="sample" class="badge" hidden>Sample data</span>
         </div>
-        <signal-watchlist id="watching" bare theme="dark"></signal-watchlist>
-        <div class="row" hidden><span class="row-label">Views</span><span id="show" class="row"></span></div>
+        <signal-watchlist id="watching" hidden bare theme="dark"></signal-watchlist>
+        <div class="row" hidden><span id="show" class="row" role="group" aria-label="Visible charts"></span></div>
     </div>
 
     <div id="page-error" class="page-error" role="alert" hidden></div>
