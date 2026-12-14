@@ -60,6 +60,9 @@ function engineRow(listed) {
 function draw(now) {
   if (!now.known) return; // the header is still finding out
   if (!now.email) {
+    $('in').hidden = true;
+    $('wait').hidden = false;
+    $('wait').textContent = 'Account access unconfirmed. Opening sign-in…';
     location.replace(`${SIGN_IN}?next=${encodeURIComponent(location.pathname)}`);
     return;
   }

@@ -119,6 +119,11 @@ export class SignalWatchlist extends HTMLElement {
   #move(symbol, chip) {
     const write = (move) => {
       if (!move || !chip.isConnected) return;
+      if (move.failed) {
+        chip.append(el('span', { class: 'move', text: 'Move unavailable' }));
+        chip.title = 'Open the symbol to check the expected move.';
+        return;
+      }
       chip.append(el('span', { class: 'move', text: move.text }));
       chip.title = `One-day expected move, from ${move.from}`;
     };
@@ -134,8 +139,9 @@ export class SignalWatchlist extends HTMLElement {
         try {
           const next = movesNext(await loadMoves(provider.moves, symbol, provider.base, liveFor(provider)));
           if (next) move = { text: formatMove(next.expected), from: provider.name };
-        } catch {
-          // A feed that fails leaves the chip with the symbol alone.
+        } catch (error) {
+          // Omit locked and unpublished values. A failed read is distinct from no estimate.
+          if (!error.gone && error.held !== 'sign-in') move = { failed: true };
         }
       }
       if (list === this.#providers) this.#moves.set(symbol, move);

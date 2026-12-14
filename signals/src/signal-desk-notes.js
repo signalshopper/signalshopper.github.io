@@ -111,11 +111,12 @@ export class SignalDeskNotes extends HTMLElement {
     el('button', { type: 'button', 'data-side': 'sell', 'aria-pressed': 'false', text: 'Selling' }),
   );
   #publish = el('button', { type: 'submit', class: 'btn primary', text: 'Publish to your desk' });
-  #writeSaid = el('p', { class: 'said', 'aria-live': 'polite' });
+  #writeSaid = el('div', { class: 'said', 'aria-live': 'polite' });
+  #loadSaid = el('div', { class: 'said bad', role: 'status' });
   #write = el('form', { hidden: '', novalidate: '' },
     this.#text,
     el('div', { class: 'row' }, this.#title, this.#lean, this.#publish),
-    this.#writeSaid,
+    this.#writeSaid, this.#loadSaid,
   );
   #confirm = el('div', { class: 'confirm', role: 'alertdialog', 'aria-label': 'Take down a note', hidden: '' });
   #view = document.createElement('signal-notes');
@@ -261,8 +262,11 @@ export class SignalDeskNotes extends HTMLElement {
   async #load() {
     const desk = this.#at;
     const symbol = this.#symbol;
-    if (!this.#who || !desk || !symbol) return;
     const request = ++this.#request;
+    // Old notes must never appear to describe the new desk or symbol while the read is pending.
+    this.#notes.hidden = true;
+    this.#loadSaid.replaceChildren();
+    if (!this.#who || !desk || !symbol) return;
     try {
       const { feed, mine } = await this.#desk.notes(desk.id, symbol);
       if (request !== this.#request) return;
@@ -275,7 +279,7 @@ export class SignalDeskNotes extends HTMLElement {
       this.#notes.hidden = false;
     } catch (error) {
       if (request !== this.#request || this.#gone(error)) return;
-      this.#say(error.message, 'bad');
+      this.#problem(this.#loadSaid, `Notes unavailable for ${symbol} · Reload to check`, error);
     }
   }
 
@@ -345,7 +349,7 @@ export class SignalDeskNotes extends HTMLElement {
       this.#say(`Published to ${desk.name}.`, 'good');
       await this.#load();
     } catch (error) {
-      if (!this.#gone(error)) this.#say(error.message, 'bad');
+      if (!this.#gone(error)) this.#problem(this.#writeSaid, `Publication unconfirmed for ${symbol} · Check your desk before retrying`, error);
     } finally {
       this.#publish.disabled = false;
     }
@@ -359,9 +363,14 @@ export class SignalDeskNotes extends HTMLElement {
       this.#say('The note is taken down.', 'good');
     } catch (error) {
       if (this.#gone(error)) return;
-      this.#say(error.message, 'bad');
+      this.#problem(this.#writeSaid, 'Removal unconfirmed · Check the notes below', error);
     }
     await this.#load();
+  }
+
+  #problem(target, heading, error) {
+    target.className = 'said bad';
+    target.replaceChildren(el('details', {}, el('summary', { text: heading }), el('span', { text: error.message })));
   }
 
   #say(words, tone = 'good') {

@@ -1,5 +1,6 @@
 import { notice } from './email-notice.js';
-import { ledger, statuses } from './email-ledger.js';
+import { ledger } from './email-ledger.js';
+import { groupHistory, stamp } from './notice-ui.js';
 import { DELIVERY_SIGNALS, DELIVERY_TIMES, deliveryName, whenWords, dayLine, nextDelivery, timeWords } from '/signals/src/deliveries.js';
 import { SIGN_IN_EVENT } from '/signals/src/desk.js';
 
@@ -61,6 +62,11 @@ export function mountEmail(root, desk) {
   const status = root.querySelector('[role=status]');
   let reader, state, current = '', busy = false, stale = false, request;
 
+  function report(words,kind='info') {
+    if(status.textContent===words && status.dataset.kind===kind)return;
+    status.dataset.kind=kind;
+    status.textContent=words;
+  }
   const shortcuts = [];
   for (const box of document.querySelectorAll('.signal-card[data-card]')) {
     const id = box.dataset.card;
@@ -108,40 +114,63 @@ export function mountEmail(root, desk) {
     busy = true;
     for (const shortcut of shortcuts) shortcut.hidden = true;
     for (const control of body.querySelectorAll('button,input,select')) control.disabled = true;
-    status.textContent = 'Checking…';
+    root.setAttribute('aria-busy','true');
     try {
       reader ||= (await desk.who())?.id;
-      if (!reader) return;
+      if (!reader) { root.hidden=true; return; }
       const next = await desk.deliveryEmail(reader, action, data);
       if (stale) return;
+      if (!next || (!next.limited && (typeof next.enabled!=='boolean' || typeof next.ready!=='boolean' ||
+          typeof next.allowed!=='boolean' || !Number.isInteger(next.saved) || !Array.isArray(next.choices) ||
+          !Array.isArray(next.history)))) throw new Error('Email settings incomplete');
       if (action === 'now') request = null;
       if (next.limited) {
-        status.textContent = 'Please wait between requests. Up to three one-time emails are available per 24 hours.';
+        report('Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.','review');
       } else {
         state = next;
-        status.textContent = message;
+        report(message);
       }
       render();
     } catch {
       if (stale) return;
       root.hidden = false;
       title.textContent = 'Email updates · status unavailable';
-      status.textContent = 'Could not confirm your email settings. Check again before retrying.';
+      const scope={now:'One-time request',stop:'Unsubscribe',remove:'Removal',replace:'Schedule change',subscribe:'Subscription'}[action] || 'Email settings';
+      report(scope+' not confirmed. Check again before retrying.','review');
+      state=null;
       body.replaceChildren(button('Check again', () => act()));
-    } finally { busy = false; }
+    } finally { busy = false; root.removeAttribute('aria-busy'); }
   }
 
   function render(edit=null) {
     const {allowed, enabled, ready, saved, choices, history} = state;
     const count = choices.filter(c => c.confirmed).length;
+    const groups=groupHistory(history);
+    const issues=groups.filter(g=>g.problem);
+    const review=issues.reduce((n,g)=>n+g.rows.length,0);
     root.hidden = !state.owner && !allowed && !saved && !status.textContent;
-    title.textContent = 'Email updates · ' + (!enabled ? 'Paused' : count ? count + ' scheduled' : 'Off');
+    title.textContent = 'Email updates · ' + (!enabled ? 'Paused' : count ? count + ' scheduled' : 'Off') +
+      (enabled && !ready ? ' · Requests unavailable' : '') + (review ? ' · '+review+' to review' : '');
     body.replaceChildren();
     if (!enabled) {
-      body.append(element('p', 'Email is paused. Your saved choices stay in place unless you unsubscribe.'));
+      body.append(element('p', 'Email paused. Saved choices remain until you unsubscribe.'));
     } else {
       body.append(element('p', 'Email is optional. Your reminders link to My Signals. Symbols, signal names and figures stay on the signed-in page.'));
-      if (!ready || !current) body.append(element('p', 'New requests are unavailable until a current update is published.'));
+      if (!ready || !current) body.append(element('p', 'New requests unavailable. Check the publication time and refresh status.'));
+    }
+    if (saved || history.some(h => ['queued','retry','sending'].includes(h.status))) {
+      body.append(button('Unsubscribe and cancel pending emails', () => act('stop', {}, 'All choices removed and pending emails cancelled.')));
+    }
+    if (review) {
+      const top=element('section',element('strong','Recent email issues'));
+      top.className='mail-review';
+      for(const issue of issues){
+        const label=issue.scope+' · '+issue.title+(issue.rows.length>1?' × '+issue.rows.length:'');
+        top.append(element('details',element('summary',label),element('p',issue.detail),
+          ...issue.rows.map(r=>element('small','Due '+stamp(r.due)))));
+      }
+      top.append(element('p','Review delivery details before requesting another email.'));
+      body.append(top);
     }
     if (count) body.append(timeline(choices));
     for (const item of choices) {
@@ -190,7 +219,7 @@ export function mountEmail(root, desk) {
         if (!consent.checked) return;
         const symbol = DELIVERY_SIGNALS[signal.value].perSymbol ? ticker.value : '';
         if (choices.some(c => c.id!==edit?.id && c.signal===signal.value && c.symbol===symbol && c.at===at.value && (edit || c.confirmed))) {
-          status.textContent = 'That delivery is already scheduled.';
+          report('Already scheduled. Use Edit to change this delivery.');
           return;
         }
         const data={signal:signal.value, symbol, at:at.value, combine:combine.checked, confirm:true};
@@ -239,15 +268,19 @@ export function mountEmail(root, desk) {
         act('now', {request,confirm:true}, 'One-time email requested. Refresh status to check progress.');
       })));
     }
-    if (saved || history.some(h => ['queued','retry','sending'].includes(h.status))) {
-      body.append(button('Unsubscribe and cancel pending emails', () => act('stop', {}, 'All choices removed and pending emails cancelled.')));
-    }
     if (history.length) {
-      const list = element('ul');
-      for (const item of history) list.append(element('li',
-        'Due '+new Date(item.due).toLocaleString() + ' · ' + (item.count ? 'Scheduled' : 'One-time') + ' · ' + (statuses[item.status] || 'Unknown') +
-        (item.delivered_at?' · Receipt '+new Date(item.delivered_at).toLocaleString():item.accepted_at?' · Accepted '+new Date(item.accepted_at).toLocaleString():'')));
-      body.append(element('details',element('summary','Recent emails · local time'),list));
+      const recent=element('details',element('summary','Recent emails · local time'));
+      recent.className='mail-recent';
+      for (const item of history) {
+        const group=groups.find(g=>g.rows.includes(item));
+        const summary=element('summary',group.scope+' · '+group.title+' · '+stamp(item.due));
+        const details=element('details',summary,element('p',group.detail));
+        if(item.count>1)details.append(element('p',item.count+' choices grouped.'));
+        if(item.accepted_at)details.append(element('p','Service accepted '+stamp(item.accepted_at)));
+        if(item.delivered_at)details.append(element('p','Mail server receipt '+stamp(item.delivered_at)));
+        recent.append(details);
+      }
+      body.append(recent);
     }
     body.append(button('Refresh status', () => act()));
     if(state.owner===true)body.append(ledger(data=>desk.deliveryEmail(reader,'ledger',data)));

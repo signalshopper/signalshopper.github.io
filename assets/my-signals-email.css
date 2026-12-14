@@ -92,3 +92,19 @@
 #signal-email .email-sample article { background:#f4f9ff; color:#19344a; padding:16px; margin:10px 0; border-radius:8px }
 #signal-email .email-sample article b { display:block; color:#11605a; margin:0 0 12px }
 #signal-email .email-body>div>span { min-width:0; max-width:100% }
+
+#signal-email [role=status][data-kind=review]:not(:empty) { color:#ffdda8 }
+#signal-email .mail-pill.needs-review { color:#ffd6bb; background:#572d29 }
+#signal-email .mail-review {
+  background:#322631; border:1px solid #925e48; border-left:4px solid #fbac72;
+  border-radius:8px; padding:12px 14px; color:#ffe5cf; min-width:0;
+}
+#signal-email .mail-review summary { color:#ffcea3 }
+#signal-email .mail-review small { display:block; margin:5px 0; color:#efdfd4 }
+#signal-email .mail-review p, #signal-email .mail-recent p { font-size:.93rem; margin:6px 0 }
+#signal-email .mail-review summary, #signal-email .mail-recent summary {
+  min-height:44px; padding:10px 0; line-height:1.5; box-sizing:border-box;
+}
+#signal-email .mail-review details+details, #signal-email .mail-recent details+details { border-top:1px solid #765c58 }
+#signal-email .mail-recent details { padding-left:12px }
+#signal-email .mail-recent details summary { font-weight:500 }

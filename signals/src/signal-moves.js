@@ -7,7 +7,7 @@
 
 import { loadMoves, movesDays, movesRecord, movesNext, movesVerdict, ONE_SIGMA_SHARE, yearlyRate, realizedVolatility, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName } from './kinds.js';
 import { svg, px, ticks, monthText, stamper } from './chart.js';
 
@@ -174,6 +174,7 @@ export class SignalMoves extends HTMLElement {
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feed = null;
       this.#note.textContent = symbol;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
@@ -189,13 +190,17 @@ export class SignalMoves extends HTMLElement {
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       this.#body.replaceChildren(this.#read, this.#chart, this.#table, this.#meaning, this.#foot);
       this.#draw();
+      refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'moves', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
       // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feed) return this.#load();
-      if (quiet) return this.#again(quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(quiet);
+      }
       this.#body.replaceChildren(errorBlock(error));
       this.#again(error.retry); // only a feed held in the database alone says when to look again
     }

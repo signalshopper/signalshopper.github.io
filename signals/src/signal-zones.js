@@ -11,7 +11,7 @@
 
 import { loadZones, zonesLast, evenLevel, zonesLargestGap, zonesChanceAbove, zonesRanges, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName } from './kinds.js';
 
 const CSS = `
@@ -334,6 +334,7 @@ export class SignalZones extends HTMLElement {
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feed = null;
       this.#note.textContent = symbol;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
@@ -349,13 +350,17 @@ export class SignalZones extends HTMLElement {
       this.#body.replaceChildren(this.#opts, this.#read, this.#chart, this.#table, this.#foot);
       this.#draw();
       if (this.#sheet) this.#sheetFill();
+      refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'zones', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
       // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feed) return this.#load();
-      if (quiet) return this.#again(quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(quiet);
+      }
       this.#body.replaceChildren(errorBlock(error));
       this.#again(error.retry); // only a feed held in the database alone says when to look again
     }

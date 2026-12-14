@@ -33,7 +33,7 @@
         .fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 12px 16px; margin-bottom: 8px; font-size: 0.925rem; min-height: 26px; }
         .fresh[hidden] { display: none; }
         .fresh .real { white-space: nowrap; }
-        .fresh .dot { width: 9px; height: 9px; border-radius: 50%; background: #10B981; display: inline-block; margin-right: 8px; }
+
         .fresh b { color: white; font-weight: 600; }
         .fresh > span:not(.badge):not(.real) { flex: 1 1 300px; min-width: 0; color: #D1D5DB; }
         /* Which run the signals are from (signals/src/signal-run-line.js), inside the line and without a frame of its own. */
@@ -83,6 +83,7 @@
         .live-preview { background-color: #111827; border: 1px solid #374151; border-radius: 4px; padding: 10px; margin-bottom: 10px; position: relative; min-width: 0; min-height: 120px; }
         /* A card shows a glimpse: a view taller than this is cut, with a fade, and the Providers page has the whole of it. */
         .live-preview .clip { max-height: 344px; overflow: hidden; }
+        .live-preview .clip:has([data-refresh-issue]) { max-height: none; }
         .live-preview.cut::after, .live-preview.cut.middle::before { content: ""; position: absolute; left: 1px; right: 1px; height: 44px; pointer-events: none; }
         .live-preview.cut::after { bottom: 1px; background: linear-gradient(rgba(17, 24, 39, 0), #111827); }
         .live-preview.cut.middle::before { top: 1px; background: linear-gradient(#111827, rgba(17, 24, 39, 0)); z-index: 1; }
@@ -155,7 +156,7 @@
 
         <!-- What the figures are. Signed in: real market data, and which run they are from. Signed out: sample data,
              and where to sign in. Filled by the page's script, which makes no view of the real signals for a visitor. -->
-        <div class="fresh" id="state" aria-live="polite" hidden></div>
+        <div class="fresh" id="state" hidden></div>
         <div class="why-list" id="why" hidden></div>
 
         <section>

@@ -25,7 +25,7 @@ const kept = { rules: null, status: null, session: null, ledger: [], chosen: nul
                progress: null, control: null, shape: "none", setting: false, reading: false };
 
 // The state in words for somebody walking by. The judge's own word and reason stand beside it.
-const PLAINLY = { ok: "Up to date", busy: "Running now", watch: "Up to date, with something to look at", none: "Nothing to show yet", stopped: "Not up to date" };
+const PLAINLY = { ok: "Up to date", busy: "Running now", watch: "Review checks", none: "Nothing to show yet", stopped: "Not up to date" };
 
 const COLOURS = { ok: "#8fd070", watch: "#f3d48a", stopped: "#f08a86", none: "#a3a29b", busy: "#7fb0f5" };
 const SHAPES = {
@@ -211,9 +211,13 @@ function hero(seen) {
     : `<div><span class="eyebrow">Figures are of</span><b>Not known</b></div>`;
   const next = `<div><span class="eyebrow">Next run</span>${nextMoment()}</div>`;
   const madeUp = run && run.madeUp ? '<span class="pill">Made-up data, not the market</span>' : "";
-  return `<section class="hero ${seen.verdict.light}" aria-label="Where things stand">
-    <div class="state">${mark(seen.verdict.light, 56)}
-      <div><h2>${esc(outside?.overview && seen.verdict.light==="watch" ? "Review nightly checks" : PLAINLY[seen.verdict.light])}</h2><p>${esc(seen.verdict.because)}</p>${madeUp}</div></div>
+  const delayed=kept.trouble || outside?.late?.();
+  const light=delayed && seen.verdict.light!=="stopped"?"watch":seen.verdict.light;
+  const headline=light==="stopped"?"Not up to date":delayed?"Report unverified":
+    outside?.overview && light==="watch"?"Review nightly checks":PLAINLY[light];
+  return `<section class="hero ${light}" aria-label="Where things stand">
+    <div class="state">${mark(light, 56)}
+      <div><h2>${esc(headline)}</h2><p>${delayed?"Last assessment · ":""}${esc(seen.verdict.because)}</p>${madeUp}</div></div>
     <div class="moments nums">${last}${figures}${next}${marketMoment()}</div>
   </section>`;
 }
@@ -690,12 +694,22 @@ function draw() {
   if (kept.chosen && !seen.line.some((part) => part.key === kept.chosen)) kept.chosen = null;
   const runs = runsOf(kept.ledger);
   const held = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.part : null;
+  const focused=document.activeElement?.closest('.op-note')?.dataset.open;
+  // A poll may race the asynchronous toggle event.
+  const expanded=new Set([...app.querySelectorAll('.op-note[open]')].map(x=>x.dataset.open));
   const trouble = kept.trouble
-    ? `<p class="trouble" role="alert">The panel could not read the status just now: ${esc(kept.trouble)}. ${kept.readAt ? `What is shown was read ${esc(ago(Math.floor((Date.now() - kept.readAt.getTime()) / 60000)))}.` : ""}</p>`
+    ? `<details class="op-note op-stop" ${fold("read-error")}><summary><strong>Engine report unavailable</strong>
+        <span>${kept.readAt?"Last read "+esc(kept.readAt.toLocaleString("en-US",{timeZone:"America/Chicago"}))+" CT.":"No confirmed read."} Check the connection and refresh.</span></summary>
+        <p>${esc(kept.trouble)}</p><p>Confirm a newer report time before relying on the diagnostics below.</p></details>`
     : "";
   kept.shape = shapeOf(workOf(kept.progress, kept.status ? kept.status.run.id : null));
   app.innerHTML = `${header()}${trouble}${outside?.overview?.(kept.market,kept.utc)||""}${hero(seen)}${rhythm(runs)}${compute()}${dataRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
     ${diagnosis(seen)}${footer()}`;
+  for(const note of app.querySelectorAll('.op-note')){
+    note.open=expanded.has(note.dataset.open);
+    if(focused===note.dataset.open)note.querySelector('summary').focus({preventScroll:true});
+  }
+  outside?.announce?.();
   if (held) {
     const again = app.querySelector(`[data-part="${CSS.escape(held)}"]`);
     if (again) again.focus();

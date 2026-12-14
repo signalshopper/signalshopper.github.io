@@ -14,7 +14,7 @@
 
 import { loadNotes, validateNotes, noteTime, notesSince, notesSummary, agoText, fillTemplate, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName } from './kinds.js';
 
 const CSS = `
@@ -209,6 +209,7 @@ export class SignalNotes extends HTMLElement {
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feed = null;
       this.#all = false;
       this.#note.textContent = symbol;
@@ -225,7 +226,10 @@ export class SignalNotes extends HTMLElement {
       if (request !== this.#request) return;
       // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feed) return this.#load();
-      if (quiet) return this.#again(quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(quiet);
+      }
       this.#body.replaceChildren(errorBlock(error));
       this.#again(error.retry); // only a feed held in the database alone says when to look again
     }
@@ -245,6 +249,7 @@ export class SignalNotes extends HTMLElement {
     this.#body.replaceChildren(this.#read, this.#list);
     this.#draw();
     if (key && feed.notes.length && !this.hasAttribute('compact')) writeSeen(key, Math.max(noteTime(feed.notes[0]), this.#seen ?? 0));
+    refreshIssue(this.#body);
     this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'notes', feeds: [feed] } }));
   }
 

@@ -67,6 +67,11 @@ export const BASE_CSS = `
 button:focus-visible, select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 .foot { color: var(--_muted); font-size: 12px; margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
 .state { color: var(--_muted); padding: 18px 0; }
+.feed-issue { overflow-wrap: anywhere; margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--_sell); border-radius: 4px; background: var(--_soft); font-size: 13px; }
+.feed-issue summary { cursor: pointer; color: var(--_text); font-weight: 600; padding: 4px 0; }
+.feed-issue summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
+.feed-issue p { margin: 5px 0; color: var(--_text); }
+.feed-issue ul { padding-left: 18px; }
 .error { color: var(--_sell); padding: 12px 0 4px; }
 .error ul { margin: 6px 0 0; padding-left: 18px; color: var(--_muted); font-size: 13px; }
 .held { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; }
@@ -108,16 +113,39 @@ function heldBlock(error) {
   return box;
 }
 
-/** Show a loading error inside a component, with up to five format problems listed. */
-export function errorBlock(error) {
-  if (error?.held) return heldBlock(error);
-  const box = el('div', { class: 'error', role: 'alert' }, el('div', { text: error.message || 'Something went wrong loading this feed.' }));
-  const details = Array.isArray(error.details) ? error.details : [];
-  if (details.length) {
-    const list = el('ul');
-    details.slice(0, 5).forEach((line) => list.append(el('li', { text: line })));
-    if (details.length > 5) list.append(el('li', { text: `and ${details.length - 5} more.` }));
-    box.append(list);
+// Keep provider text inert and complete, including format errors beyond the first five.
+function issue(heading, guidance, errors) {
+  const box = el('details', { class: 'feed-issue' },
+    el('summary', {}, el('span', { role: 'status', text: heading })), el('p', { text: guidance }));
+  for (const error of errors) {
+    if (error?.message) box.append(el('p', { text: error.message }));
+    if (Array.isArray(error?.details) && error.details.length) {
+      box.append(el('ul', {}, ...error.details.map((text) => el('li', { text }))));
+    }
   }
   return box;
+}
+
+export function errorBlock(error) {
+  if (error?.held) return heldBlock(error);
+  return issue('Signal unavailable · Try reloading', 'If this continues, share the symbol and provider with support.', [error]);
+}
+
+// Keep the warning outside the chart body. Zooming, sorting or changing a heat map tab redraws
+// that body without confirming anything. Only the winning load may clear a failed refresh.
+export function refreshIssue(body, errors = [], scope = '') {
+  const previous = body.previousElementSibling;
+  const old = previous?.classList.contains('refresh-issue') ? previous : null;
+  const host = body.getRootNode().host;
+  host?.toggleAttribute('data-refresh-issue', errors.length > 0);
+  if (!errors.length) return old?.remove();
+  const next = issue('Refresh failed' + (scope ? ' · ' + scope : '') + ' · Earlier data shown',
+    'Reload to check again. Confirm the signal time before using these values.', errors);
+  next.classList.add('refresh-issue');
+  if (!old) return body.before(next);
+  if (old.textContent === next.textContent) return;
+  // Preserve focus and the reader’s disclosure choice on escalation.
+  old.querySelector('summary span').textContent = next.querySelector('summary span').textContent;
+  while (old.children.length > 1) old.lastElementChild.remove();
+  old.append(...Array.from(next.children).slice(1));
 }
