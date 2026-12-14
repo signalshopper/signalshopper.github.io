@@ -217,3 +217,78 @@ footer{text-align:center;margin-top:22px}
 .op-note>p{margin:0;padding:0 18px 14px;color:#d3dae4;font-size:14px}
 .op-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #operations .op-note{margin-bottom:16px}
+
+/* Scoped to the two restricted timing surfaces. */
+.rt,.rt *{box-sizing:border-box}
+.rt{--light:#eef5ff;--quiet:#b3c3d9;--edge:#304257;--fill:#0c1729;--prep:#ffc267;--compute:#6fdfce;--total:#79b7ff;min-width:0;color:var(--light);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;container-type:inline-size}
+.rt p,.rt h2,.rt small{margin:0;letter-spacing:normal}
+.rt p,.rt label,.rt small,.rt details{color:var(--quiet);font-size:13px}
+.rt h2{font-size:20px;letter-spacing:-.5px;font-weight:650;color:var(--light)}
+.rt .rt-head,.rt .rt-options,.rt .rt-baseline,.rt .rt-axis,.rt .rt-receipts{display:flex;align-items:center;gap:5px 12px;justify-content:space-between;flex-wrap:wrap}
+.rt .rt-coverage{margin-top:5px}
+.rt .rt-switch{display:inline-flex;align-items:center;border:1px solid var(--edge);border-radius:10px;padding:2px;background:var(--fill)}
+.rt button,.rt label,.rt summary{font:inherit;color:var(--quiet);cursor:pointer;min-height:38px}
+.rt button{font-size:13px;background:none;padding:6px 12px;border:1px solid transparent;border-radius:7px;font-weight:550}
+.rt button[aria-pressed=true]{background:#23466e;color:var(--light)}
+.rt :is(button,summary):hover{color:white;background:#243953}
+.rt :is(button,input,summary,[tabindex]):focus-visible,.rt-graph:focus-within{outline:3px solid #a8d2ff;outline-offset:2px}
+.rt .rt-options{margin:10px 0}
+.rt label{display:flex;align-items:center;gap:6px;font-size:13px}
+.rt input[type=checkbox]{width:17px;height:17px;accent-color:#87bfff;margin:0}
+.rt .rt-caption{font-size:12px;letter-spacing:.03em}
+.rt-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px}
+.rt .rt-prep{color:var(--prep)}
+.rt .rt-compute{color:var(--compute)}
+.rt .rt-total{color:var(--total)}
+.rt .rt-kpis button{display:grid;min-width:0;text-align:left;gap:1px;background:var(--fill);border-color:var(--edge);border-radius:11px;padding:9px 12px}
+.rt .rt-kpis button[aria-pressed=true]{border-color:currentColor;color:inherit}
+.rt .rt-kpis .rt-prep[aria-pressed=true]{color:var(--prep)}
+.rt .rt-kpis .rt-compute[aria-pressed=true]{color:var(--compute)}
+.rt .rt-kpis .rt-total[aria-pressed=true]{color:var(--total)}
+.rt-kpis span:before{content:"";display:inline-block;width:16px;border-top:3px solid currentColor;vertical-align:middle;margin-right:6px}
+.rt-kpis .rt-prep span:before{border-top-style:dashed}
+.rt-kpis .rt-compute span:before{border-top-style:dotted}
+.rt-kpis b{font-size:23px;line-height:1.25;font-weight:600;letter-spacing:-.6px;color:var(--light)}
+.rt .rt-baseline{font-size:14px;color:var(--quiet)}
+.rt b,.rt strong{color:var(--light)}
+.rt .rt-direction{font-size:14px;color:#cee0f4;margin-top:3px}
+.rt-chart{display:flex;height:128px;gap:10px;margin:19px 5px 30px 0;position:relative;color:var(--quiet);font-size:12px}
+.rt-scale{display:flex;flex-direction:column;justify-content:space-between;text-align:right;margin:-9px 0}
+.rt-graph{flex:1;position:relative;min-width:0;background:linear-gradient(180deg,transparent,#5b94ed0c)}
+.rt-graph svg{width:100%;height:100%;display:block;overflow:visible}
+.rt-graph .rt-prep{stroke-dasharray:7 4}
+.rt-graph .rt-compute{stroke-dasharray:2 4}
+.rt-graph small{position:absolute;left:2%;transform:translateY(-50%);background:var(--fill);color:#ffc1c2;padding:0 4px}
+.rt-graph i{position:absolute;top:0;bottom:0;width:1px;background:#abc6e8b0}
+.rt-graph i:after{content:'';position:absolute;width:10px;height:10px;border-radius:50%;background:white;bottom:-4px;left:-4px}
+.rt-graph #scrub{opacity:0;width:100%;height:100%;margin:0;position:absolute;inset:0;cursor:ew-resize}
+.rt .rt-axis{flex-wrap:nowrap;margin-top:4px}
+.rt #reading{display:block;padding:9px 10px;background:#1b2b42;border-radius:8px;color:var(--light);font-size:13px;overflow-wrap:anywhere}
+.rt .rt-receipts{justify-content:flex-start;color:var(--quiet);font-size:13px;margin:10px 0 5px}
+.rt .rt-note{font-size:12px}
+.rt summary{display:list-item;list-style:revert;color:#abd1ff;padding:10px 0;min-height:44px;font-size:14px;cursor:pointer}
+.rt .rt-scroll{overflow:auto;max-height:285px}
+.rt table{font-size:13px;width:100%;border-collapse:collapse;white-space:nowrap;color:var(--light)}
+.rt th,.rt td{text-align:right;padding:7px;border-bottom:1px solid var(--edge)}
+.rt th:first-child{text-align:left}
+.rt thead th{position:sticky;top:0;background:var(--fill);z-index:1}
+.rt details p,.rt .rt-empty{margin:9px 0}
+#app #plot{background:#101b2d;border:1px solid #354662;border-radius:16px;padding:20px;min-width:0}
+#operations #plot{align-self:start}
+#operations .rt-run{font-size:12px;display:block;line-height:1.5;white-space:normal}
+@container (max-width:440px){
+.rt .rt-head{align-items:stretch;flex-direction:column}
+.rt .rt-switch{display:flex}
+.rt .rt-switch button{flex:1;font-size:12px;padding:5px 7px;min-height:40px}
+.rt .rt-options{gap:5px}
+.rt .rt-kpis{gap:5px}
+.rt .rt-kpis button{padding:8px 5px;font-size:12px}
+.rt .rt-kpis b{font-size:18px}
+.rt .rt-kpis span:before{width:9px;margin-right:3px}
+.rt .rt-axis{font-size:10px}
+.rt .rt-chart{height:110px}
+}
+/* Operations uses a column flex layout on phones. Its contained panel
+   needs the full inline track. The existing icon rule also matches plots. */
+#operations #plot{width:100%;box-sizing:border-box}
+#operations #plot .rt-graph svg{width:100%;height:100%}

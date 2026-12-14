@@ -703,12 +703,14 @@ function draw() {
         <p>${esc(kept.trouble)}</p><p>Confirm a newer report time before relying on the diagnostics below.</p></details>`
     : "";
   kept.shape = shapeOf(workOf(kept.progress, kept.status ? kept.status.run.id : null));
-  app.innerHTML = `${header()}${trouble}${outside?.overview?.(kept.market,kept.utc)||""}${hero(seen)}${rhythm(runs)}${compute()}${dataRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
+  const timingFocus=outside?.timingFocus?.();
+  app.innerHTML = `${header()}${trouble}${outside?.overview?.(kept.market,kept.utc)||""}${hero(seen)}${outside?.paintTiming?'<section id="plot"></section>':''}${rhythm(runs)}${compute()}${dataRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
     ${diagnosis(seen)}${footer()}`;
   for(const note of app.querySelectorAll('.op-note')){
     note.open=expanded.has(note.dataset.open);
     if(focused===note.dataset.open)note.querySelector('summary').focus({preventScroll:true});
   }
+  outside?.paintTiming?.(timingFocus);
   outside?.announce?.();
   if (held) {
     const again = app.querySelector(`[data-part="${CSS.escape(held)}"]`);
