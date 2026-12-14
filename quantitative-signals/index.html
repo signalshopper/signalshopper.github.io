@@ -13,6 +13,7 @@
     <!-- Import Font Awesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="stylesheet" href="/assets/site-header.css">
+    <link rel="stylesheet" href="/assets/my-signals-email.css">
     <style>
         body { font-family: 'Inter', sans-serif; line-height: 1.6; margin: 0; padding: 0; background-color: #111827; color: #F3F4F6; }
         .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
@@ -139,6 +140,11 @@
              and where to sign in. Filled by the page's script, which makes no view of the real signals for a visitor. -->
         <div class="fresh" id="state" aria-live="polite" hidden></div>
         <div class="why-list" id="why" hidden></div>
+        <details id="signal-email" hidden>
+            <summary>Email updates</summary>
+            <div class="email-body"></div>
+            <p role="status" aria-live="polite"></p>
+        </details>
 
         <section>
             <div class="section-head">

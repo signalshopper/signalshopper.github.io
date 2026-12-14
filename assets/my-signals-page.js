@@ -22,10 +22,12 @@
 
 import '/signals/src/embed.js';
 import '/signals/src/signal-run-line.js';
-import { DEFAULT_PROVIDERS_URL, listedProviders, lockedOut, readerSignedIn, onShown } from '/signals/src/source.js';
+import { DEFAULT_PROVIDERS_URL, listedProviders, lockedOut, readerSignedIn, runSymbols, onShown } from '/signals/src/source.js';
 import { providerGaps, gapDrawer, signInLink } from '/signals/src/page-states.js';
 import { readWatch } from '/signals/src/watch.js';
-import { SIGN_IN_EVENT } from '/signals/src/desk.js';
+import { SIGN_IN_EVENT, createDesk } from '/signals/src/desk.js';
+import { DESK } from '/signals/src/desk-config.js';
+import { mountEmail } from '/assets/my-signals-email.js';
 import { HOUSE, plan } from '/assets/my-signals-cards.js';
 
 const $ = (id) => document.getElementById(id);
@@ -41,6 +43,8 @@ const make = (tag, props = {}, ...children) => {
 // Who was signed in when the page was drawn. The whole page differs between a visitor and a signed-in
 // person, so when that changes the page is loaded again.
 const signedIn = readerSignedIn();
+const reader = signedIn && createDesk(DESK);
+const email = reader && mountEmail(document.querySelector('#signal-email'), reader);
 
 let providers = [];
 let now = null; // what plan() last gave
@@ -149,6 +153,7 @@ function draw(asked) {
   now = plan(providers, { locked: lockedOut(house), asked, watched: readWatch() });
   drawState();
   fillPicker();
+  if (email) email.symbol(now.mode === 'real' && run !== 'none' ? now.symbol : '');
   for (const card of now.cards) drawCard(card);
   why();
 }
@@ -174,13 +179,37 @@ ui.state.addEventListener('ss-pick', (event) => {
   if (symbol !== now.symbol) choose(symbol);
 });
 
-// The database's own word on the house's run, as the views and the run line are told it. It costs no request.
-onShown((id, row) => {
-  if (id !== HOUSE) return;
-  const state = row && typeof row.run === 'string' ? 'shown' : 'none';
-  if (state === run) return;
-  run = state;
-  if (!now) return;
+// Keep card shortcuts and their confirmation tied to an available symbol when
+// a publication replaces the run while the reader has the page open.
+let observed;
+onShown(async (id, row) => {
+  if (id !== HOUSE || !reader || now?.mode !== 'real') return;
+  const key = typeof row?.run === 'string' ? row.run : null;
+  const at = Date.parse(row?.shown_at);
+  const prior = observed;
+  if (prior && (at < prior.at || (prior.key === key && !prior.retry))) return;
+  const current = observed = { key, at };
+  run = key ? 'shown' : 'none';
+  const house = now.house;
+  if (key && (prior || !house.listed)) {
+    const listed = house.listed || house.symbols;
+    const symbols = await runSymbols({ ...house, symbols: listed }, reader);
+    if (current !== observed || !reader.signedIn()) return;
+    current.retry = symbols === listed;
+    if (!current.retry && symbols.length && (symbols.length !== now.symbols.length ||
+        symbols.some((value,i) => value !== now.symbols[i]))) {
+      const selected = now.symbol;
+      providers = providers.map(p => p.id === HOUSE ? { ...house, symbols, listed } : p);
+      draw(selected);
+      if (selected !== now.symbol) {
+        const url = new URL(location.href);
+        url.searchParams.set('symbol', now.symbol);
+        history.replaceState(null, '', url);
+      }
+      return;
+    }
+  }
+  email.symbol(key ? now.symbol : '');
   drawState();
   why();
 });
