@@ -26,9 +26,8 @@
             -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath fill-rule='evenodd' d='M3 6V4a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm1.5 0h3V4a1.5 1.5 0 0 0-3 0z'/%3E%3C/svg%3E") center / contain no-repeat;
             mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 14'%3E%3Cpath fill-rule='evenodd' d='M3 6V4a3 3 0 0 1 6 0v2h1a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm1.5 0h3V4a1.5 1.5 0 0 0-3 0z'/%3E%3C/svg%3E") center / contain no-repeat;
         }
-        .container > header { margin-bottom: 24px; }
-        h1 { color: white; font-weight: 700; margin-bottom: 10px; }
-        p.subtitle { color: #9CA3AF; font-size: 1.1rem; margin: 0; }
+        .container > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+        h1 { color: white; font-weight: 700; margin: 0; }
 
         /* What the figures are, and how fresh. */
         .fresh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 12px 16px; margin-bottom: 8px; font-size: 0.925rem; min-height: 26px; }
@@ -60,9 +59,10 @@
         .section-head h2 { font-size: 1.15rem; font-weight: 600; color: white; margin: 0; }
         .section-words, .signal-words { color: #9CA3AF; }
         .section-words { font-size: 0.925rem; margin: 0; }
-        section { margin-top: 32px; }
+        .container > section { margin-top: 24px; }
 
         /* One symbol at a time. */
+        .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
         .pick { display: inline-flex; align-items: center; gap: 8px; font-size: 0.9rem; color: #9CA3AF; }
         .pick select { font: inherit; font-weight: 600; color: #F3F4F6; background: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 6px 10px; min-width: 96px; }
 
@@ -72,9 +72,15 @@
         .signal-title { font-size: 1.1rem; font-weight: 600; color: white; margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
         .signal-title i { color: #3B82F6; }
         .signal-words { font-size: 0.875rem; margin: 6px 0 0; line-height: 1.45; }
-        .signal-body { padding: 0 18px 16px; display: flex; flex-direction: column; flex: 1; min-width: 0; }
+        /* Chart and optional note span the card. Both actions share the bottom row. */
+        .signal-body {
+            padding: 0 18px 14px; display: grid; flex: 1; min-width: 0;
+            grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto; column-gap: 10px;
+        }
+        .signal-body > .live-preview, .signal-body > .card-note { grid-column: 1 / -1; }
+        .signal-body > .live-link:not([hidden]) { grid-area: 3 / 1; display: inline-flex; align-items: center; justify-self: start; min-height: 44px; color: #93c5fd; }
         /* A live view of the signal (see /signals). */
-        .live-preview { background-color: #111827; border: 1px solid #374151; border-radius: 4px; padding: 10px; margin-bottom: 10px; position: relative; flex: 1; min-width: 0; min-height: 120px; }
+        .live-preview { background-color: #111827; border: 1px solid #374151; border-radius: 4px; padding: 10px; margin-bottom: 10px; position: relative; min-width: 0; min-height: 120px; }
         /* A card shows a glimpse: a view taller than this is cut, with a fade, and the Providers page has the whole of it. */
         .live-preview .clip { max-height: 344px; overflow: hidden; }
         .live-preview.cut::after, .live-preview.cut.middle::before { content: ""; position: absolute; left: 1px; right: 1px; height: 44px; pointer-events: none; }
@@ -106,8 +112,15 @@
         .access p:last-child { margin-bottom: 0; }
 
         @media (max-width: 480px) {
+            h1 { font-size: 1.5rem; }
+            .signal-header { padding: 14px 12px 10px; }
+            .signal-body { padding: 0 12px 12px; column-gap: 6px; }
             .container { padding: 14px; }
             .site-header { --sh-pad: 14px; }
+        }
+        @media (max-width: 359px) {
+            .signal-body > .live-link:not([hidden]), .signal-body > .schedule-email { font-size: 0.8125rem; }
+            .signal-body > .schedule-email { padding-inline: 7px; }
         }
     </style>
     <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
@@ -130,7 +143,11 @@
     <div class="container">
         <header>
             <h1>My Signals</h1>
-            <p class="subtitle">Choose a symbol to compare signals. Open any card in Providers for the full chart.</p>
+            <details id="signal-email" hidden>
+                <summary>Email updates</summary>
+                <div class="email-body"></div>
+                <p role="status" aria-live="polite"></p>
+            </details>
         </header>
 
         <!-- The symbols this reader has starred on the Symbols page, each a link to that symbol there. Kept in their browser. -->
@@ -140,24 +157,18 @@
              and where to sign in. Filled by the page's script, which makes no view of the real signals for a visitor. -->
         <div class="fresh" id="state" aria-live="polite" hidden></div>
         <div class="why-list" id="why" hidden></div>
-        <details id="signal-email" hidden>
-            <summary>Email updates</summary>
-            <div class="email-body"></div>
-            <p role="status" aria-live="polite"></p>
-        </details>
 
         <section>
             <div class="section-head">
                 <h2>By symbol</h2>
-                <span class="pick"><label for="symbol">Symbol</label><select id="symbol"></select></span>
+                <span class="pick"><label for="symbol" class="visually-hidden">Symbol</label><select id="symbol"></select></span>
                 <a class="live-link" hidden id="open-lab" href="lab.html">Open in Signal Lab</a>
-                <p class="section-words">Five views of one symbol. Pick another and all five follow.</p>
             </div>
             <div class="signal-grid">
             <div class="signal-card" data-card="dealer-gamma">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Dealer Gamma</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Find the price levels where dealer hedging could slow a move or amplify it.</p>
+                    <p class="signal-words">Where could hedging slow or amplify a move?</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -168,7 +179,7 @@
             <div class="signal-card" data-card="probability-zones">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-chart-area" aria-hidden="true"></i><span>Probability Zones</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">See how the options market and the model differ on where a stock could finish at expiration.</p>
+                    <p class="signal-words">Market vs. model ranges at expiration.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -179,7 +190,7 @@
             <div class="signal-card" data-card="normalized-profit">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-chart-line" aria-hidden="true"></i><span>Historical Trade Performance</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Compare simulated Pricing Engine returns across trades of different sizes.</p>
+                    <p class="signal-words">Simulated returns adjusted for trade size.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -190,7 +201,7 @@
             <div class="signal-card" data-card="symbol-health">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-heartbeat" aria-hidden="true"></i><span>Model Health</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Check whether the model is performing within its usual range for this symbol before relying on a signal.</p>
+                    <p class="signal-words">Is this model within its usual range?</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -201,7 +212,7 @@
             <div class="signal-card" data-card="heatmap">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-fire" aria-hidden="true"></i><span>Pricing Engine Heat Map</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">See whether a pricing gap is isolated to one contract or extends across strikes and expirations.</p>
+                    <p class="signal-words">Spot pricing gaps by strike and expiration.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -214,14 +225,13 @@
 
         <section>
             <div class="section-head">
-                <h2>Across every symbol</h2>
-                <p class="section-words">Contracts ranked by how far the model's price is from the market's.</p>
+                <h2>Across all symbols</h2>
             </div>
             <div class="signal-grid">
             <div class="signal-card" data-card="top-10">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-trophy" aria-hidden="true"></i><span>Pricing Engine Top 10</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Switch between Buys and Sells to find the ten largest gaps between model and market prices on each side.</p>
+                    <p class="signal-words">The largest pricing gaps on each side.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -232,7 +242,7 @@
             <div class="signal-card" data-card="five-buys">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-arrow-up" aria-hidden="true"></i><span>Pricing Engine 5 Buys</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Find the five contracts that look most underpriced relative to the model.</p>
+                    <p class="signal-words">Market prices furthest below the model.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>
@@ -243,7 +253,7 @@
             <div class="signal-card" data-card="five-sells">
                 <div class="signal-header">
                     <h2 class="signal-title"><i class="fas fa-arrow-down" aria-hidden="true"></i><span>Pricing Engine 5 Sells</span><span class="badge" data-sample hidden>Sample data</span></h2>
-                    <p class="signal-words">Find the five contracts that look most overpriced relative to the model.</p>
+                    <p class="signal-words">Market prices furthest above the model.</p>
                 </div>
                 <div class="signal-body">
                     <div class="live-preview"><div class="clip"></div></div>

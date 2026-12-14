@@ -294,7 +294,7 @@ export class SignalHeatmap extends HTMLElement {
   #largest = null; // the detail of the largest gap on screen, read out when nothing else is
   #pending = null;
   #hot = null; // the cell a sliding finger is on
-  #slidAt = 0;
+  #slidAt = -Infinity; // Suppress a trailing click only after a finger has actually slid.
   #loadedKey = '';
   #request = 0;
   #queued = false;

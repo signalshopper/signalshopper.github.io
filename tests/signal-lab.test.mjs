@@ -10,6 +10,8 @@ test('The Lab is a member link with a sign-in return path',()=>{
   assert.doesNotMatch(page,/id="ss-desk"|<iframe/);
 });
 test('My Signals links only the supported synthetic instruments',()=>{
+  const page=read('quantitative-signals/index.html');
+  assert.match(page,/<a [^>]*hidden[^>]*id="open-lab"[^>]*href="lab\.html"/);
   const js=read('assets/my-signals-page.js');
   assert.match(js,/!signedIn \|\| !\['SPY', 'QQQ'\]\.includes\(now.symbol\)/);
   assert.match(js,/lab\.html\?symbol=/);

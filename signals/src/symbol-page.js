@@ -33,7 +33,7 @@ import {
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
 } from './watch.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, providerLabel, lockedWords, lockedPanel, symbolGaps, gapDrawer } from './page-states.js';
+import { openTo, providerLabel, lockedWords, lockedPanel, symbolGaps, gapDrawer, pageRuns } from './page-states.js';
 
 const PREFS_KEY = 'signalshopper.symbolPage';
 const $ = (id) => document.getElementById(id);
@@ -65,7 +65,7 @@ let current = '';
 let sections = [];
 let moveRequest = 0;
 let missed = ''; // the symbol the address named, when no provider has a view of it
-const runs = new Map(); // what the database last said of each provider's run, by id: 'shown' or 'none'
+const { runs, shown, reset, copy } = pageRuns(() => providers, refreshRun);
 
 // ---------- what the reader has hidden (this browser only) ----------
 
@@ -304,14 +304,28 @@ function fillPicker() {
 // What is missing for the symbol on show, and why (src/page-states.js).
 const why = () => drawWhy(symbolGaps(providers, current, { asked: missed, reader, runs }));
 
-// The database's own word on a provider's run, as the views and the run lines are told it. It costs no
-// request. No run for the one signed in is then said once on the page, and taken back when a run is shown.
-onShown((id, row) => {
-  const state = row && typeof row.run === 'string' ? 'shown' : 'none';
-  if (runs.get(id) === state) return;
-  runs.set(id, state);
-  if (current) why();
-});
+onShown(shown);
+
+function refreshRun(_provider, different) {
+  if (!current) return;
+  if (different) {
+    symbols = symbolList(providers);
+    if (symbols.includes(missed)) missed = '';
+    if (!symbols.includes(current) && !readWatch().includes(current) && symbols.length) {
+      return choose(symbols[0], current);
+    }
+    fillPicker();
+    const next = symbolSections(reader.open, current).sort((a, b) => orderOf(a) - orderOf(b));
+    if (next.length !== sections.length || next.some((section, i) => panelId(section) !== panelId(sections[i]))) {
+      sections = next;
+      drawShow();
+      drawPanels();
+      drawMove();
+    }
+    for (const notes of ui.panels.querySelectorAll('signal-notes')) notes.linkSymbols = symbols;
+  }
+  why();
+}
 
 function choose(symbol, asked = '') {
   current = symbol;
@@ -417,14 +431,15 @@ ui.panels.addEventListener('ss-pick', (event) => {
 
 // Someone signed in or out on this page: what they can read has changed, so the symbol is drawn again.
 globalThis.addEventListener(SIGN_IN_EVENT, () => {
-  runs.clear(); // what another reader was told is not this one's
+  reset(); // discard the previous reader's symbols and any pending answers
   drawWhy.forget();
-  if (current) choose(current);
+  symbols = symbolList(providers);
+  if (current) choose(symbols.includes(current) || readWatch().includes(current) ? current : symbols[0] || current);
 });
 
 async function start() {
   try {
-    providers = await listedProviders(DEFAULT_PROVIDERS_URL);
+    providers = (await listedProviders(DEFAULT_PROVIDERS_URL)).map(copy);
   } catch (error) {
     ui.pageError.hidden = false;
     ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;

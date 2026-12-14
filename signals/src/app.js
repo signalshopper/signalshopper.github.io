@@ -4,7 +4,7 @@ import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, providerLabel, openingProvider, pageNote, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer } from './page-states.js';
+import { openTo, providerLabel, openingProvider, pageNote, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown } from './source.js';
 import { readCustomProviders, CUSTOM_KEY } from './watch.js';
@@ -44,7 +44,7 @@ let reader = openTo([]); // which providers the one looking can read: all of the
 let fallback = false; // whether the provider on show stands in for the list's first, which is locked to a visitor
 let deskOpen = false; // whether someone is signed in to their desk's notes, which then take room on the page
 let asked = ''; // the symbol the address named, when the provider on show has nothing to show for it
-const runs = new Map(); // what the database last said of each provider's run, by id: 'shown' or 'none'
+const { runs, shown, reset, copy } = pageRuns(() => providers, refreshRun);
 
 // ---------- saved custom providers (this browser only) ----------
 
@@ -140,11 +140,8 @@ function choose(id, symbol) {
 
   // Top 10. Rows for symbols the heat map covers can be picked to show that contract there.
   ui.top10.hidden = !provider.ranked;
-  ui.top10.linkSymbols = provider.grid ? symbols : [];
-  ui.top10.chartSymbols = charts.length ? symbols : [];
+  linkChoices(provider, symbols);
   if (provider.ranked) point(ui.top10, provider, provider.ranked);
-  // A note that names another symbol this provider covers offers it as a button.
-  if (ui.notes) ui.notes.linkSymbols = provider.notes ? symbols : [];
 
   // Heat map
   ui.heatmap.hidden = !provider.grid;
@@ -209,14 +206,28 @@ function why() {
   drawWhy(locked ? [] : providerGaps(current, { asked, shown: ui.symbol.hidden ? '' : ui.symbol.value, run: reader.signedIn ? runs.get(current.id) : '' }));
 }
 
-// The database's own word on a provider's run, as the views and the run line are told it. It costs no
-// request. No run for the one signed in is then said once on the page, and taken back when a run is shown.
-onShown((id, row) => {
-  const state = row && typeof row.run === 'string' ? 'shown' : 'none';
-  if (runs.get(id) === state) return;
-  runs.set(id, state);
-  if (current?.id === id) why();
-});
+// The picker, notes and Top 10 must agree about which symbols can be chosen.
+function linkChoices(provider, symbols) {
+  ui.top10.linkSymbols = provider.grid ? symbols : [];
+  ui.top10.chartSymbols = CHARTS.some(({ key }) => provider[key]) ? symbols : [];
+  if (ui.notes) ui.notes.linkSymbols = provider.notes ? symbols : [];
+}
+
+onShown(shown);
+
+function refreshRun(provider, different) {
+  if (provider !== current || reader.locked(provider)) return;
+  if (different && !ui.symbol.hidden) {
+    const symbols = provider.symbols;
+    const selected = ui.symbol.value;
+    if (symbols.includes(asked)) asked = '';
+    ui.symbol.replaceChildren(...symbols.map((s) => new Option(s, s)));
+    ui.symbol.value = symbols.includes(selected) ? selected : symbols[0];
+    linkChoices(provider, symbols);
+    if (ui.symbol.value !== selected) return showSymbol(ui.symbol.value, selected);
+  }
+  why();
+}
 
 // Signed out, a desk's notes bar is only one more way to sign in. It then sits under the views, where the
 // Symbols page has it, and not over them. Signed in, it is where the host page put it.
@@ -412,7 +423,7 @@ ui.provider.addEventListener('change', () => {
 });
 
 // Show another symbol on every view the provider draws one symbol at a time.
-function showSymbol(symbol) {
+function showSymbol(symbol, replaced = '') {
   for (const { key } of CHARTS) if (current?.[key] && ui[key]) ui[key].setAttribute('symbol', symbol);
   if (current?.grid) ui.heatmap.setAttribute('symbol', symbol);
   if (current?.contracts && ui.contracts) {
@@ -424,7 +435,7 @@ function showSymbol(symbol) {
   remember();
   linkSymbol();
   ui.runLine?.setAttribute('symbol', symbol);
-  asked = ''; // the reader has chosen for themselves
+  asked = replaced; // empty when the reader has chosen for themselves
   why();
 }
 
@@ -519,7 +530,7 @@ ui.copy.addEventListener('click', async () => {
 
 async function start() {
   try {
-    providers = await listedProviders(DEFAULT_PROVIDERS_URL);
+    providers = (await listedProviders(DEFAULT_PROVIDERS_URL)).map(copy);
   } catch (error) {
     ui.pageError.hidden = false;
     ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;
@@ -550,7 +561,7 @@ function openPage(params = new URLSearchParams()) {
 
 // Someone signed in or out on this page: what they can read has changed, so the provider is drawn again.
 globalThis.addEventListener(SIGN_IN_EVENT, () => {
-  runs.clear(); // what another reader was told is not this one's
+  reset(); // discard the previous reader's symbols and any pending answers
   drawWhy.forget();
   if (!current) return;
   if (fallback) openPage(new URLSearchParams({ symbol: ui.symbol.value }));

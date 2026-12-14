@@ -103,7 +103,8 @@ function drawCard(card) {
   if (link) {
     link.hidden = !card.href;
     if (card.href) link.href = card.href;
-    link.textContent = card.isSample ? 'See it from its provider →' : 'Open in Providers →';
+    const name = box.querySelector('.signal-title span')?.textContent;
+    if (name) link.setAttribute('aria-label', `Open in Providers, ${name}`);
   }
 }
 
@@ -121,10 +122,9 @@ function drawState() {
     }
   } else {
     line = null;
-    const words = now.signIn
-      ? `Every number on this page is invented. ${now.house.name}'s own signals are worked out from real market data, and are for people who are signed in.`
-      : 'Every number on this page is invented.';
-    ui.state.replaceChildren(make('span', { className: 'badge', textContent: 'Sample data' }), make('span', { textContent: words }), now.signIn ? signInLink() : '');
+    const link = now.signIn ? signInLink() : null;
+    if (link) link.textContent = 'Sign in for market data';
+    ui.state.replaceChildren(make('span', { className: 'badge', textContent: 'Sample data' }), make('span', { textContent: 'Figures are invented.' }), link || '');
   }
   ui.state.dataset.mode = now.mode;
   // "Real market data" is not said over cards that have none: when the database has answered that no run is

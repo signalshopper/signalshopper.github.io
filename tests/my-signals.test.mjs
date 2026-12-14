@@ -110,6 +110,7 @@ test('the page has a place for each card, and each sample card can say it is one
     assert.match(box, /<span class="badge" data-sample hidden>Sample data<\/span>/);
     assert.match(box, /<p class="signal-words">[^<]{20,}<\/p>/, 'one sentence says what the card shows');
     assert.match(box, /<div class="clip"><\/div>/, 'the view is made by the page\'s script, for whoever is looking');
+    assert.match(box, /<div class="signal-body">[\s\S]*?<a class="live-link" href="live\.html" hidden>Open in Providers →<\/a>/, 'the Providers link shares the card body with the email shortcut');
   }
 });
 
