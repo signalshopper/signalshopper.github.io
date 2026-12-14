@@ -76,7 +76,9 @@ export function engineData(rows, now) {
     }
   }
   runs.sort((a,b)=>b.start-a.start);
-  return {session,heartbeat,runs};
+  // A newer status or session heartbeat cannot establish ledger freshness.
+  const historyHeartbeat=Math.min(...['session','ledger'].map(name=>stamp(rows.find(r=>r?.name===name)?.sent_at)));
+  return {session,heartbeat,historyHeartbeat,runs};
 }
 
 export function feedData(row,now) {
