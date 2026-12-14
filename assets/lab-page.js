@@ -78,9 +78,9 @@ async function openLab() {
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox');
     document.querySelector('main').append(frame);
-    timer = setTimeout(() => unavailable('The workspace took too long to open. Please try again.'),15000);
+    timer = setTimeout(() => unavailable('Signal Lab timed out. Try again to open your workspace.'),15000);
   } catch {
-    if (attempt === version) unavailable('Signal Lab is temporarily unavailable. Your saved work is still in this browser.');
+    if (attempt === version) unavailable('Signal Lab unavailable. Check your connection and try again in this browser.');
   }
 }
 retry.onclick = openLab;
