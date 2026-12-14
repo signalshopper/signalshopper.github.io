@@ -25,18 +25,20 @@
 import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
-import { loadMoves, movesNext } from './feed.js';
+import { profileName } from './kinds.js';
+import { loadMoves, movesNext, formatAsOf, contractsNewestOnGrid } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, onShown } from './source.js';
 import {
   SECTIONS, symbolList, symbolSections, movesProvider, formatMove,
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
 } from './watch.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, lockedWords, lockedPanel, symbolGaps, gapDrawer } from './page-states.js';
+import { openTo, providerLabel, lockedWords, lockedPanel, symbolGaps, gapDrawer } from './page-states.js';
 
 const PREFS_KEY = 'signalshopper.symbolPage';
 const $ = (id) => document.getElementById(id);
 const ui = {
+  picker: $('view-picker'), count: $('view-count'),
   symbol: $('symbol'), watch: $('watch'), move: $('move'), show: $('show'), panels: $('panels'), empty: $('empty'),
   pageError: $('page-error'), sample: $('sample'), watching: $('watching'), desk: $('desk'), runs: $('runs'), locked: $('locked'),
 };
@@ -105,6 +107,10 @@ function point(view, provider, template) {
   }
 }
 
+// Lead with the map, then its companion chart. Preserve provider order within each kind.
+const priority = ['grid', 'zones', 'contracts', 'moves', 'profile', 'notes', 'trades', 'health'];
+const orderOf = ({ key }) => priority.includes(key) ? priority.indexOf(key) : priority.length;
+
 const panelId = (section) => `${section.key}:${section.provider.id}`;
 
 function buildPanel(section) {
@@ -122,22 +128,44 @@ function buildPanel(section) {
   if (key === 'notes') view.linkSymbols = symbols;
 
   const head = make('div', { className: 'panel-head' });
-  head.append(make('span', { className: 'panel-name', textContent: name }), make('span', { className: 'panel-by', textContent: provider.name }));
-  // Each panel of invented numbers says so itself, so a panel without the mark is a provider's real numbers.
-  if (provider.sample) head.append(make('span', { className: 'badge', textContent: 'Sample data' }));
+  // One header for the panel and its chart. Keep the feed's timestamp on each refresh.
+  view.setAttribute('data-symbol-panel', '');
+  const heading = make('h2', { textContent: name });
+  const stamp = make('span', { className: 'panel-stamp' });
+  view.addEventListener('ss-loaded', ({ detail }) => {
+    const feed = detail.feed || detail.feeds?.[0];
+    if (!feed || feed.symbol !== current) return;
+    if (key === 'profile') heading.textContent = profileName(feed.valueName);
+    if (key === 'grid') heading.textContent = feed.valueName?.toLowerCase() === 'dealer gamma' ? 'Dealer gamma heat map' : name;
+    stamp.textContent = [
+      feed.asOf && formatAsOf(feed.asOf),
+      key === 'contracts' && contractsNewestOnGrid(feed) && 'Through the last completed day',
+    ].filter(Boolean).join(' · ');
+  });
+  head.append(make('div', { className: 'panel-title' }, heading, stamp));
+  // A sample badge links to its source. Distinguish providers when several offer this view.
+  const multiple = sections.filter((item) => item.key === key).length > 1;
+  const by = provider.sample ? 'Sample data' + (multiple ? ` · ${providerLabel(provider)}` : '') : provider.name;
+  const source = make(live ? 'a' : 'span', {
+    className: 'panel-by' + (live ? ' panel-link' : '') + (provider.sample ? ' badge' : ''),
+    textContent: by, title: provider.name,
+  });
   if (live) {
     const url = new URL(live, document.baseURI);
     url.searchParams.set('provider', provider.id);
     url.searchParams.set('symbol', current);
-    head.append(make('a', { className: 'panel-link', href: url.href, textContent: 'This provider', title: `Open ${provider.name} on the Providers page` }));
+    source.href = url.href;
+    source.setAttribute('aria-label', `${by} · Open ${provider.name} on the Providers page`);
   }
+  head.append(source);
   const close = make('button', { type: 'button', className: 'close', title: `Hide ${name}` }, make('span', { textContent: '×' }));
   close.firstChild.setAttribute('aria-hidden', 'true');
   close.setAttribute('aria-label', `Hide ${name}`);
   close.addEventListener('click', () => setShown(key, false, document.activeElement === close));
-  head.append(make('span', { className: 'grow' }), close);
+  head.append(close);
 
   const panel = make('section', { className: `panel${section.wide ? ' wide' : ''}` }, head, view);
+  panel.tabIndex = -1;
   panel.dataset.id = panelId(section);
   panel.dataset.key = key;
   panel.setAttribute('aria-label', `${name}, ${provider.name}`);
@@ -162,8 +190,11 @@ function drawPanels() {
       next = panel;
     }
   }
+  const visible = new Set(wanted.map(({ key }) => key));
+  if (ui.count) ui.count.textContent = visible.size;
+  ui.panels.classList.toggle('paired', wanted[0]?.key === 'grid' && wanted[1]?.key === 'zones');
   if (!sections.length) ui.empty.textContent = `No listed provider has a view of ${current}.`;
-  else if (!wanted.length) ui.empty.textContent = `Every view of ${current} is hidden. Press a chip under "Show" to bring one back.`;
+  else if (!wanted.length) ui.empty.textContent = `All ${current} views are hidden. Open Views to show a chart.`;
   // A locked provider's card already says what there is of the symbol, so "no view" is not said beside it.
   ui.empty.hidden = wanted.length > 0 || (!sections.length && ui.locked.childElementCount > 0);
 }
@@ -175,13 +206,24 @@ function drawLocked() {
 
 // One chip for each kind of view some provider has of this symbol. Pressed means shown.
 function drawShow() {
-  const kinds = SECTIONS.filter(({ key }) => sections.some((section) => section.key === key));
+  const kinds = SECTIONS.filter(({ key }) => sections.some((section) => section.key === key)).sort((a, b) => orderOf(a) - orderOf(b));
   ui.show.replaceChildren(...kinds.map(({ key, name }) => {
     const chip = make('button', { type: 'button', className: 'chip', textContent: name });
     chip.dataset.view = key;
+    chip.setAttribute('aria-label', name);
     updateChip(chip, key);
     chip.addEventListener('click', () => setShown(key, hidden.has(key)));
-    return chip;
+    if (!ui.picker) return chip;
+    const jump = make('button', { type: 'button', className: 'jump', title: `Go to ${name}`, textContent: '↓' });
+    jump.setAttribute('aria-label', jump.title);
+    jump.addEventListener('click', () => {
+      ui.picker.open = false;
+      if (hidden.has(key)) setShown(key, true);
+      const panel = ui.panels.querySelector(`[data-key="${key}"]`);
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'start' });
+    });
+    return make('div', { className: 'view-option' }, chip, jump);
   }));
   ui.show.parentElement.hidden = kinds.length === 0;
 }
@@ -200,7 +242,10 @@ function setShown(key, shown, returnFocus = false) {
   const chip = ui.show.querySelector(`[data-view="${key}"]`);
   updateChip(chip, key);
   drawPanels();
-  if (returnFocus) chip.focus();
+  if (returnFocus) {
+    if (ui.picker) ui.picker.open = true;
+    chip.focus();
+  }
 }
 
 function drawWatch() {
@@ -213,7 +258,10 @@ function drawWatch() {
   ui.watch.disabled = full;
   ui.watch.title = full ? `The watch list holds ${WATCH_LIMIT} symbols. Take one off to add another.`
     : on ? `Take ${current} off the watch list` : `Keep ${current} on the watch list`;
-  ui.watching?.setAttribute('symbol', current);
+  if (ui.watching) {
+    ui.watching.hidden = watched.length === 0;
+    ui.watching.setAttribute('symbol', current);
+  }
 }
 
 // The symbol's one-day expected move, from the first provider that gives one.
@@ -230,11 +278,20 @@ async function drawMove() {
     return; // the Moves panel says what went wrong with the feed
   }
   if (request !== moveRequest || !next) return;
-  ui.move.replaceChildren(
-    make('span', { className: 'move-label', textContent: '1-day expected move' }),
-    make('b', { textContent: formatMove(next.expected) }),
-    make('span', { className: 'move-label', textContent: `${(next.share * 100).toFixed(2)}% · ${provider.name}` }),
-  );
+  const price = (amount) => amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const label = make('span', { className: 'move-label', textContent: '1-day expected move' });
+  const source = make('span', { className: 'move-source', textContent: provider.sample ? 'Sample data' : provider.name, title: provider.name });
+  if (provider.sample) source.classList.add('badge');
+  const quote = make('span', { className: 'move-quote' },
+    label, source, make('b', { textContent: formatMove(next.expected) }),
+    make('span', { className: 'move-share', textContent: `${(next.share * 100).toFixed(2)}%` }));
+  const band = make('span', { className: 'move-range' },
+    make('span', { textContent: price(next.low) }),
+    make('strong', { textContent: `Last ${price(next.last)}` }),
+    make('span', { textContent: price(next.high) }));
+  band.setAttribute('role', 'group');
+  band.setAttribute('aria-label', `One-day range from ${provider.name}`);
+  ui.move.replaceChildren(quote, band);
   ui.move.hidden = false;
 }
 
@@ -260,7 +317,8 @@ function choose(symbol, asked = '') {
   current = symbol;
   missed = asked;
   reader = openTo(providers);
-  sections = symbolSections(reader.open, symbol);
+  if (ui.picker) ui.picker.open = false;
+  sections = symbolSections(reader.open, symbol).sort((a, b) => orderOf(a) - orderOf(b));
   fillPicker();
   ui.panels.replaceChildren();
   drawLocked();
@@ -298,6 +356,19 @@ function drawRuns() {
 }
 
 // ---------- wiring ----------
+
+if (ui.picker) {
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !ui.picker.open) return;
+    ui.picker.open = false;
+    ui.picker.querySelector('summary').focus();
+  });
+  const dismiss = (event) => {
+    if (!ui.picker.contains(event.target)) ui.picker.open = false;
+  };
+  document.addEventListener('pointerdown', dismiss);
+  document.addEventListener('focusin', dismiss);
+}
 
 ui.symbol.addEventListener('change', () => choose(ui.symbol.value));
 

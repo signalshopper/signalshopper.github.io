@@ -3,487 +3,226 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#111827">
+    <meta name="theme-color" content="#0c1424">
     <title>SignalShopper - Store</title>
     <!-- Favicon -->
     <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
     <link rel="icon" type="image/png" href="/assets/favicon.png">
-    <!-- Import Google Fonts to match main site -->
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Import Font Awesome for icons -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="stylesheet" href="/assets/site-header.css">
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            line-height: 1.6;
-            margin: 0;
-            padding: 0;
-            background-color: #111827;
-            color: #F3F4F6;
-        }
-        .container {
-            max-width: 1200px;
-            margin: 0 auto;
-            padding: 20px;
-        }
-        /* The site's header, at the page's own width and side space. */
-        .site-header { --sh-width: 1200px; --sh-pad: 20px; }
-        .container > header {
-            margin-bottom: 40px;
-        }
-        h1 {
-            color: white;
-            font-weight: 700;
-            margin-bottom: 10px;
-        }
-        p.subtitle {
-            color: #9CA3AF;
-            font-size: 1.1rem;
-            margin-bottom: 30px;
-        }
-        .signal-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr));
-            gap: 25px;
-        }
-        .signal-card {
-            background-color: #1F2937;
-            border-radius: 8px;
-            overflow: hidden;
-            border: 1px solid #374151;
-            transition: all 0.3s ease;
-        }
-        .signal-card:hover {
-            border-color: #3B82F6;
-            transform: translateY(-5px);
-            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-        }
-        .signal-header {
-            padding: 20px;
-            border-bottom: 1px solid #374151;
-        }
-        .signal-title {
-            font-size: 1.25rem;
-            font-weight: 600;
-            color: white;
-            margin: 0;
-            display: flex;
-            align-items: center;
-        }
-        .signal-title i {
-            color: #3B82F6;
-            margin-right: 10px;
-        }
-        .signal-body {
-            padding: 20px;
-        }
-        .signal-description {
-            color: #D1D5DB;
-            margin-bottom: 20px;
-            font-size: 0.95rem;
-        }
-        .signal-property {
-            margin-bottom: 15px;
-        }
-        .property-label {
-            display: block;
-            font-size: 0.875rem;
-            color: #9CA3AF;
-            margin-bottom: 5px;
-        }
-        .price-tag {
-            background-color: #374151;
-            color: #F3F4F6;
-            padding: 8px 12px;
-            border-radius: 4px;
-            font-weight: 500;
-            display: inline-block;
-        }
-        .price-tag.highlight {
-            background-color: #065F46;
-            color: white;
-        }
-        .subscribe-btn {
-            background-color: #3B82F6;
-            color: white;
-            border: none;
-            border-radius: 4px;
-            padding: 12px 20px;
-            cursor: pointer;
-            font-size: 1rem;
-            font-weight: 500;
-            width: 100%;
-            margin-top: 15px;
-            transition: background-color 0.3s ease;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-        .subscribe-btn i {
-            margin-right: 8px;
-        }
-        .subscribe-btn:hover {
-            background-color: #2563EB;
-        }
-        .badge {
-            display: inline-block;
-            padding: 4px 8px;
-            border-radius: 4px;
-            font-size: 0.75rem;
-            font-weight: 600;
-            margin-left: 10px;
-        }
-        .badge.popular {
-            background-color: #DC2626;
-            color: white;
-        }
-        .badge.new {
-            background-color: #059669;
-            color: white;
-        }
-        .store-header {
-            background-color: #1F2937;
-            border-radius: 8px;
-            padding: 15px 20px;
-            margin-bottom: 25px;
-            border: 1px solid #374151;
-        }
-        .store-info {
-            color: #D1D5DB;
-            font-size: 1rem;
-            margin: 0;
-            line-height: 1.5;
-        }
-        .agreement-link {
-            color: #3B82F6;
-            text-decoration: none;
-            font-weight: 500;
-            transition: color 0.3s ease;
-        }
-        .agreement-link:hover {
-            color: #60A5FA;
-            text-decoration: underline;
-        }
-
-        /* Licences for trading desks: the plans, the signals, and what comes with each. */
-        .section-title { color: white; font-size: 1.25rem; font-weight: 600; margin: 36px 0 6px; }
-        .section-sub { color: #9CA3AF; font-size: 0.95rem; margin: 0 0 18px; max-width: 70ch; }
-        .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 18px; }
-        .plan { background-color: #1F2937; border: 1px solid #374151; border-radius: 8px; padding: 20px; display: flex; flex-direction: column; }
-        .plan.main { border-color: #3B82F6; }
-        .plan h3 { color: white; font-size: 1.05rem; font-weight: 600; margin: 0 0 10px; }
-        .plan .price { color: white; font-size: 1.9rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-        .plan .per { color: #9CA3AF; font-size: 0.875rem; margin: 4px 0 14px; }
-        .plan ul, .gets { list-style: none; margin: 0 0 16px; padding: 0; color: #D1D5DB; font-size: 0.925rem; }
-        .plan li, .gets li { padding-left: 22px; position: relative; margin-bottom: 6px; }
-        .plan li::before, .gets li::before { content: "\2713"; position: absolute; left: 0; color: #34D399; font-weight: 700; }
-        .plan .subscribe-btn { margin-top: auto; }
-        a.subscribe-btn { text-decoration: none; box-sizing: border-box; }
-        .subscribe-btn.quiet { background-color: transparent; border: 1px solid #4B5563; color: #F3F4F6; }
-        .subscribe-btn.quiet:hover { background-color: #374151; }
-        .founding { background-color: #064E3B; border: 1px solid #065F46; border-radius: 8px; color: #D1FAE5; padding: 12px 16px; margin-top: 18px; font-size: 0.95rem; }
-        .founding b { color: white; }
-        .price-row { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
-        .price-row .also { color: #9CA3AF; font-size: 0.875rem; }
-        .included-note { color: #A7F3D0; font-size: 0.875rem; margin: 12px 0 0; }
-        .sample-link { display: inline-block; margin-top: 12px; color: #3B82F6; font-size: 0.875rem; font-weight: 500; text-decoration: none; }
-        .sample-link:hover { text-decoration: underline; color: #60A5FA; }
-        .sample-note { display: inline-block; margin-top: 12px; color: #9CA3AF; font-size: 0.875rem; }
-        .badge.included { background-color: #065F46; color: white; }
-        .live-preview { background-color: #111827; border: 1px solid #374151; border-radius: 4px; padding: 10px; margin-bottom: 8px; overflow: hidden; }
-        .live-preview signal-trades, .live-preview signal-health {
-            --ss-text: #F3F4F6; --ss-muted: #9CA3AF; --ss-line: #374151;
-            --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
-        }
-        .proof-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 25px; }
-        .fine { color: #9CA3AF; font-size: 0.85rem; margin: 30px 0 10px; max-width: 80ch; }
-        .try-box { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; background-color: #1F2937; border: 1px solid #3B82F6; border-radius: 8px; padding: 16px 20px; margin-bottom: 30px; }
-        .try-box > div { flex: 1 1 320px; }
-        .try-box b { color: white; font-size: 1.05rem; }
-        .try-box p { color: #9CA3AF; font-size: 0.95rem; margin: 4px 0 0; }
-        .try-box .subscribe-btn { flex: none; width: auto; margin-top: 0; }
-        @media (max-width: 480px) { .container { padding: 14px; } .site-header { --sh-pad: 14px; } }
-    </style>
-    <style>
-        /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
-        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
-    </style>
+    <link rel="stylesheet" href="/assets/inside.css">
+    <link rel="stylesheet" href="/assets/store.css">
 </head>
-<body>
+<body class="store">
     <!-- The site's header (assets/site-header.js draws the links and the account). -->
     <header class="site-header" data-site-header data-current="store">
         <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
             <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
         </a></div>
     </header>
-    <div class="container">
-        <header>
+    <main>
+        <header class="intro">
             <h1>Store</h1>
-            <p class="subtitle">Every signal on offer, and the licences</p>
+            <a href="#pricing">Compare plans ↓</a>
         </header>
-
-        <div class="store-header">
-            <p class="store-info">Request a 30-day trial for your desk. Read the signals on this site after you sign in. The <a href="api-documentation.html" class="agreement-link">reader API</a> is planned. <a href="signals-agreement.html" class="agreement-link">Read the signals agreement</a>.</p>
-        </div>
-
-        <!-- A way to see the signals on the visitor's own symbols before asking for anything (try.html). -->
-        <div class="try-box">
-            <div>
-                <b>See it on your own symbols first</b>
-                <p>Pick the symbols you follow and see what your page could look like, with test data. Press for new test data as often as you like.</p>
+        <section aria-label="Explore signals">
+            <div class="choices" role="group" aria-label="Signal to preview" hidden>
+                <button type="button" aria-controls="pricing-engine" aria-pressed="true">Pricing Engine</button>
+                <button type="button" aria-controls="dealer-gamma" aria-pressed="false">Dealer Gamma</button>
+                <button type="button" aria-controls="probability-zones" aria-pressed="false">Probability Zones</button>
+                <button type="button" aria-controls="volatility-pack" aria-pressed="false">Volatility Pack</button>
             </div>
-            <a class="subscribe-btn" href="try.html">Try it with test data</a>
-        </div>
-
-        <h2 class="section-title" style="margin-top: 0">Licences</h2>
-        <p class="section-sub">One price for a desk, whatever its size. A desk is one trading team at one firm.</p>
-        <div class="plan-grid">
-            <div class="plan">
-                <h3>Free trial</h3>
-                <div class="price">Free</div>
-                <p class="per">30 days, one desk</p>
-                <ul>
-                    <li>Any signal, or all of them</li>
-                    <li>Pricing Engine trade record</li>
-                    <li>No commitment</li>
-                </ul>
-                <a class="subscribe-btn" href="/#contact" data-trial="evaluation">Request a free trial</a>
-            </div>
-            <div class="plan">
-                <h3>Single signal</h3>
-                <div class="price">$24,000</div>
-                <p class="per">a year, per desk</p>
-                <ul>
-                    <li>One signal of your choice</li>
-                    <li>Access on this site</li>
-                    <li>Model health checks</li>
-                </ul>
-                <a class="subscribe-btn" href="/#contact" data-trial="single">Request this licence</a>
-            </div>
-            <div class="plan main">
-                <h3>Full suite</h3>
-                <div class="price">$60,000</div>
-                <p class="per">a year, per desk</p>
-                <ul>
-                    <li>All four signals</li>
-                    <li>Access on this site</li>
-                    <li>Model health checks</li>
-                </ul>
-                <a class="subscribe-btn" href="/#contact" data-trial="full">Request this licence</a>
-            </div>
-            <div class="plan">
-                <h3>Firm-wide</h3>
-                <div class="price">Quote</div>
-                <p class="per">several desks at one firm</p>
-                <ul>
-                    <li>Every desk you name</li>
-                    <li>Discuss integration needs</li>
-                    <li>Terms to fit your firm</li>
-                </ul>
-                <a class="subscribe-btn quiet" href="/#contact" data-trial="firm">Talk to us</a>
-            </div>
-        </div>
-        <p class="founding"><b>Founding desks.</b> The first five desks to take a licence pay half in their first year.</p>
-
-        <h2 class="section-title">Signals</h2>
-        <p class="section-sub">Explore each signal with sample data. Check the timestamp on a signal to see when it was calculated.</p>
-        <div class="signal-grid">
-            <!-- Pricing Engine -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-fire"></i>
-                        Pricing Engine
-                    </h2>
+            <article class="feature" id="pricing-engine">
+                <div class="copy">
+                    <h2>Spot pricing gaps</h2>
+                    <p>Compare model and market prices across strikes and expirations.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Top 10 pricing gaps on each side</li>
+                            <li>Heat map across strikes and expirations</li>
+                            <li>Options near the money expiring within a month</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Pricing Engine">Request a free 30-day trial</a>
                 </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Find options that look overpriced or underpriced relative to the model and see how large the gap is. Check the Top 10, then look for the same pattern in nearby contracts on the heat map.
-                    </p>
-                    <ul class="gets">
-                        <li>Heat map across strikes and expirations</li>
-                        <li>Top 10 pricing gaps on each side</li>
-                        <li>Options near the money expiring within a month</li>
+                <div class="graphic">
+                    <div class="chart-title"><h3>QQQ heat map</h3><span class="example-label">Sample data</span></div>
+                    <template><signal-heatmap provider="demo-made-up" symbol="QQQ" theme="dark" compact></signal-heatmap></template>
+                    <a href="live.html?provider=demo-made-up&amp;symbol=QQQ">Full heat map →</a>
+                </div>
+            </article>
+            <article class="feature" id="dealer-gamma">
+                <div class="copy">
+                    <h2>Where might hedging matter?</h2>
+                    <p>Find the price levels where dealer hedging may slow a move or amplify it.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Gamma by price level for each symbol</li>
+                            <li>Zero gamma compared with the last price</li>
+                            <li>Exposure by expiration</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Dealer Gamma">Request a free 30-day trial</a>
+                </div>
+                <div class="graphic">
+                    <div class="chart-title"><h3>SPY dealer gamma</h3><span class="example-label">Sample data</span></div>
+                    <template><signal-profile provider="demo-dealer-gamma" symbol="SPY" theme="dark" compact></signal-profile></template>
+                    <a href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">Full profile →</a>
+                </div>
+            </article>
+            <article class="feature" id="probability-zones">
+                <div class="copy">
+                    <h2>Where could the stock finish?</h2>
+                    <p>Compare the model and the options market at the same expiration.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Expirations in the month ahead</li>
+                            <li>Market and model estimates at five probabilities</li>
+                            <li>Symbols ranked by the gap at even odds</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Probability Zones">Request a free 30-day trial</a>
+                </div>
+                <div class="graphic">
+                    <div class="chart-title"><h3>SPY probability zones</h3><span class="example-label">Sample data</span></div>
+                    <template><signal-zones provider="demo-probability-zones" symbol="SPY" theme="dark" compact></signal-zones></template>
+                    <a href="live.html?provider=demo-probability-zones&amp;symbol=SPY">All zones →</a>
+                </div>
+            </article>
+            <article class="feature" id="volatility-pack">
+                <div class="copy">
+                    <h2>How far might it move?</h2>
+                    <p>Compare the next session’s expected range with recent price swings.</p>
+                    <details>
+                        <summary>What’s included</summary>
+                        <ul>
+                            <li>Expected Move for the next trading day</li>
+                            <li>Realized volatility from past price changes</li>
+                            <li>The Hurst exponent, a measure of volatility’s roughness</li>
+                        </ul>
+                    </details>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Volatility Pack">Request a free 30-day trial</a>
+                </div>
+                <div class="graphic">
+                    <div class="chart-title"><h3>SPY expected move</h3><span class="example-label">Sample data</span></div>
+                    <template><signal-moves provider="demo-expected-move" symbol="SPY" theme="dark" compact></signal-moves></template>
+                    <a href="live.html?provider=demo-expected-move&amp;symbol=SPY">Expected move history →</a>
+                </div>
+            </article>
+        </section>
+        <section id="pricing">
+            <div class="intro">
+                <div>
+                    <h2>Desk licences</h2>
+                    <p>One trading team at one firm. Annual prices in USD.</p>
+                </div>
+                <a href="signals-agreement.html">Signals agreement →</a>
+            </div>
+            <div class="plan-grid">
+                <div class="plan">
+                    <h3>Free trial</h3>
+                    <div class="price">Free</div>
+                    <p class="per">30 days, one desk</p>
+                    <ul>
+                        <li>Any signal, or all of them</li>
+                        <li>Pricing Engine trade record</li>
+                        <li>No commitment</li>
                     </ul>
-
-                    <div class="signal-property">
-                        <span class="property-label">Desk licence</span>
-                        <div class="price-row">
-                            <div class="price-tag highlight">$24,000 a year</div>
-                            <span class="also">or part of the full suite</span>
-                        </div>
-                        <p class="included-note">Includes model health checks</p>
-                    </div>
-
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Pricing Engine">
-                        <i class="fas fa-flask"></i> Request a free trial
-                    </a>
-                    <a class="sample-link" href="live.html?provider=demo-made-up">See a sample from its provider →</a>
+                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation">Request a free trial</a>
                 </div>
-            </div>
-
-            <!-- Dealer Gamma -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-line"></i>
-                        Dealer Gamma
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Where could dealer hedging slow a move or amplify it? In a selloff, dealers with positive gamma may buy as prices fall, cushioning the drop. Dealers with negative gamma may sell, deepening it. Compare the current price with the estimated zero-gamma level to see where that response could change.
-                    </p>
-                    <ul class="gets">
-                        <li>Gamma by price level for each symbol</li>
-                        <li>The zero-gamma level against the last price</li>
-                        <li>The same totals split by expiry</li>
+                <div class="plan">
+                    <h3>Single signal</h3>
+                    <div class="price">$24,000</div>
+                    <p class="per">a year, per desk</p>
+                    <ul>
+                        <li>One signal of your choice</li>
+                        <li>Access on this site</li>
+                        <li>Model health checks</li>
                     </ul>
-
-                    <div class="signal-property">
-                        <span class="property-label">Desk licence</span>
-                        <div class="price-row">
-                            <div class="price-tag highlight">$24,000 a year</div>
-                            <span class="also">or part of the full suite</span>
-                        </div>
-                        <p class="included-note">Includes model health checks</p>
-                    </div>
-
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Dealer Gamma">
-                        <i class="fas fa-flask"></i> Request a free trial
-                    </a>
-                    <a class="sample-link" href="live.html?provider=demo-dealer-gamma&amp;symbol=SPY">See a sample from its provider →</a>
+                    <a class="subscribe-btn" href="/#contact" data-trial="single">Request this licence</a>
                 </div>
-            </div>
-
-            <!-- Probability Zones -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-area"></i>
-                        Probability Zones
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        See how the options market and the model differ on where a stock could finish at expiration. Choose an expiration and compare the price levels that the market and the model give the same odds of finishing above.
-                    </p>
-                    <ul class="gets">
-                        <li>Covered expirations in the month ahead</li>
-                        <li>Model against market, level by level</li>
-                        <li>Symbols ranked by the gap at even odds</li>
+                <div class="plan main">
+                    <h3>Full suite</h3>
+                    <div class="price">$60,000</div>
+                    <p class="per">a year, per desk</p>
+                    <ul>
+                        <li>All four signals</li>
+                        <li>Access on this site</li>
+                        <li>Model health checks</li>
                     </ul>
-
-                    <div class="signal-property">
-                        <span class="property-label">Desk licence</span>
-                        <div class="price-row">
-                            <div class="price-tag highlight">$24,000 a year</div>
-                            <span class="also">or part of the full suite</span>
-                        </div>
-                        <p class="included-note">Includes model health checks</p>
-                    </div>
-
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Probability Zones">
-                        <i class="fas fa-flask"></i> Request a free trial
-                    </a>
-                    <a class="sample-link" href="live.html?provider=demo-probability-zones&amp;symbol=SPY">See a sample from its provider →</a>
+                    <a class="subscribe-btn" href="/#contact" data-trial="full">Request this licence</a>
                 </div>
-            </div>
-
-            <!-- Volatility Pack -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-wave-square"></i>
-                        Volatility Pack
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Compare how far a stock is expected to move with how much it has moved recently. Check how often the stock closed outside its expected range.
-                    </p>
-                    <ul class="gets">
-                        <li>Expected Move for the next trading day, measured as one standard deviation from close to close</li>
-                        <li>Realized volatility shows how much the stock has fluctuated in the past.</li>
-                        <li>The Hurst exponent measures how rough or smooth the stock’s volatility has been.</li>
+                <div class="plan">
+                    <h3>Firm-wide</h3>
+                    <div class="price">Quote</div>
+                    <p class="per">several desks at one firm</p>
+                    <ul>
+                        <li>Every desk you name</li>
+                        <li>Discuss integration needs</li>
+                        <li>Terms to fit your firm</li>
                     </ul>
-
-                    <div class="signal-property">
-                        <span class="property-label">Desk licence</span>
-                        <div class="price-row">
-                            <div class="price-tag highlight">$24,000 a year</div>
-                            <span class="also">or part of the full suite</span>
-                        </div>
-                        <p class="included-note">Includes model health checks</p>
-                    </div>
-
-                    <a class="subscribe-btn" href="/#contact" data-trial="evaluation" data-trial-signal="Volatility Pack">
-                        <i class="fas fa-flask"></i> Request a free trial
-                    </a>
-                    <span class="sample-note">Sample file on request</span>
+                    <a class="subscribe-btn quiet" href="/#contact" data-trial="firm">Talk to us</a>
                 </div>
             </div>
-
-        </div>
-
-        <h2 class="section-title">Included with every signal</h2>
-        <p class="section-sub">Each desk licence includes the Pricing Engine’s simulated trade record and model health checks. Download the trade record as a CSV for your own analysis.</p>
-        <div class="proof-grid">
-            <!-- Historical Trade Performance -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-chart-line"></i>
-                        Historical Trade Performance
-                        <span class="badge included">Included</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        See how the Pricing Engine would have performed over time, accounting for differences in trade size. Compare simulated trades or monthly results. Each gain or loss is divided by the cost of entering that trade.
-                    </p>
-                    <div class="signal-property">
-                        <span class="property-label">What it looks like (sample data)</span>
-                        <div class="live-preview">
-                            <signal-trades provider="demo-normalized-profit" symbol="SPY" theme="dark" compact></signal-trades>
+            <p class="founding"><b>Founding desks.</b> The first five desks to take a licence pay half in their first year.</p>
+        </section>
+        <section id="included">
+            <h2 class="section-title">Included with every licence</h2>
+            <p class="section-sub">Each desk licence includes the Pricing Engine’s simulated trade record and model health checks. Download the trade record as a CSV for your own analysis.</p>
+            <div class="proof-grid">
+                <!-- Historical Trade Performance -->
+                <div class="signal-card">
+                    <div class="signal-header">
+                        <h3 class="signal-title">
+                            Historical Trade Performance
+                        </h3>
+                    </div>
+                    <div class="signal-body">
+                        <p class="signal-description">
+                            See how the Pricing Engine would have performed over time, accounting for differences in trade size. Compare simulated trades or monthly results. Each gain or loss is divided by the cost of entering that trade.
+                        </p>
+                        <div class="signal-property">
+                            <span class="property-label">Sample data</span>
+                            <div class="live-preview">
+                                <signal-trades provider="demo-normalized-profit" symbol="SPY" theme="dark" compact></signal-trades>
+                            </div>
+                            <a class="sample-link" href="live.html?provider=demo-normalized-profit&amp;symbol=SPY">Explore the sample →</a>
                         </div>
-                        <a class="sample-link" style="margin-top: 0" href="live.html?provider=demo-normalized-profit&amp;symbol=SPY">See it from its provider →</a>
                     </div>
                 </div>
-            </div>
-
-            <!-- Model Health -->
-            <div class="signal-card">
-                <div class="signal-header">
-                    <h2 class="signal-title">
-                        <i class="fas fa-heartbeat"></i>
-                        Model Health
-                        <span class="badge included">Included</span>
-                    </h2>
-                </div>
-                <div class="signal-body">
-                    <p class="signal-description">
-                        Check whether the model is performing within its usual range for this symbol before relying on a signal. Compare its daily pricing error and the roughness of volatility (the Hurst exponent) with the provider’s limits.
-                    </p>
-                    <div class="signal-property">
-                        <span class="property-label">What it looks like (sample data)</span>
-                        <div class="live-preview">
-                            <signal-health provider="demo-symbol-health" symbol="SPY" theme="dark" compact></signal-health>
+                <!-- Model Health -->
+                <div class="signal-card">
+                    <div class="signal-header">
+                        <h3 class="signal-title">
+                            Model Health
+                        </h3>
+                    </div>
+                    <div class="signal-body">
+                        <p class="signal-description">
+                            Check whether the model is performing within its usual range for this symbol before relying on a signal. Compare its daily pricing error and the roughness of volatility (the Hurst exponent) with the provider’s limits.
+                        </p>
+                        <div class="signal-property">
+                            <span class="property-label">Sample data</span>
+                            <div class="live-preview">
+                                <signal-health provider="demo-symbol-health" symbol="SPY" theme="dark" compact></signal-health>
+                            </div>
+                            <a class="sample-link" href="live.html?provider=demo-symbol-health&amp;symbol=SPY">Explore the sample →</a>
                         </div>
-                        <a class="sample-link" style="margin-top: 0" href="live.html?provider=demo-symbol-health&amp;symbol=SPY">See it from its provider →</a>
                     </div>
                 </div>
             </div>
-
-        </div>
-
-        <p class="fine">Prices are in US dollars and billed yearly. The charts on this page use invented sample data, for demonstration only. SignalShopper publishes data and analysis. It is not investment advice, and a record of past trades does not say what comes next.</p>
-    </div>
-
+        </section>
+        <footer>
+            <p>Try <a href="try.html">sample data for your own symbols</a> or read about the planned <a href="api-documentation.html">reader API</a>.</p>
+            <p>All charts on this page use invented data. SignalShopper provides research for informational purposes only. Past results do not predict future performance.</p>
+        </footer>
+    </main>
     <!-- The header's script is named before the page's own. The browser runs them in this order, and the header must not wait for the views. -->
     <script type="module" src="/assets/site-header.js"></script>
     <script type="module" src="/signals/src/embed.js"></script>
+    <script type="module" src="/assets/store.js"></script>
     <script defer src="/assets/trial-request.js"></script>
 </body>
 </html>

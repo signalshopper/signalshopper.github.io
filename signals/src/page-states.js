@@ -38,7 +38,7 @@ export const VIEW_NAMES = {
 const PAGE_ORDER = ['notes', 'profile', 'zones', 'moves', 'trades', 'health', 'ranked', 'grid', 'contracts'];
 
 /** What the button that opens a provider's feed addresses and embed snippet is called. */
-export const PLUG_NAME = 'Feeds and embed code';
+export const PLUG_NAME = 'Feeds & embed';
 
 /** The views a provider publishes, by name, in the order `keys` gives. */
 export function viewNames(provider, keys = PAGE_ORDER) {
@@ -83,6 +83,11 @@ export function openingProvider(providers, asked, locked) {
   return { provider: first, fallback: Boolean(first) && first !== providers[0] };
 }
 
+// Short labels beside sample badges. Keep every non-sample provider name intact.
+export function providerLabel(provider) {
+  return provider.sample ? provider.name.replace(/ \(made-up (?:numbers|notes)\)$/, '') : provider.name;
+}
+
 /**
  * The one line under the pickers, or null when the page has nothing to add: { sample, held, signIn }.
  *   sample   for a sample provider: that its numbers are invented
@@ -91,8 +96,8 @@ export function openingProvider(providers, asked, locked) {
  */
 export function pageNote(provider, reader) {
   if (!provider || reader.locked(provider)) return null;
-  const sample = provider.sample ? 'Sample data. Every number on this page is invented.' : '';
-  const held = reader.shut.length ? `The signals of ${listWords(reader.shut.map((one) => one.name))} are for people who are signed in.` : '';
+  const sample = provider.sample ? 'Sample data' : '';
+  const held = listWords(reader.shut.map((one) => one.name));
   return sample || held ? { sample, held, signIn: Boolean(held) } : null;
 }
 
@@ -238,7 +243,11 @@ export function lockedPanel(words, { sample = null, small = false, place } = {})
     actions.append(link);
   }
   if (small) {
-    panel.append(make('span', { className: 'locked-say', textContent: [words.publishes, words.rule].filter(Boolean).join(' ') }), actions);
+    const details = make('details', { className: 'locked-say' },
+      make('summary', { textContent: `${words.name} signals` }),
+      make('p', { textContent: [words.publishes, words.rule].filter(Boolean).join(' ') }),
+    );
+    panel.append(details, actions);
     return panel;
   }
   panel.append(
@@ -255,10 +264,14 @@ export function drawNote(box, note, place) {
   box.replaceChildren();
   box.hidden = !note;
   if (!note) return;
-  if (note.sample) box.append(make('span', { className: 'badge', textContent: 'Sample data' }), make('span', { textContent: note.sample.replace(/^Sample data\. /, '') }));
-  if (note.held) box.append(make('span', { textContent: note.held }));
+  if (note.sample) box.append(make('span', { className: 'badge', textContent: note.sample, title: 'Figures are invented for demonstration.' }));
   const link = note.signIn ? signInLink(place) : null;
-  if (link) box.append(link);
+  if (link) {
+    link.textContent = `Sign in for ${note.held}`;
+    box.append(link);
+  } else if (note.held) {
+    box.append(make('span', { textContent: `${note.held} requires sign-in.` }));
+  }
 }
 
 /**
