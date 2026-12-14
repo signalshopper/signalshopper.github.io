@@ -1,4 +1,6 @@
-import { DELIVERY_SIGNALS, DELIVERY_TIMES, deliveryName, whenWords, dayLine } from '/signals/src/deliveries.js';
+import { notice } from './email-notice.js';
+import { ledger, statuses } from './email-ledger.js';
+import { DELIVERY_SIGNALS, DELIVERY_TIMES, deliveryName, whenWords, dayLine, nextDelivery, timeWords } from '/signals/src/deliveries.js';
 import { SIGN_IN_EVENT } from '/signals/src/desk.js';
 
 function element(tag, ...children) {
@@ -14,9 +16,21 @@ function button(label, click) {
 }
 const check = () => Object.assign(element('input'), { type: 'checkbox' });
 const rows = (label, action) => element('div', element('span', label), action);
-const statuses = {queued:'Queued',sending:'Sending',retry:'Will retry',accepted:'Accepted by email service',
-  delivered:'Delivered to mail server',expired:'Expired',cancelled:'Cancelled',failed:'Failed',bounced:'Bounced',
-  complained:'Marked as spam',suppressed:'Stopped by email service'};
+const guide = {
+  'dealer-gamma':'See where dealer hedging could slow or amplify a price move.',
+  'probability-zones':'Compare where the market and the model expect the stock to finish at expiration.',
+  'normalized-profit':'Compare simulated returns across trades of different sizes.',
+  'symbol-health':'Check how the model is performing against its usual range.',
+  heatmap:'Compare pricing gaps across strikes and expirations.',
+  'top-10':'Review the largest model and market price gaps on each side.',
+  buys:'See the five contracts priced furthest below the model estimate.',
+  sells:'See the five contracts priced furthest above the model estimate.'
+};
+function localSlot(at,full=false){
+  if(at==='update')return 'After evening publication';
+  return nextDelivery(at).toLocaleString('en-US',{...(full?{weekday:'short',month:'short',day:'numeric'}:{}),
+    hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+}
 
 function timeline(choices) {
   const confirmed = choices.filter(item => item.confirmed);
@@ -55,7 +69,9 @@ export function mountEmail(root, desk) {
     const shortcut = button('Schedule email', () => {
       if (busy || stale || !state?.ready || !current) return;
       root.open = true;
+      if(body.querySelector('[data-editing]'))render();
       const select = body.querySelector('select');
+      body.querySelector('[data-mail-symbol]').value = current;
       select.value = key;
       select.dispatchEvent(new Event('change'));
       select.focus();
@@ -78,6 +94,14 @@ export function mountEmail(root, desk) {
     location.reload();
   }
   for (const event of ['storage', SIGN_IN_EVENT, 'pageshow']) globalThis.addEventListener(event, changed);
+
+  // Discard sensitive history on tab switches, restoration and account change.
+  function closeLedger(){
+    const section=body.querySelector('.mail-ledger');
+    if(section){section.open=false;section.querySelector('.mail-list').replaceChildren();}
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)closeLedger();});
+  globalThis.addEventListener('pagehide',closeLedger);
 
   async function act(action = 'state', data = {}, message = '') {
     if (busy || stale) return;
@@ -107,27 +131,33 @@ export function mountEmail(root, desk) {
     } finally { busy = false; }
   }
 
-  function render() {
+  function render(edit=null) {
     const {allowed, enabled, ready, saved, choices, history} = state;
     const count = choices.filter(c => c.confirmed).length;
-    root.hidden = !allowed && !saved && !status.textContent;
+    root.hidden = !state.owner && !allowed && !saved && !status.textContent;
     title.textContent = 'Email updates · ' + (!enabled ? 'Paused' : count ? count + ' scheduled' : 'Off');
     body.replaceChildren();
     if (!enabled) {
       body.append(element('p', 'Email is paused. Your saved choices stay in place unless you unsubscribe.'));
     } else {
-      body.append(element('p', 'Emails contain a link to My Signals. Sign in to see your figures and choices.'));
+      body.append(element('p', 'Email is optional. Your reminders link to My Signals. Symbols, signal names and figures stay on the signed-in page.'));
       if (!ready || !current) body.append(element('p', 'New requests are unavailable until a current update is published.'));
     }
     if (count) body.append(timeline(choices));
     for (const item of choices) {
-      const label = deliveryName(item) + ' · ' + whenWords(item.at) +
+      const label = deliveryName(item) + ' · ' + (item.at==='update'?'After evening publication':whenWords(item.at)+' · '+localSlot(item.at)) +
         (!item.confirmed ? ' · Off until confirmed' : item.combine ? ' · Combined' : '');
       const actions = element('span');
       if (ready && current && !item.confirmed) {
         actions.append(button('Subscribe', () => act('subscribe', {
           signal:item.signal, symbol:item.symbol, at:item.at, confirm:true,
         }, 'Subscription confirmed.')));
+      }
+      if(state.canEdit && ready && current && item.confirmed){
+        actions.append(button('Edit',()=>{
+          render(item);
+          body.querySelector('fieldset select').focus();
+        }),' ');
       }
       actions.append(button('Remove', () => act('remove', {id:item.id}, 'Choice removed.')));
       body.append(rows(label, actions));
@@ -136,29 +166,75 @@ export function mountEmail(root, desk) {
       for (const shortcut of shortcuts) shortcut.hidden = false;
       const signal = element('select');
       for (const [id, item] of Object.entries(DELIVERY_SIGNALS)) {
-        signal.add(new Option(item.title + (item.perSymbol ? ' · ' + current : ''), id));
+        signal.add(new Option(item.title, id));
       }
+      const ticker = element('select');
+      ticker.dataset.mailSymbol='';
+      for(const name of new Set([current,...Array.from(document.querySelectorAll('#symbol option'),o=>o.value).filter(Boolean)]))
+        ticker.add(new Option(name,name));
+      const tickerLabel=element('label','Symbol',ticker);
       const at = element('select');
-      for (const time of DELIVERY_TIMES) at.add(new Option(time === 'update' ? 'Weekdays after evening publication' : whenWords(time), time));
+      for(const slot of DELIVERY_TIMES)at.add(new Option(slot==='update'?'After evening publication':localSlot(slot)+' · '+timeWords(slot),slot));
+      const preview=element('section');
+      preview.className='schedule-preview';
+      preview.setAttribute('aria-live','polite');
       const combine = check();
       const consent = check();
-      const save = button('Subscribe to email', () => {
+      if(edit){
+        signal.value=edit.signal;
+        ticker.value=edit.symbol || current;
+        at.value=edit.at;
+        combine.checked=edit.combine;
+      }
+      const save = button(edit?'Save changes':'Subscribe to email', () => {
         if (!consent.checked) return;
-        const symbol = DELIVERY_SIGNALS[signal.value].perSymbol ? current : '';
-        if (choices.some(c => c.signal===signal.value && c.symbol===symbol && c.at===at.value && c.confirmed)) {
+        const symbol = DELIVERY_SIGNALS[signal.value].perSymbol ? ticker.value : '';
+        if (choices.some(c => c.id!==edit?.id && c.signal===signal.value && c.symbol===symbol && c.at===at.value && (edit || c.confirmed))) {
           status.textContent = 'That delivery is already scheduled.';
           return;
         }
-        act('subscribe', { signal:signal.value, symbol, at:at.value, combine:combine.checked, confirm:true }, 'Subscription confirmed.');
+        const data={signal:signal.value, symbol, at:at.value, combine:combine.checked, confirm:true};
+        if(edit)act('replace',{...data,id:edit.id},'Schedule updated.');
+        else act('subscribe',data,'Subscription confirmed.');
       });
       save.disabled = true;
-      consent.onchange = () => { save.disabled = !consent.checked; };
-      for (const control of [signal, at, combine]) control.onchange = () => { consent.checked = false; save.disabled = true; };
-      body.append(element('fieldset', element('legend','Schedule a weekday email'),
-        element('label', 'Signal ', signal), element('label', 'When ', at),
+      consent.onchange = () => { save.disabled = !consent.checked || (DELIVERY_SIGNALS[signal.value].perSymbol && !ticker.value); };
+      function explain(){
+        consent.checked=false;
+        save.disabled=true;
+        const choice=DELIVERY_SIGNALS[signal.value];
+        tickerLabel.hidden=!choice.perSymbol;
+        ticker.disabled=!choice.perSymbol;
+        const subject=choice.perSymbol?(ticker.value||'Choose a current symbol'):'All symbols';
+        const evening=at.value==='update';
+        const heading=subject+' · '+choice.title;
+        const peers=choices.filter(c=>c.id!==edit?.id && c.confirmed && c.at===at.value && c.combine);
+        const next=evening ? 'Weekdays after a new evening publication, from 5 PM Central. No fixed send time.'
+          : 'Next weekday slot · '+localSlot(at.value,true)+' ('+timeWords(at.value)+')';
+        const group=combine.checked ? (peers.length ? 'Grouped with '+peers.length+' other selected reminder'+(peers.length===1?'':'s')+' at this time.' : 'Sent separately until another reminder shares this time and grouping.') : 'One separate email per eligible weekday.';
+        const message=notice(combine.checked && peers.length ? 'combined' : evening ? 'evening' : 'morning');
+        const previewCopy=element('details',element('summary','Preview email'),element('article',element('b',message.subject),element('pre',message.text)));
+        previewCopy.className='email-sample';
+        preview.replaceChildren(element('strong',heading),element('p',guide[signal.value]),
+          element('b',next),element('small',group+' Delivery requires a current publication and access.'),previewCopy);
+      }
+      for(const control of [signal,ticker,at,combine])control.onchange=explain;
+      explain();
+      const picks=element('section',element('label','Signal',signal),tickerLabel,element('label','When',at));
+      picks.className='schedule-picks';
+      const form=element('fieldset',element('legend',edit?'Edit '+deliveryName(edit)+' · '+whenWords(edit.at):'Schedule a weekday email'),picks,preview,
         element('label',combine,' Combine with other choices marked for the same time'),
-        element('label',consent,' Email me on this schedule'),save));
-      body.append(rows('Send one email at the next check without subscribing.', button('Send now', () => {
+        element('label',consent,' Email me on this schedule'),save);
+      if(edit){
+        form.dataset.editing='yes';
+        form.append(button('Cancel edit',()=>render()));
+        form.append(element('small','Saving replaces this choice and cancels any pending email that includes it. Other schedules stay in place.'));
+      }
+      body.append(form);
+      const once=notice('once');
+      const one=element('details',element('summary','Preview one-time email'),element('article',element('b',once.subject),element('pre',once.text)));
+      one.className='email-sample';
+      body.append(rows(element('section',element('strong','Just once'),element('p','Request a link without subscribing. Up to three requests per 24 hours, five minutes apart.'),one), button('Send now', () => {
         request ||= crypto.randomUUID();
         act('now', {request,confirm:true}, 'One-time email requested. Refresh status to check progress.');
       })));
@@ -169,10 +245,12 @@ export function mountEmail(root, desk) {
     if (history.length) {
       const list = element('ul');
       for (const item of history) list.append(element('li',
-        new Date(item.due).toLocaleString() + ' · ' + (item.count ? 'Scheduled' : 'Send now') + ' · ' + (statuses[item.status] || 'Unknown')));
+        'Due '+new Date(item.due).toLocaleString() + ' · ' + (item.count ? 'Scheduled' : 'One-time') + ' · ' + (statuses[item.status] || 'Unknown') +
+        (item.delivered_at?' · Receipt '+new Date(item.delivered_at).toLocaleString():item.accepted_at?' · Accepted '+new Date(item.accepted_at).toLocaleString():'')));
       body.append(element('details',element('summary','Recent emails · local time'),list));
     }
     body.append(button('Refresh status', () => act()));
+    if(state.owner===true)body.append(ledger(data=>desk.deliveryEmail(reader,'ledger',data)));
   }
   act();
   return { symbol(value) {

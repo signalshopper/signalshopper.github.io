@@ -29,7 +29,10 @@ const $ = (id) => document.getElementById(id);
 // The Engine's row: there for a person on its list, and gone for anyone else.
 function engineRow(listed) {
   const held = $('engine');
-  if (!listed) return held?.remove();
+  if (!listed) {
+    $('operations')?.remove();
+    return held?.remove();
+  }
   if (held) return undefined;
   const row = document.createElement('li');
   row.id = 'engine';
@@ -44,7 +47,14 @@ function engineRow(listed) {
   open.textContent = 'Open';
   open.setAttribute('aria-label', 'Open the Engine');
   row.append(words, open);
-  return $('opens').append(row);
+  const operations = row.cloneNode(true);
+  operations.id = 'operations';
+  operations.querySelector('b').textContent = 'Live Operations';
+  operations.querySelector('span').textContent = 'Compare engine runs with published signals.';
+  const dashboard = operations.querySelector('a');
+  dashboard.href = '/quantitative-signals/operations.html';
+  dashboard.setAttribute('aria-label', 'Open Live Operations');
+  return $('opens').append(operations, row);
 }
 
 function draw(now) {

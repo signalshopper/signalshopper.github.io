@@ -96,7 +96,9 @@ async function read() {
     if (kept.market === undefined) kept.market = await get("market.json", true).catch(() => null); // the exchange's hours
     const pull = await get("status/pull.json", true).catch(() => null); // there when a pull of data is watched
     Object.assign(kept, { status, ledger, session, progress, control, schedule, pull, trouble: null, readAt: new Date() });
+    await outside?.loadOverview?.();
   } catch (error) {
+    outside?.forgetOverview?.();
     kept.trouble = String(error.message || error);
   }
   draw();
@@ -211,7 +213,7 @@ function hero(seen) {
   const madeUp = run && run.madeUp ? '<span class="pill">Made-up data, not the market</span>' : "";
   return `<section class="hero ${seen.verdict.light}" aria-label="Where things stand">
     <div class="state">${mark(seen.verdict.light, 56)}
-      <div><h2>${esc(PLAINLY[seen.verdict.light])}</h2><p>${esc(seen.verdict.because)}</p>${madeUp}</div></div>
+      <div><h2>${esc(outside?.overview && seen.verdict.light==="watch" ? "Review nightly checks" : PLAINLY[seen.verdict.light])}</h2><p>${esc(seen.verdict.because)}</p>${madeUp}</div></div>
     <div class="moments nums">${last}${figures}${next}${marketMoment()}</div>
   </section>`;
 }
@@ -692,7 +694,7 @@ function draw() {
     ? `<p class="trouble" role="alert">The panel could not read the status just now: ${esc(kept.trouble)}. ${kept.readAt ? `What is shown was read ${esc(ago(Math.floor((Date.now() - kept.readAt.getTime()) / 60000)))}.` : ""}</p>`
     : "";
   kept.shape = shapeOf(workOf(kept.progress, kept.status ? kept.status.run.id : null));
-  app.innerHTML = `${header()}${trouble}${hero(seen)}${rhythm(runs)}${compute()}${dataRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
+  app.innerHTML = `${header()}${trouble}${outside?.overview?.(kept.market,kept.utc)||""}${hero(seen)}${rhythm(runs)}${compute()}${dataRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
     ${diagnosis(seen)}${footer()}`;
   if (held) {
     const again = app.querySelector(`[data-part="${CSS.escape(held)}"]`);

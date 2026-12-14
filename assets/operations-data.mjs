@@ -1,0 +1,122 @@
+import { runsOf } from '../signals/src/panel/when.mjs';
+
+export const stamp = value => typeof value === 'string' && /T.*(?:Z|[+-]\d\d:\d\d)$/.test(value) ? Date.parse(value) : NaN;
+const count = n => Number.isSafeInteger(n) && n >= 0;
+export function sessionOf(s) {
+  if (!s?.runs || !['running','waiting','ended'].includes(s.state)) return null;
+  const {finished,failed,skipped,due} = s.runs;
+  if (![finished,failed,skipped,due].every(count) || finished+failed+skipped > due ||
+      !(s.every>0 && Number.isFinite(s.every)) || !Number.isFinite(stamp(s.started)) ||
+      !(stamp(s.updated)>=stamp(s.started))) return null;
+  return {finished,failed,skipped,due,state:s.state,ending:s.ending,
+    first:stamp(s.first), started:stamp(s.started), updated:stamp(s.updated),
+    next:s.state==='ended'?NaN:stamp(s.next), every:s.every,
+    latest:stamp(s.latest?.started), ended:stamp(s.ended)};
+}
+
+// Only show events scoped to this session. A truncated ledger cannot explain the
+// missing rows, so counts always come from the session, never the graph.
+export function engineData(rows, now) {
+  const get = name => rows.find(r=>r?.name===name)?.body;
+  const session = sessionOf(get('session'));
+  const heartbeat = Math.max(...rows.map(r=>stamp(r?.sent_at)).filter(Number.isFinite));
+  const log = get('ledger')?.lines;
+  const runs = session && Array.isArray(log) ? runsOf(log).flatMap(r=>{
+    const start=stamp(r.started), end=stamp(r.ended);
+    const event=r.events.find(e=>e.kind==='run-started');
+    if (!event || typeof r.id!=='string' || !(start>=session.started && start<=now+5000) ||
+        (session.state==='ended' && !(start<=session.ended))) return [];
+    const complete = end>=start && end<=now+5000;
+    return [{id:r.id, start, end:complete?end:null,
+      seconds:complete?(end-start)/1000:null, state:complete?r.state:
+        session.state==='running' && start>=session.latest ? 'running':'unknown',
+      symbols:[...new Set(r.symbols.filter(x=>typeof x==='string'))],
+      simulated:event.madeUp===true, warnings:r.warnings}];
+  }) : [];
+  const skips = get('session')?.skipped;
+  if (session && Array.isArray(skips)) {
+    for (const skip of skips) {
+      const start=stamp(skip?.due);
+      if(Number.isFinite(start)) runs.push({start,state:'skipped',seconds:null});
+    }
+  }
+  runs.sort((a,b)=>b.start-a.start);
+  return {session,heartbeat,runs};
+}
+
+export function feedData(row,now) {
+  if(!row?.run || typeof row.engine_run!=='string' || !row.engine_run.trim() ||
+     !(stamp(row.shown_at)<=now+5000) || !Number.isFinite(stamp(row.as_of)) ||
+     typeof row.made_up!=='boolean') return null;
+  return {id:row.engine_run, posted:stamp(row.shown_at), asOf:stamp(row.as_of),
+    simulated:row.made_up,symbols:Array.isArray(row.symbols)?row.symbols.filter(x=>typeof x==='string'):[]};
+}
+
+export function health({session:s,heartbeat}, now) {
+  if (!Number.isFinite(heartbeat) || heartbeat>now+5000) return ['muted','Report unavailable'];
+  if (now-heartbeat>90000) return ['warn','Report delayed'];
+  if (!s || !Number.isFinite(s.updated) || s.updated>now+5000) return ['muted','Session unknown'];
+  if (s.ending==='shut') return ['muted','Market closed'];
+  if (s.ending==='broke' || s.ending==='told') return ['bad','Session stopped'];
+  if (s.failed || s.skipped) return ['warn','Check session'];
+  if (s.state==='ended') return s.ending==='over' && s.finished===s.due ? ['ok','Session complete']:['warn','Check session'];
+  if (s.state==='running' && now-s.updated>Math.max(600,s.every*2)*1000) return ['warn','Run delayed'];
+  if (s.state==='waiting' && !Number.isFinite(s.next)) return ['muted','Schedule unknown'];
+  if (Number.isFinite(s.next) && now-s.next>60000) return ['warn','Run overdue'];
+  return ['ok',s.state==='running'?'Computing':'On schedule'];
+}
+
+// The panel's session.shown is a LOCAL output. Publication is established
+// separately by the reader's visible provider row, never by a green engine.
+export function comparison(run,feed) {
+  if (!run || run.state!=='finished' || !feed) return 'Unknown';
+  if (run.id && feed.id===run.id) return run.end<=feed.posted+5000 && run.simulated===feed.simulated?'Published':'Unknown';
+  if (run.start>feed.posted+(feed.approx?60000:5000)) return 'Private';
+  return feed.id && run.id?'Not current':'Unknown';
+}
+
+export function summary(values) {
+  const list=values.filter(Number.isFinite).sort((a,b)=>a-b);
+  const n=list.length;
+  return n?{median:(list[Math.floor((n-1)/2)]+list[Math.floor(n/2)])/2,max:list.at(-1)}:{};
+}
+
+export function nightData(rows) {
+  const get=name=>rows.find(row=>row?.name===name)?.body;
+  const status=get('status'),run=status?.run,plan=get('schedule');
+  const weeknights=plan?.zone==='America/Chicago' && Array.isArray(plan.runs) &&
+    plan.runs.some(r=>r?.at==='17:00' && String(r?.weekdays)==='1,2,3,4,5');
+  const night=run && ['running','finished','failed'].includes(run.state) && Number.isFinite(stamp(run.started)) ?
+    {id:run.id,state:run.state,start:stamp(run.started),end:stamp(run.finished),asOf:stamp(run.asOf),
+      simulated:run.madeUp===true,symbols:status.symbols?.length}:null;
+  return {night,weeknights,nightHeartbeat:Math.max(...rows.map(r=>stamp(r?.sent_at)).filter(Number.isFinite))};
+}
+
+// Local observations contain timings only. No HTML, executable code or file names
+// are used. Whitelist every field before drawing a saved daytime report.
+export function localDay(input,now) {
+  const s=input?.session,t=input?.checked;
+  const time=n=>count(n)&&n>0&&n<8640000000000000;
+  const valid=condition=>{if(!condition)throw Error('Invalid daytime report');};
+  valid(input?.format==='ss-day-1' && time(t) && t<=now+5000 && time(s?.started) && s.started<=t);
+  valid(['waiting','running','ended'].includes(s.state) && count(s.due) && s.due>0 && s.due<=3000);
+  valid([s.finished,s.failed,s.skipped].every(count) && s.finished+s.failed+s.skipped<=s.due);
+  valid(time(s.updated) && s.updated>=s.started && s.updated<=t+5000 && count(s.every) && s.every>0);
+  valid(s.next===null||time(s.next));
+  valid(Array.isArray(input.runs)&&input.runs.length<=s.due);
+  const session={started:s.started,state:s.state,updated:s.updated,finished:s.finished,failed:s.failed,
+    skipped:s.skipped,due:s.due,next:s.state==='ended'?null:s.next,every:s.every,
+    ending:['over','broke','shut','told'].includes(s.ending)?s.ending:null};
+  let prior=Infinity;
+  const runs=input.runs.map(r=>{
+    valid(time(r.start)&&r.start<prior&&r.start<=t+5000);
+    prior=r.start;
+    if(r.state==='skipped')return {start:r.start,state:r.state};
+    valid(r.start>=s.started&&['finished','failed'].includes(r.state));
+    valid(time(r.due)&&time(r.end)&&r.end<=t+5000&&[r.seconds,r.pull,r.total].every(count));
+    valid(r.end-r.start===r.seconds*1000 && r.start-r.due===r.pull*1000 && r.pull+r.seconds===r.total);
+    return {start:r.start,state:r.state,end:r.end,due:r.due,pull:r.pull,seconds:r.seconds,total:r.total};
+  });
+  for(const key of ['failed','finished','skipped'])valid(runs.filter(r=>r.state===key).length===s[key]);
+  return {session,runs,local:t,heartbeat:t};
+}

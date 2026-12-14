@@ -313,6 +313,22 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
       return rows || [];
     },
 
+    // Only a visible, complete run can identify the engine result behind the reader feed.
+    // The publication UUID and engine's own run ID have different formats.
+    async publishedRun(provider) {
+      const shown = await this.feedRun(provider);
+      if (!shown?.run || !shown.shown_at || shown.provider !== provider) return null;
+      const filter = new URLSearchParams({
+        select: 'run,engine_run,as_of,made_up,symbols', provider: 'eq.' + provider,
+        run: 'eq.' + shown.run, state: 'eq.whole',
+      });
+      const { answer } = await asMe('/rest/v1/ss_feed_runs?' + filter);
+      const detail = answer?.length === 1 && answer[0]?.run === shown.run ? answer[0] : null;
+      // A replacement between the two reads must not be joined to the previous publication.
+      if (!detail) return null;
+      return { ...detail, shown_at: shown.shown_at };
+    },
+
     /**
      * One file of the run a provider shows, as the database holds it: { body, sha256, run }, where `body` is
      * the file's text and `run` the run it is of. Null when the database answers with no row: the provider shows nothing, or the one asking
