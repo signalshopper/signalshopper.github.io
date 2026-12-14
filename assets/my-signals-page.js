@@ -145,6 +145,14 @@ function why() {
 function fillPicker() {
   ui.symbol.replaceChildren(...now.symbols.map((symbol) => new Option(symbol, symbol)));
   ui.symbol.value = now.symbol;
+  const lab = document.getElementById('open-lab');
+  if (lab) {
+    lab.hidden = !signedIn || !['SPY', 'QQQ'].includes(now.symbol);
+    if (!lab.hidden) {
+      lab.href = 'lab.html?symbol=' + now.symbol;
+      lab.textContent = 'Simulate ' + now.symbol + ' in Signal Lab';
+    }
+  }
   ui.symbol.disabled = now.symbols.length < 2;
 }
 

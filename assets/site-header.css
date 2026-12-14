@@ -223,6 +223,11 @@
   .site-header .sh-slot:not(:has(> :not(:empty))) { display: none; } /* nothing to say: no line */
 }
 
+/* Leave space for Signal Lab, Engine and Admin in the same row at tablet widths. */
+@media (min-width: 1024px) and (max-width: 1100px) {
+  .site-header .sh-in:has([data-slot]) .sh-links a { padding-inline: 0.35rem; }
+}
+
 /* Under 1024px the links and the account fold into a menu under the bar.
    The page's own line, where there is one, takes a line of its own and stays in sight. */
 @media (max-width: 1023.98px) {
