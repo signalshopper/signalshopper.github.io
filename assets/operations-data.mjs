@@ -14,6 +14,41 @@ export function sessionOf(s) {
     latest:stamp(s.latest?.started), ended:stamp(s.ended)};
 }
 
+// Ledger warnings may contain only a run ID, time and symbol. Never borrow
+// categories from the latest status, the number of warnings or a different run.
+const symbolName = x => typeof x==='string' && /^[A-Z][A-Z0-9.-]{0,15}$/.test(x);
+const categories = ['currentCorrelation','dailyPrior','weeklyPair','shortHistory','recordBound','other'];
+function validExpiry(value) {
+  if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const at=Date.parse(value);
+  return Number.isFinite(at)&&new Date(at).toISOString().slice(0,10)===value;
+}
+function warningEvidence(run,start,end) {
+  const events=run.events.filter(e=>e.kind==='warning');
+  const named=events.filter(e=>symbolName(e.symbol));
+  const warningSymbols=[...new Set(named.map(e=>e.symbol))];
+  const terminals=run.events.filter(e=>['run-finished','run-failed'].includes(e.kind));
+  const terminal=terminals.length===1 && terminals[0];
+  const warnings=count(terminal?.warnings)?Math.max(events.length,terminal.warnings):events.length;
+  const result={warnings,warningSymbols,unnamed:warnings-named.length};
+  const s=terminal?.warningSummary;
+  if(!warnings||!end||terminal?.kind!=='run-finished'||s?.v!==1||run.events.filter(e=>e.kind==='run-started').length!==1||
+     events.some(e=>!(stamp(e.at)>=start && stamp(e.at)<=end))||
+     (terminal.warnings!==undefined && terminal.warnings!==events.length)||
+     !categories.every(k=>count(s[k]))||categories.reduce((n,k)=>n+s[k],0)!==events.length||
+     !Array.isArray(s.affected)||s.affected.length!==s.currentCorrelation) return result;
+  const affected=[];
+  const remaining=new Map();
+  for(const {symbol} of named)remaining.set(symbol,(remaining.get(symbol)||0)+1);
+  for(const item of s.affected) {
+    if(!remaining.get(item?.symbol)||!validExpiry(item.expiry))return result;
+    remaining.set(item.symbol,remaining.get(item.symbol)-1);
+    affected.push({symbol:item.symbol,expiry:item.expiry});
+  }
+  result.warningSummary={...Object.fromEntries(categories.map(k=>[k,s[k]])),affected};
+  return result;
+}
+
 // Only show events scoped to this session. A truncated ledger cannot explain the
 // missing rows, so counts always come from the session, never the graph.
 export function engineData(rows, now) {
@@ -31,7 +66,7 @@ export function engineData(rows, now) {
       seconds:complete?(end-start)/1000:null, state:complete?r.state:
         session.state==='running' && start>=session.latest ? 'running':'unknown',
       symbols:[...new Set(r.symbols.filter(x=>typeof x==='string'))],
-      simulated:event.madeUp===true, warnings:r.warnings}];
+      simulated:event.madeUp===true, ...warningEvidence(r,start,complete?end:null)}];
   }) : [];
   const skips = get('session')?.skipped;
   if (session && Array.isArray(skips)) {

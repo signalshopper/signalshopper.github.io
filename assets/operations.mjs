@@ -26,6 +26,83 @@ const duration = (at,now) => {
   return [n>=3600?Math.floor(n/3600):null,Math.floor(n/60)%60,n%60].filter(x=>x!==null).map(x=>String(x).padStart(2,'0')).join(':');
 };
 
+const hasIssue=r=>['failed','unknown','skipped'].includes(r.state)||r.warnings>0;
+const warningCount=n=>n+' warning'+(n===1?'':'s');
+const feedNote={
+  Published:'This run matches the observed feed.',
+  Private:'This run started after the last observed publication.',
+  'Not current':'Another run is on the feed. Earlier publication history is unavailable.',
+  Unknown:'Publication is unconfirmed.'
+};
+const stops={
+  failed:['Run stopped','No completed result is confirmed for this run.',
+    'Find the first failed stage in the engine log. Check its inputs and the last successful stage.',
+    'Check that a later scheduled run finishes that stage and completes.'],
+  skipped:['Scheduled slot skipped','There is no new result for this slot.',
+    'Check the session log at this scheduled time for the skip reason and the previous run’s finish.',
+    'Confirm that the next scheduled slot starts and finishes.'],
+  unknown:['Completion unknown','The report has no confirmed end for this run.',
+    'Check the daytime report time and look for a finish or stop event in the engine log.',
+    'Refresh status and match the result to this run. Escalate a missing report to Operations.']
+};
+function groups(s) {
+  if(!s)return '';
+  const affected=s.affected.map(item=>esc(item.symbol)+' · '+esc(item.expiry)).join(', ');
+  const items=[
+    [s.currentCorrelation,'Current pricing',affected+' went unpriced because estimated correlation was outside model limits.',
+      'Check bid and ask quotes, timestamps and correlation inputs. Keep model limits in place.'],
+    [s.dailyPrior,'Daily history','Daily bars end before the run date. The prior close can be normal during trading.',
+      'Compare with the last completed session. If a close is still missing after the evening refresh, check the daily source.'],
+    [s.recordBound,'Historical pricing','The model used a correlation limit for past prices.',
+      'Check historical inputs on the next rebuild. Ask Quant to review recurring adjustments.'],
+    [s.weeklyPair,'Missing snapshots','Historical trades omit weeks without both option snapshots.',
+      'Check snapshots two weeks and one day before expiry. Restore missing snapshots where authorized. Verify pairs on the next rebuild.'],
+    [s.shortHistory,'Short history','Some past weeks lack enough observations to fit the forecast.',
+      'Check the required lookback and archive coverage. Verify fewer exclusions after the next rebuild or document the limit.'],
+    [s.other,'Unclassified','The effect of these warnings is unknown.',
+      'Find the warnings by run ID in the engine log and identify the affected checks.']
+  ];
+  return `<div class="cause-head" aria-hidden="true"><span>Warnings</span><span>Impact</span><span>Operator checks</span></div>
+    <ul class="causes">${items.filter(([n])=>n).map(([n,name,impact,check])=>
+    `<li><strong><span>${n}</span> ${name}</strong><div>${impact}</div><div><b>Operator</b> ${check}</div></li>`).join('')}</ul>`;
+}
+function details(r,match,data) {
+  const timing=r.pull!==undefined?'Wait and pull '+seconds(r.pull)+' · Total from '+clock(r.due)+' due time '+seconds(r.total):'Engine time '+seconds(r.seconds);
+  const run=r.id?'Run <code>'+esc(r.id)+'</code>':(r.state==='skipped'?'Scheduled ':'Started ')+full(r.start)+' CT';
+  const meta=[r.simulated?'Simulated input':'',run,r.state==='skipped'?'':timing].filter(Boolean).join(' · ');
+  const feed=r.state==='finished'?feedNote[match]:'';
+  const symbols=r.symbols?.length?'Completed symbols · '+esc(r.symbols.join(' · ')):'';
+  if(!hasIssue(r))return `<div class="more">${meta}. ${feed}<br>${symbols}</div>`;
+  const stop=stops[r.state],s=r.warningSummary;
+  const title=[stop?.[0],r.warnings?warningCount(r.warnings):''].filter(Boolean).join(' · ');
+  const problem=[stop?.[1],feed,r.warnings&&!s?'The report omits the cause and impact of these warnings.':''].filter(Boolean).join(' ');
+  const operator=[stop?.[2],r.warnings&&!s?'Find this run in the engine log by ID and time. Identify each warning and check the affected outputs.':''].filter(Boolean).join(' ');
+  const verify=[stop?.[3],s?.currentCorrelation?'Only a validated price for the same symbol and expiration on a newer published grid confirms recovery. Check for a repeat refusal. This row stays in history.':r.warnings?'Confirm the same checks pass for these symbols on a later run. This row keeps its original warnings.':''].filter(Boolean).join(' ');
+  const warned=r.warningSymbols?.length?'Symbols with warnings · '+esc(r.warningSymbols.join(', '))+(r.unnamed?' · '+warningCount(r.unnamed)+' without a symbol':''):'';
+  const saved=data.local||data.snapshot;
+  const href=(data.snapshot?'https://signalshopper.com':'')+'/quantitative-signals/panel.html?machine=mac-mini-day';
+  const user=stop?'Check the feed timestamp before using the last published result.':
+    s?.currentCorrelation?'A blank price is unavailable. Never count it as zero. Use a priced expiration or wait.':
+    'Check the feed time and symbol coverage in Providers. Copy the run ID and share it with Operations for review.';
+  return `<div class="more remedy">
+    <h3 class="${r.state==='failed'?'bad':'warn'}">${title}</h3>
+    <p>${problem}</p>
+    ${warned?'<p class="affected">'+warned+'</p>':''}
+    ${groups(s)}
+    <dl><dt>You</dt><dd>${user}</dd>
+    ${operator?'<dt>Operator</dt><dd>'+operator+'</dd>':''}
+    <dt>Verify</dt><dd>${verify}</dd></dl>
+    <div class="run-meta">${meta}</div>
+    ${symbols&&(!warned||r.warningSymbols.length!==r.symbols.length||!r.symbols.every(x=>r.warningSymbols.includes(x)))?'<p class="completed">'+symbols+'</p>':''}
+    <div class="remedy-actions">
+    ${r.id?'<button type="button" data-copy>Copy run ID</button>':''}
+    <a href="${href}" data-check>Current daytime diagnostics ↗</a>
+    ${!stop?'<a href="'+(data.snapshot?'https://signalshopper.com':'')+'/quantitative-signals/live.html" data-feed>Open Providers ↗</a>':''}
+    <span role="status"></span></div>
+    ${saved?'<p>Saved report. Current diagnostics may show a different run.</p>':''}
+  </div>`;
+}
+
 export function dashboard(root,refresh) {
   let data,range=24,filter='all',limit=6,selected;
   const by=id=>root.querySelector('#'+id);
@@ -67,21 +144,17 @@ export function dashboard(root,refresh) {
     by('scrub').setAttribute('aria-valuetext',value);
   }
   function history() {
-    const list=data.runs.filter(r=>filter==='all'||(filter==='issues'?['failed','unknown','skipped'].includes(r.state)||r.warnings:comparison(r,data.feed)===filter));
+    const list=data.runs.filter(r=>filter==='all'||(filter==='issues'?hasIssue(r):comparison(r,data.feed)===filter));
     return `<div class="row"><h2>Run history <small>${list.length}</small></h2>
       ${buttonSet([['all','All'],['Private','Private'],['Published','Published'],['issues','Issues']],filter,'History filter')}</div>
       <div class="columns headings"><span>Engine start</span><span>Result</span><span>Engine time</span><span>Reader feed</span><span>Finished</span></div>
       ${list.slice(0,limit).map(r=>{
         const match=comparison(r,data.feed);
-        const id=String(r.start);
-        return `<details class="entry" data-key="${id}">
-        <summary class="columns"><span>${precise(r.start)}</span><span class="${hue[r.state]}">${label[r.state]}${r.warnings?' ⚠':''}</span><span>${seconds(r.seconds)}</span>
+        const id=r.id?'run-'+r.id:r.state+'-'+r.start;
+        return `<details class="entry" data-key="${esc(id)}">
+        <summary class="columns"><span>${precise(r.start)}</span><span class="${hue[r.state]}">${label[r.state]}${r.warnings?'<span class="warn count"><span aria-hidden="true">⚠ </span>'+r.warnings+'<span class="hidden-word"> '+(r.warnings===1?'warning':'warnings')+'</span></span>':''}</span><span>${seconds(r.seconds)}</span>
         <span class="${match==='Published'?'ok':match==='Private'?'blue':'muted'}">${r.state==='finished'?match:'—'}</span><span>${precise(r.end)}</span>${icon('down')}</summary>
-        <div class="more">${r.state==='skipped'?'Skipped slot. The time shown is the scheduled start.':
-          (r.simulated?'Simulated input · ':'')+(r.id?'Run '+esc(r.id)+' · ':'')+
-          (r.pull!==undefined?'Wait and pull '+seconds(r.pull)+' · Total from '+clock(r.due)+' due time '+seconds(r.total)+'. ':
-          (r.symbols?.length?esc(r.symbols.join(' · '))+' · ':'')+(r.warnings??0)+' warnings. Engine time '+seconds(r.seconds)+'. ')}
-          ${match==='Private'?'The engine started after the last observed publication.':match==='Published'?'The feed identifies this engine run.':match==='Not current'?'Another run is on the feed. Earlier publication history is unavailable.':'No confirmed publication match.'}</div></details>`;
+        ${details(r,match,data)}</details>`;
       }).join('') || '<p class="empty">No matching runs in the available history.</p>'}
       ${list.length>6?`<button id="more" class="more-btn">${limit===6?'Show all '+list.length+' runs':'Show fewer runs'}</button>`:''}
       <p class="caption">Only the current publication can be matched. Earlier publications may have been replaced.</p>`;
@@ -117,7 +190,7 @@ export function dashboard(root,refresh) {
         <div class="meter" role="img" aria-label="${Math.round(meter)} percent complete"><i style="width:${meter}%"></i></div>
         <div class="metrics"><span>Stopped <b class="${s?.failed?'bad':''}">${s?.failed??'—'}</b></span><span>Skipped <b class="${s?.skipped?'warn':''}">${s?.skipped??'—'}</b></span>
         <span>Interval <b>${s?Number((s.every/60).toFixed(1))+' min':'—'}</b></span></div>
-        <div class="note" id="machine"></div></section>
+        <div class="note" id="machine"></div><p id="session-check" class="detail" hidden></p></section>
         <section class="panel chart-box" id="plot">${plot()}</section></div>
       <div class="pair"><section class="panel private">
       <div class="row"><h2>${icon('lock')} Private testing</h2>${badge(ahead?'blue':matched?'ok':'muted',ahead?'Private':matched?'On feed':'Unconfirmed')}</div>
@@ -144,6 +217,7 @@ export function dashboard(root,refresh) {
         <div>Feed match<b>${nightMatch==='Private'?'Newer than feed':nightMatch}</b></div>
       </div>
       <p class="caption">Separate nightly calculation${night?.symbols?' · '+Number(night.symbols)+' symbols':''}${night?.simulated?' · Simulated':''} · Report ${full(data.nightHeartbeat)}${f?.approx?' · Publication time alone cannot confirm a matching run.':''}</p>
+      ${night?.state==='failed'?`<p class="detail">The nightly run stopped. Check the last feed time. Operators should review the failed stage in <a class="text-link" href="${link}/quantitative-signals/panel.html">Nightly diagnostics ↗</a> and confirm the next scheduled run finishes.</p>`:''}
       </section>
       <section id="history" class="panel">${history()}</section>
       <footer>${snapshot?'Saved observations · Reload this file after the next project check.':'Read-only · Refreshes every 30 seconds while visible.'} Posting time does not verify a reader’s screen or inbox.</footer>`;
@@ -163,12 +237,32 @@ export function dashboard(root,refresh) {
     const ahead=valid&&s.next>Date.now();
     by('counter').textContent=valid?(saved&&!ahead?clock(s.next):duration(s.next,Date.now())):s?.state==='running'?'Running':'—';
     by('next').textContent=s?.state==='ended'?'Session ended':valid?(saved&&!ahead?'Scheduled at capture':'Next run · '+clock(s.next)):'Next run unconfirmed';
+    const advice=saved?'':{
+      'Check session':'Open Issues in Run history. Match any gaps to the session log and check the next scheduled result.',
+      'Session stopped':'Check the stop reason in the session log and confirm the next scheduled session reports progress.',
+      'Report delayed':'Check the last report time before relying on this view. Operators should verify the daytime relay and confirm a newer report.',
+      'Report unavailable':'Verify daytime reporting with Operations and refresh to check for a new report.',
+      'Session unknown':'Check the daytime session record with Operations. Refresh to verify the schedule and run totals.',
+      'Schedule unknown':'Ask Operations to check the schedule. Confirm the next run time appears on refresh.',
+      'Run delayed':'Check the active stage in daytime diagnostics. Verify the run reaches a finish or stop event.',
+      'Run overdue':'Check daytime diagnostics for the scheduled start. Verify a new start or a recorded skip.'
+    }[state[1]]||'';
+    const note=by('session-check');
+    if(note.textContent!==advice){note.textContent=advice;note.hidden=!advice;}
     by('machine').textContent=data.local?'Private report saved '+full(data.local):!s?'Daytime report unavailable. Nightly status is shown separately.':(snapshot?'Last completion · '+precise(data.runs.find(r=>r.state==='finished')?.end):
       'Mini report · '+(Number.isFinite(heartbeat)?full(heartbeat):'Unknown'))+(s?.state==='running'?' · Computing':'');
   }
   root.addEventListener('input',e=>{if(e.target.id==='scrub'){selected=Number(e.target.value);inspect();}});
   root.addEventListener('click',e=>{
     const b=e.target.closest('button');if(!b||b.closest('#imports'))return;
+    if(b.hasAttribute('data-copy')) {
+      const entry=b.closest('.entry'),status=b.parentElement.querySelector('[role=status]');
+      const id=entry.querySelector('code').textContent;
+      const manual=()=>{status.textContent='Select and copy the run ID above.';};
+      try {navigator.clipboard.writeText(id).then(()=>{status.textContent='Run ID copied.';},manual);}
+      catch {manual();}
+      return;
+    }
     if(b.id==='refresh') return refresh();
     if(b.closest('#plot')) {range=Number(b.dataset.choice);selected=null;by('plot').innerHTML=plot();inspect();}
     if(b.closest('#history')) {
@@ -184,11 +278,12 @@ export function dashboard(root,refresh) {
     const active=document.activeElement;
     const detail=active?.closest('details');
     const restore=detail&&(detail.dataset.key||detail.parentElement.className);
+    const focusKey=['[data-copy]','[data-check]','[data-feed]'].find(key=>active?.matches(key))||'summary';
     data=next; paint(true);
     for(const d of root.querySelectorAll('details')) {
       const name=d.dataset.key||d.parentElement.className;
       if(expanded.includes(name))d.open=true;
-      if(restore===name)d.querySelector('summary').focus({preventScroll:true});
+      if(restore===name)(d.querySelector(focusKey)||d.querySelector('summary')).focus({preventScroll:true});
     }
   },clear(){data=null;root.replaceChildren();}};
 }
