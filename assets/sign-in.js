@@ -96,6 +96,8 @@ function show(part, words = '') {
 }
 
 function tell(words, tone = 'bad') {
+  if ($('said').textContent === words && $('said').className === 'said ' + tone) return;
+  $('said').setAttribute('role', tone === 'good' ? 'status' : 'alert');
   $('said').textContent = words;
   $('said').className = `said ${tone}`;
 }
@@ -144,7 +146,10 @@ $('enter').addEventListener('submit', async (event) => {
     await desk.signIn(email, password);
     go();
   } catch (error) {
-    tell(String(error.message || error));
+    const detail=String(error.message || error);
+    tell(detail.includes('Cloudflare Access') || /Too many tries/.test(detail)
+      ? detail : /password/.test(detail) ? 'Sign-in failed. Check your email and password.'
+      : 'Sign-in not confirmed. Check your connection and try again.');
     busy(false);
     $('password').focus();
     $('password').select();
@@ -160,7 +165,7 @@ $('google').addEventListener('click', async () => {
     // Google sends the person back to this page, with nothing after its name.
     location.assign(await desk.googleAddress(location.origin + location.pathname));
   } catch {
-    tell('Could not start the Google sign-in. Try again, or use a password.');
+    tell('Google sign-in did not start. Try again, or use a password if available.');
     busy(false);
   }
 });
@@ -180,7 +185,7 @@ $('leave').addEventListener('click', async () => {
 addEventListener('pageshow', (event) => { if (event.persisted) busy(false); });
 
 async function start() {
-  if (!desk.configured) return show('wait', 'Sign-in is not set up on this copy of the site.');
+  if (!desk.configured) return show('wait', 'Sign-in is unavailable on this site. Contact support.');
   // No answer within the limit: the form is shown, and the answer is taken when it comes (see later()).
   const check = opening.who().catch(() => null);
   let who = await Promise.race([check, new Promise((done) => setTimeout(() => done(LATE), LIMIT))]);
@@ -195,7 +200,11 @@ async function start() {
         who = await desk.finishGoogle(cameBackTo);
         arrived = Boolean(who);
       } catch (error) {
-        trouble = String(error.message || error);
+        const detail=String(error.message || error);
+        trouble=detail.includes('Cloudflare Access') ? detail :
+          /cancelled/.test(detail) ? 'Google sign-in cancelled. You can try again.' :
+          /ran out/.test(detail) ? 'Google sign-in expired. Start again on this page.' :
+          'Google sign-in not confirmed. Check your connection and try again.';
       }
     }
     const clean = cleanReturn(location.href);

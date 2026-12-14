@@ -156,10 +156,20 @@ export async function start({ document = globalThis.document, location = globalT
   }
 
   const source = createSource({ read: () => desk.panelFiles(machine), base: new URL('./panel/', import.meta.url) });
+  const {statusFor}=await import('../../assets/operator-notice.mjs');
+  source.announce=statusFor(app);
+  let firstRead=true;
+  const lastReport=()=>heardAt(firstRead ? rows : source.rows());
+  source.late=()=>{
+    const heard=lastReport();
+    return !heard || +heard>Date.now()+5000 || Date.now()-heard>90000;
+  };
   const read = source.get;
   source.get = async (path, json) => {
     try {
-      return await read(path, json);
+      const result=await read(path,json);
+      if(!OWN.includes(path))firstRead=false;
+      return result;
     } catch (error) {
       if (error.signedOut) location.reload(); // the session ended: the page asks again
       throw error;
@@ -168,8 +178,8 @@ export async function start({ document = globalThis.document, location = globalT
   if (machine === 'mac-mini') {
     const {processes,cards} = await import('../../assets/processes.mjs');
     let report=null, generation=0;
-    const forget=()=>{generation++; report=null; document.querySelector('.processes')?.remove();};
-    source.overview=(market,utc)=>cards(report||{},Date.now(),market,utc);
+    const forget=()=>{generation++; report=null; document.querySelector('.processes')?.remove(); source.announce();};
+    source.overview=(market,utc)=>report?cards(report,Date.now(),market,utc):'';
     source.loadOverview=async()=>{
       const turn=++generation;
       if(document.hidden || !desk.signedIn() || !source.rows().length){forget();return;}
@@ -187,12 +197,17 @@ export async function start({ document = globalThis.document, location = globalT
     source.forgetOverview=forget;
   }
   globalThis.signalshopperPanel = source;
+  // Do not announce the changing age each second or replace the focused button.
+  strip.setAttribute('aria-live','off');
+  strip.innerHTML = `<span id="relay"></span><span class="grow"></span><span class="muted">${esc(who.email)}</span>${leave}`;
+  bindLeave();
+  const relay=strip.querySelector('#relay');
   const say = () => {
-    const heard = heardAt(source.rows().length ? source.rows() : rows);
-    const late = heard && Date.now() - heard > 90000;
-    strip.innerHTML = `<span class="${late ? 'late' : 'fresh'}">${heard ? `${esc(machine)} last heard from ${esc(agoWords(heard, Date.now()))}` : `Nothing heard from ${esc(machine)}`}</span>
-      <span class="grow"></span><span class="muted">${esc(who.email)}</span>${leave}`;
-    bindLeave();
+    const heard=lastReport();
+    const valid=heard && +heard<=Date.now()+5000;
+    const words=valid?machine+' last heard from '+agoWords(heard,Date.now()):machine+' report time unknown';
+    relay.className=source.late()?'late':'fresh';
+    if(relay.textContent!==words)relay.textContent=words;
   };
   say();
   setInterval(say, 1000);

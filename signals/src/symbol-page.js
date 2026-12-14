@@ -442,7 +442,12 @@ async function start() {
     providers = (await listedProviders(DEFAULT_PROVIDERS_URL)).map(copy);
   } catch (error) {
     ui.pageError.hidden = false;
-    ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;
+    ui.pageError.textContent = 'Providers unavailable. Reload to check the list.';
+    if (error.message) {
+      const detail = document.createElement('details');
+      detail.append(Object.assign(document.createElement('summary'), { textContent: 'Loading details' }), error.message);
+      ui.pageError.append(detail);
+    }
     providers = [];
   }
   providers.push(...readCustomProviders().map((p) => ({ ...p, base: document.baseURI })));

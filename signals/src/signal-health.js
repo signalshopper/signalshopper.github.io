@@ -9,7 +9,7 @@
 
 import { loadHealth, measureHealthy, measureLatest, healthNow, formatMeasure, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName } from './kinds.js';
 import { svg, px, day, ticks, monthsBetween, monthText, stamper } from './chart.js';
 
@@ -191,6 +191,7 @@ export class SignalHealth extends HTMLElement {
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feed = null;
       this.#note.textContent = symbol;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
@@ -205,13 +206,17 @@ export class SignalHealth extends HTMLElement {
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       this.#body.replaceChildren(this.#notice, this.#read, this.#charts, this.#facts, this.#table, this.#foot);
       this.#draw();
+      refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'health', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
       // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feed) return this.#load();
-      if (quiet) return this.#again(quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(quiet);
+      }
       this.#body.replaceChildren(errorBlock(error));
       this.#again(error.retry); // only a feed held in the database alone says when to look again
     }

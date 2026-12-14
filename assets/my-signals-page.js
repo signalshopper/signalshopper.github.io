@@ -79,7 +79,7 @@ function drawCard(card) {
     clip.toggleAttribute('data-middle', Boolean(card.middle));
     for (const old of clip.children) fit.unobserve(old);
     if (!card.provider) {
-      clip.replaceChildren(make('p', { className: 'nothing', textContent: 'Nothing to show here.' }));
+      clip.replaceChildren(make('p', { className: 'nothing', textContent: 'No preview available for this signal.' }));
     } else {
       // A new element each time, so the view reads its symbol from the start.
       const view = document.createElement(card.tag);
@@ -118,7 +118,7 @@ function drawState() {
     }
     line.setAttribute('symbol', now.symbol);
     if (!line.isConnected) {
-      ui.state.replaceChildren(make('span', { className: 'real' }, make('span', { className: 'dot' }), make('b', { textContent: 'Real market data' })), line);
+      ui.state.replaceChildren(make('span', { className: 'real' }, make('b', { textContent: 'Real market data' })), line);
     }
   } else {
     line = null;
@@ -232,7 +232,7 @@ async function start() {
   try {
     providers = await listedProviders(DEFAULT_PROVIDERS_URL);
   } catch {
-    ui.state.replaceChildren(make('span', { textContent: 'The list of providers could not be read. Load the page again.' }));
+    ui.state.replaceChildren(make('span', { role: 'alert', textContent: 'Signals unavailable. Reload to check the provider list.' }));
     ui.state.hidden = false;
     return;
   }

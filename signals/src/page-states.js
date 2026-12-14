@@ -348,11 +348,26 @@ export function gapDrawer({ top, foot = null, engine = 'panel.html', mayOpen = e
   let open = false; // whether the reader may open the Engine page
   let asking = null; // the one ask of it
   let last = [];
+  const rendered = new WeakMap();
   const fill = (box, gaps) => {
-    box.replaceChildren(...gaps.map((gap) => make('p', { className: 'why' },
-      make('span', { textContent: gap.words }),
-      gap.engine && open === true ? make('a', { href: engine, textContent: 'Open the Engine page' }) : '')));
-    box.hidden = !gaps.length;
+    const unique = [...new Map(gaps.map((gap) => [gap.words, gap])).values()];
+    const key = JSON.stringify([unique, open && unique.some((gap) => gap.engine)]);
+    if (rendered.get(box) === key) return;
+    rendered.set(box, key);
+    const quiet = make('details', {}, make('summary', { textContent: 'Coverage details' }));
+    const visible = [];
+    for (const gap of unique) {
+      const note = make('p', { className: 'why' }, make('span', { textContent: gap.words }));
+      if (gap.foot || gap.gap === 'more') quiet.append(note);
+      else visible.push(note);
+    }
+    if (unique.some((gap) => gap.engine)) {
+      quiet.append(make('p', { className: 'why' }, 'Check the next publication for the missing signals.',
+        open ? make('a', { href: engine, textContent: 'Open the Engine page' }) : ''));
+    }
+    if (quiet.children.length > 1) visible.push(quiet);
+    box.replaceChildren(...visible);
+    box.hidden = !visible.length;
   };
   const draw = (gaps = last) => {
     last = gaps;

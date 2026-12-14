@@ -1,3 +1,4 @@
+import {operatorNotice,nightIssue,dayResult} from './operator-notice.mjs';
 import {engineData,feedData,health,nightData,stamp} from './operations-data.mjs';
 import {nextRun,sessionOn,wallDay} from '../signals/src/panel/market.mjs';
 
@@ -17,18 +18,14 @@ export function match(run,feed){
 }
 
 export function processes(dayRows,nightRows,posted,now){
-  const {session,heartbeat}=engineData(dayRows,now);
+  const {session,heartbeat,runs,historyHeartbeat}=engineData(dayRows,now);
   const {night,nightHeartbeat}=nightData(nightRows);
   const get=(rows,name)=>rows.find(r=>r?.name===name)?.body;
-  const shown=get(dayRows,'session')?.shown;
-  const raw=get(dayRows,'status')?.run;
-  const same=shown?.run && raw?.id===shown.run && raw?.state==='finished' &&
-    stamp(shown.asOf)===stamp(raw.asOf) && stamp(shown.finished)===stamp(raw.finished);
-  const day=session && same && stamp(raw.started)>=session.started && stamp(raw.finished)<=now+5000 ?
-    {id:raw.id,end:stamp(raw.finished),asOf:stamp(raw.asOf),state:'finished',simulated:raw.madeUp}:null;
+  const {day,dayHeartbeat}=dayResult(dayRows,session,now);
   if(night)night.simulated=get(nightRows,'status')?.run?.madeUp;
   const feed=feedData(posted,now);
-  return {session,heartbeat,day,night,nightHeartbeat,feed:feed && feed.asOf<=feed.posted+5000?feed:null,
+  return {session,heartbeat,day,dayHeartbeat,runs,historyHeartbeat,night,nightHeartbeat,
+    feed:feed && feed.asOf<=Math.min(now,feed.posted)+5000?feed:null,
     schedule:get(nightRows,'schedule')};
 }
 
@@ -44,8 +41,9 @@ export function cards(report,now,calendar,utc=false) {
   const stale=!finite(nightHeartbeat)||now-nightHeartbeat>90000||nightHeartbeat>now+5000;
   const yesterday=s && wallDay(s.started,CT)!==date;
   const closed=known && !market;
-  const nstate=stale?'Report delayed':({failed:'Failed',finished:'Finished',running:'Computing'})[night?.state]||'Unknown';
-  const label=closed?'Market closed':yesterday?'Previous session':s?state:'Awaiting relay';
+  const uncertain=nightIssue(report,now);
+  const nstate=night?.state==='failed'?'Failed':stale?'Report delayed':uncertain?'Unconfirmed':({failed:'Failed',finished:'Finished',running:'Computing'})[night?.state]||'Unknown';
+  const label=state==='Session stopped'?state:closed?'Market closed':yesterday?'Previous session':s?state:'Awaiting relay';
   const dnext=closed||yesterday?'—':!s?'Unknown':s.state==='ended'?'Session ended':
     !finite(s.next)?'Unknown':at(s.next)+(market && s.next>market.closes?' · Closing pull':'');
   const item=(name,value)=>'<div><dt>'+name+'</dt><dd>'+clean(value)+'</dd></div>';
@@ -53,7 +51,7 @@ export function cards(report,now,calendar,utc=false) {
     <div class="process-top"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icon}"/></svg>${name}</h2>
     <span class="process-tag ${color}">${clean(badge)}</span></div>
     <dl>${item('Last finish',at(run?.end))}${item('Data as of',at(run?.asOf))}${item('Next run',when)}</dl>
-    <div class="process-note"><span>${clean(summary)}</span><b>${clean(run?.simulated?'Simulated':report.approx && run?.start>report.approx+60000?'Newer than feed':match(run,feed))}</b></div></section>`;
+    <div class="process-note"><span>${clean(summary)}</span><b>${clean(run?.simulated?'Simulated':run===night&&uncertain?'Unconfirmed':report.approx && run?.start>report.approx+60000?'Newer than feed':match(run,feed))}</b></div></section>`;
   const stats=s?`${s.finished} of ${s.due} finished · ${s.failed} failed · ${s.skipped} skipped`:'Daytime session data unavailable';
   const during=market && now>=+market.opens+300000 && now<=+market.closes+300000;
   const delayed=during && feed && now-feed.asOf>600000;
@@ -63,9 +61,10 @@ export function cards(report,now,calendar,utc=false) {
   return `<div class="processes nums" aria-label="Calculation schedules">
     <div class="process-top"><span class="eyebrow">Processes · ${utc?'UTC':'Central time'}${known?' · '+(!market?'Market closed':now<market.opens?'Before open':now>market.closes?'After close':'Market open'):''}</span>
     <a href="/quantitative-signals/operations.html">Run history ↗</a></div>
+    ${operatorNotice(report,now,{utc,during})}
     <div class="process-grid">
-    ${card('Intraday'+(s?.every===300?' · 5 min':''),'M2 12h5l3-9 4 18 3-9h5',label,closed||yesterday?'none':tone==='bad'?'stopped':tone==='muted'?'none':tone,day,dnext,stats)}
-    ${card('End of day','M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',nstate,stale?'watch':night?.state==='finished'?'ok':night?.state==='failed'?'stopped':'none',night,next?at(stamp(next.at)):'Unknown',next?.every||'Schedule unavailable')}
+    ${card('Intraday'+(s?.every===300?' · 5 min':''),'M2 12h5l3-9 4 18 3-9h5',label,tone==='bad'?'stopped':closed||yesterday||tone==='muted'||tone==='ok'?'none':tone,day,dnext,stats)}
+    ${card('End of day','M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',nstate,night?.state==='failed'?'stopped':uncertain?'watch':'none',night,next?at(stamp(next.at)):'Unknown',next?.every||'Schedule unavailable')}
     </div><div class="reader-result"><strong>Reader feed</strong><span>${clean(text)}</span>${delayed?'<b class="watch">Over 10 min behind</b>':''}</div>
     <h2 class="process-section">End-of-day diagnostics</h2></div>`;
 }

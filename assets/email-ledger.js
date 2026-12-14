@@ -1,13 +1,11 @@
-export const statuses = {queued:'Queued',sending:'Sending',retry:'Will retry',accepted:'Accepted by email service',
-  delivered:'Delivered to mail server',expired:'Expired',cancelled:'Cancelled',failed:'Failed',bounced:'Bounced',
-  complained:'Marked as spam',suppressed:'Stopped by email service'};
+import { statuses, result, stamp as date } from './notice-ui.js';
+export { statuses };
 const el=(tag,cls,...content)=>{
   const n=document.createElement(tag);
   n.className=cls;
   n.append(...content);
   return n;
 };
-const date=value=>new Date(value).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
 function action(label,fn){
   const b=el('button','',label);
   b.type='button';
@@ -15,21 +13,23 @@ function action(label,fn){
   return b;
 }
 function entry(row) {
+  const info=result(row);
   const kind=row.count>1 ? 'Combined · '+row.count : row.count ? 'Scheduled' : 'One-time';
-  const subject=row.message?.subject || (row.attempts?'Content unavailable':'Awaiting preparation');
+  const subject=row.message?.subject || (row.attempts?'Content unavailable':'No archived message');
   const stamp=row.accepted_at ? 'Accepted ' + date(row.accepted_at) : 'Due '+date(row.due);
   const brief=el('summary','mail-row',
     el('span','mail-identity',el('b','',subject),el('small','',kind+' · '+row.account)),
     el('span','mail-clock',stamp),
-    el('span','mail-pill '+row.status,statuses[row.status]||'Unknown'));
+    el('span','mail-pill '+info.key+(info.problem?' needs-review':''),info.title));
   const facts=el('dl','mail-facts');
-  for(const [name,value] of [['Due',date(row.due)],['Attempts',String(row.attempts)],
+  for(const [name,value] of [['Recorded status',statuses[info.key]||'Unknown'],['Due',date(row.due)],['Attempts',String(row.attempts)],
     ['Prepared',row.prepared_at&&date(row.prepared_at)],['Provider accepted',row.accepted_at&&date(row.accepted_at)],
     ['Delivery receipt recorded',row.delivered_at&&date(row.delivered_at)],
     ['Last outcome',row.result_at&&date(row.result_at)],['Job reference',row.id]]) {
     if(value)facts.append(el('div','',el('dt','',name),el('dd','',value)));
   }
   const detail=el('div','mail-detail',facts);
+  if(info.operator)detail.prepend(el('p','mail-note',info.operator));
   if(row.message) {
     detail.append(el('article','mail-copy',el('small','',row.reconstructed?'Reconstructed from pilot template':'Archived message'),
       el('h3','',subject),el('pre','',row.message.text)));
@@ -69,7 +69,8 @@ export function ledger(read) {
       const rows=await read({status:filter.value,...after});
       if(stamp!==version || !section.isConnected || !section.open)return;
       list.append(...rows.map(entry));
-      note.textContent=list.childElementCount ? list.childElementCount+' shown · newest due first · local time' : 'No matching emails.';
+      const total=list.querySelectorAll('.needs-review').length;
+      note.textContent=list.childElementCount ? list.childElementCount+' shown · newest due first · local time'+(total?' · '+total+' to review':'') : 'No matching emails.';
       if(rows.length===25){
         cursor={before:rows.at(-1).due,cursor:rows.at(-1).id};
         more.hidden=false;
@@ -77,7 +78,7 @@ export function ledger(read) {
     }catch{
       if(stamp!==version)return;
       clear();
-      note.textContent='Records unavailable. Check owner access and try again.';
+      note.textContent='Delivery ledger unavailable. Check owner access, then refresh the ledger.';
     }
   }
   section.ontoggle=()=>section.open?load():clear();

@@ -206,3 +206,14 @@ footer{text-align:center;margin-top:22px}
 .effect .scope{color:var(--ink);font-weight:550;overflow-wrap:anywhere}
 .effect .scope-more{color:var(--blue);white-space:nowrap}
 .entry[open] .scope-more,.entry:not([open]) .scope-rest{display:none}
+
+/* One keyboard-operable notice with the evidence behind the summary. */
+.op-note{min-width:0;color:#f5f7fa;background:#29251c;border:1px solid #806535;border-left:4px solid #ffd183;border-radius:12px;overflow-wrap:anywhere;font-size:15px;line-height:1.5}
+.op-note.op-stop{background:#2f2024;border-color:#ad5c65;border-left-color:#ffa7a7}
+.op-note>summary{display:list-item;list-style:revert;min-height:44px;padding:14px 18px;cursor:pointer;color:#ffd183}
+.op-note.op-stop>summary{color:#ffb4b4}
+.op-note>summary:focus-visible{outline:3px solid #94caff;outline-offset:-3px;border-radius:10px}
+.op-note>summary span{display:block;margin-top:4px;color:#f5f7fa}
+.op-note>p{margin:0;padding:0 18px 14px;color:#d3dae4;font-size:14px}
+.op-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#operations .op-note{margin-bottom:16px}

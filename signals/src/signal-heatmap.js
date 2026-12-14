@@ -34,7 +34,7 @@ import {
 } from './feed.js';
 import { csvCell } from './chart.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName, kindWords } from './kinds.js';
 
 const CSS = `
@@ -395,6 +395,7 @@ export class SignalHeatmap extends HTMLElement {
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feed = null;
       this.#selected = null;
       this.#peak = null;
@@ -430,13 +431,17 @@ export class SignalHeatmap extends HTMLElement {
       this.removeAttribute('empty');
       this.#applyPending(false);
       this.#render();
+      refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'grid', feed } }));
       this.#again(key, refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
       // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feed) return this.#load(key);
-      if (quiet) return this.#again(key, quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(key, quiet);
+      }
       this.#loadedKey = '';
       this.#body.replaceChildren(errorBlock(error));
       this.#again(key, error.retry); // only a feed held in the database alone says when to look again

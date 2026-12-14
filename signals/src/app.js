@@ -403,11 +403,14 @@ async function submitForm(event) {
     ui.addDialog.close();
     pick(provider.id);
   } catch (error) {
-    box.append(error instanceof FeedError ? error.message : 'Couldn\'t check that feed. Try again.');
-    if (error.details?.length) {
+    box.append('Feed check failed. Check the address and format, then try again.');
+    if (error instanceof FeedError) {
+      const detail = document.createElement('details');
+      detail.append(Object.assign(document.createElement('summary'), { textContent: 'Feed details' }), error.message);
       const list = document.createElement('ul');
-      error.details.slice(0, 5).forEach((line) => list.append(Object.assign(document.createElement('li'), { textContent: line })));
-      box.append(list);
+      for (const line of error.details || []) list.append(Object.assign(document.createElement('li'), { textContent: line }));
+      if (list.children.length) detail.append(list);
+      box.append(detail);
     }
   } finally {
     ui.save.disabled = false;
@@ -533,7 +536,12 @@ async function start() {
     providers = (await listedProviders(DEFAULT_PROVIDERS_URL)).map(copy);
   } catch (error) {
     ui.pageError.hidden = false;
-    ui.pageError.textContent = `Couldn't load the provider list. ${error.message}`;
+    ui.pageError.textContent = 'Providers unavailable. Reload to check the list.';
+    if (error.message) {
+      const detail = document.createElement('details');
+      detail.append(Object.assign(document.createElement('summary'), { textContent: 'Loading details' }), error.message);
+      ui.pageError.append(detail);
+    }
     providers = [];
   }
   providers.push(...readCustomProviders());

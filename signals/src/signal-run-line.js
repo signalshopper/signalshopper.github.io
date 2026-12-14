@@ -25,7 +25,7 @@
 //
 // IT ONLY ADDS. Whatever goes wrong here (no row, no socket, a read that fails or does not answer, a
 // clock that is wrong) the line draws nothing, or draws less, and the views under it are not touched.
-// It never shows a reader an error.
+// A failed check is labelled separately from a confirmed delay. Neither gives an engine diagnosis.
 //
 // WHAT IT READS. Times, counts and the names of symbols. No figure of any feed. From the database it
 // asks what the pages already ask, and nothing per symbol:
@@ -142,8 +142,7 @@ export function countSymbols(listed, held) {
 }
 
 /** The warning for a run put up at `shown`, at the moment `now`. Empty when the run is not late. */
-export function staleWords(shown, now, rule = RULE) {
-  const is = due(now, rule);
+export function staleWords(shown, now, rule = RULE, is = due(now, rule)) {
   const behind = late(shown, now, rule, is);
   if (!behind) return '';
   const none = `No new run for ${lasting(now - shown)}.`;
@@ -151,6 +150,37 @@ export function staleWords(shown, now, rule = RULE) {
   const calendar = is.past ? ` This page knows the exchange's holidays only to ${KNOWN_DAY}, so a holiday can look like a late run.` : '';
   if (behind.rule === 'night') return `${none} The night's run of ${dayOf(behind.night.from)} was due by ${clockOf(behind.night.due)} ${ZONE_NAME}.${calendar}`;
   return `${none} While the market is open a new run is expected within ${lasting(rule.dayOlder)}.${calendar}`;
+}
+
+// shown_at is a publication time. The reader feed has no close receipt or engine stop reason.
+export function publicationNotice({ provider, row, now, state, failed }) {
+  if (failed) return {
+    heading: 'Update unverified · Check again shortly',
+    detail: 'The publication check failed. The page will retry. Check the publication and signal times before relying on these values.',
+  };
+  if (!row) return null;
+  if (!state) return {
+    heading: 'Publication time unverified · Check your clock',
+    detail: 'The publication time is ahead of this device. Check its date and time, then reload.',
+  };
+  if (state.stale) return {
+    heading: 'Update overdue · Earlier signals shown',
+    detail: state.stale + ' Check for a newer publication before using these signals.',
+  };
+  const session = provider === 'signalshopper' ? due(row.at, RULE) : null;
+  if (provider === 'signalshopper' && !session.past && session.day &&
+      row.at < session.day.until && now >= session.day.until && dateOf(row.at) === dateOf(now)) {
+    return {
+      heading: 'Closing update unconfirmed · Check signal times',
+      detail: 'The last confirmed publication was before the ' + clockOf(session.day.until) +
+        ' Central close. A closing update is unconfirmed. Check each signal’s observation time, even after a newer publication.',
+    };
+  }
+  if (state.calendar) return {
+    heading: 'Trading calendar unverified',
+    detail: state.calendar,
+  };
+  return null;
 }
 
 /**
@@ -168,7 +198,8 @@ export function lineState({ name = '', row, listed, held, reading = false, now, 
   if (row.at - now > CLOCK_SLACK_MS) return null; // the reader's clock is behind: say nothing
   const symbols = countSymbols(listed, held);
   // Late by the rule, whether or not the page may say so. A late run is never called new.
-  const behind = staleWords(row.at, now);
+  const calendar = due(now, RULE);
+  const behind = staleWords(row.at, now, RULE, calendar);
   return {
     name,
     run: row.run,
@@ -182,6 +213,7 @@ export function lineState({ name = '', row, listed, held, reading = false, now, 
     symbols: symbols ? symbols.symbols : [],
     reading: Boolean(reading) && !symbols,
     stale: sure ? behind : '',
+    calendar: calendar.past && !(sure && behind) ? `The exchange calendar ends on ${KNOWN_DAY}. This page treats every weekday after that as a full trading day.` : '',
     said,
   };
 }
@@ -226,6 +258,8 @@ export function createRunLine({
   let readAt = 0; // when the row was last asked for
   let readOk = false; // and whether it answered
   let failedAt = null; // when a read last failed, until one works
+  let invalidTime = false;
+  let coverageUnknown = false;
   let asked = false; // whether the row has been asked for as who the reader is now
   let reading = false;
   let turn = 0;
@@ -256,14 +290,27 @@ export function createRunLine({
     } catch {
       state = null;
     }
-    const key = JSON.stringify(state);
+    let notice = null;
+    if (asked && may()) {
+      notice = publicationNotice({ provider: provider.id, row, state, now: at, failed: failedAt !== null });
+      if (invalidTime && !notice) notice = {
+        heading: 'Publication unverified · Reload to check',
+        detail: 'The provider returned an incomplete publication record. Confirm the date and time before relying on the signals.',
+      };
+      if (coverageUnknown && state) notice = {
+        heading: [notice?.heading, 'Symbol coverage unverified'].filter(Boolean).join(' · '),
+        detail: [notice?.detail, 'Reload to check which symbols are included.'].filter(Boolean).join(' '),
+      };
+    }
+    const key = JSON.stringify([state, notice]);
     if (key === drawn) return;
     drawn = key;
-    try { draw(state); } catch { /* a page that cannot draw the line goes without it */ }
+    try { draw(state, notice); } catch { /* a page that cannot draw the line goes without it */ }
   }
 
   function clear() {
     row = null;
+    invalidTime = coverageUnknown = false;
     held = null;
     heldRun = null;
     newUntil = 0;
@@ -300,7 +347,7 @@ export function createRunLine({
         got = await within(() => live.shown(provider.id));
       } catch {
         if (stopped || mine !== turn) return;
-        // What is drawn stays, with no warning: the page cannot say the runs have stopped when it cannot ask.
+        // Keep the last publication and flag the failed check. A lost connection cannot prove a stop.
         readAt = now();
         readOk = false;
         failedAt = readAt;
@@ -311,8 +358,10 @@ export function createRunLine({
       readOk = true;
       failedAt = null;
       const at = Date.parse(got?.shown_at);
-      if (!got || typeof got.run !== 'string' || !Number.isFinite(at)) {
-        clear(); // no row: the provider shows nothing, or this reader may not read it
+      invalidTime = false;
+      if (!got || typeof got.run !== 'string' || !got.run || !Number.isFinite(at)) {
+        clear(); // A missing row may mean the reader has no access.
+        invalidTime = Boolean(got);
         return;
       }
       if (row && row.run !== got.run) {
@@ -334,6 +383,7 @@ export function createRunLine({
       }
       row = { run: got.run, at };
       if (heldRun === got.run) return;
+      coverageUnknown = false;
       show(); // the time now, with no count, and the symbols when they are in
       let list = null;
       try {
@@ -344,6 +394,7 @@ export function createRunLine({
       if (stopped || mine !== turn) return;
       held = Array.isArray(list) && list.length ? list.filter((symbol) => typeof symbol === 'string') : null;
       heldRun = held ? got.run : null;
+      coverageUnknown = !Array.isArray(list);
     } finally {
       if (mine === turn) reading = false;
       show();
@@ -435,11 +486,15 @@ a.sym:hover { text-decoration-color: currentColor; }
 a.sym[aria-current] { font-weight: 700; text-decoration-color: currentColor; }
 .gone { color: var(--_sell); text-decoration: line-through; }
 .stale {
-  display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 4px 10px; border-radius: 8px;
+  margin: 0; padding: 0 10px; border-radius: 8px; overflow-wrap: anywhere;
   background: var(--_warn-bg); color: var(--_warn-text);
 }
+.stale summary { cursor: pointer; padding: 7px 0; font-weight: 600; }
+.stale summary:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.stale span { display: block; padding-bottom: 8px; }
 /* On a phone the symbols fold under their count, and a link is a little easier to press. */
 @media (max-width: 700px) {
+  .when > :not(.name) { white-space: normal; }
   .count { display: none; }
   .fold { display: inline-flex; }
   .syms { flex-basis: 100%; gap: 0 4px; }
@@ -478,7 +533,9 @@ export class SignalRunLine extends Element {
   #fold = el('button', { class: 'fold', type: 'button', 'aria-controls': 'syms', hidden: '' });
   #syms = el('span', { class: 'syms', id: 'syms' });
   #staleWords = el('span');
-  #stale = el('p', { class: 'stale', hidden: '' }, el('span', { 'aria-hidden': 'true', text: '⚠' }), this.#staleWords);
+  #notice = null;
+  #noticeHead = el('summary');
+  #stale = el('details', { class: 'stale', hidden: '' }, this.#noticeHead, this.#staleWords);
   #say = el('div', { class: 'sr', role: 'status', 'aria-live': 'polite' });
   #model = null;
   #state = null;
@@ -494,7 +551,7 @@ export class SignalRunLine extends Element {
 
   constructor() {
     super();
-    const when = el('span', { class: 'when' }, this.#name, el('span', {}, el('span', { class: 'label', text: 'Run shown: ' }), this.#time), this.#age);
+    const when = el('span', { class: 'when' }, this.#name, el('span', {}, el('span', { class: 'label', text: 'Last published ' }), this.#time), this.#age);
     this.#top = el('div', { class: 'top' }, when, this.#new, this.#count, this.#fold, this.#syms);
     this.#root.append(el('style', { text: CSS }), el('div', { class: 'line' }, this.#top, this.#stale), this.#say);
     this.#fold.addEventListener('click', () => {
@@ -548,6 +605,7 @@ export class SignalRunLine extends Element {
     this.#model?.stop();
     this.#model = null;
     this.#state = null;
+    this.#notice = null;
     try { hearRuns(this, null); } catch { /* nothing was listened for */ }
     this.#render();
   }
@@ -573,7 +631,7 @@ export class SignalRunLine extends Element {
       provider,
       live,
       symbols: (one) => link().feedSymbols(one),
-      draw: (state) => { this.#state = state; this.#render(); },
+      draw: (state, notice) => { this.#state = state; this.#notice = notice; this.#render(); },
       hear: (on) => { try { hearRuns(this, on ? live : null); } catch { /* not told: the line still reads when asked */ } },
       hidden: () => document.hidden === true,
     });
@@ -592,8 +650,23 @@ export class SignalRunLine extends Element {
 
   #render() {
     const state = this.#state;
-    this.toggleAttribute('data-on', Boolean(state));
+    const notice = this.#notice;
+    this.toggleAttribute('data-on', Boolean(state || notice));
+    this.#top.hidden = !state;
+    this.#stale.hidden = !notice;
+    if (!notice) this.#stale.open = false;
+    const heading = notice?.heading || '';
+    if (heading !== this.#noticeHead.textContent) {
+      this.#noticeHead.textContent = heading;
+      this.#say.textContent = heading;
+    }
+    if (this.#staleWords.textContent !== (notice?.detail || '')) this.#staleWords.textContent = notice?.detail || '';
     if (!state) {
+      this.#time.textContent = this.#name.textContent = this.#age.textContent = this.#count.textContent = '';
+      this.#time.removeAttribute('datetime');
+      this.#time.removeAttribute('title');
+      this.#fold.textContent = '';
+      if (!notice) this.#say.textContent = '';
       this.#symsKey = '';
       this.#syms.replaceChildren();
       this.#top.style.minHeight = '';
@@ -608,12 +681,13 @@ export class SignalRunLine extends Element {
     const named = this.hasAttribute('named') && Boolean(state.name);
     this.#name.hidden = !named;
     this.#name.textContent = named ? state.name : '';
-    this.#time.textContent = state.time;
+    const published = Date.parse(state.iso);
+    this.#time.textContent = dayOf(published) + ', ' + clockOf(published) + ' Central';
     this.#time.setAttribute('datetime', state.iso);
     if (state.local) this.#time.title = `Your time: ${state.local}`;
     else this.#time.removeAttribute('title');
     this.#age.textContent = `· ${state.age}`;
-    this.#new.hidden = !state.fresh;
+    this.#new.hidden = !state.fresh || Boolean(notice) || state.missing > 0;
 
     // The symbols. On a phone they fold under their count, and open by themselves when one is missing.
     const some = state.symbols.length > 0;
@@ -656,13 +730,10 @@ export class SignalRunLine extends Element {
     }
     if (some || !state.reading) this.#place = ''; // the links are back, or the read is over without them
 
-    this.#stale.hidden = !state.stale;
-    this.#staleWords.textContent = state.stale;
-
     // Said to a screen reader once for each run that arrives, and not again when the line is drawn anew.
     if (state.said && state.said.run !== this.#saidRun) {
       this.#saidRun = state.said.run;
-      this.#say.textContent = state.said.words;
+      if (!notice) this.#say.textContent = state.said.words;
     }
   }
 }

@@ -13,7 +13,7 @@
 
 import { loadTrades, tradeReturn, tradesRunning, tradesByMonth, tradesSummary, tradeNotes, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName } from './kinds.js';
 import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, csvCell } from './chart.js';
 
@@ -207,6 +207,7 @@ export class SignalTrades extends HTMLElement {
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feed = null;
       this.#note.textContent = symbol;
       this.#modes.hidden = true;
@@ -233,13 +234,17 @@ export class SignalTrades extends HTMLElement {
       this.#draw();
       this.#fillSummary();
       if (wasOpen) this.#fillEvery();
+      refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'trades', feeds: [feed] } }));
       this.#again(refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
       // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feed) return this.#load();
-      if (quiet) return this.#again(quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(quiet);
+      }
       this.#body.replaceChildren(errorBlock(error));
       this.#again(error.retry); // only a feed held in the database alone says when to look again
     }

@@ -1,3 +1,4 @@
+import {dayResult} from './operator-notice.mjs';
 import {account,theDesk} from './site-header.js';
 import {engineData,feedData,nightData,localDay} from './operations-data.mjs';
 import {dashboard} from './operations.mjs';
@@ -33,11 +34,15 @@ file.addEventListener('change',async()=>{
 });
 clear.onclick=()=>{imported=null;draw();};
 function notice(message,signIn=false) {
+  // Keep the same recovery link focused across identical retry failures.
+  const previous=root.querySelector('[data-op-error]');
+  if(previous?.textContent===message && previous.dataset.opError===String(signIn))return;
   board.clear();imported=null;currentReport=null;controls.remove();
   const box=document.createElement('section');
   box.className='panel';
   const p=document.createElement('p');
   p.setAttribute('role','status');
+  p.dataset.opError=String(signIn);
   p.textContent=message;
   const link=document.createElement('a');
   link.className='text-link';
@@ -74,7 +79,7 @@ async function update() {
     if(!current())return;
     if(!Array.isArray(rows)||!rows.length) return notice('No Engine records are available to this account.');
     const parsed=engineData(Array.isArray(day)?day:[],Date.now());
-    Object.assign(parsed,nightData(rows));
+    Object.assign(parsed,nightData(rows),dayResult(Array.isArray(day)?day:[],parsed.session,Date.now()));
     let feed=null;
     try {feed=feedData(await limited(desk.publishedRun('signalshopper')),Date.now());}
     catch(error){if(error?.signedOut) throw error;}

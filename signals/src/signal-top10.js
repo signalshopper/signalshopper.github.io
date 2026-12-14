@@ -21,7 +21,7 @@
 
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { topName } from './kinds.js';
 
 const CSS = `
@@ -232,6 +232,7 @@ export class SignalTop10 extends HTMLElement {
     this.#title.textContent = topName(this.limit);
     for (const [key, button] of this.#buttons) button.setAttribute('aria-pressed', String(key === mode));
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feeds = [];
       this.#note.textContent = '';
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
@@ -243,7 +244,11 @@ export class SignalTop10 extends HTMLElement {
       // A provider held in the database alone that cannot be shown is one state for the whole view, not one a list.
       const held = results.find((result) => result.status === 'rejected' && result.reason?.held);
       if (held) throw held.reason;
-      if (quiet && results.some((result) => result.status === 'rejected')) return this.#again(quiet);
+      const failed = results.flatMap((result, i) => result.status === 'rejected' ? [{ side: sides[i], error: result.reason }] : []);
+      if (quiet && failed.length) {
+        refreshIssue(this.#body, failed.map((one) => one.error), failed.map((one) => one.side).join(' + '));
+        return this.#again(quiet);
+      }
       this.#feeds = results.map((result, i) => ({
         side: sides[i],
         feed: result.status === 'fulfilled' ? result.value : null,
@@ -260,13 +265,17 @@ export class SignalTop10 extends HTMLElement {
           if (request === this.#request && feed.label) this.#buttons.get(other).textContent = feed.label;
         }).catch(() => {});
       }
+      refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'ranked', feeds: this.#feeds.map((f) => f.feed) } }));
       this.#again(refreshDelay(this.#feeds.map((f) => f.feed)));
     } catch (error) {
       if (request !== this.#request) return;
       // Lists that are no longer there for this reader are taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feeds.length) return this.#load();
-      if (quiet) return this.#again(quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(quiet);
+      }
       this.#body.replaceChildren(errorBlock(error));
       this.#again(error.retry); // only a feed held in the database alone says when to look again
     }

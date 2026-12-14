@@ -22,7 +22,7 @@ import {
   CONTRACT_TYPES, refreshDelay, shortDate, longDate, formatAsOf, formatGap, formatPercent,
 } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName } from './kinds.js';
 import { svg, px, ticks, stamper } from './chart.js';
 
@@ -192,6 +192,7 @@ export class SignalContracts extends HTMLElement {
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
+      refreshIssue(this.#body);
       this.#feed = null;
       this.#contract = null;
       this.#note.textContent = symbol;
@@ -216,13 +217,17 @@ export class SignalContracts extends HTMLElement {
         contractsNewestOnGrid(feed) ? 'to the last day that is over' : '',
       ].filter(Boolean).join(' · ');
       this.#render();
+      refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'contracts', feeds: [feed] } }));
       this.#again(key, refreshDelay([feed]));
     } catch (error) {
       if (request !== this.#request) return;
       // A feed that is no longer there for this reader is taken down. Any other failure leaves the view as it is.
       if (quiet && error.gone && this.#feed) return this.#load(key);
-      if (quiet) return this.#again(key, quiet);
+      if (quiet) {
+        refreshIssue(this.#body, [error]);
+        return this.#again(key, quiet);
+      }
       this.#loadedKey = '';
       this.#body.replaceChildren(errorBlock(error));
       this.#again(key, error.retry); // only a feed held in the database alone says when to look again

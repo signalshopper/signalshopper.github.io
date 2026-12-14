@@ -1,3 +1,4 @@
+import {operatorNotice,nightIssue,statusFor,readerRecord,newest} from './operator-notice.mjs';
 import {comparison,health,summary} from './operations-data.mjs';
 
 const zone='America/Chicago';
@@ -138,6 +139,8 @@ function details(r,match,data) {
 
 export function dashboard(root,refresh) {
   let data,range=24,filter='all',limit=6,selected;
+  const announce=statusFor(root);
+  let lastNote,lastBox;
   const by=id=>root.querySelector('#'+id);
   function buttonSet(items,value,group) {
     return `<div class="switch" role="group" aria-label="${group}">${items.map(([id,name])=>
@@ -220,26 +223,26 @@ export function dashboard(root,refresh) {
     const active=document.activeElement;
     const target=focus&&root.contains(active)?active:null;
     const {session:s,runs,feed:f,checked,snapshot}=data;
-    const latest=runs.find(r=>r.state==='finished');
-    const day=data.day?.start===latest?.start?data.day:null;
-    const match=comparison(latest,f);
-    const matched=match==='Published';
-    const ahead=match==='Private';
+    const latest=newest(data);
+    const saved=data.local||snapshot;
+    const observed=saved?f:readerRecord(f,Date.now());
+    const day=!data.local && data.day?.start===latest?.start && data.day?.id===latest?.id?data.day:null;
+    const matched=!saved && !observed?.simulated && !day?.simulated && (!day||day.asOf===observed?.asOf) &&
+      comparison(latest,observed)==='Published';
     const meter=s?.due?100*s.finished/s.due:0;
     const link=snapshot?'https://signalshopper.com':'';
     const status=health(data,data.local||(snapshot?checked:Date.now()));
     const symbols=Array.isArray(f?.symbols)&&f.symbols.length?f.symbols:null;
     const last=f?.approx?'around '+full(f.posted):full(f?.posted);
     const night=data.night;
-    const nightAge=(snapshot?checked:Date.now())-data.nightHeartbeat;
-    const nightFresh=nightAge>=-5000 && nightAge<=90000;
-    const nightMatch=comparison(night,f);
-    const nightStatus=!nightFresh?'Report delayed':night?.state==='finished'&&!Number.isFinite(night.end)?'Unconfirmed':label[night?.state]||'Unknown';
+    const nightMatch=comparison(night,observed);
+    const nightStatus=label[night?.state]||'Unknown';
     const caption=snapshot?'Saved report':'Last checked';
     root.innerHTML=`<div class="title row"><div><h1>Live Operations</h1><p>${date(checked)} <span>·</span> Central time</p></div>
       <div class="controls"><div><b>${caption}</b><time>${precise(checked)}</time></div>
       <button id="refresh" aria-label="${snapshot?'Reload saved report':'Refresh status'}" title="${snapshot?'Reload saved report':'Refresh status'}">${icon('refresh')}</button>
       <a href="${link}/quantitative-signals/panel.html">Engine ${icon('arrow')}</a></div></div>
+      <div id="op-notice"></div>
       <div class="board"><section class="panel session">
         <div class="row"><h2>${icon('pulse')} Intraday session</h2><div id="state">${badge(...status)}</div></div>
         <div class="progress"><div><strong>${s?.finished??'—'} <em>/ ${s?.due??'—'}</em></strong><p>Runs completed</p></div>
@@ -250,28 +253,27 @@ export function dashboard(root,refresh) {
         <div class="note" id="machine"></div><p id="session-check" class="detail" hidden></p></section>
         <section class="panel chart-box" id="plot">${plot()}</section></div>
       <div class="pair"><section class="panel private">
-      <div class="row"><h2>${icon('lock')} Private testing</h2>${badge(ahead?'blue':matched?'ok':'muted',ahead?'Private':matched?'On feed':'Unconfirmed')}</div>
-      <h3>${ahead?'Latest result is private':matched?'Latest result is published':latest?'Publication match unknown':'Awaiting daytime report'}</h3>
-      <p>${latest?'Engine finished '+full(latest.end)+(latest.simulated||day?.simulated?' · Simulated':day?' · '+day.symbols+' symbols':''): 'The nightly panel does not supply daytime history.'}</p>
-      <p class="detail">${ahead&&day?.asOf?'Market data as of '+full(day.asOf)+' · Intraday calculation':ahead?'The engine started after the latest feed update.':matched?'The engine ID matches the current reader feed.':'No matching daytime result has been verified.'}</p>
+      <div class="row"><h2>${icon('lock')} Intraday calculation</h2>${badge(latest?.state==='failed'?'bad':latest?.state==='skipped'?'warn':'muted',label[latest?.state]||'Unknown')}</div>
+      <h3>${latest?full(latest.end??latest.start):'Awaiting daytime report'}</h3>
+      <p>${latest?.simulated||day?.simulated?'Simulated':matched?'Run ID matches the reader feed':saved?'Saved calculation report':latest?.state==='finished'?'No verified match to the latest posting':'Check Run history for details.'}</p>
+      <p class="detail">${day?.asOf?'Market data as of '+full(day.asOf)+(Number.isFinite(day.symbols)?' · '+day.symbols+' symbols':''):'A finish alone does not confirm publication.'}</p>
       <details class="explain"><summary>What’s being tested? ${icon('down')}</summary>
         <p>SignalShopper’s scheduled engine runs test collection and computation. A completed run does not certify fresh inputs or prove delivery.</p>
         ${latest?.symbols?.length?`<p>Latest run · ${latest.symbols.length} ${latest.symbols.length===1?'symbol':'symbols'}<br>${esc(latest.symbols.join(' · '))}</p>`:''}
         ${snapshot?'<p>Separate offline tests cover the Rough Bergomi and Rough Heston fits. They have no verified live trial in this report.</p>':''}</details></section>
       <section class="panel publication">
-      <div class="row"><h2>${icon('send')} Published signals</h2>${badge(f?(f.simulated?'warn':'ok'):'muted',f?(f.simulated?'Simulated':'Published'):'Unknown')}</div>
-      <h3>${f?'SignalShopper forecast':'Publication unverified'}</h3>
-      <p>${f?'Posted '+last:'No current feed record available to this account.'}</p>
-      <p class="detail">${f?.asOf?'Market data as of '+full(f.asOf)+(symbols?' · '+symbols.length+' symbols':''):f?'The monitor reports posting time only. Market data time is unknown.':'A missing record can also mean limited access.'}</p>
-      ${f?.id?`<details class="explain"><summary>Published run ${icon('down')}</summary><p>${esc(f.id)}<br>${esc(symbols?.join(' · ')||'No symbol list available.')}</p></details>`:''}
+      <div class="row"><h2>${icon('send')} Reader feed</h2>${badge(!observed||observed.simulated?'warn':'muted',!observed?'Unverified':observed.simulated?'Simulated':observed.approx?'Estimate':'Last posting')}</div>
+      <h3>${observed?'Posted '+last:'Publication unverified'}</h3>
+      <p>${observed?.asOf?'Market data as of '+full(observed.asOf)+(symbols?' · '+symbols.length+' symbols':''):observed?'The monitor reports posting time only. Market data time is unknown.':'Check the feed record and posting time. Access can limit what appears here.'}</p>
+      ${observed?.id?`<details class="explain"><summary>Published run ${icon('down')}</summary><p>${esc(observed.id)}<br>${esc(symbols?.join(' · ')||'No symbol list available.')}</p></details>`:''}
       <a class="text-link" href="${link}/quantitative-signals/live.html">Open Providers ${icon('arrow')}</a></section></div>
       <section class="panel night">
-      <div class="row"><h2>${icon('time')} End of day</h2>${badge(!nightFresh?'warn':nightStatus==='Unconfirmed'?'muted':hue[night?.state]||'muted',nightStatus)}</div>
+      <div class="row"><h2>${icon('time')} End of day</h2><span id="op-night">${badge('muted',nightStatus)}</span></div>
       <div class="night-data">
         <div>Weekday schedule<b>${data.weeknights?'5:00 PM CT':'Unconfirmed'}</b></div>
         <div>${night?.state==='running'?'Started':'Last result'}<b>${full(night?.state==='running'?night.start:night?.end)}</b></div>
         <div>Data as of<b>${full(night?.asOf)}</b></div>
-        <div>Feed match<b>${nightMatch==='Private'?'Newer than feed':nightMatch}</b></div>
+        <div>Feed match<b>${night?.simulated?'Simulated':nightMatch==='Private'?'Newer than feed':nightMatch}</b></div>
       </div>
       <p class="caption">Separate nightly calculation${night?.symbols?' · '+Number(night.symbols)+' symbols':''}${night?.simulated?' · Simulated':''} · Report ${full(data.nightHeartbeat)}${f?.approx?' · Publication time alone cannot confirm a matching run.':''}</p>
       ${night?.state==='failed'?`<p class="detail">The nightly run stopped. Check the last feed time. Operators should review the failed stage in <a class="text-link" href="${link}/quantitative-signals/panel.html">Nightly diagnostics ↗</a> and confirm the next scheduled run finishes.</p>`:''}
@@ -288,8 +290,20 @@ export function dashboard(root,refresh) {
     if(!data || !by('counter'))return;
     const {session:s,heartbeat,checked,snapshot}=data,now=data.local||(snapshot?checked:Date.now());
     const state=health(data,now);
+    const box=by('op-notice'),noteHtml=operatorNotice(data,now);
+    if(lastNote!==noteHtml || box!==lastBox){
+      const open=box.firstElementChild?.open,held=box.contains(document.activeElement);
+      box.innerHTML=lastNote=noteHtml;lastBox=box;
+      if(open && box.firstElementChild)box.firstElementChild.open=true;
+      if(held)(box.querySelector('summary')||by('refresh')).focus({preventScroll:true});
+      announce();
+    }
+    const issue=nightIssue(data,now);
+    const nightBadge=badge(data.night?.state==='failed'?'bad':issue?'warn':'muted',
+      issue==='Nightly report delayed'?'Report delayed':issue==='Nightly result unconfirmed'?'Unconfirmed':label[data.night?.state]||'Unknown');
+    if(by('op-night').innerHTML!==nightBadge)by('op-night').innerHTML=nightBadge;
     const saved=data.local||snapshot;
-    by('state').innerHTML=saved&&(Date.now()-now>1200000 || (s?.next && Date.now()>s.next))?badge('muted','Saved report'):badge(...state);
+    by('state').innerHTML=saved&&(Date.now()-now>1200000 || (s?.next && Date.now()>s.next))?badge('muted','Saved report'):badge(state[0]==='ok'&&noteHtml?'muted':state[0],state[1]);
     const valid=Number.isFinite(s?.next)&&Number.isFinite(heartbeat)&&now-heartbeat<=90000&&heartbeat<=now+5000;
     const ahead=valid&&s.next>Date.now();
     by('counter').textContent=valid?(saved&&!ahead?clock(s.next):duration(s.next,Date.now())):s?.state==='running'?'Running':'—';
@@ -353,5 +367,5 @@ export function dashboard(root,refresh) {
       if(expanded.includes(name))d.open=true;
       if(restore===name)(d.querySelector(focusKey)||d.querySelector('summary')).focus({preventScroll:true});
     }
-  },clear(){data=null;root.replaceChildren();}};
+  },clear(){data=null;lastBox=lastNote=null;root.replaceChildren();announce();}};
 }
