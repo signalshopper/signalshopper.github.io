@@ -504,6 +504,16 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
       return String(answer || '');
     },
 
+    /** Hold one reader fixed across session refreshes and account changes in other tabs. */
+    async deliveryEmail(reader, action = 'state', data = {}) {
+      if (!reader || reader !== load()?.user.id) throw new Error('The signed-in account changed.');
+      const { answer } = await asMe('/rest/v1/rpc/ss_delivery_reader', {
+        method: 'POST', body: { p_action: action, p_data: { ...data, reader } },
+      });
+      if (reader !== load()?.user.id) throw new Error('The signed-in account changed.');
+      return answer;
+    },
+
     /** Whether the signed-in person is let in to keep deliveries (deliveries/schema.sql). False when nobody is signed in. */
     async mayHaveDeliveries() {
       if (!(await session())) return false;

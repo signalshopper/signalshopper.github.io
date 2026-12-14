@@ -3,7 +3,7 @@
 // next delivery falls, the words for a time, and how one weekday is laid out as a line for the page to
 // draw. src/desk.js keeps a person's deliveries in the database (deliveries/schema.sql).
 //
-// Nothing here sends anything. The sender is its own piece and is not built yet (to-dos/live-site.md).
+// This module only describes choices. The optional server worker uses deliveries/dispatch.sql.
 
 /** The signals that can be delivered: the ones the engine works out. `perSymbol` ones are sent for one symbol. */
 export const DELIVERY_SIGNALS = {

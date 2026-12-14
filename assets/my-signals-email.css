@@ -1,0 +1,46 @@
+#signal-email {
+  margin: 18px 0;
+  padding: 14px 18px;
+  border: 1px solid #475569;
+  border-radius: 10px;
+  background: #182233;
+  line-height: 1.5;
+  color: #e2e8f0;
+  overflow-wrap: anywhere;
+}
+#signal-email summary { cursor: pointer; font-weight: 600; color: #93c5fd; }
+#signal-email .email-body { display: grid; gap: 14px; padding-top: 14px; }
+#signal-email .email-body > div, #signal-email fieldset {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  justify-content: space-between; border: 0; border-top: 1px solid #475569;
+  padding: 12px 0 0; min-width: 0; margin: 0;
+}
+#signal-email label { display: block; min-width: 0; max-width: 100%; }
+#signal-email legend { padding-right: 10px; }
+#signal-email p { margin: 0; }
+#signal-email [role=status]:not(:empty) { margin-top: 12px; color: #a7f3d0; }
+#signal-email button, #signal-email select {
+  max-width: 100%; min-height: 44px; box-sizing: border-box; border-radius: 6px;
+  padding: 8px 12px; cursor: pointer; background: #23334c; color: white;
+  font: inherit; border: 1px solid #64748b; justify-self: start;
+}
+#signal-email fieldset button, #signal-email button:hover { background: #1d4ed8; }
+#signal-email input { width: 18px; height: 18px; vertical-align: middle; }
+#signal-email button:disabled { opacity: .55; cursor: default; }
+#signal-email :focus-visible { outline: 2px solid #93c5fd; outline-offset: 3px; }
+@media (max-width: 540px) {
+  #signal-email { padding: 12px; }
+  #signal-email select, #signal-email fieldset label { width: 100%; }
+}
+.schedule-email {
+  align-self: flex-start; border: 1px solid #64748b; border-radius: 6px;
+  background: transparent; color: #bfdbfe; font: inherit; cursor: pointer;
+  margin-top: 12px; min-height: 44px; padding: 6px 12px;
+}
+.schedule-email:hover, .schedule-email:focus-visible { background: #1d4ed8; color: white; }
+#signal-email .email-times {
+  height: 2px; background: #64748b; position: relative; margin: 20px 16px 32px;
+}
+#signal-email .email-times > * { position: absolute; transform: translateX(-50%); }
+#signal-email .email-times span { top: 8px; font-size: .8rem; color: #cbd5e1; }
+#signal-email .email-times b { top: -5px; border-radius: 50%; background: #6ee7b7; height: 12px; width: 12px; }
