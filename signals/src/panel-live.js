@@ -222,6 +222,7 @@ export async function start({ document = globalThis.document, location = globalT
   bindLeave();
   const relay=strip.querySelector('#relay');
   const say = () => {
+    if(timing?.prior)chart.expire(app.querySelector('#plot'),timing);
     const heard=lastReport();
     const valid=heard && +heard<=Date.now()+5000;
     const words=valid?machine+' last heard from '+agoWords(heard,Date.now()):machine+' report time unknown';

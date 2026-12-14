@@ -100,7 +100,7 @@ window.addEventListener('storage',reset);
 window.addEventListener('signalshopper:sign-in',reset);
 window.addEventListener('pagehide',reset);
 window.addEventListener('pageshow',e=>{if(e.persisted)update();});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)update();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){board.tick();update();}});
 setInterval(()=>{if(!document.hidden)board.tick();},1000);
 setInterval(()=>update(),30000);
 setTimeout(()=>{if(!account.known)notice('The account service has not answered.');},10000);

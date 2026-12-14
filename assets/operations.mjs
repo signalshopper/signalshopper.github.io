@@ -162,6 +162,7 @@ export function dashboard(root,refresh) {
     const saved=data.local||data.snapshot;
     return `<div class="row"><h2>Run history <small>${list.length}</small></h2>
       ${buttonSet([['all','All'],['issues','Issues'],['background','Background'],['Published','Published'],['Private','Private']],filter,'History filter')}</div>
+      ${!saved&&data.timing?.prior?'<a class="text-link" id="prior-link" href="#historical-trends" style="min-height:44px">Historical trends ↑</a>':''}
       <p class="history-note" id="history-note" ${saved?'':'hidden'}>${saved?'Saved report · Status at capture only.':''}</p>
       ${filter==='issues'&&!data.feed?'<p class="history-note warn">Feed unconfirmed. Check the latest publication time before relying on these results.</p>':''}
       ${filter==='issues'?'<p class="history-note">Includes stops, gaps, pricing exceptions and unverified checks.</p>':''}
@@ -263,6 +264,8 @@ export function dashboard(root,refresh) {
   }
   function tick() {
     if(!data || !by('counter'))return;
+    if(data.timing?.prior)chart.expire(by('plot'),data.timing);
+    if(data.timing?.priorExpired||data.timing?.priorInvalid)by('prior-link')?.remove();
     const {session:s,heartbeat,checked,snapshot}=data,now=data.local||(snapshot?checked:Date.now());
     const state=health(data,now);
     const box=by('op-notice'),noteHtml=operatorNotice(data,now);
@@ -310,6 +313,10 @@ export function dashboard(root,refresh) {
       'Mini report · '+(Number.isFinite(heartbeat)?full(heartbeat):'Unknown'))+(s?.state==='running'?' · Computing':'');
   }
   root.addEventListener('click',e=>{
+    if(e.target.closest('#prior-link')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.shiftKey){
+      chart.showHistory(by('plot'),data.timing);
+      return;
+    }
     const b=e.target.closest('button');if(!b||b.closest('#imports'))return;
     if(b.hasAttribute('data-copy')) {
       const entry=b.closest('.entry'),status=b.parentElement.querySelector('[role=status]');
@@ -335,7 +342,9 @@ export function dashboard(root,refresh) {
     const detail=active?.closest('details');
     const restore=detail&&(detail.dataset.key||detail.parentElement.className);
     const focusKey=['[data-copy]','[data-check]','[data-feed]'].find(key=>active?.matches(key))||'summary';
+    const jump=!data&&location.hash==='#historical-trends';
     data=next.local||next.snapshot?{...next,timing:savedTimings(next)}:next; paint(true);
+    if(jump)chart.showHistory(by('plot'),data.timing);
     for(const d of root.querySelectorAll('details')) {
       const name=d.dataset.key||d.parentElement.className;
       if(expanded.includes(name))d.open=true;

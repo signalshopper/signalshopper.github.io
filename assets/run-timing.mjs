@@ -354,6 +354,37 @@ return {dailyRows,comparison};
 })();
 // The active session owns the date anchor. An optional history never supplies
 // its own authority, active-day timings, diagnostics or receipt identities.
+// Keep the original report anchor checks. Also expire completed summaries
+// against the current Chicago calendar date, independently of relay activity.
+// UTC ordinals here represent date labels, not 24-hour elapsed intervals.
+const marketDate=new Intl.DateTimeFormat('en-US',{timeZone:'America/Chicago',
+  calendar:'iso8601',year:'numeric',month:'2-digit',day:'2-digit'});
+function enforceWindow(report,now){
+  const prior=report?.prior;
+  if(!prior)return false;
+  let today=NaN;
+  if(finite(now)&&Math.abs(now)<=8640000000000000){
+    const parts=Object.fromEntries(marketDate.formatToParts(now).map(x=>[x.type,x.value]));
+    today=Date.UTC(+parts.year,+parts.month-1,+parts.day);
+  }
+  const anchor=Date.parse(report.sessionInfo.anchor+'T00:00:00Z');
+  const valid=today>=anchor;
+  const eligible=row=>{
+    const date=Date.parse(row.date+'T00:00:00Z');
+    return valid&&date<today&&date>today-30*86400000;
+  };
+  // Every validated day has a private pull. Dates are in ascending order.
+  if(eligible(prior.close[0]))return false;
+  const close=prior.close.filter(eligible);
+  if(close.length){
+    report.prior={regular:prior.regular.filter(eligible),early:prior.early.filter(eligible),close};
+  }else{
+    delete report.prior;
+    if(valid)report.priorExpired=true;
+    else report.priorInvalid=true;
+  }
+  return true;
+}
 function priorSessions(s,now){
   if(!s||!schedule(s)||stamp(s.updated)>now+5000)return {};
   const anchor=s.first.slice(0,10);
@@ -364,12 +395,15 @@ function priorSessions(s,now){
   const regular=dailyRows(s,anchor,'regular'),early=dailyRows(s,anchor,'early');
   const close=dailyRows(s,anchor,'private');
   if(!close.length)return {sessionInfo,priorInvalid:true};
-  return {sessionInfo,prior:{regular,early,close}};
+  const result={sessionInfo,prior:{regular,early,close}};
+  enforceWindow(result,now);
+  return result;
 }
 function priorView(report,mode,which,key,open,group){
   if(mode==='night'||!report?.sessionInfo)return '';
   const {sessionInfo:info,prior}=report;
-  if(!prior)return '<p class="rt-note">'+(report.priorInvalid?'Prior sessions unverified.':'No prior sessions supplied.')+'</p>';
+  if(report.priorExpired)return '<p id="historical-trends" tabindex="-1" class="rt-note">Historical trends · No prior sessions remain within the 30-day window.</p>';
+  if(!prior)return '<p id="historical-trends" tabindex="-1" class="rt-note">Historical trends · '+(report.priorInvalid?'Prior sessions unverified.':'No prior sessions supplied.')+'</p>';
   const pull=mode==='private';
   const cohort=pull?'close':which||(info.regular?'regular':'early');
   const list=prior[cohort];
@@ -379,9 +413,9 @@ function priorView(report,mode,which,key,open,group){
   const label=list.length+' prior '+name+' '+(list.length===1?'day':'days');
   const latest=list.at(-1)?.[key];
   const headline=trend?trend.split(' · ')[0]:latest?.n?fmt(latest.median):'';
-  const toggle='<button type="button" data-rt="prior" aria-controls="rt-prior" aria-expanded="'+open+
+  const toggle='<button type="button" id="historical-trends" data-rt="prior" aria-controls="rt-prior" aria-expanded="'+open+
     '" style="text-align:left;white-space:normal;max-width:100%;padding-left:0;color:#abd1ff">'+
-    (open?'▾ ':'▸ ')+label+(headline?' · '+measure+' '+headline:'')+
+    (open?'▾ ':'▸ ')+'Historical trends · '+label+(headline?' · '+measure+' '+headline:'')+
     (!list.length?' · View other sessions':'')+'</button>';
   const choices=group('Prior measure',keys.map((k,i)=>['prior-'+k,labels[i]]),'prior-'+key);
   const types=pull?'':group('Prior day type',[['regular','Regular ('+prior.regular.length+')'],
@@ -412,8 +446,16 @@ export function timingPanel(){
   let mode='day',range=Infinity,key='total',selected=null,ref=false,expanded=false;
   const group=(name,items,val)=>'<div class="rt-switch" role="group" aria-label="'+name+'">'+items.map(([v,title])=>
     '<button type="button" data-rt="'+v+'" aria-pressed="'+(val===v)+'">'+title+'</button>').join('')+'</div>';
+  // Reuse the hosts' existing clocks. A hidden or detached view must
+  // never be recreated by an old response or by a clock callback.
+  function expire(host,report){
+    if(!enforceWindow(report,Date.now()))return false;
+    if(host?.isConnected&&host.querySelector('.rt'))paint(host,report,capture(host));
+    return true;
+  }
   function paint(host,report,focus){
     if(!host)return;
+    enforceWindow(report,Date.now());
     const retained=(report?.rows||[]).filter(r=>r.kind===mode);
     const rows=retained.slice(-range);
     const total=retained.length,omitted=(mode==='night'?report?.nightOmitted:report?.dayOmitted)||0;
@@ -484,5 +526,15 @@ export function timingPanel(){
     return active.id==='scrub'?'scrub':active.dataset.rt;
   }
   function reset(){priorOpen=false;which=null;priorKey='total';mode='day';range=Infinity;key='total';selected=null;expanded=ref=false}
-  return {paint,capture,reset};
+  function showHistory(host,report){
+    if(!host||!report?.sessionInfo)return;
+    mode='day';
+    priorOpen=true;
+    which=null;
+    paint(host,report);
+    const heading=host.querySelector('#historical-trends');
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView({block:'center'});
+  }
+  return {paint,capture,expire,reset,showHistory};
 }
