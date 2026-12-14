@@ -18,7 +18,9 @@
 //
 // The deciding is plain functions, so it runs in Node as well as in the browser. The drawing is at the end.
 
-import { lockedOut, readerSignedIn, signInAddress, engineReader } from './source.js';
+import { createDesk } from './desk.js';
+import { DESK } from './desk-config.js';
+import { liveFor, runSymbols, lockedOut, readerSignedIn, signInAddress, engineReader } from './source.js';
 import { SECTIONS, providersFor } from './watch.js';
 
 /** The name each kind of view goes by: the title its own card draws. */
@@ -117,6 +119,66 @@ export function lockedWords(provider, { symbol = '' } = {}) {
     publishes,
     rule: symbol ? 'They are for people who are signed in.' : 'These signals are for people who are signed in.',
   };
+}
+
+// Each page owns copies of the providers. Never put a reader's changes into source.js's shared list.
+// onShown supplies the row already read by the views. Only a different run needs another symbol list.
+export function pageRuns(providers, changed, link = createDesk(DESK)) {
+  const runs = new Map();
+  const latest = new Map();
+  let readerChanged = false;
+  const tracked = (p) => !p.custom && (p.live === true || p.live === 'only');
+
+  // A sign-out can also overtake the initial listedProviders request.
+  function copy(provider) {
+    const discard = provider.listed && (readerChanged || !readerSignedIn(link));
+    return discard ? { ...provider, symbols: provider.listed } : { ...provider };
+  }
+
+  function reset() {
+    readerChanged = true;
+    latest.clear();
+    runs.clear();
+    for (const provider of providers()) {
+      if (!tracked(provider)) continue;
+      liveFor(provider)?.forget();
+      if (provider.listed) provider.symbols = provider.listed;
+    }
+  }
+
+  async function shown(id, row) {
+    const provider = providers().find(p => p.id === id && tracked(p));
+    if (!provider || !readerSignedIn(link)) return;
+    const run = typeof row?.run === 'string' ? row.run : null;
+    const prior = latest.get(id);
+    const at = Date.parse(row?.shown_at);
+    if (prior && ((!prior.retry && prior.run === run) || at < prior.at)) return;
+    const request = { run, at };
+    latest.set(id, request);
+    const listed = provider.listed || provider.symbols;
+    let symbols = listed;
+    if (run && listed) {
+      // listedProviders already read the opening run. After a sign-in even that first row is new.
+      if (!prior && !readerChanged && provider.listed) symbols = provider.symbols;
+      else {
+        symbols = await runSymbols({ ...provider, symbols: listed }, link);
+        if (latest.get(id) !== request || !readerSignedIn(link)) return;
+        // No answer in time. Fall back to the committed list and let the next observation retry.
+        request.retry = symbols === listed;
+      }
+    }
+    const different = symbols?.length !== provider.symbols?.length ||
+      symbols?.some((symbol, i) => symbol !== provider.symbols[i]);
+    if (different) {
+      provider.listed = listed;
+      provider.symbols = symbols;
+    }
+    const state = run ? 'shown' : 'none';
+    const previous = runs.get(id);
+    runs.set(id, state);
+    if (different || state !== previous) changed(provider, different);
+  }
+  return { runs, shown, reset, copy };
 }
 
 // ---------- what is missing, and why ----------
