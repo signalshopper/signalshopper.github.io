@@ -44,3 +44,47 @@
 #signal-email .email-times > * { position: absolute; transform: translateX(-50%); }
 #signal-email .email-times span { top: 8px; font-size: .8rem; color: #cbd5e1; }
 #signal-email .email-times b { top: -5px; border-radius: 50%; background: #6ee7b7; height: 12px; width: 12px; }
+
+#signal-email [hidden] { display:none!important }
+#signal-email .email-body > * { min-width:0 }
+#signal-email fieldset { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:14px }
+#signal-email legend { font-size:1.1em; font-weight:650 }
+#signal-email .schedule-picks { display:grid; width:100%; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(218px,100%),1fr)) }
+#signal-email .schedule-picks label { color:#c4d4e7; font-size:.92rem; font-weight:550 }
+#signal-email .schedule-picks select { display:block; width:100%; margin-top:6px; text-overflow:ellipsis }
+#signal-email .schedule-preview { background:#112c38; padding:14px 16px; border-left:3px solid #67dcc4; border-radius:4px 10px 10px 4px; width:100%; box-sizing:border-box }
+#signal-email .schedule-preview b { display:block; margin:10px 0 2px; color:#8ee5d1; font-size:.94rem }
+#signal-email .schedule-preview small, #signal-email .mail-note, #signal-email .mail-row small, #signal-email dt { color:#b5c6d8 }
+#signal-email .mail-ledger { padding:16px 0; border-top:1px solid #425771 }
+#signal-email .mail-ledger > summary { color:#90e4cc; font-size:1.08rem }
+#signal-email .mail-note { margin:12px 0; font-size:.9rem }
+#signal-email .mail-tools { display:flex; flex-wrap:wrap; gap:8px }
+#signal-email .mail-record { background:#112033; margin:9px 0; border-radius:9px; border:1px solid #32475e }
+#signal-email .mail-record[open] { border-color:#609b9d }
+#signal-email .mail-row { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; align-items:center; padding:14px; gap:14px; color:#edf4ff }
+#signal-email .mail-row::-webkit-details-marker { display:none }
+#signal-email .mail-row::before { content:'›'; color:#73ddc6; font-size:1.35rem }
+#signal-email .mail-record[open] > .mail-row::before { transform:rotate(90deg) }
+#signal-email .mail-row small { display:block; font-weight:400 }
+#signal-email .mail-clock { color:#c5d3e6; font-weight:400; font-size:.85rem }
+#signal-email .mail-pill { font-size:.79rem; color:#c2ddff; background:#223e61; padding:5px 10px; border-radius:6px; width:fit-content }
+#signal-email .mail-pill.delivered { color:#a0efd6; background:#16443f }
+#signal-email .mail-pill:is(.bounced,.failed,.suppressed,.complained,.expired) { color:#ffc4b9; background:#562e38 }
+#signal-email .mail-detail { padding:0 16px 18px; font-size:.94rem }
+#signal-email .mail-facts { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(185px,100%),1fr)); margin:12px 0 }
+#signal-email dd { margin:0 } #signal-email dt { font-size:.83rem }
+#signal-email .mail-copy { padding:20px; color:#182e44; background:#f4f9ff; border-radius:9px }
+#signal-email .mail-copy small { color:#236159; font-weight:bold }
+#signal-email .mail-copy h3 { margin:6px 0 14px; color:#142c42 }
+#signal-email pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; margin:0 }
+#signal-email .mail-source { margin-top:14px }
+#signal-email .mail-source pre { font:13px/1.5 monospace }
+@media(max-width:780px){
+  #signal-email .mail-row { grid-template-columns:auto minmax(0,1fr); gap:6px 12px }
+  #signal-email .mail-clock,#signal-email .mail-pill { grid-column:2 }
+  #signal-email .mail-detail { padding:0 10px 10px }
+}
+#signal-email .email-sample { font-size:.9rem; margin-top:10px }
+#signal-email .email-sample article { background:#f4f9ff; color:#19344a; padding:16px; margin:10px 0; border-radius:8px }
+#signal-email .email-sample article b { display:block; color:#11605a; margin:0 0 12px }
+#signal-email .email-body>div>span { min-width:0; max-width:100% }
