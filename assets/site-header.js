@@ -48,9 +48,9 @@ const DESK_FILES = ['/signals/src/desk.js', '/signals/src/desk-config.js'];
 
 const LINKS = [
   { id: 'my', text: 'My Signals', href: '/quantitative-signals/index.html', signedIn: true },
+  { id: 'lab', text: 'Signal Lab', href: '/quantitative-signals/lab.html' },
   { id: 'live', text: 'Providers', href: '/quantitative-signals/live.html' },
   { id: 'symbols', text: 'Symbols', href: '/quantitative-signals/symbol.html' },
-  { id: 'lab', text: 'Signal Lab', href: '/quantitative-signals/lab.html', signedIn: true },
   { id: 'store', text: 'Store', href: '/quantitative-signals/store.html' },
   { id: 'host', text: 'For providers', href: '/host/' },
 ];
