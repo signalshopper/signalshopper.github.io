@@ -102,6 +102,63 @@ function refusal(status, body) {
   return said || `The notes service answered ${status}.`;
 }
 
+// Keep the panel heartbeat and current files independent of optional daily
+// summaries. Only join dated rows from this single signed-in response.
+function panelSnapshot(rows, machine, now) {
+  if (!Array.isArray(rows)) return [];
+  const files = [], days = [];
+  let session, invalid = false;
+  for (const item of rows) {
+    if (!item || item.machine !== machine || typeof item.name !== 'string') continue;
+    const { name, body, sent_at } = item;
+    if (name.startsWith('prior-')) {
+      if (!/^prior-\d{4}-\d\d-\d\d$/.test(name) || body?.date !== name.slice(6)) invalid = true;
+      else days.push(body);
+      continue;
+    }
+    const file = { name, body, sent_at };
+    if (name === 'session') {
+      if (session) invalid = true;
+      session = file;
+      if (body && Object.hasOwn(body, 'timingTrends')) {
+        file.body = { ...body };
+        delete file.body.timingTrends;
+      }
+    }
+    files.push(file);
+  }
+  const s = session?.body;
+  if (machine !== 'mac-mini-day' || invalid || !days.length || days.length > 20 ||
+      s?.every !== 300 || ![43, 79].includes(s.runs?.due) || !['waiting', 'running', 'ended'].includes(s.state) ||
+      typeof s.first !== 'string' || !/^\d{4}-\d\d-\d\dT1[34]:35:00(Z|\+00:00)$/.test(s.first)) return files;
+  const asOfDay = s.first.slice(0, 10);
+  const calendar = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const parts = date => Object.fromEntries(calendar.formatToParts(date).map(p => [p.type, p.value]));
+  const first = new Date(s.first);
+  if (!Number.isFinite(now) || !Number.isFinite(first.getTime()) || first.toISOString().slice(0, 10) !== asOfDay ||
+      [0, 6].includes(first.getUTCDay()) || parts(first).hour !== '08') return files;
+  // Ordinals for date labels, independent of client zone and DST.
+  const { year, month, day } = parts(now);
+  const today = Date.UTC(+year, +month - 1, +day);
+  if (Date.parse(asOfDay) > today) return files;
+  const eligible = [];
+  let previous;
+  for (const d of days.sort((a, b) => a.date.localeCompare(b.date))) {
+    const date = new Date(d.date);
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== d.date ||
+        [0, 6].includes(date.getUTCDay()) || d.date >= asOfDay || d.date === previous ||
+        Object.keys(d).sort().join() !== 'acknowledged,compute,date,every,mode,prep,private,total' ||
+        !['early', 'regular'].includes(d.mode) || d.every !== 300) return files;
+    previous = d.date;
+    if (today - date < 30 * 86400000) eligible.push(d);
+  }
+  // The common reader still validates the full schedule and metrics and
+  // expires the visible history at Chicago midnight without another read.
+  if (eligible.length) session.body = { ...s, timingTrends: { v: 1, asOfDay, days: eligible } };
+  return files;
+}
+
 /**
  * The page's link to the desk service.
  *   url, key   the Supabase project's address and its publishable key (the key is public by design:
@@ -309,8 +366,8 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
      * answers with every file for a person let in, and with none for anyone else (panel/schema.sql).
      */
     async panelFiles(machine) {
-      const { answer: rows } = await asMe(`/rest/v1/ss_panel_files?select=name,body,sent_at&machine=eq.${encodeURIComponent(machine)}`);
-      return rows || [];
+      const { answer: rows } = await asMe(`/rest/v1/ss_panel_files?select=machine,name,body,sent_at&machine=eq.${encodeURIComponent(machine)}`);
+      return panelSnapshot(rows, machine, now());
     },
 
     // Only a visible, complete run can identify the engine result behind the reader feed.
