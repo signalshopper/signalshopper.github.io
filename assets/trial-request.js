@@ -27,9 +27,8 @@
   var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   var WORKER = LOCAL ? 'http://localhost:8788' : 'https://forms.signalshopper.com';
   var ENDPOINT = WORKER + '/request';
-  // The Worker as it was before it knew the free plan's questions answers only here. If the page reaches
-  // the site before the Worker is deployed again, the form posts here instead, with the new answers
-  // written into the note, so that nothing a person typed is lost.
+  // Only a direct 404 from /request lets us try the older Worker. Its note holds
+  // up to 1,000 characters, including the free plan's extra answers.
   var OLDER = WORKER + '/trial';
 
   var PHONE = '+1 (801) 252-5155';
@@ -176,6 +175,7 @@
     '.ss-trial .sst-foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px 18px; border-top: 1px solid var(--line); margin-top: 12px; }',
     '.ss-trial .sst-said { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }',
     '.ss-trial .sst-said.bad { color: var(--bad); }',
+    '.ss-trial .sst-said:focus { outline: 2px solid #93C5FD; outline-offset: 2px; }',
     '.ss-trial .sst-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 600; border-radius: 8px;',
     '  padding: 10px 18px; cursor: pointer; border: 1px solid var(--line); background: transparent; color: #D1D5DB; transition: background-color 0.15s, border-color 0.15s, opacity 0.15s; }',
     '.ss-trial .sst-btn:hover { border-color: #9CA3AF; color: #fff; }',
@@ -245,7 +245,7 @@
   var inline = document.querySelector('[data-trial-inline]');
   var dialog = null;   // the inline section or a dialog built on demand
   var ui = {};         // the parts of it the code below reaches for
-  var state = { plan: 'evaluation', signals: [], signalsAsked: false, sending: false, opener: null };
+  var state = { plan: 'evaluation', signals: [], signalsAsked: false, sending: false, unconfirmed: false, opener: null };
 
   function build() {
     document.head.append(el('style', { text: CSS }));
@@ -356,7 +356,7 @@
     // A field no person sees. Something that fills it in is not a person.
     ui.trap = el('input', { type: 'text', name: 'website', tabindex: '-1', autocomplete: 'off' });
 
-    ui.said = el('p', { class: 'sst-said', role: 'status', 'aria-live': 'polite' });
+    ui.said = el('p', { id: 'ss-trial-status', class: 'sst-said', role: 'status', 'aria-live': 'polite', tabindex: '-1' });
     ui.cancel = el('button', { type: 'button', class: 'sst-btn', text: 'Cancel' });
     ui.go = el('button', { type: 'submit', class: 'sst-btn go' });
 
@@ -443,7 +443,7 @@
   }
 
   function clearSaid() {
-    if (state.sending) return;
+    if (state.sending || state.unconfirmed) return;
     ui.said.textContent = '';
     ui.said.classList.remove('bad');
   }
@@ -550,6 +550,7 @@
     busy(false);
 
     if (inline) {
+      if (state.unconfirmed && ui.said.textContent) return focusWarning();
       ui.title.tabIndex = -1;
       ui.title.focus({ preventScroll: true });
       document.getElementById('trial').scrollIntoView({ block: 'start' });
@@ -557,7 +558,8 @@
     }
     document.documentElement.style.overflow = 'hidden';
     dialog.showModal();
-    ui.fields.name.input.focus();
+    if (state.unconfirmed && ui.said.textContent) focusWarning();
+    else ui.fields.name.input.focus();
   }
 
   function close() {
@@ -581,7 +583,30 @@
     ui.said.classList.add('bad');
   }
 
-  function send(e) {
+  function focusWarning() {
+    ui.said.focus();
+    if (inline) ui.said.scrollIntoView({ block: 'center' });
+  }
+
+  function unconfirmed() {
+    state.unconfirmed = true;
+    fail('We could not confirm whether your request reached us. Please call us on ' + PHONE + ' to check before sending it again.');
+    // Show the warning after Enter in a field, unless the visitor moved away from the inline form.
+    if (!inline || document.activeElement === document.body || ui.form.contains(document.activeElement)) focusWarning();
+  }
+
+  // Both paths return HTTP 200 with { ok: true, took: 2 } after handoff.
+  // Only the original /trial Worker used { ok: true } for a completed request.
+  // Extra fields can contradict success. A 202 only acknowledges a pending request.
+  function receipt(res, answer, legacy) {
+    if (!res.ok || res.status !== 200 || !answer || typeof answer !== 'object' || Array.isArray(answer)) return false;
+    var keys = Object.keys(answer);
+    if (!keys.includes('ok') || answer.ok !== true) return false;
+    if (keys.length === 1) return legacy;
+    return keys.length === 2 && keys.includes('took') && answer.took === 2;
+  }
+
+  async function send(e) {
     e.preventDefault();
     if (state.sending) return;
 
@@ -599,6 +624,10 @@
       if (!signalsRight) ui.chips.scrollIntoView({ block: 'center' });
       (signalsRight ? firstWrong : ui.chips.querySelector('input')).focus();
       return;
+    }
+
+    if (state.unconfirmed && !window.confirm('Your previous request may have reached us. Sending again could create a duplicate. Send another request?')) {
+      return unconfirmed();
     }
 
     var plan = planOf(state.plan);
@@ -628,43 +657,55 @@
     ui.said.classList.remove('bad');
     ui.said.textContent = '';
 
-    // Give up after twenty seconds: a button that spins for ever tells the person nothing.
+    // One deadline covers both paths. A late response must not change a reopened form.
     var abort = new AbortController();
-    var timer = setTimeout(function () { abort.abort(); }, 20000);
-    var post = function (where, what) {
-      return fetch(where, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what), signal: abort.signal })
-        .then(function (res) {
-          return res.json().catch(function () { return {}; }).then(function (answer) { return { res: res, answer: answer }; });
-        });
-    };
-    post(ENDPOINT, body)
-      .then(function (got) {
-        // A Worker that does not know this address is the older one: see OLDER.
-        return got.res.status === 404 ? post(OLDER, older(body)) : got;
-      }, function (error) {
-        if (abort.signal.aborted) throw error;
-        return post(OLDER, older(body));
-      })
-      .then(function (got) {
-        clearTimeout(timer);
-        if (got.res.ok && got.answer.ok) return sent(body);
-        // The Worker names the field it would not take, in the same words the form uses.
-        if (got.res.status === 400 && got.answer.field && ui.fields[got.answer.field]) {
-          var f = ui.fields[got.answer.field];
-          f.err.textContent = got.answer.error || 'Please check this.';
-          f.box.classList.add('bad');
-          busy(false);
-          if (inline && ui.options.contains(f.input)) ui.options.open = true;
-          f.input.focus();
-          return;
-        }
-        if (got.res.status === 429) return fail('Too many requests from here just now. Please try again in a minute.');
-        fail('That did not send. Please try again, or call us on ' + PHONE + '.');
-      })
-      .catch(function () {
-        clearTimeout(timer);
-        fail('That did not send. Please check your connection and try again, or call us on ' + PHONE + '.');
+    var timer = setTimeout(function () {
+      abort.abort();
+      unconfirmed();
+    }, 20000);
+    function post(where, what) {
+      return fetch(where, {
+        method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(what), signal: abort.signal,
       });
+    }
+    try {
+      var res = await post(ENDPOINT, body);
+      if (abort.signal.aborted) return;
+      var legacy = res.status === 404 && !res.redirected;
+      if (legacy) res = await post(OLDER, older(body));
+      if (abort.signal.aborted) return;
+      if (res.redirected) return unconfirmed();
+      if (res.status === 429) return fail('Too many requests from here just now. Please try again in a minute.');
+      // A server error can follow a handoff, even when its message says the request was not sent.
+      if (res.status >= 500 && res.status < 600) return unconfirmed();
+
+      var answer = await res.json().catch(function () { return null; });
+      if (abort.signal.aborted) return;
+      if (!body.website && receipt(res, answer, legacy)) {
+        state.unconfirmed = false;
+        return sent(body);
+      }
+      // The Worker names the field it would not take, in the same words the form uses.
+      if (res.status === 400 && answer && Object.prototype.hasOwnProperty.call(ui.fields, answer.field)) {
+        var f = ui.fields[answer.field];
+        f.err.textContent = answer.error || 'Please check this.';
+        f.box.classList.add('bad');
+        busy(false);
+        if (inline && ui.options.contains(f.input)) ui.options.open = true;
+        f.input.focus();
+        return;
+      }
+      if ([400, 403, 404, 405, 413].includes(res.status)) {
+        return fail('That did not send. Please try again, or call us on ' + PHONE + '.');
+      }
+      unconfirmed();
+    } catch (error) {
+      // A lost reply can follow a successful submission. Never post again on a connection error.
+      if (!abort.signal.aborted) unconfirmed();
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** The name of the time zone the person's clock is set to, such as America/Chicago. '' if it is not known. */
