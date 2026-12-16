@@ -38,7 +38,7 @@ const response = (status, data) => ({
 });
 
 // Leave the selected POST pending so the test can simulate loss, cancellation or a reply.
-async function start(legacy, byEmail = true, website = '') {
+async function start(legacy, byEmail = true, website = '', answers = {}) {
   const calls = [], timers = new Set(), prompts = [];
   const expected = legacy ? ['/request', '/trial'] : ['/request'];
   let allowRetry = false;
@@ -63,6 +63,7 @@ async function start(legacy, byEmail = true, website = '') {
   const dialog = body.querySelector('dialog'), form = dialog.querySelector('form');
   const fields = { name: 'Fixture', email: ['fixture', 'desk.invalid'].join('@'), role: 'Test',
     firm: 'Example', firmKind: 'Other', message: 'Invented request', website };
+  Object.assign(fields, answers);
   const controls = ['input', 'select', 'textarea'].flatMap(tag => form.querySelectorAll(tag))
     .filter(node => Object.hasOwn(fields, node.name));
   for (const control of controls) control.value = fields[control.name];
@@ -94,6 +95,7 @@ async function start(legacy, byEmail = true, website = '') {
     return form.querySelector('.sst-said').textContent;
   }
   return { dialog, form, calls, submit, prompts, fields, finished, pending: calls.at(-1),
+    expectFallback() { expected.push('/trial'); },
     reopen: () => window.SignalShopperTrial.open('evaluation'),
     timeout() {
       assert.equal(timers.size, 1);
@@ -306,4 +308,76 @@ test('a redirected 404 cannot establish that the first request was rejected', as
   const f = await start(false);
   f.pending.reply({ ...response(404), redirected: true });
   assert.match(await f.finished(false), warning);
+});
+
+// All lengths below include the older form's field labels, separators and line breaks.
+const normalPrefix = 'Kind of firm: Other\nWants them: By email\n\n';
+const shorten = /backup request was not sent.*1,000.*shorten.*optional.*try again/i;
+
+test('a combined note at the limit keeps line breaks, the selected preference and a final emoji', async () => {
+  const message = 'x'.repeat(1000 - normalPrefix.length - 4) + 'a\n🌱';
+  const f = await start(true, true, '', { message });
+  assert.equal(f.pending.body.message.length, 1000);
+  assert.equal(f.pending.body.message, normalPrefix + message);
+  f.pending.reply(response(200, { ok: true }));
+  await f.finished(true);
+});
+
+test('an extra code unit blocks the older request, then a shorter edit fits without changing preferences', async () => {
+  const message = 'x'.repeat(1000 - normalPrefix.length - 1) + '🌱';
+  const f = await start(false, true, '', { message });
+  const status = f.form.querySelector('.sst-said');
+  let focused = false;
+  status.focus = () => { focused = true; };
+  f.pending.reply(response(404));
+  assert.match(await f.finished(false), shorten);
+  assert.ok(focused);
+  assert.equal(f.pending.body.message, message);
+  const note = f.form.querySelector('textarea');
+  note.value = f.fields.message = 'Shorter\n🌱';
+  note.events.input();
+  await f.retry();
+  assert.equal(f.prompts.length, 0);
+  f.expectFallback();
+  f.calls.at(-1).reply(response(404));
+  await settle();
+  assert.equal(f.calls.at(-1).body.message, normalPrefix + note.value);
+  f.calls.at(-1).reply(response(200, { ok: true }));
+  await f.finished(true);
+});
+
+for (const selected of [false, true]) {
+  test('long optional answers alone block fallback with email preference ' + selected, async () => {
+    const answers = { profile: 'p'.repeat(200), firmSite: 'f'.repeat(200), based: 'b'.repeat(100),
+      symbols: 's'.repeat(200), today: 't'.repeat(200), heard: 'h'.repeat(100), message: '' };
+    const f = await start(false, selected, '', answers);
+    f.pending.reply(response(404));
+    assert.match(await f.finished(false), shorten);
+    assert.equal(f.prompts.length, 0);
+    assert.equal(f.pending.body.heard, answers.heard);
+  });
+}
+
+test('the primary form keeps a full note and separate answers even when their sum is too long', async () => {
+  const message = 'x'.repeat(1000);
+  const f = await start(false, true, '', { message });
+  assert.equal(f.pending.body.message, message);
+  assert.deepEqual(f.pending.body.delivery, ['By email']);
+  f.pending.reply(response(200, { ok: true, took: 2 }));
+  await f.finished(true);
+});
+
+test('an oversized retry cannot dismiss the uncertainty of a previous request', async () => {
+  const f = await start(false, true, '', { message: 'x'.repeat(1000) });
+  f.pending.reject(new Error('Reply lost'));
+  assert.match(await f.finished(false), warning);
+  await f.retry();
+  f.calls.at(-1).reply(response(404));
+  const text = await f.finished(false);
+  assert.match(text, shorten);
+  assert.match(text, /earlier request may have reached us/i);
+  await f.retry();
+  assert.equal(f.prompts.length, 2);
+  f.calls.at(-1).reply(response(200, { ok: true, took: 2 }));
+  await f.finished(true);
 });

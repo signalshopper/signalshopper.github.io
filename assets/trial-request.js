@@ -588,11 +588,15 @@
     if (inline) ui.said.scrollIntoView({ block: 'center' });
   }
 
-  function unconfirmed() {
-    state.unconfirmed = true;
-    fail('We could not confirm whether your request reached us. Please call us on ' + PHONE + ' to check before sending it again.');
+  function warn(words) {
+    fail(words);
     // Show the warning after Enter in a field, unless the visitor moved away from the inline form.
     if (!inline || document.activeElement === document.body || ui.form.contains(document.activeElement)) focusWarning();
+  }
+
+  function unconfirmed() {
+    state.unconfirmed = true;
+    warn('We could not confirm whether your request reached us. Please call us on ' + PHONE + ' to check before sending it again.');
   }
 
   // Both paths return HTTP 200 with { ok: true, took: 2 } after handoff.
@@ -673,7 +677,17 @@
       var res = await post(ENDPOINT, body);
       if (abort.signal.aborted) return;
       var legacy = res.status === 404 && !res.redirected;
-      if (legacy) res = await post(OLDER, older(body));
+      if (legacy) {
+        var fallback = older(body);
+        // Count the complete text in UTF-16 units, just like the older form's limit.
+        if (fallback.message.length > NOTE_MAX) {
+          if (inline) ui.options.open = true;
+          return warn('The backup request was not sent. The note and extra answers together exceed 1,000 characters. '
+            + (state.unconfirmed ? 'An earlier request may have reached us. Check with us first. ' : '')
+            + 'Shorten optional text or your note, then try again.');
+        }
+        res = await post(OLDER, fallback);
+      }
       if (abort.signal.aborted) return;
       if (res.redirected) return unconfirmed();
       if (res.status === 429) return fail('Too many requests from here just now. Please try again in a minute.');
@@ -722,7 +736,7 @@
     }).filter(Boolean);
     var note = said.concat(said.length && body.message ? [''] : [], body.message ? [body.message] : []).join('\n');
     return { plan: body.plan, signals: body.signals, name: body.name, email: body.email, firm: body.firm, role: body.role,
-      desks: body.desks, message: note.slice(0, NOTE_MAX), page: body.page, website: body.website };
+      desks: body.desks, message: note, page: body.page, website: body.website };
   }
 
   function sent(body) {
