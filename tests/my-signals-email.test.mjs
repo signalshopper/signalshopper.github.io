@@ -58,11 +58,32 @@ class Element {
       return [...(hit ? [n] : []), ...n.querySelectorAll(selector)];
     });
   }
-  querySelector(selector) { return this.querySelectorAll(selector)[0]; }
+  focus() {}
+  querySelector(selector) {
+    if (selector === 'fieldset select') return this.querySelector('fieldset')?.querySelector('select');
+    return this.querySelectorAll(selector)[0];
+  }
 }
 
-async function mount(initial) {
+async function mount(initial, { waitForLoad = false, waitForReader = false, restored = false } = {}) {
   let now = Date.parse('2026-03-06T23:14:59Z');
+  const timers = new Map(), events = {};
+  let identity = {id:'fixture'}, ids = 0;
+  function deferReader() {
+    const lookup = {};
+    identity = new Promise((resolve,reject) => Object.assign(lookup,{resolve,reject}));
+    return lookup;
+  }
+  const lookup = waitForReader ? deferReader() : {};
+  async function advance(ms) {
+    now += ms;
+    for (const [fn, due] of timers) {
+      if (due > now) continue;
+      timers.delete(fn);
+      fn();
+    }
+    await settle();
+  }
   class Clock extends Date {
     constructor(...args) { super(...(args.length ? args : [now])); }
     static now() { return now; }
@@ -73,15 +94,34 @@ async function mount(initial) {
   status.role = 'status';
   root.hidden = true;
   root.append(title, body, status);
+  if (restored) {
+    root.hidden = false;
+    title.textContent = 'Old title';
+    status.textContent = 'Old confirmation';
+    body.append('Old settings');
+  }
+  const card = new Element('section'), slot = new Element('div');
+  card.dataset.card = 'five-buys';
+  slot.className = 'signal-body';
+  card.append(slot);
+  const document = {
+    body:new Element('body'), createElement:tag => new Element(tag),
+    querySelectorAll:q => q === '.signal-card[data-card]' ? [card] : [],
+    addEventListener(type, fn) { events[type] = fn; },
+  };
   const mountEmail = ui.runInNewContext({
     Date:Clock,
     Option:class { constructor(label,value) { this.value=value; } },
-    document:{ createElement:tag => new Element(tag), querySelectorAll:() => [], addEventListener() {} },
-    addEventListener() {},
+    crypto:{ randomUUID:() => 'fixture-' + (++ids) },
+    document,
+    setTimeout(fn, ms) { timers.set(fn, now + ms); return fn; },
+    clearTimeout(fn) { timers.delete(fn); },
+    addEventListener(type, fn) { events[type] = fn; },
+    location:{ reload() {} },
   });
   const calls = [];
   const desk = {
-    who:async () => ({ id:'fixture' }),
+    who:async () => identity,
     deliveryEmail(reader, action, data) {
       return new Promise((resolve, reject) => calls.push({reader, action, data:{...data}, resolve, reject}));
     },
@@ -97,9 +137,14 @@ async function mount(initial) {
   const reply = async answer => { calls.at(-1).resolve(answer); await settle(); };
   const actions = () => calls.map(c => c.action);
   await settle();
-  assert.deepEqual(actions(), ['state']);
-  await reply(initial);
-  return { root, title, body, status, calls, actions, button, click, reply,
+  assert.deepEqual(actions(), waitForReader ? [] : ['state']);
+  if (!waitForLoad && !waitForReader) await reply(initial);
+  return { root, title, body, status, calls, actions, button, click, reply, timers, advance,
+    finishReader:lookup.resolve, lookup, deferReader, document, shortcut:slot.querySelector('button'),
+    symbol:api.symbol, restore:(persisted=true)=>events.pageshow({persisted}), storage:events.storage,
+    suspend(ms) { now += ms; },
+    async resume(event) { await events[event]?.(); await settle(); },
+    async switchReader(event = 'storage') { identity = {id:'other'}; await events[event](); await settle(); },
     nextWeekday() { now = Date.parse('2026-03-09T22:15:01Z'); },
   };
 }
@@ -477,3 +522,545 @@ test('reordered identifiable siblings and a known outcome still confirm removal'
   assert.match(ui.title.textContent, /2 scheduled/);
   assert.deepEqual(ui.actions(), ['state','remove']);
 });
+
+// Advance invented time without sleeping.
+function checkTimeout(ui) {
+  assert.equal(ui.root.attributes['aria-busy'], undefined);
+  assert.equal(ui.timers.size, 0);
+  assert.match(ui.status.textContent, /timed out/i);
+  assert.doesNotMatch(ui.title.textContent, /Off|scheduled/);
+  assert.ok(ui.body.querySelectorAll('button').every(b => !b.disabled));
+}
+
+for (const [name, initial] of [
+  ['active', {...saved, ready:true}],
+  ['blocked pending', {...blocked, history:history('sending')}],
+  ['unknown', {...blocked, history:history('unknown')}],
+]) {
+  test(name + ' refresh times out with minimal cancellation and manual readback', async () => {
+    const ui = await mount(initial);
+    assert.equal(ui.timers.size, 0);
+    ui.click(refresh);
+    await ui.advance(19_999);
+    assert.equal(ui.root.attributes['aria-busy'], 'true');
+    assert.ok(ui.button(stop).disabled && ui.button(refresh).disabled);
+    ui.button(refresh).events.click();
+    ui.button(stop).events.click();
+    await ui.advance(1);
+    checkTimeout(ui);
+    checkRecovery(ui);
+    await ui.advance(60_000);
+    assert.deepEqual(ui.actions(), ['state','state']);
+    ui.click(refresh);
+    await ui.reply(off);
+    assert.match(ui.title.textContent, /Off/);
+    assert.equal(ui.timers.size, 0);
+    assert.deepEqual(ui.actions(), ['state','state','state']);
+  });
+}
+
+test('two timed out reads after uncertain stop ignore late success and rejection', async () => {
+  const ui = await mount(saved);
+  ui.click(stop);
+  await ui.reply({...off, history:history('unknown')});
+  for (let retry = 0; retry < 2; retry++) {
+    ui.click(refresh);
+    await ui.advance(20_000);
+    checkTimeout(ui);
+    checkRecovery(ui);
+  }
+  ui.click(refresh);
+  ui.calls[2].resolve(off);
+  await settle();
+  assert.equal(ui.root.attributes['aria-busy'], 'true');
+  assert.equal(ui.timers.size, 1);
+  assert.ok(ui.button(refresh).disabled && ui.button(stop).disabled);
+  ui.button(stop).events.click();
+  await ui.reply(saved);
+  ui.calls[3].reject(new Error('Late failure'));
+  await settle();
+  assert.match(ui.title.textContent, /1 scheduled/);
+  assert.equal(ui.status.textContent, '');
+  assert.equal(ui.timers.size, 0);
+  assert.deepEqual(ui.actions(), ['state','stop','state','state','state']);
+});
+
+test('a late read cannot unlock a newer stop before its own deadline', async () => {
+  const ui = await mount(saved);
+  ui.click(refresh);
+  await ui.advance(20_000);
+  checkRecovery(ui);
+  ui.click(stop);
+  assert.equal(ui.timers.size, 1);
+  ui.calls[1].resolve(off);
+  await ui.advance(19_999);
+  assert.equal(ui.root.attributes['aria-busy'], 'true');
+  assert.ok(ui.button(stop).disabled && ui.button(refresh).disabled);
+  assert.match(ui.status.textContent, /waiting/i);
+  await ui.reply(saved);
+  assert.match(ui.status.textContent, /not confirmed/i);
+  assert.deepEqual(ui.actions(), ['state','state','stop']);
+});
+
+test('denied refresh keeps Check again and a timed out check offers reads only', async () => {
+  const ui = await mount(saved);
+  ui.click(refresh);
+  ui.calls[1].reject(new Error('Denied'));
+  await settle();
+  assert.equal(ui.timers.size, 0);
+  assert.doesNotMatch(ui.status.textContent, /timed out/i);
+  assert.equal(ui.button(stop), undefined);
+  ui.click('Check again');
+  await ui.advance(20_000);
+  checkTimeout(ui);
+  assert.equal(ui.button(stop), undefined);
+  ui.click('Check again');
+  await ui.reply(saved);
+  assert.ok(ui.button(stop));
+  assert.deepEqual(ui.actions(), ['state','state','state','state']);
+});
+
+for (const stage of ['first read','empty schedule','lost stop']) {
+  test(stage + ' timeout offers only manual readback until a valid reply', async () => {
+    const ui = await mount(stage === 'lost stop' ? saved : off, {waitForLoad:stage === 'first read'});
+    if (stage === 'lost stop') {
+      ui.click(stop);
+      ui.calls[1].reject(new Error('Lost'));
+      await settle();
+      ui.click('Check again');
+    } else if (stage === 'empty schedule') ui.click(refresh);
+    const late = ui.calls.at(-1);
+    await ui.advance(20_000);
+    checkTimeout(ui);
+    assert.deepEqual(ui.body.querySelectorAll('button').map(b => b.textContent), ['Check again']);
+    ui.click('Check again');
+    await ui.reply(off);
+    late.resolve(saved);
+    await settle();
+    assert.match(ui.title.textContent, /Off/);
+    assert.equal(ui.button(stop), undefined);
+    assert.deepEqual(ui.actions(), stage === 'lost stop' ? ['state','stop','state','state']
+      : stage === 'first read' ? ['state','state'] : ['state','state','state']);
+  });
+}
+
+test('a late reader lookup cannot start a status request after timeout', async () => {
+  const ui = await mount(null, {waitForReader:true});
+  await ui.advance(20_000);
+  checkTimeout(ui);
+  ui.finishReader({id:'fixture'});
+  await settle();
+  assert.deepEqual(ui.actions(), []);
+  ui.click('Check again');
+  await settle();
+  await ui.reply(saved);
+  assert.deepEqual(ui.actions(), ['state']);
+  assert.ok(ui.button(stop));
+});
+
+test('reader lookup and initial status share one deadline', async () => {
+  const ui = await mount(null, {waitForReader:true});
+  await ui.advance(15_000);
+  ui.finishReader({id:'fixture'});
+  await settle();
+  assert.deepEqual(ui.actions(), ['state']);
+  await ui.advance(4_999);
+  assert.equal(ui.root.attributes['aria-busy'], 'true');
+  await ui.advance(1);
+  checkTimeout(ui);
+  await ui.reply(saved);
+  assert.equal(ui.button(stop), undefined);
+  assert.ok(ui.button('Check again'));
+});
+
+test('reader change retires a pending refresh through timeout and late success', async () => {
+  const ui = await mount(saved);
+  ui.click(refresh);
+  await ui.switchReader();
+  await ui.advance(20_000);
+  await ui.reply(saved);
+  assert.equal(ui.root.hidden, true);
+  assert.equal(ui.body.textContent, '');
+  assert.equal(ui.status.textContent, '');
+  assert.equal(ui.timers.size, 0);
+  assert.deepEqual(ui.actions(), ['state','state']);
+});
+
+function readOnly(ui) {
+  assert.equal(ui.root.hidden, false);
+  assert.equal(ui.root.attributes['aria-busy'], undefined);
+  assert.equal(ui.timers.size, 0);
+  assert.match(ui.status.textContent, /not confirmed/i);
+  assert.doesNotMatch(ui.root.textContent, /Off|scheduled|Choice removed|No saved choices|5 Buys|private detail/i);
+  assert.deepEqual(ui.body.querySelectorAll('button').map(b=>b.textContent), ['Check again']);
+  assert.ok(!ui.button('Check again').disabled);
+}
+
+for (const event of ['focus','pageshow','visibilitychange']) {
+  for (const operation of [refresh,stop]) {
+    test(event + ' observes elapsed time for ' + operation + ' before a delayed timer runs', async () => {
+      const ui = await mount(saved);
+      ui.click(operation);
+      ui.suspend(19_999);
+      await ui.resume(event);
+      assert.equal(ui.root.attributes['aria-busy'], 'true');
+      ui.suspend(1);
+      await ui.resume(event);
+      checkTimeout(ui);
+      if (operation === stop) readOnly(ui);
+      else checkRecovery(ui);
+      await ui.reply(off);
+      checkTimeout(ui);
+      assert.deepEqual(ui.actions(), ['state',operation === stop ? 'stop' : 'state']);
+    });
+  }
+}
+
+for (const operation of [refresh,stop]) {
+  for (const result of ['late success','late error']) {
+    test(operation + ' ignores ' + result + ' even before a suspended timer fires', async () => {
+      const ui = await mount(saved);
+      ui.click(operation);
+      ui.suspend(120_000);
+      if (result === 'late error') ui.calls[1].reject(new Error('private detail'));
+      else ui.calls[1].resolve(off);
+      await settle();
+      checkTimeout(ui);
+      if (operation === stop) readOnly(ui);
+      else checkRecovery(ui);
+      ui.click(operation === stop ? 'Check again' : refresh);
+      await ui.reply(saved);
+      assert.match(ui.title.textContent, /scheduled/);
+      assert.deepEqual(ui.actions(), ['state',operation === stop ? 'stop' : 'state','state']);
+    });
+  }
+}
+
+test('a late initial reader lookup cannot start a status call while the timer is suspended', async () => {
+  const ui = await mount(null, {waitForReader:true});
+  ui.suspend(20_000);
+  ui.finishReader({id:'fixture'});
+  await settle();
+  checkTimeout(ui);
+  readOnly(ui);
+  assert.deepEqual(ui.actions(), []);
+});
+
+for (const action of ['stop','remove','subscribe','replace','now']) {
+  test(action + ' may remain unsettled for a day with only manual status checks available', async () => {
+    const ui = await mount({...saved,ready:true,canEdit:true,choices:[{...choice,confirmed:action!=='subscribe'}]});
+    if (action === 'replace') {
+      ui.click('Edit');
+      const consent=ui.body.querySelectorAll('input').at(-1);
+      consent.checked=true;
+      consent.onchange();
+    }
+    const label={stop,remove:'Remove',subscribe:'Subscribe',replace:'Save changes',now:'Send now'}[action];
+    const previous=ui.button(label);
+    ui.click(label);
+    previous.events.click();
+    await ui.advance(19_999);
+    assert.equal(ui.root.attributes['aria-busy'], 'true');
+    assert.ok(previous.disabled);
+    await ui.advance(1);
+    checkTimeout(ui);
+    readOnly(ui);
+    await ui.advance(86_400_000);
+    previous.events.click();
+    assert.deepEqual(ui.actions(), ['state',action]);
+    ui.click('Check again');
+    await ui.reply({...off,ready:true});
+    readOnly(ui);
+    ui.calls[1].resolve(off);
+    await settle();
+    readOnly(ui);
+    previous.events.click();
+    ui.click('Check again');
+    await ui.reply(off);
+    assert.match(ui.title.textContent, /Off/);
+    assert.deepEqual(ui.actions(), ['state',action,'state','state']);
+  });
+}
+
+for (const result of ['active','off','unknown','denied','timeout']) {
+  test('a read begun before stop settlement stays read-only on ' + result, async () => {
+    const ui = await mount(saved);
+    ui.click(stop);
+    await ui.advance(20_000);
+    readOnly(ui);
+    ui.click('Check again');
+    ui.calls[1].reject(new Error('private detail'));
+    await settle();
+    assert.equal(ui.root.attributes['aria-busy'],'true');
+    assert.equal(ui.timers.size,1);
+    if (result==='timeout') await ui.advance(20_000);
+    else if (result==='denied') { ui.calls[2].reject(new Error('private detail')); await settle(); }
+    else await ui.reply(result==='active'?saved:result==='off'?off:{...blocked,history:history('unknown')});
+    readOnly(ui);
+    ui.click('Check again');
+    if (result==='timeout') { ui.calls[2].resolve(saved); await settle(); }
+    assert.equal(ui.root.attributes['aria-busy'],'true');
+    await ui.reply(off);
+    assert.match(ui.title.textContent,/Off/);
+    assert.deepEqual(ui.actions(), ['state','stop','state','state']);
+  });
+}
+
+for (const event of ['pageshow','storage']) {
+  test(event + ' reader retirement wins over suspended stop and delayed status replies', async () => {
+    const ui = await mount(saved);
+    ui.click(stop);
+    ui.suspend(120_000);
+    await ui.switchReader(event);
+    await ui.resume('focus');
+    await ui.reply(saved);
+    assert.equal(ui.root.hidden,true);
+    assert.equal(ui.body.textContent,'');
+    assert.equal(ui.status.textContent,'');
+    assert.deepEqual(ui.actions(),['state','stop']);
+  });
+}
+
+test('an uncertain one-time request keeps its ID until an explicit timely receipt', async () => {
+  const available = {...off, ready:true};
+  const ui = await mount(available);
+  const oldButton = ui.button('Send now');
+  ui.click('Send now');
+  assert.deepEqual(ui.calls[1].data, {request:'fixture-1',confirm:true});
+  ui.suspend(120_000);
+  await ui.resume('visibilitychange');
+  readOnly(ui);
+  await ui.resume('focus');
+  await ui.resume('pageshow');
+  oldButton.events.click();
+  assert.deepEqual(ui.actions(), ['state','now']);
+  ui.click('Check again');
+  await ui.advance(20_000);
+  readOnly(ui);
+  ui.click('Check again');
+  await ui.reply(available);
+  readOnly(ui);
+  ui.calls[1].resolve(available);
+  await settle();
+  readOnly(ui);
+  ui.click('Check again');
+  await ui.reply(available);
+  assert.equal(ui.status.textContent,'');
+  assert.deepEqual(ui.actions(), ['state','now','state','state','state']);
+  ui.click('Send now');
+  assert.deepEqual(ui.calls[5].data,ui.calls[1].data);
+  await ui.reply(available);
+  ui.click('Send now');
+  assert.deepEqual(ui.calls[6].data,{request:'fixture-2',confirm:true});
+  await ui.reply(available);
+  assert.deepEqual(ui.actions(), ['state','now','state','state','state','now','now']);
+});
+
+function concealed(ui) {
+  assert.equal(ui.root.hidden,true);
+  assert.equal(ui.body.textContent,'');
+  assert.equal(ui.status.textContent,'');
+  assert.equal(ui.title.textContent,'Email updates');
+  assert.equal(ui.shortcut.hidden,true);
+}
+
+test('the ordinary first pageshow preserves a pending initial lookup', async () => {
+  const ui = await mount(null,{waitForReader:true,restored:true});
+  concealed(ui);
+  await ui.restore(false);
+  ui.finishReader({id:'fixture'});
+  await settle();
+  assert.deepEqual(ui.actions(),['state']);
+  await ui.reply(saved);
+  assert.match(ui.title.textContent,/scheduled/);
+});
+
+for (const outcome of ['resolve','reject']) {
+  test('an interrupted lookup cannot ' + outcome + ' into a newer manual check', async () => {
+    const ui = await mount(null,{waitForReader:true});
+    ui.root.hidden = false;
+    ui.title.textContent = 'Old title';
+    ui.body.append('Old content');
+    const previous = [...ui.timers.keys()];
+    const showing = ui.restore();
+    concealed(ui);
+    await showing;
+    await settle();
+    readOnly(ui);
+    const current = ui.deferReader();
+    ui.click('Check again');
+    if (outcome === 'resolve') ui.finishReader({id:'previous'});
+    else ui.lookup.reject(new Error('private detail'));
+    for (const timer of previous) timer();
+    await settle();
+    concealed(ui);
+    assert.deepEqual(ui.actions(),[]);
+    assert.equal(ui.timers.size,1);
+    current.resolve({id:'current'});
+    await settle();
+    assert.equal(ui.calls[0].reader,'current');
+    await ui.reply(off);
+    assert.match(ui.title.textContent,/Off/);
+    assert.deepEqual(ui.actions(),['state']);
+  });
+}
+
+for (const outcome of ['reject','missing','slow']) {
+  test('interrupted lookup with ' + outcome + ' follow-up cannot reveal the original panel', async () => {
+    const ui = await mount(null,{waitForReader:true});
+    await ui.restore();
+    await settle();
+    const fresh = ui.deferReader();
+    ui.click('Check again');
+    if (outcome === 'reject') fresh.reject(new Error('private detail'));
+    if (outcome === 'missing') fresh.resolve(null);
+    if (outcome === 'slow') { await ui.advance(20_000); fresh.resolve({id:'late'}); }
+    ui.finishReader({id:'previous'});
+    await settle();
+    assert.deepEqual(ui.actions(),[]);
+    if (outcome === 'missing') return concealed(ui);
+    readOnly(ui);
+    const next = ui.deferReader();
+    ui.click('Check again');
+    next.resolve({id:'fresh'});
+    await settle();
+    assert.equal(ui.calls[0].reader,'fresh');
+    await ui.reply(off);
+    assert.deepEqual(ui.actions(),['state']);
+  });
+}
+
+for (const action of [stop,refresh,'Remove']) {
+  test('an old ' + action + ' result cannot reactivate controls during a restore', async () => {
+    const ui = await mount({...saved,ready:true});
+    const old = ui.button(action);
+    ui.click(action);
+    const lookup = ui.deferReader();
+    const showing = ui.restore();
+    concealed(ui);
+    ui.symbol('SAMPLE');
+    ui.shortcut.events.click();
+    await ui.reply({...saved,ready:true});
+    old.events.click();
+    concealed(ui);
+    assert.equal(ui.calls.length,2);
+    lookup.resolve({id:'fixture'});
+    await showing;
+    readOnly(ui);
+    ui.click('Check again');
+    await ui.reply(off);
+    assert.match(ui.title.textContent,/Off/);
+    assert.equal(ui.calls.length,3);
+    assert.equal(ui.calls[2].action,'state');
+  });
+}
+
+test('a settled identity check cannot unlock writes during an outstanding stop', async () => {
+  const ui = await mount(saved);
+  ui.click(stop);
+  const check = ui.deferReader();
+  const showing = ui.restore();
+  check.resolve({id:'fixture'});
+  await showing;
+  assert.equal(ui.root.attributes['aria-busy'],'true');
+  assert.equal(ui.button(stop),undefined);
+  await ui.advance(20_000);
+  readOnly(ui);
+  ui.click('Check again');
+  ui.calls[1].resolve(off);
+  await ui.reply(saved);
+  readOnly(ui);
+  ui.click('Check again');
+  await ui.reply(off);
+  assert.match(ui.title.textContent,/Off/);
+  assert.deepEqual(ui.actions(),['state','stop','state','state']);
+});
+
+for (const event of ['restore','storage']) {
+  test('timed out ' + event + ' verification demands a fresh status after manual retry', async () => {
+    const ui = await mount(saved);
+    ui.click(stop);
+    await ui.reply(off);
+    assert.match(ui.status.textContent,/No saved/);
+    const earlier = ui.deferReader();
+    const waiting = ui[event]();
+    concealed(ui);
+    await ui.advance(20_000);
+    await waiting;
+    readOnly(ui);
+    const latest = ui.deferReader();
+    ui.click('Check again');
+    earlier.resolve({id:'wrong'});
+    await settle();
+    concealed(ui);
+    latest.resolve({id:'fixture'});
+    await settle();
+    assert.deepEqual(ui.actions(),['state','stop','state']);
+    assert.doesNotMatch(ui.root.textContent,/Off|No saved/);
+    await ui.reply(saved);
+    assert.match(ui.title.textContent,/scheduled/);
+    assert.equal(ui.status.textContent,'');
+  });
+}
+
+test('a genuine restore cannot revive a cached confirmation', async () => {
+  const ui = await mount(saved);
+  ui.click(stop);
+  await ui.reply(off);
+  await ui.restore();
+  readOnly(ui);
+  assert.deepEqual(ui.actions(),['state','stop']);
+  ui.click('Check again');
+  await ui.reply(saved);
+  assert.match(ui.title.textContent,/scheduled/);
+});
+
+for (const outcome of ['failed','missing','other','same']) {
+  test('overlapping restores accept only the last reader check, ' + outcome, async () => {
+    const ui = await mount({...saved,ready:true});
+    const first = ui.deferReader();
+    const previous = ui.restore();
+    const timers = [...ui.timers.keys()];
+    const last = ui.deferReader();
+    const current = ui.restore();
+    first.resolve({id:'fixture'});
+    for (const timer of timers) timer();
+    await previous;
+    concealed(ui);
+    assert.equal(ui.timers.size,1);
+    if (outcome === 'failed') last.reject(new Error('private detail'));
+    else last.resolve(outcome === 'missing' ? null : {id:outcome === 'same' ? 'fixture' : 'other'});
+    await current;
+    ui.symbol('SAMPLE');
+    if (outcome === 'same') readOnly(ui);
+    else concealed(ui);
+    assert.deepEqual(ui.actions(),['state']);
+    assert.equal(ui.timers.size,0);
+  });
+}
+
+for (const moved of [true,false]) {
+  test('unrelated storage keeps an edit and respects ' + (moved ? 'moved' : 'original') + ' focus', async () => {
+    const ui = await mount({...saved,ready:true,canEdit:true});
+    ui.click('Edit');
+    const form = ui.body.querySelector('fieldset');
+    const [combine,consent] = form.querySelectorAll('input');
+    combine.checked=true;
+    combine.onchange();
+    consent.checked=true;
+    consent.onchange();
+    ui.document.activeElement=consent;
+    consent.focus=()=>{ui.document.activeElement=consent;};
+    const verification=ui.deferReader();
+    const checking=ui.storage();
+    concealed(ui);
+    const outside=new Element('button');
+    ui.document.activeElement=moved?outside:ui.document.body;
+    verification.resolve({id:'fixture'});
+    await checking;
+    assert.equal(ui.document.activeElement,moved?outside:consent);
+    assert.ok(ui.body.querySelector('fieldset')===form);
+    assert.ok(combine.checked && consent.checked && !ui.button('Save changes').disabled);
+    assert.deepEqual(ui.actions(),['state']);
+  });
+}

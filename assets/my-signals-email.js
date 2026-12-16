@@ -12,7 +12,7 @@ function element(tag, ...children) {
 function button(label, click) {
   const node = element('button', label);
   node.type = 'button';
-  node.addEventListener('click', click);
+  node.addEventListener('click', () => { if (!node.disabled) click(); });
   return node;
 }
 const check = () => Object.assign(element('input'), { type: 'checkbox' });
@@ -61,6 +61,10 @@ export function mountEmail(root, desk) {
   const body = root.querySelector('.email-body');
   const status = root.querySelector('[role=status]');
   let reader, state, current = '', busy = false, stale = false, request;
+  let stopOffered = false;
+  let writePending = false, checkDeadline;
+  const timeout = new Error('Email request timed out');
+  let revision = 0, invalidateLookup, verifying, afterVerification;
 
   function report(words,kind='info') {
     if(status.textContent===words && status.dataset.kind===kind)return;
@@ -73,7 +77,7 @@ export function mountEmail(root, desk) {
     const key = ({'five-buys':'buys','five-sells':'sells'})[id] || id;
     if (!Object.hasOwn(DELIVERY_SIGNALS,key)) continue;
     const shortcut = button('Schedule email', () => {
-      if (busy || stale || !state?.ready || !current) return;
+      if (busy || stale || verifying || !state?.ready || !current) return;
       root.open = true;
       if(body.querySelector('[data-editing]'))render();
       const select = body.querySelector('select');
@@ -90,23 +94,110 @@ export function mountEmail(root, desk) {
     shortcuts.push(shortcut);
   }
 
-  async function changed() {
-    if (!reader || reader === (await desk.who().catch(() => null))?.id) return;
-    stale = true;
+  function conceal() {
     root.hidden = true;
+    for (const shortcut of shortcuts) shortcut.hidden = true;
+    for (const control of body.querySelectorAll('button,input,select')) control.disabled = true;
     body.replaceChildren();
     status.textContent = '';
     title.textContent = 'Email updates';
-    location.reload();
   }
-  for (const event of ['storage', SIGN_IN_EVENT, 'pageshow']) globalThis.addEventListener(event, changed);
+
+  // Storage notifications can be unrelated. Keep detached controls for the same
+  // reader on this page so a check doesn't erase an unfinished schedule.
+  function keepPanel() {
+    const nodes = Array.from(body.childNodes || body.children);
+    const controls = Array.from(body.querySelectorAll('button,input,select'), node => [node,node.disabled]);
+    const focused = controls.find(([node]) => node === document.activeElement)?.[0];
+    const links = shortcuts.map(node => [node,node.hidden]);
+    const hidden = root.hidden, heading = title.textContent, symbol = current;
+    const words = status.textContent, kind = status.dataset.kind;
+    return () => {
+      if (symbol !== current) return checkAgain('Email settings not confirmed. Check again.');
+      body.replaceChildren(...nodes);
+      for (const [node,disabled] of controls) node.disabled = disabled;
+      for (const [node,wasHidden] of links) node.hidden = wasHidden;
+      title.textContent = heading;
+      report(words,kind);
+      root.hidden = hidden;
+      if (focused && !hidden && document.activeElement === document.body) focused.focus({preventScroll:true});
+    };
+  }
+
+  async function changed(reason) {
+    if (stale) return;
+    const turn = ++revision;
+    if (!reader) {
+      invalidateLookup?.();
+      return;
+    }
+    // Hide the panel immediately. Only the latest check may restore it.
+    if (reason === 'restore' || reason === 'retry') afterVerification = null;
+    else if (!verifying && !busy && !writePending) afterVerification = keepPanel();
+    conceal();
+    verifying?.cancel();
+    const expires = Date.now() + 20_000;
+    let timer;
+    const deadline = new Promise((_, reject) => {
+      const cancel = () => reject(timeout);
+      verifying = { cancel, resume() { if (Date.now() >= expires) cancel(); } };
+      if (typeof setTimeout === 'function') timer = setTimeout(cancel, 20_000);
+    });
+    let who;
+    try {
+      who = await Promise.race([desk.who(),deadline]);
+      if (Date.now() >= expires) throw timeout;
+    } catch (error) {
+      if (turn !== revision) return;
+      if (error === timeout || Date.now() >= expires) {
+        // The reader remains unknown. Check identity again before restoring any controls.
+        afterVerification = null;
+        root.hidden = false;
+        report('Status check timed out. Email settings not confirmed. Check again.', 'review');
+        body.replaceChildren(button('Check again', () => changed('retry')));
+        return;
+      }
+    } finally {
+      if (timer !== undefined && typeof clearTimeout === 'function') clearTimeout(timer);
+    }
+    if (turn !== revision) return;
+    verifying = null;
+    const restore = afterVerification;
+    afterVerification = null;
+    if (reader !== who?.id) {
+      stale = true;
+      conceal();
+      location.reload();
+      return;
+    }
+    if (busy) {
+      root.hidden = false;
+      report('Waiting for confirmation.', 'review');
+    } else if (reason === 'retry') {
+      state = null;
+      stopOffered = false;
+      act();
+    } else if (restore) restore();
+    else checkAgain('Email settings not confirmed. Check again.');
+  }
+  for (const event of ['storage', SIGN_IN_EVENT]) globalThis.addEventListener(event, changed);
 
   // Discard sensitive history on tab switches, restoration and account change.
   function closeLedger(){
     const section=body.querySelector('.mail-ledger');
     if(section){section.open=false;section.querySelector('.mail-list').replaceChildren();}
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)closeLedger();});
+  // A suspended tab may resume before its timer callback gets a turn.
+  function resume() {
+    checkDeadline?.();
+    verifying?.resume();
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)closeLedger();else resume();});
+  globalThis.addEventListener('focus',resume);
+  globalThis.addEventListener('pageshow',event=>{
+    resume();
+    if (event?.persisted !== false) return changed('restore');
+  });
   globalThis.addEventListener('pagehide',closeLedger);
 
   const pending = history => history.some(h => ['queued','retry','sending'].includes(h.status));
@@ -134,16 +225,32 @@ export function mountEmail(root, desk) {
       next.choices.every(choice => remaining.has(choice.id));
   }
 
-  function recover() {
+  function recover(message = 'Email settings not confirmed. Refresh status before retrying.') {
+    if (verifying) { afterVerification = () => recover(message); return; }
     state = null;
+    stopOffered = true;
     root.hidden = false;
     title.textContent = 'Email updates · Status uncertain';
-    report('Email settings not confirmed. Refresh status before retrying.', 'review');
+    report(message, 'review');
     body.replaceChildren(unsubscribe(), refreshStatus());
   }
 
+  function checkAgain(message) {
+    if (verifying) { afterVerification = () => checkAgain(message); return; }
+    state = null;
+    stopOffered = false;
+    root.hidden = false;
+    title.textContent = 'Email updates · status unavailable';
+    report(message, 'review');
+    body.replaceChildren(button('Check again', () => act()));
+  }
+
   async function act(action = 'state', data = {}, message = '') {
-    if (busy || stale) return;
+    const writing = action !== 'state';
+    // Even a successful read started during a write can predate that change.
+    const duringWrite = writePending;
+    if (busy || stale || verifying || (writing && duringWrite)) return;
+    const turn = revision;
     busy = true;
     for (const shortcut of shortcuts) shortcut.hidden = true;
     for (const control of body.querySelectorAll('button,input,select')) control.disabled = true;
@@ -153,11 +260,35 @@ export function mountEmail(root, desk) {
       title.textContent = 'Email updates · Change pending';
       report('Waiting for confirmation.', 'review');
     }
+    const expires = Date.now() + 20_000;
+    let timer;
     try {
-      reader ||= (await desk.who())?.id;
+      const deadline = new Promise((_, reject) => {
+        const expire = () => reject(timeout);
+        checkDeadline = () => { if (Date.now() >= expires) expire(); };
+        if (!reader) invalidateLookup = () => { conceal(); reject(new Error('Reader changed')); };
+        if (typeof setTimeout === 'function') timer = setTimeout(expire, 20_000);
+      });
+      if (!reader) {
+        conceal();
+        const who = await Promise.race([desk.who(), deadline]);
+        if (turn !== revision) return checkAgain('Email settings not confirmed. Check again.');
+        if (Date.now() >= expires) throw timeout;
+        reader = who?.id;
+      }
       if (!reader) { root.hidden=true; return; }
-      const next = await desk.deliveryEmail(reader, action, data);
+      let work = desk.deliveryEmail(reader, action, data);
+      if (writing) {
+        writePending = true;
+        // A UI timeout doesn't cancel the underlying change. Settlement only
+        // permits the next manual status check to restore normal controls.
+        work = Promise.resolve(work).finally(() => { writePending = false; });
+      }
+      const next = await Promise.race([work, deadline]);
       if (stale) return;
+      if (Date.now() >= expires) throw timeout;
+      if (turn !== revision) return checkAgain('Email settings not confirmed. Check again.');
+      if (duringWrite) return checkAgain('The previous request was still pending when this check began. Its outcome is not confirmed. Check again later.');
       if (!next || (cancelling && next.limited) || (!next.limited && (typeof next.enabled!=='boolean' || typeof next.ready!=='boolean' ||
           typeof next.allowed!=='boolean' || !Number.isInteger(next.saved)))) throw new Error('Email settings incomplete');
       if (action === 'now') request = null;
@@ -170,15 +301,23 @@ export function mountEmail(root, desk) {
         else report(message);
       }
       render();
-    } catch {
+    } catch (error) {
       if (stale) return;
-      root.hidden = false;
-      title.textContent = 'Email updates · status unavailable';
+      const timedOut = error === timeout || Date.now() >= expires;
+      if (duringWrite) return checkAgain((timedOut ? 'Status check timed out. ' : '') +
+        'The previous request is not confirmed. Check again later.');
+      if (timedOut && !writing && stopOffered) return recover('Status check timed out. Email settings not confirmed. Refresh status to check again.');
       const scope={now:'One-time request',stop:'Unsubscribe',remove:'Removal',replace:'Schedule change',subscribe:'Subscription'}[action] || 'Email settings';
-      report(scope+' not confirmed. Check again before retrying.','review');
-      state=null;
-      body.replaceChildren(button('Check again', () => act()));
-    } finally { busy = false; root.removeAttribute('aria-busy'); }
+      if (timedOut && writing) return checkAgain(scope+' not confirmed. The wait timed out. The request may still finish. Check again later.');
+      checkAgain(timedOut ? 'Status check timed out. Email settings not confirmed. Check again.'
+        : scope+' not confirmed. Check again before retrying.');
+    } finally {
+      invalidateLookup = null;
+      checkDeadline = null;
+      if (timer !== undefined && typeof clearTimeout === 'function') clearTimeout(timer);
+      busy = false;
+      root.removeAttribute('aria-busy');
+    }
   }
 
   function render(edit=null) {
@@ -205,7 +344,8 @@ export function mountEmail(root, desk) {
       body.append(element('p', 'Email is optional. Your reminders link to My Signals. Symbols, signal names and figures stay on the signed-in page.'));
       if (!ready || !current) body.append(element('p', 'New requests unavailable. Check the publication time and refresh status.'));
     }
-    if (!noChoices || outstanding) body.append(unsubscribe());
+    stopOffered = !noChoices || outstanding;
+    if (stopOffered) body.append(unsubscribe());
     // Keep cancellation reachable without exposing history or new scheduling controls.
     if (minimal) {
       body.append(refreshStatus());
@@ -339,6 +479,6 @@ export function mountEmail(root, desk) {
   return { symbol(value) {
     if (current === value) return;
     current = value;
-    if (state && !busy && !stale) render();
+    if (state && !busy && !stale && !verifying) render();
   }};
 }
