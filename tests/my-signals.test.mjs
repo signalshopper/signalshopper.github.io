@@ -107,7 +107,8 @@ test('the page has a place for each card, and each sample card can say it is one
   const boxes = page.split(/(?=<div class="signal-card")/).slice(1);
   assert.equal(boxes.length, 8);
   for (const box of boxes) {
-    assert.match(box, /<span class="badge" data-sample hidden>Sample data<\/span>/);
+    assert.equal(box.match(/\bdata-sample\b/g)?.length, 1, 'one sample mark on each card');
+    assert.match(box, /<h2 class="signal-title">[^\n]*<span class="badge" data-sample hidden>Sample data · Invented prices<\/span><\/h2>/, 'the heading visibly explains the sample prices when its mark is shown');
     assert.match(box, /<p class="signal-words">[^<]{20,}<\/p>/, 'one sentence says what the card shows');
     assert.match(box, /<div class="clip"><\/div>/, 'the view is made by the page\'s script, for whoever is looking');
     assert.match(box, /<div class="signal-body">[\s\S]*?<a class="live-link" href="live\.html" hidden>Open in Providers →<\/a>/, 'the Providers link shares the card body with the email shortcut');
