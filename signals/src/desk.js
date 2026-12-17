@@ -308,13 +308,13 @@ export function createDesk({ url, key, limit = 0, fetch = globalThis.fetch?.bind
   // A call anyone may make: as the signed-in person when there is one, and with the publishable key alone
   // when there is not. A sign-in the service no longer takes is asked once more without it, and is left
   // as it is for the pages that own it: reading what is open to everyone signs nobody out.
-  async function asAnyone(path) {
+  async function asAnyone(path, options = {}) {
     const current = await session();
     try {
-      return await call(path, { token: current?.access_token });
+      return await call(path, { ...options, token: current?.access_token });
     } catch (error) {
       if (!current || error.status !== 401) throw error;
-      return call(path);
+      return call(path, options);
     }
   }
 
@@ -470,6 +470,42 @@ export function createDesk({ url, key, limit = 0, fetch = globalThis.fetch?.bind
     },
 
     /**
+     * Whether a provider shows a run at all, whoever may read it: ss_feed_shown_for (feeds/shown.sql, applied on
+     * 13 December 2026 for the watch on the signals shown). It answers anyone the minutes since the run shown was
+     * put up, or null when none is shown, and nothing of the run itself. True or false, or null for an answer
+     * that is neither. A call that fails throws.
+     */
+    async runShown(provider) {
+      const answer = await asAnyone('/rest/v1/rpc/ss_feed_shown_for', { method: 'POST', body: { p_provider: String(provider || '') } });
+      if (answer === null) return false;
+      return Number.isInteger(answer) && answer >= 0 ? true : null;
+    },
+
+    /**
+     * Whether the signed-in person's email is confirmed, as the sign-in service says of them (/auth/v1/user).
+     * True or false, or null when nobody is signed in (nothing is asked) or the answer does not say.
+     * A call that fails throws.
+     */
+    async emailConfirmed() {
+      if (!(await session())) return null;
+      const { answer } = await asMe('/auth/v1/user');
+      if (!answer || typeof answer !== 'object' || !('email_confirmed_at' in answer)) return null;
+      return typeof answer.email_confirmed_at === 'string' && answer.email_confirmed_at !== '';
+    },
+
+    /**
+     * The names of every file a run holds, as its status lists them (the run's "files", feeds/schema.sql):
+     * ['provider.json', 'grid-SPY.json', ...]. Anyone who may read the run reads the whole list, whichever of
+     * its files they may read. Null when the database answers with no row. Only the list is asked for, not a file's text.
+     */
+    async feedRunFiles(provider, run) {
+      const rows = await asAnyone(`/rest/v1/ss_feed_runs?select=run,files&provider=eq.${encodeURIComponent(provider)}&run=eq.${encodeURIComponent(run)}`);
+      const row = Array.isArray(rows) && rows.length ? rows[0] : null;
+      if (!row || row.run !== run || !row.files || typeof row.files !== 'object' || Array.isArray(row.files)) return null;
+      return Object.keys(row.files);
+    },
+
+    /**
      * The symbols the run a provider shows holds a file for, as the database stamped them: ['SPY', 'AAPL'].
      * Empty when the provider shows nothing or the one asking may not read it. One small column of the
      * run's files, so that a page offers the symbols the run holds and not only those a list names.
@@ -570,6 +606,25 @@ export function createDesk({ url, key, limit = 0, fetch = globalThis.fetch?.bind
       const { answer } = await asMe('/rest/v1/rpc/ss_access_opens', { method: 'POST', body: {} });
       if (!answer || typeof answer !== 'object' || !['role', 'licence'].includes(answer.by)) return nothing;
       return { all: answer.all === true, signals: Array.isArray(answer.signals) ? answer.signals.map(String) : [], by: answer.by };
+    },
+
+    /**
+     * The same question as accessOpens, for the pages that show signals: { all, signals, by }, or null when
+     * the page cannot tell. Null, and the service is not asked, when nobody is signed in. Null too for an
+     * answer that is not one of the three ss_access_opens gives, so that only the database's own "nothing"
+     * says nothing is open. A call that fails throws, as accessOpens does.
+     */
+    async readerOpens() {
+      if (!(await session())) return null;
+      const { answer } = await asMe('/rest/v1/rpc/ss_access_opens', { method: 'POST', body: {} });
+      if (!answer || typeof answer !== 'object' || !Array.isArray(answer.signals)) return null;
+      const signals = answer.signals.filter((one) => typeof one === 'string' && one);
+      if (signals.length !== answer.signals.length) return null;
+      if (answer.by === 'role' && answer.all === true && !signals.length) return { all: true, signals, by: 'role' };
+      if (answer.by === 'licence' && answer.all === true && !signals.length) return { all: true, signals, by: 'licence' };
+      if (answer.by === 'licence' && answer.all === false && signals.length) return { all: false, signals, by: 'licence' };
+      if (answer.by === 'nothing' && answer.all === false && !signals.length) return { all: false, signals, by: 'nothing' };
+      return null;
     },
 
     /**

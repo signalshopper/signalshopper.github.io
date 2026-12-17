@@ -9,6 +9,12 @@
 //
 // Signed in, nothing here changes a page: no provider is locked, and the list's first is chosen first.
 //
+// Signed in, an account with a confirmed email that the database gives no run of a provider that does show one,
+// and that it says opens nothing (no role and no licence), is shown one panel in place of the provider's views on
+// the Providers page: that the signals need a role or a licence, and the way to the Store (needsLicence). It is
+// drawn only for a provider the page knows to be read as "licensed" (`"readers": "licensed"` in SignalShopper's own
+// list), never while it is read by anyone signed in, where such an account reads the run, nor by a hand-kept list.
+//
 // A missing thing says why, where it is missing (providerGaps, symbolGaps). Each gap the page knows of has
 // one short sentence: a symbol the list names that the run shown does not hold, symbols the run holds that
 // the list does not name, a view the provider does not publish, a symbol the address named that is not
@@ -20,7 +26,7 @@
 
 import { createDesk } from './desk.js';
 import { DESK } from './desk-config.js';
-import { liveFor, runSymbols, lockedOut, readerSignedIn, signInAddress, engineReader } from './source.js';
+import { liveFor, runSymbols, lockedOut, readerSignedIn, signInAddress, engineReader, readerAccess, licenceFacts } from './source.js';
 import { pricedBy } from './feed.js';
 import { SECTIONS, providersFor } from './watch.js';
 import { marked } from './styles.js';
@@ -138,6 +144,96 @@ export function lockedWords(provider, { symbol = '' } = {}) {
   };
 }
 
+// ---------- a reader who needs a role or a licence ----------
+
+/** The Store, where a licence is bought: a path on the site. */
+export const STORE_PAGE = '/quantitative-signals/store.html';
+
+/** The words of the panel for a reader who needs a role or a licence. They await the owner's yes. */
+export const LICENCE_WORDS = {
+  rule: 'These signals need a role or a licence.',
+  store: 'See the Store',
+};
+
+/**
+ * Whether the Providers page draws one panel that says a role or a licence is needed, in place of a provider's
+ * views. The provider must be one the page knows to be read as "licensed", and every one of four must be so, each
+ * the database's or the sign-in service's own answer:
+ *   readers    'licensed': said of the provider by SignalShopper's own list (`"readers": "licensed"`), never by a
+ *              feed the reader added. The database does not tell the page how a provider is read (feeds/schema.sql
+ *              grants only provider, run and shown_at of ss_feed_providers), and no list says it today, so until
+ *              one does the panel is drawn for no provider and the page says what it says today. A provider read
+ *              from a hand-kept list ('listed') refuses its run to an account that is not on the list, whatever
+ *              its role and licences, and ss_feed_shown_for still says a run is shown: it gets today's words.
+ *   run        'none': the database gave this account no run of the provider (the case in which the page says
+ *              "No run of ... is open to this account")
+ *   shown      true: the provider does show a run (licenceFacts of src/source.js), so it was refused, not absent
+ *   confirmed  true: the account's email is confirmed. One that is not needs to confirm it, not a licence
+ *   opens      'nothing': the account has no role and no licence (readerAccess of src/source.js)
+ * Before the house provider is read as "licensed" a confirmed account reads any run that is shown, so this is
+ * never true then. Anything missing, failed or unknown is not true, and the page is as it was.
+ */
+export function needsLicence(provider, { run = '', shown = null, confirmed = null, opens = null } = {}) {
+  return Boolean(provider && provider.live === 'only' && !provider.custom && provider.readers === 'licensed' && run === 'none'
+    && shown === true && confirmed === true && opens?.by === 'nothing');
+}
+
+/** Whether the page should ask licenceFacts: needsLicence would be true if the provider shows a run and the email is confirmed. */
+export const mayNeedLicence = (provider, { run = '', opens = null } = {}) => needsLicence(provider, { run, opens, shown: true, confirmed: true });
+
+/** Whether the page should ask what the account opens: needsLicence would be true if the three other answers were so. */
+export const mayAskAccess = (provider, { run = '' } = {}) => mayNeedLicence(provider, { run, opens: { by: 'nothing' } });
+
+/**
+ * The asks behind the panel for a reader who needs a role or a licence, for one page. Each is made only when its
+ * answer can change what is drawn, and once a page, until `forget()` after someone signs in or out:
+ *   what the account opens (readerAccess)    only for a provider read as "licensed" whose run the database did
+ *                                            not give this account (mayAskAccess). A run read as usual asks nothing.
+ *   whether a run is shown, and whether the email is confirmed (licenceFacts)
+ *                                            only when the account also opens nothing (mayNeedLicence)
+ * `ask(provider, run)` makes what is due and answers true when something new is known that the page may now draw
+ * from, false when nothing is. `known(provider)` is { opens, shown, confirmed } as known now, for needsLicence
+ * and providerGaps. With `link` (a desk), it asks that desk.
+ */
+export function licenceAsks(link) {
+  let era = 0;
+  let asking = null; // the one ask of what the account opens
+  let opens = null;
+  const facts = new Map(); // by provider: the ask, then its answer { shown, confirmed }
+  const answered = new Map();
+  async function ask(provider, run) {
+    if (!provider || !mayAskAccess(provider, { run })) return false;
+    const mine = era;
+    if (!asking) {
+      asking = readerAccess(link).then((answer) => {
+        if (era === mine) opens = answer || null;
+        return answer || null;
+      });
+    }
+    const answer = await asking;
+    if (era !== mine || !mayNeedLicence(provider, { run, opens: answer })) return era === mine && answer !== null;
+    if (!facts.has(provider.id)) {
+      facts.set(provider.id, licenceFacts(provider.id, link).then((said) => {
+        if (era === mine) answered.set(provider.id, said);
+        return said;
+      }));
+    }
+    await facts.get(provider.id);
+    return era === mine;
+  }
+  return {
+    ask,
+    known: (provider) => ({ opens, ...(provider ? answered.get(provider.id) : null) }),
+    forget() {
+      era += 1;
+      asking = null;
+      opens = null;
+      facts.clear();
+      answered.clear();
+    },
+  };
+}
+
 // Each page owns copies of the providers. Never put a reader's changes into source.js's shared list.
 // onShown supplies the row already read by the views. Only a different run needs another symbol list.
 export function pageRuns(providers, changed, link = createDesk(DESK)) {
@@ -213,6 +309,8 @@ const noRun = (name) => `No run of ${name} is open to this account. Either none 
  *   asked    the symbol the address named
  *   shown    the symbol on show
  *   run      'none' when the database answered that it has no run of the provider for this reader
+ *   opens    what the reader's role and licences open (readerAccess of src/source.js), or null
+ *   facts    what licenceFacts of src/source.js said: { shown, confirmed }, or null
  * A gap with `engine` has a cause only the engine knows. One with `foot` is said under the views.
  *   none     a provider held in the database alone, with no run open to the account signed in
  *   asked    the address named a symbol that is not shown
@@ -220,7 +318,7 @@ const noRun = (name) => `No run of ${name} is open to this account. Either none 
  *   more     symbols the run shown holds that the list does not name: the run line's "and N more"
  *   views    the views the provider does not publish
  */
-export function providerGaps(provider, { asked = '', shown = '', run = '' } = {}) {
+export function providerGaps(provider, { asked = '', shown = '', run = '', opens = null, facts = null } = {}) {
   if (!provider) return [];
   const gaps = [];
   const { name } = provider;
@@ -228,7 +326,8 @@ export function providerGaps(provider, { asked = '', shown = '', run = '' } = {}
   const listed = Array.isArray(provider.listed) ? provider.listed : symbols;
   const unheld = listed.filter((symbol) => !symbols.includes(symbol));
   const more = symbols.filter((symbol) => !listed.includes(symbol));
-  if (run === 'none' && provider.live === 'only' && !provider.custom) gaps.push({ gap: 'none', engine: true, words: `${noRun(name)} The views look again by themselves.` });
+  // The panel that says a role or a licence is needed says it in place of this line (needsLicence).
+  if (run === 'none' && provider.live === 'only' && !provider.custom && !needsLicence(provider, { ...facts, run, opens })) gaps.push({ gap: 'none', engine: true, words: `${noRun(name)} The views look again by themselves.` });
   if (asked && shown && asked !== shown) {
     gaps.push({ gap: 'asked', words: unheld.includes(asked) ? `The run shown has nothing for ${asked}, so ${shown} is shown.` : `${name} does not list ${named(asked)}, so ${shown} is shown.` });
   }
@@ -348,6 +447,19 @@ export function lockedPanel(words, { sample = null, small = false, place } = {})
     words.publishes ? make('p', { textContent: words.publishes }) : '',
     words.priced ? make('p', { className: 'hint', textContent: words.priced }) : '',
     make('p', { className: 'locked-rule' }, make('span', { textContent: words.rule }), actions),
+  );
+  return panel;
+}
+
+/** The panel for a reader who needs a role or a licence: the provider's name, one sentence and the way to the Store. */
+export function licencePanel(provider, { store = STORE_PAGE } = {}) {
+  const panel = make('section', { className: 'locked licence' });
+  panel.setAttribute('aria-label', `${provider.name}: ${LICENCE_WORDS.rule}`);
+  panel.append(
+    make('h2', { textContent: provider.name }),
+    make('p', { className: 'locked-rule' },
+      make('span', { textContent: LICENCE_WORDS.rule }),
+      make('span', { className: 'locked-actions' }, make('a', { className: 'signin', href: store, textContent: LICENCE_WORDS.store }))),
   );
   return panel;
 }

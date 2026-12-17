@@ -40,12 +40,49 @@ export const SHORT_DAYS = ['2026-12-24', '2027-11-26', '2028-07-03', '2028-11-24
 export const KNOWN_UNTIL = '2028-12-31';
 const SHORT_UNTIL = 12 * 60; // 1:00 PM in New York is noon in Chicago
 
+// The clocks of New York and Chicago, by sum and not by Intl. Making the first Intl clock costs more CPU
+// than the backup watch on Cloudflare (monitor/cloudflare/watch.mjs) may spend on a whole run, 10 ms.
+// The US rule since 2007: summer time from 2:00 on the second Sunday of March to 2:00 on the first Sunday
+// of November. test/run-due-clock.test.mjs checks the sums against Intl, hour by hour, 2026 to 2028.
+// Other zones, and years before 2007, still ask Intl. If the US rule changes, this table must change too.
+const US_STANDARD = { 'America/New_York': -5, 'America/Chicago': -6 }; // hours from UTC in winter
+const sunday = (year, month, nth) => 1 + ((7 - new Date(Date.UTC(year, month, 1)).getUTCDay()) % 7) + 7 * (nth - 1);
+
+// One Intl formatter for each other zone, made once and kept: making one is slow.
+const clocks = new Map();
+function clockFor(zone) {
+  if (!clocks.has(zone)) {
+    clocks.set(zone, new Intl.DateTimeFormat('en-US', {
+      timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    }));
+  }
+  return clocks.get(zone);
+}
+
+/** A moment on a zone's clock: { year, month (1-12), date, hour (0-23), minute, weekday (0 is Sunday) }. */
+export function wallClock(ms, zone) {
+  const standard = US_STANDARD[zone];
+  const year = new Date(ms).getUTCFullYear();
+  if (standard !== undefined && year >= 2007) {
+    const starts = Date.UTC(year, 2, sunday(year, 2, 2), 2 - standard); // 2:00 standard time
+    const ends = Date.UTC(year, 10, sunday(year, 10, 1), 1 - standard); // 2:00 summer time
+    const shifted = new Date(ms + (standard + (ms >= starts && ms < ends ? 1 : 0)) * HOUR);
+    return {
+      year: shifted.getUTCFullYear(), month: shifted.getUTCMonth() + 1, date: shifted.getUTCDate(),
+      hour: shifted.getUTCHours(), minute: shifted.getUTCMinutes(), weekday: shifted.getUTCDay(),
+    };
+  }
+  const part = Object.fromEntries(clockFor(zone).formatToParts(new Date(ms)).map((one) => [one.type, Number(one.value)]));
+  const day = new Date(0);
+  day.setUTCFullYear(part.year, part.month - 1, part.day);
+  return { year: part.year, month: part.month, date: part.day, hour: part.hour, minute: part.minute, weekday: day.getUTCDay() };
+}
+
 // The date and the minutes after midnight that a moment is, on a zone's clock.
+const two = (n) => String(n).padStart(2, '0');
 function wall(ms, zone) {
-  const part = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
-    timeZone: zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
-  }).formatToParts(new Date(ms)).map((one) => [one.type, one.value]));
-  return { day: `${part.year}-${part.month}-${part.day}`, minutes: Number(part.hour) * 60 + Number(part.minute) };
+  const t = wallClock(ms, zone);
+  return { day: `${t.year}-${two(t.month)}-${two(t.date)}`, minutes: t.hour * 60 + t.minute };
 }
 
 /** The moment that a day ('2026-12-14') and minutes after midnight are, on a zone's clock. */

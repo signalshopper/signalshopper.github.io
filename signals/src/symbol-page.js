@@ -71,6 +71,8 @@ let symbols = [];
 let current = '';
 let sections = [];
 let moveRequest = 0;
+let moveTimer = 0;
+let lastMoveRefresh = 0; // the moves feed's own "refreshSeconds", kept through a reading that fails
 let missed = ''; // the symbol the address named, when no provider has a view of it
 const { runs, shown, reset, copy } = pageRuns(() => providers, refreshRun);
 
@@ -175,6 +177,9 @@ function buildPanel(section) {
     heading.textContent = now.name;
     stamp.textContent = [now.asOf, now.more].filter(Boolean).join(' · ');
     panel.setAttribute('aria-label', now.label);
+    // The strip at the top reads the same feed: each time this panel's feed is read again, the strip is drawn
+    // again from it, so no figure of the earlier feed stays above the panel's newer ones.
+    if (key === 'moves' && provider.id === movesProvider(reader.open, current)?.id) showMove(provider, movesNext(feed), ++moveRequest);
   });
   return panel;
 }
@@ -272,20 +277,43 @@ function drawWatch() {
   ui.symbol.watched = watched; // the picker lists the watched symbols first
 }
 
-// The symbol's one-day expected move, from the first provider that gives one.
-async function drawMove() {
+// The symbol's one-day expected move, from the first provider that gives one. `again` reads the feed again and
+// keeps the strip on show until the newer reading is in; a reading that fails leaves it as it was.
+async function drawMove(again = false) {
   const request = ++moveRequest;
-  ui.move.replaceChildren();
-  ui.move.hidden = true;
+  clearTimeout(moveTimer);
+  if (!again) {
+    ui.move.replaceChildren();
+    ui.move.hidden = true;
+  }
   const provider = movesProvider(reader.open, current);
   if (!provider) return;
-  let next = null;
+  let feed = null;
   try {
-    next = movesNext(await loadMoves(provider.moves, current, provider.base, liveFor(provider)));
+    feed = await loadMoves(provider.moves, current, provider.base, liveFor(provider));
   } catch {
-    return; // the Moves panel says what went wrong with the feed
+    // the Moves panel says what went wrong with the feed
   }
-  if (request !== moveRequest || !next) return;
+  if (request !== moveRequest) return;
+  if (feed) showMove(provider, movesNext(feed), request);
+  // A feed that gives "refreshSeconds" is read again after that long. While the Expected move panel is on show,
+  // its own reading redraws the strip (buildPanel); while it is hidden, nothing else reads the feed, so the strip does.
+  if (feed || !again) lastMoveRefresh = feed?.refreshSeconds || 0;
+  const delay = lastMoveRefresh * 1000;
+  if (delay) moveTimer = setTimeout(function look() {
+    if (document.hidden || !hidden.has('moves')) moveTimer = setTimeout(look, delay);
+    else drawMove(true);
+  }, delay);
+}
+
+// The strip, drawn from one reading of the moves feed. A request that is no longer the last one draws nothing.
+function showMove(provider, next, request) {
+  if (request !== moveRequest) return;
+  if (!next) {
+    ui.move.replaceChildren();
+    ui.move.hidden = true;
+    return;
+  }
   const price = (amount) => amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const label = make('span', { className: 'move-label', textContent: '1-day expected move' });
   const source = make('span', { className: 'move-source', textContent: provider.sample ? 'Sample data' : provider.name, title: provider.name });

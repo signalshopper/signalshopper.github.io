@@ -19,7 +19,7 @@
 // its views (src/page-states.js). A view embedded on another page still says its own line.
 
 import { loadProviders, FeedError, FEED_KEYS } from './feed.js';
-import { createDesk } from './desk.js';
+import { createDesk, SIGN_IN_EVENT } from './desk.js';
 import { DESK } from './desk-config.js';
 import { createRuns } from './runs.js';
 
@@ -152,9 +152,80 @@ export function signInAddress(place = globalThis.location, page = DESK.signIn) {
   return `${page}${page.includes('?') ? '&' : '?'}next=${encodeURIComponent(here)}`;
 }
 
+// What the signed-in reader's role and licences open, by link: one ask a page (readerAccess).
+const opensBy = new WeakMap();
+
+/**
+ * What the signed-in reader's role and licences open: { all, signals, by }, as readerOpens of src/desk.js gives
+ * it. Asked once a page, and asked again only after someone signs in or out (forgetAccess). Null when nobody is
+ * signed in, which asks nothing, on a copy of the site with no database, and when the ask fails or its answer is
+ * not one the page knows: a page then draws what it drew before roles and licences. It is asked only when its
+ * answer can change what is drawn: by the Providers page for a run of a provider read as "licensed" that the
+ * database did not give (licenceAsks of src/page-states.js), and by a view for a file the run lists that the
+ * database did not give (src/feed.js, refusedByLicence). A page whose runs and files are read as usual never asks it.
+ */
+export function readerAccess(link) {
+  const to = link || (desk ||= createDesk(DESK));
+  if (!to.configured || !to.signedIn()) return Promise.resolve(null);
+  if (!opensBy.has(to)) opensBy.set(to, Promise.resolve().then(() => to.readerOpens()).then((opens) => opens || null, () => null));
+  return opensBy.get(to);
+}
+
+// What a page was told of the two things the panel for a reader who needs a role or a licence also needs, by link.
+const factsBy = new WeakMap();
+
+/**
+ * The two things the Providers page must know before it says that a role or a licence is needed, besides a run it
+ * was not given and an account that opens nothing: { shown, confirmed }.
+ *   shown       true when the provider shows a run at all (runShown of src/desk.js), so the run was refused and
+ *               not merely absent: a provider with nothing published keeps today's words
+ *   confirmed   true when the signed-in person's email is confirmed (emailConfirmed): an account that is not
+ *               needs to confirm it, not a licence, and keeps today's words
+ * Each is true or false, or null when it cannot be had. Asked once a page for each provider, and again after
+ * someone signs in or out (forgetAccess). Only asked when the page would otherwise draw the panel.
+ */
+export function licenceFacts(provider, link) {
+  const to = link || (desk ||= createDesk(DESK));
+  if (!to.configured || !to.signedIn()) return Promise.resolve({ shown: null, confirmed: null });
+  if (!factsBy.has(to)) factsBy.set(to, { confirmed: null, shown: new Map() });
+  const kept = factsBy.get(to);
+  const ask = (how) => Promise.resolve().then(how).then((answer) => (typeof answer === 'boolean' ? answer : null), () => null);
+  kept.confirmed ||= ask(() => to.emailConfirmed());
+  if (!kept.shown.has(provider)) kept.shown.set(provider, ask(() => to.runShown(provider)));
+  return Promise.all([kept.shown.get(provider), kept.confirmed]).then(([shown, confirmed]) => ({ shown, confirmed }));
+}
+
+/** Forget what readerAccess and licenceFacts were told, for when another person signs in. */
+export function forgetAccess(link) {
+  const to = link || desk;
+  if (to) {
+    opensBy.delete(to);
+    factsBy.delete(to);
+  }
+}
+globalThis.addEventListener?.(SIGN_IN_EVENT, () => forgetAccess());
+
+// The names of the files of each run, by link and then by "provider/run". A run's files never change.
+const filesBy = new WeakMap();
+
+function runFiles(to, provider, run) {
+  if (!filesBy.has(to)) filesBy.set(to, new Map());
+  const kept = filesBy.get(to);
+  const key = `${provider}/${run}`;
+  if (!kept.has(key)) {
+    const asking = Promise.resolve().then(() => to.feedRunFiles(provider, run));
+    kept.set(key, asking);
+    asking.then((names) => { if (!names) kept.delete(key); }, () => kept.delete(key));
+    while (kept.size > 8) kept.delete(kept.keys().next().value);
+  }
+  return kept.get(key);
+}
+
 /**
  * How a listed provider's feeds are read from the database, for the loaders of feed.js:
- * { provider, read, mark, shown, forget, held, only, signedIn, signIn }.
+ * { provider, read, mark, shown, forget, held, only, signedIn, signIn, opens, listed }.
+ * `opens` is readerAccess, and `listed(provider)` the names of the files the run shown holds: with both, a
+ * view tells a file a licence does not open from one that is not there (src/feed.js).
  * Undefined for a provider that does not say `"live": true` or `"live": "only"` in the provider list, for
  * a feed the reader added in their own browser, and on a copy of the site with no database set up: such
  * a provider's feeds are read from their addresses alone, as they always were.
@@ -178,6 +249,11 @@ export function liveFor(provider, link) {
     forget: () => (link ? shownBy.get(link) : shown).delete(provider.id),
     signedIn: () => to.signedIn(),
     signIn: () => signInAddress(),
+    opens: () => readerAccess(to),
+    listed: async (id) => {
+      const row = await shownRun(to, id, { kept: link ? shownBy.get(link) : shown });
+      return row && typeof row.run === 'string' && row.run ? runFiles(to, id, row.run) : null;
+    },
   };
 }
 

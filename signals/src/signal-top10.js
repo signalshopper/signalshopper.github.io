@@ -22,12 +22,14 @@
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
 import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, say } from './styles.js';
 import { topName, kindWhat } from './kinds.js';
 import { readRanked } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
+.head > .seg button:focus-visible { outline-offset: -2px; }
+table:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
 .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 10px 28px; }
 .list { min-width: 0; overflow-x: auto; container: list / inline-size; }
 .list h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
@@ -269,7 +271,7 @@ export class SignalTop10 extends HTMLElement {
           if (request === this.#request && feed.label) this.#buttons.get(other).textContent = feed.label;
         }).catch(() => {});
       }
-      refreshIssue(this.#body);
+      clearRefreshIssue(this.#body, this.#seg, 'table');
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'ranked', feeds: this.#feeds.map((f) => f.feed) } }));
       this.#again(refreshDelay(this.#feeds.map((f) => f.feed)));
     } catch (error) {

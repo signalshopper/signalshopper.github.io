@@ -355,7 +355,8 @@ export class SignalTrades extends HTMLElement {
 
     this.#foot.replaceChildren(
       el('p', { text: 'A return is a trade\'s profit over what it cost to enter, so 1.00 is one trade\'s stake. Normalized profit adds the returns up.' }),
-      feed.method ? el('p', {}, ...marked(`How the trades were chosen: ${feed.method}`)) : null,
+      // replaceChildren writes a null as the word "null": a feed with no method gives nothing here.
+      ...(feed.method ? [el('p', {}, ...marked(`How the trades were chosen: ${feed.method}`))] : []),
       el('p', {}, ...marked('__Past trades__, real or worked out afterwards, __do not say__ what comes next.')),
     );
   }
