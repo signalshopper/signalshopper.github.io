@@ -21,7 +21,9 @@
 import { createDesk } from './desk.js';
 import { DESK } from './desk-config.js';
 import { liveFor, runSymbols, lockedOut, readerSignedIn, signInAddress, engineReader } from './source.js';
+import { pricedBy } from './feed.js';
 import { SECTIONS, providersFor } from './watch.js';
+import { marked } from './styles.js';
 
 /** The name each kind of view goes by: the title its own card draws. */
 export const VIEW_NAMES = {
@@ -104,20 +106,32 @@ export function pageNote(provider, reader) {
 }
 
 /**
- * The words of a locked provider's one panel: { name, about, publishes, rule }. With a `symbol` they are
- * those of its small card on the Symbols page, which names the views it has one symbol at a time.
+ * What a provider's entry says its heat maps and top lists are priced by, as one sentence, or '' when it says
+ * nothing. It is for a place with no feed to read. A card that has a feed says it from the feed (model-line.js).
+ */
+export function pricedWords(provider) {
+  const by = pricedBy(provider);
+  return by ? `Priced by: ${by.name}${by.on ? `, ${by.on}` : ''}.` : '';
+}
+
+/**
+ * The words of a locked provider's one panel: { name, about, publishes, priced, rule }. With a `symbol` they are
+ * those of its small card on the Symbols page, which names the views it has one symbol at a time. That page
+ * is about the one symbol, so the card does not name it again, and it says what to do and what for in one
+ * sentence, the doing marked to be underlined (src/emphasis.js): the Sign in button stands beside it.
  * Everything here comes from the provider list, which anyone may read. No figure of the provider is in it.
  */
 export function lockedWords(provider, { symbol = '' } = {}) {
   const names = symbol ? viewNames(provider, SECTIONS.map(({ key }) => key)) : viewNames(provider);
   const publishes = !names.length ? '' : symbol
-    ? `${provider.name} has ${listWords(names)} for ${symbol}.`
+    ? `__Sign in__ to see ${provider.name}'s ${listWords(names)}.`
     : `${provider.name} publishes ${listWords(names)}.`;
   return {
     name: provider.name,
     about: provider.description || '',
     publishes,
-    rule: symbol ? 'They are for people who are signed in.' : 'These signals are for people who are signed in.',
+    priced: pricedWords(provider),
+    rule: !symbol ? 'These signals are for people who are signed in.' : names.length ? '' : 'They are for people who are signed in.',
   };
 }
 
@@ -307,7 +321,7 @@ export function lockedPanel(words, { sample = null, small = false, place } = {})
   if (small) {
     const details = make('details', { className: 'locked-say' },
       make('summary', { textContent: `${words.name} signals` }),
-      make('p', { textContent: [words.publishes, words.rule].filter(Boolean).join(' ') }),
+      make('p', {}, ...marked([words.publishes, words.rule].filter(Boolean).join(' ')), words.priced ? ` ${words.priced}` : ''),
     );
     panel.append(details, actions);
     return panel;
@@ -316,6 +330,7 @@ export function lockedPanel(words, { sample = null, small = false, place } = {})
     make('h2', { textContent: words.name }),
     words.about ? make('p', { className: 'hint', textContent: words.about }) : '',
     words.publishes ? make('p', { textContent: words.publishes }) : '',
+    words.priced ? make('p', { className: 'hint', textContent: words.priced }) : '',
     make('p', { className: 'locked-rule' }, make('span', { textContent: words.rule }), actions),
   );
   return panel;

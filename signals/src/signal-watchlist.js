@@ -11,7 +11,7 @@
 
 import { loadMoves, movesNext } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders } from './source.js';
-import { BASE_CSS, el } from './styles.js';
+import { BASE_CSS, el, marked } from './styles.js';
 import { readWatch, readCustomProviders, movesProvider, formatMove, WATCH_KEY } from './watch.js';
 
 const CSS = `
@@ -98,7 +98,7 @@ export class SignalWatchlist extends HTMLElement {
     const href = this.getAttribute('href');
     const title = el('h2', { class: 'title', text: 'Watch list' });
     if (!watched.length) {
-      this.#row.replaceChildren(title, el('span', { class: 'none', text: 'No symbols watched yet. Open a symbol and press Watch to keep it here.' }));
+      this.#row.replaceChildren(title, el('span', { class: 'none' }, ...marked('None yet. Open a symbol and __press Watch__ to keep it here.')));
       return;
     }
     const chips = watched.map((symbol) => {

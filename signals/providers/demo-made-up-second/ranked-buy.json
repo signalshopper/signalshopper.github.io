@@ -1,0 +1,94 @@
+{
+ "format": "signalshopper.ranked/1",
+ "provider": "demo-made-up-second",
+ "side": "buy",
+ "asOf": "2026-12-02T21:00:00Z",
+ "pricedBy": {
+  "id": "demo-model-second",
+  "name": "Second demo model (made-up)",
+  "on": "on a made-up forecast of volatility"
+ },
+ "items": [
+  {
+   "symbol": "IWM",
+   "type": "put",
+   "expiry": "2026-12-11",
+   "strike": 330,
+   "market": 6.82,
+   "model": 9.07,
+   "asOf": "2026-12-02T20:42:00Z"
+  },
+  {
+   "symbol": "MSFT",
+   "type": "put",
+   "expiry": "2026-12-11",
+   "strike": 470,
+   "market": 8.47,
+   "model": 11.18,
+   "asOf": "2026-12-02T20:47:00Z"
+  },
+  {
+   "symbol": "PFE",
+   "type": "put",
+   "expiry": "2026-12-24",
+   "strike": 100,
+   "market": 12.36,
+   "model": 16.32,
+   "asOf": "2026-12-02T20:07:00Z"
+  },
+  {
+   "symbol": "DIS",
+   "type": "stock",
+   "edge": 0.25,
+   "asOf": "2026-12-02T20:25:00Z"
+  },
+  {
+   "symbol": "INTC",
+   "type": "put",
+   "expiry": "2026-12-24",
+   "strike": 450,
+   "market": 5.17,
+   "model": 6.15,
+   "asOf": "2026-12-02T20:24:00Z"
+  },
+  {
+   "symbol": "JPM",
+   "type": "stock",
+   "edge": 0.14,
+   "asOf": "2026-12-02T20:17:00Z"
+  },
+  {
+   "symbol": "UNH",
+   "type": "call",
+   "expiry": "2026-12-24",
+   "strike": 60,
+   "market": 7.97,
+   "model": 8.77,
+   "asOf": "2026-12-02T20:39:00Z"
+  },
+  {
+   "symbol": "HD",
+   "type": "call",
+   "expiry": "2026-12-18",
+   "strike": 245,
+   "market": 8.7,
+   "model": 9.22,
+   "asOf": "2026-12-02T20:09:00Z"
+  },
+  {
+   "symbol": "HD",
+   "type": "put",
+   "expiry": "2026-12-24",
+   "strike": 375,
+   "market": 12.32,
+   "model": 13.06,
+   "asOf": "2026-12-02T20:06:00Z"
+  },
+  {
+   "symbol": "XOM",
+   "type": "stock",
+   "edge": 0.03,
+   "asOf": "2026-12-02T20:15:00Z"
+  }
+ ]
+}

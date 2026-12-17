@@ -71,6 +71,11 @@ button[disabled] { opacity: 0.6; cursor: progress; }
 select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist { --ss-bg: var(--card); padding: 8px 16px; }
+/* The symbol picker is one of the page's own controls: it takes the page's colours and its font, whatever they are. */
+signal-picker { --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted); --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus); }
+/* A sentence's subject and action (src/emphasis.js). A link is underlined too: this line is in the text's own
+   colour, heavier and set lower, and the words are not a link's colour, so the two are not taken for each other. */
+u { text-decoration: underline solid currentColor; text-decoration-thickness: 2px; text-underline-offset: 3px; text-decoration-skip-ink: none; }
 signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts { flex: none; }
 /* The run line: which run a provider shows, and how old it is. A slim card over the views, and no room at all when it has nothing to say. */
 signal-run-line { --ss-bg: var(--card); flex: none; padding: 5px 16px; }
@@ -131,21 +136,24 @@ signal-heatmap[empty], body.has-chart signal-heatmap[empty] { flex: none; min-he
   .panel.wide { column-span: all; }
 }
 .panel { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-.panel-head { display: flex; align-items: center; gap: 4px 10px; padding: 4px 4px 0 16px; font-size: 12px; color: var(--muted); min-width: 0; }
-.panel-name { font-weight: 600; color: var(--text); white-space: nowrap; }
-.panel-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.panel-link { white-space: nowrap; }
-/* A panel of invented numbers says so in its head. It keeps its width: the provider's name gives way first. */
-.panel-head .badge { flex: none; font-size: 11px; padding: 0 8px; white-space: nowrap; }
-.panel-head .close { font-size: 18px; padding: 0 8px; color: var(--muted); }
-/* A kind's whole name ("Historical normalized profit") can be as wide as a phone. There it takes the first line
-   of the head, and the provider's name, the mark, the link and the × take the second, the name giving way first. */
-@media (max-width: 640px) {
-  .panel-head { flex-wrap: wrap; padding-top: 6px; }
-  .panel-name { flex: 0 0 100%; white-space: normal; }
-  .panel-by { flex: 1 1 0; }
-  .panel-head .grow { display: none; }
-}
+/* A panel's one head: what the view is, whose it is, the "Sample data" mark, as of when, and the way to its
+   provider, each said once (panelHead, src/watch.js), with the × that hides the panel at the end of the first
+   line. The facts wrap as words do, on a phone and on a wide screen alike, so nothing in the head is cut
+   short: a provider's name that says its numbers are made up is always there whole. */
+.panel-head { display: flex; align-items: flex-start; gap: 8px; padding: 6px 4px 0 16px; font-size: 12px; color: var(--muted); min-width: 0; }
+.panel-title { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 1px 10px; padding-top: 2px; }
+.panel-name { font-size: 15px; font-weight: 600; color: var(--text); margin: 0; }
+.panel-by, .panel-stamp { min-width: 0; overflow-wrap: anywhere; }
+.panel-stamp { font-variant-numeric: tabular-nums; }
+/* A link keeps a link's colour, so it is not taken for the underlined words of a sentence. */
+.panel-link { flex: 0 1 auto; padding-top: 5px; }
+/* A link is in the link colour. The underline under a sentence's subject and action (`u`, above) is in the
+   text's own colour, heavier and lower, so the one is never taken for the other. */
+.panel-link, .why a, .locked-sample { color: var(--focus); }
+/* A panel of invented numbers says so in its head. The mark names its provider too when several offer the
+   view. It wraps as words do, and so does a provider's name, so neither runs under the × or off a phone. */
+.panel-head .badge { flex: 0 1 auto; font-size: 11px; padding: 0 8px; white-space: normal; }
+.panel-head .close { flex: none; font-size: 18px; padding: 0 8px; color: var(--muted); }
 /* The view inside a panel has no frame of its own: the panel is the card. */
 .panel > :not(.panel-head) { border: 0; border-radius: 0 0 12px 12px; background: transparent; padding-top: 2px; min-height: 0; }
 
@@ -162,6 +170,8 @@ signal-heatmap[empty], body.has-chart signal-heatmap[empty] { flex: none; min-he
 .locked p { margin: 6px 0 0; max-width: 70ch; }
 .locked .locked-rule, .locked.small { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
 .locked.small { padding: 6px 16px; font-size: 13px; color: var(--muted); }
+/* The one thing the card asks for is in the text's full colour, under its line. */
+.locked-say u { color: var(--text); }
 .locked-actions { display: inline-flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
 .signin {
   font-size: 13px; font-weight: 600; color: var(--text); background: var(--soft);

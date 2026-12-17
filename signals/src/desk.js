@@ -91,13 +91,17 @@ export function cleanReturn(address) {
   return url.href;
 }
 
-/** The words of a refusal from Supabase, whichever of its services wrote it. */
+/** What Supabase itself said of a refusal, whichever of its services wrote it. Empty when it said nothing. */
+const serviceWords = (body) => String((body && (body.msg || body.error_description || body.message || (typeof body.error === 'string' ? body.error : ''))) || '');
+
+/** The words of a refusal for a reader: the service's own, or this file's where it sent none. */
 function refusal(status, body) {
-  const said = body && (body.msg || body.error_description || body.message || (typeof body.error === 'string' ? body.error : ''));
+  const said = serviceWords(body);
   if (body?.error_code === 'invalid_credentials' || said === 'Invalid login credentials') return 'That email and password do not match an account.';
   if (said === 'You are not a member of this desk.') return 'This account is not on that desk.';
   if (String(body?.error_code || '').startsWith('flow_state')) return 'That Google sign-in ran out before it finished. Try it again.';
-  if (status === 401 || status === 403) return said || 'You are signed out. Sign in again.';
+  if (status === 401) return said || 'You are signed out. Sign in again.';
+  if (status === 403) return said || 'This account may not do that.';
   if (status === 429) return 'Too many tries. Wait a minute and try again.';
   return said || `The notes service answered ${status}.`;
 }
@@ -163,9 +167,20 @@ function panelSnapshot(rows, machine, now) {
  * The page's link to the desk service.
  *   url, key   the Supabase project's address and its publishable key (the key is public by design:
  *              it only says which project, and the database decides what a person may see)
+ *   limit      how long one request may take, in milliseconds. It is then given up, and the request is
+ *              stopped. A change may still have been made. Left out, a request waits as long as the browser does
  *   fetch, storage, now, crypto   stand-ins for tests
+ *
+ * WHAT IS ON AN ERROR, for a page that has words of its own:
+ *   status      what the service answered: 403. Not there when no whole answer came
+ *   said        the service's own words, or '' when it sent none. `message` may be this file's
+ *   signedOut   the sign-in is over, and is forgotten in this browser
+ *   unreached   the request got no answer: no connection
+ *   timedOut    the request was given up after `limit`
+ *   unread      an answer began and was cut off
+ * After the last two a change may have been made.
  */
-export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis), storage = browserStorage(), now = () => Date.now(), crypto = globalThis.crypto }) {
+export function createDesk({ url, key, limit = 0, fetch = globalThis.fetch?.bind(globalThis), storage = browserStorage(), now = () => Date.now(), crypto = globalThis.crypto }) {
   const base = String(url || '').replace(/\/+$/, '');
   let renewing = null;
 
@@ -198,21 +213,37 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
 
   async function call(path, { method = 'GET', body, token, headers = {} } = {}) {
     let response;
+    let text = '';
+    const given = limit > 0 ? new AbortController() : null;
+    const clock = given && setTimeout(() => given.abort(), limit);
+    const slow = () => Object.assign(new Error('The service did not answer in time. Try again in a moment.'), { timedOut: true });
     try {
       response = await fetch(`${base}${path}`, {
+        ...(given ? { signal: given.signal } : {}),
         method,
         headers: { apikey: key, Authorization: `Bearer ${token || key}`, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
-    } catch {
-      throw new Error('Could not reach the notes service. Check the connection and try again.');
+      try {
+        text = await response.text();
+      } catch {
+        // A refusal is known by its number, with its words or without. An answer is not known without its body.
+        if (given?.signal.aborted) throw slow();
+        if (response.ok) throw Object.assign(new Error('The answer was cut off. Check the connection and try again.'), { unread: true });
+      }
+    } catch (error) {
+      if (error?.timedOut || error?.unread) throw error;
+      if (given?.signal.aborted) throw slow();
+      throw Object.assign(new Error('Could not reach the notes service. Check the connection and try again.'), { unreached: true });
+    } finally {
+      if (clock) clearTimeout(clock);
     }
-    const text = await response.text();
     let answer = null;
     try { answer = text ? JSON.parse(text) : null; } catch { answer = null; }
     if (!response.ok) {
       const error = new Error(refusal(response.status, answer));
       error.status = response.status;
+      error.said = serviceWords(answer);
       throw error;
     }
     return answer;
@@ -222,34 +253,55 @@ export function createDesk({ url, key, fetch = globalThis.fetch?.bind(globalThis
   async function session() {
     const saved = load();
     if (!saved) return null;
-    if (saved.expires_at - EARLY > now() / 1000) return saved;
+    return saved.expires_at - EARLY > now() / 1000 ? saved : renew(saved);
+  }
+
+  // The session made new with its refresh token, once for all who ask at the same time. Null when it was not.
+  function renew(saved) {
     renewing ||= call('/auth/v1/token?grant_type=refresh_token', { method: 'POST', body: { refresh_token: saved.refresh_token } })
       .then(keep, (error) => {
-        // A refusal means the session is over. Anything else (no connection) leaves it for the next try.
-        if (error.status) forget();
+        // A refusal means the session is over. Anything else (no connection, a fault or a limit at the
+        // service) leaves it for the next try.
+        if (error.status >= 400 && error.status < 500 && error.status !== 429) forget();
         return null;
       })
       .finally(() => { renewing = null; });
     return renewing;
   }
 
+  const over = () => Object.assign(new Error('You are signed out. Sign in again.'), { signedOut: true });
+  // Kept, and not renewed this time: the connection or the service failed, and the person is not signed out.
+  const notRenewed = () => Object.assign(new Error('The sign-in could not be checked. Check the connection and try again.'), { unreached: true });
+
   async function signedIn() {
     const current = await session();
-    if (!current) throw Object.assign(new Error('You are signed out. Sign in again.'), { signedOut: true });
+    if (!current) throw load() ? notRenewed() : over();
     return current;
   }
 
-  // A call made as the signed-in person. A session the service no longer takes is forgotten, so the page asks again.
+  // A call made as the signed-in person. Whether a sign-in has run out is told by this browser's clock, and a
+  // clock that is slow makes one that has look good. So a 401 is not the end: the session is renewed once and
+  // the same thing asked again. Nothing was done the first time, so a change is not made twice. The sign-in is
+  // forgotten when the renewal is refused, or when the new one is not taken either, and the page asks again.
   async function asMe(path, options = {}) {
     const current = await signedIn();
+    const ask = async (as) => ({ current: as, answer: await call(path, { ...options, token: as.access_token }) });
     try {
-      return { current, answer: await call(path, { ...options, token: current.access_token }) };
+      return await ask(current);
     } catch (error) {
-      if (error.status === 401) {
-        forget();
-        throw Object.assign(new Error('You are signed out. Sign in again.'), { signedOut: true });
-      }
-      throw error;
+      if (error.status !== 401) throw error;
+    }
+    const saved = load();
+    if (saved?.user.id !== current.user.id) throw over(); // signed out, or as somebody else, in another tab
+    const again = saved.access_token === current.access_token ? await renew(saved) : saved; // another call or tab renewed it
+    if (!again) throw load() ? notRenewed() : over();
+    if (again.user.id !== current.user.id) throw over();
+    try {
+      return await ask(again);
+    } catch (error) {
+      if (error.status !== 401) throw error;
+      if (load()?.access_token === again.access_token) forget();
+      throw over();
     }
   }
 

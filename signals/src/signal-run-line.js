@@ -259,7 +259,8 @@ export function createRunLine({
   let readOk = false; // and whether it answered
   let failedAt = null; // when a read last failed, until one works
   let invalidTime = false;
-  let coverageUnknown = false;
+  let coverageUnknown = false; // the read of this run's symbols failed
+  let coverageAt = 0; // and when it did
   let asked = false; // whether the row has been asked for as who the reader is now
   let reading = false;
   let turn = 0;
@@ -368,6 +369,7 @@ export function createRunLine({
         // Another run. What the run before held says nothing of this one, so it goes before anything is drawn.
         held = null;
         heldRun = null;
+        coverageUnknown = false;
         if (fade) timers.clear(fade);
         fade = 0;
         if (late(at, readAt, RULE)) {
@@ -383,7 +385,6 @@ export function createRunLine({
       }
       row = { run: got.run, at };
       if (heldRun === got.run) return;
-      coverageUnknown = false;
       show(); // the time now, with no count, and the symbols when they are in
       let list = null;
       try {
@@ -394,7 +395,8 @@ export function createRunLine({
       if (stopped || mine !== turn) return;
       held = Array.isArray(list) && list.length ? list.filter((symbol) => typeof symbol === 'string') : null;
       heldRun = held ? got.run : null;
-      coverageUnknown = !Array.isArray(list);
+      coverageUnknown = !Array.isArray(list); // said until a later read works
+      coverageAt = now();
     } finally {
       if (mine === turn) reading = false;
       show();
@@ -402,7 +404,8 @@ export function createRunLine({
   }
 
   // One look at the clock. It draws the age anew, and reads the row only when one of these holds: the
-  // reader has signed in since, a read failed a while ago, or a warning is due and needs the row read afresh.
+  // reader has signed in since, a read failed a while ago (of the row, or of the run's symbols), or a warning
+  // is due and needs the row read afresh.
   function look() {
     if (stopped) return;
     const at = now();
@@ -417,6 +420,7 @@ export function createRunLine({
     let wanted = false;
     if (!asked) wanted = true;
     else if (failedAt !== null) wanted = at - failedAt >= RETRY_MS;
+    else if (row && coverageUnknown && at - coverageAt >= RETRY_MS) wanted = true;
     else if (row && late(row.at, at, RULE)) wanted = at - readAt >= CONFIRM_MS;
     if (wanted && !reading) read();
     return show();

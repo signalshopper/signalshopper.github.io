@@ -12,9 +12,11 @@
 //   compact      a small version for a card: no frame, no title, a shorter chart, no tables
 
 import { loadTrades, tradeReturn, tradesRunning, tradesByMonth, tradesSummary, tradeNotes, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
-import { kindName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js';
+import { kindName, kindWhat } from './kinds.js';
+import { readTrades, sumText, gainText, priceText, plural } from './readings.js';
 import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, csvCell } from './chart.js';
 
 const CSS = `
@@ -87,12 +89,8 @@ summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 
 const TYPE_NAMES = { call: 'Calls', put: 'Puts', stock: 'Stock', future: 'Futures' };
 
-const sumText = (value) => `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
-const gainText = (value) => `${value > 0 ? '+' : ''}${Math.round(value * 100).toLocaleString('en-US')}%`;
-const priceText = (value) => value.toLocaleString('en-US', value >= 10000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tone = (value) => (value > 0 ? 'buy' : value < 0 ? 'sell' : '');
 const typeName = (type) => TYPE_NAMES[type.toLowerCase()] || `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
-const plural = (count, word) => `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`;
 
 export class SignalTrades extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact', 'by'];
@@ -101,6 +99,7 @@ export class SignalTrades extends HTMLElement {
   #title = el('h2', { class: 'title', text: kindName('trades') });
   #note = el('span', { class: 'sub' });
   #modes = el('div', { class: 'seg', role: 'group', 'aria-label': 'How to add the trades up' });
+  #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -135,7 +134,7 @@ export class SignalTrades extends HTMLElement {
     }
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, this.#title, this.#note, el('span', { class: 'grow' }), this.#modes),
+      el('div', { class: 'head' }, this.#title, el('span', { class: 'what', text: kindWhat('trades') }), this.#note, el('span', { class: 'grow' }), this.#modes),
       this.#body,
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
@@ -219,6 +218,7 @@ export class SignalTrades extends HTMLElement {
       const feed = await loadTrades(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
       this.#feed = feed;
+      drawModelLine(this.#note, feed);
       this.#returns = feed.trades.map((trade) => tradeReturn(trade) ?? 0);
       this.#running = tradesRunning(feed.trades);
       const sums = new Map(tradesByMonth(feed.trades).map((sum) => [sum.month, sum]));
@@ -230,7 +230,8 @@ export class SignalTrades extends HTMLElement {
       // The list is shut until it is asked for, so its name says when there are notes to read in it.
       const noted = tradeNotes(feed.trades).count;
       this.#every.replaceChildren(el('summary', { text: `Every trade (${feed.trades.length.toLocaleString('en-US')})${noted ? ` · ${noted.toLocaleString('en-US')} with a note` : ''}` }));
-      this.#body.replaceChildren(this.#read, this.#chart, this.#table, this.#every, this.#foot);
+      say(this.#says, readTrades(feed, { named: !this.hasAttribute('headed') }));
+      this.#body.replaceChildren(this.#says, this.#read, this.#chart, this.#table, this.#every, this.#foot);
       this.#draw();
       this.#fillSummary();
       if (wasOpen) this.#fillEvery();
@@ -253,11 +254,11 @@ export class SignalTrades extends HTMLElement {
   // What the line above the chart says when nothing is pointed at.
   #summary() {
     const sum = tradesSummary(this.#feed.trades);
-    const compact = this.hasAttribute('compact');
-    const parts = [`${plural(sum.count, 'trade')} · ${Math.round((sum.won / sum.count) * 100)}% gained · `];
-    if (!compact) parts.push(`average ${gainText(sum.average)} a trade · `);
-    parts.push('normalized profit ', el('b', { class: tone(sum.total), text: sumText(sum.total) }));
-    return parts;
+    // The whole card's sentence, over this line, gives the count, the total and the share that gained.
+    // Under it the line says only what the sentence does not: the average trade.
+    if (!this.hasAttribute('compact')) return ['Average ', el('b', { class: tone(sum.average), text: gainText(sum.average) }), ' a trade'];
+    return [`${plural(sum.count, 'trade')} · ${Math.round((sum.won / sum.count) * 100)}% gained · `,
+      'normalized profit ', el('b', { class: tone(sum.total), text: sumText(sum.total) })];
   }
 
   #draw() {
@@ -353,9 +354,9 @@ export class SignalTrades extends HTMLElement {
     this.#read.replaceChildren(...this.#summary());
 
     this.#foot.replaceChildren(
-      el('p', { text: 'A trade\'s return is its profit divided by what it cost to enter, so 1.00 is one trade\'s stake. Normalized profit is those returns added up.' }),
-      feed.method ? el('p', { text: `How the trades were chosen: ${feed.method}` }) : null,
-      el('p', { text: 'A record of past trades, real or worked out afterwards, does not say what comes next.' }),
+      el('p', { text: 'A return is a trade\'s profit over what it cost to enter, so 1.00 is one trade\'s stake. Normalized profit adds the returns up.' }),
+      feed.method ? el('p', {}, ...marked(`How the trades were chosen: ${feed.method}`)) : null,
+      el('p', {}, ...marked('__Past trades__, real or worked out afterwards, __do not say__ what comes next.')),
     );
   }
 
