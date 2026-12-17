@@ -9,7 +9,7 @@
    "at": "2026-12-01T20:45:00Z",
    "author": "Demo desk, morning letter",
    "title": "Morning letter: Front week looks underpriced",
-   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. Estimated dealer gamma is negative here, so hedging may amplify a move. Size accordingly.\n\nAcross the book this morning: COST and SPY carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "text": "Our price for the front-week calls has sat above the market for 3 sessions running. Estimated dealer gamma is negative here, so hedging may amplify a move.\n\nAcross the book this morning: COST and SPY carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
    "side": "buy",
    "contracts": [
     "XOM 2026-12-18 117 P"
@@ -43,7 +43,7 @@
    "at": "2026-08-28T20:45:00Z",
    "author": "Demo desk",
    "title": "Model below market",
-   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 5 sessions. Liquidity is thin past the second expiry, so we would keep to the front two. Size accordingly.",
+   "text": "The calls two strikes out are priced well over our number, and the gap has not closed in 5 sessions. Liquidity is thin past the second expiry, so we would keep to the front two.",
    "side": "sell",
    "contracts": [
     "XOM 2026-12-04 115 P"

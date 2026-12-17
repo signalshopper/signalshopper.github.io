@@ -4,7 +4,7 @@ import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, providerLabel, openingProvider, pageNote, pricedWords, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns } from './page-states.js';
+import { openTo, providerLabel, openingProvider, pageNote, pricedWords, lockedWords, lockedPanel, sourcesBlock, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown } from './source.js';
 import { readCustomProviders, readWatch, CUSTOM_KEY } from './watch.js';
@@ -94,6 +94,10 @@ function choose(id, symbol) {
   const locked = reader.locked(provider);
   ui.provider.value = provider.id;
   ui.about.textContent = [provider.description || (provider.custom ? 'A feed you added in this browser.' : ''), pricedWords(provider)].filter(Boolean).join(' ');
+  // The entry's "sources", if it gives them, under the line: the page makes the place, as no page has one.
+  ui.sources?.remove();
+  ui.sources = locked ? null : sourcesBlock(provider);
+  if (ui.sources) ui.about.after(ui.sources);
   // The line under the pickers says "Sample data" and what it means, so the bar's own mark is not shown as well.
   ui.sample.hidden = true;
   drawNote(ui.note, pageNote(provider, reader));

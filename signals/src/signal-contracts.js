@@ -412,7 +412,8 @@ export class SignalContracts extends HTMLElement {
       el('span', {}, el('span', { class: 'swatch' }), 'Model above market'),
       el('span', {}, el('span', { class: 'swatch below' }), 'Model below market'),
       el('span', { class: 'grow' }),
-      this.hasAttribute('data-symbol-panel') ? null : el('span', { text: source }),
+      // replaceChildren writes a null as the word "null", so on the Symbols page nothing at all is given here.
+      ...(this.hasAttribute('data-symbol-panel') ? [] : [el('span', { text: source })]),
     );
   }
 

@@ -115,21 +115,24 @@ export function pricedWords(provider) {
 }
 
 /**
- * The words of a locked provider's one panel: { name, about, publishes, priced, rule }. With a `symbol` they are
- * those of its small card on the Symbols page, which names the views it has one symbol at a time. That page
- * is about the one symbol, so the card does not name it again, and it says what to do and what for in one
- * sentence, the doing marked to be underlined (src/emphasis.js): the Sign in button stands beside it.
+ * The words of a locked provider's one panel: { name, about, sources, publishes, views, priced, rule }. With a `symbol` they
+ * are those of its small card on the Symbols page: the owner's words of 17 December 2026, "SignalShopper publishes
+ * these views. Sign in to see what's available for SPY.", with the provider's name and the symbol chosen, the
+ * doing marked to be underlined (src/emphasis.js). `views` are the names of the views it has one symbol at a time,
+ * listed under the sentence so that "these views" points at them. The Sign in button stands beside it.
  * Everything here comes from the provider list, which anyone may read. No figure of the provider is in it.
  */
 export function lockedWords(provider, { symbol = '' } = {}) {
   const names = symbol ? viewNames(provider, SECTIONS.map(({ key }) => key)) : viewNames(provider);
   const publishes = !names.length ? '' : symbol
-    ? `__Sign in__ to see ${provider.name}'s ${listWords(names)}.`
+    ? `${provider.name} publishes these views. __Sign in__ to see what's available for ${symbol}.`
     : `${provider.name} publishes ${listWords(names)}.`;
   return {
     name: provider.name,
     about: provider.description || '',
+    sources: symbol || typeof provider.sources !== 'string' ? '' : provider.sources.trim(),
     publishes,
+    views: symbol ? names : [],
     priced: pricedWords(provider),
     rule: !symbol ? 'These signals are for people who are signed in.' : names.length ? '' : 'They are for people who are signed in.',
   };
@@ -303,6 +306,17 @@ export function signInLink(place) {
 }
 
 /**
+ * A provider's `sources`, where its figures come from and under what licence, behind a "Data sources"
+ * disclosure: a native one, so it opens by keyboard and by touch, signed in or not. Null when the entry gives
+ * none. The words are the entry's own, shown as text.
+ */
+export function sourcesBlock(provider) {
+  const sources = typeof provider?.sources === 'string' ? provider.sources.trim() : '';
+  if (!sources) return null;
+  return make('details', { className: 'data-sources' }, make('summary', { textContent: 'Data sources' }), make('p', { textContent: sources }));
+}
+
+/**
  * A locked provider's one panel. `sample` gives a way to the sample data: { href, show }, where `show` is
  * called when the link is pressed. `small` draws the Symbols page's card: one line, and no description.
  */
@@ -322,6 +336,7 @@ export function lockedPanel(words, { sample = null, small = false, place } = {})
     const details = make('details', { className: 'locked-say' },
       make('summary', { textContent: `${words.name} signals` }),
       make('p', {}, ...marked([words.publishes, words.rule].filter(Boolean).join(' ')), words.priced ? ` ${words.priced}` : ''),
+      words.views?.length ? make('ul', { className: 'locked-views' }, ...words.views.map((name) => make('li', { textContent: name }))) : '',
     );
     panel.append(details, actions);
     return panel;
@@ -329,6 +344,7 @@ export function lockedPanel(words, { sample = null, small = false, place } = {})
   panel.append(
     make('h2', { textContent: words.name }),
     words.about ? make('p', { className: 'hint', textContent: words.about }) : '',
+    sourcesBlock(words) || '', // panel.append writes a null as "null"
     words.publishes ? make('p', { textContent: words.publishes }) : '',
     words.priced ? make('p', { className: 'hint', textContent: words.priced }) : '',
     make('p', { className: 'locked-rule' }, make('span', { textContent: words.rule }), actions),
