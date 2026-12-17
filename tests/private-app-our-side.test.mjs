@@ -523,6 +523,25 @@ for (const [name, answer, words] of SHOWN) {
   });
 }
 
+// Words that carry "Cloudflare Access", or "Too many tries", and something no reader should be shown with them.
+const NEVER = [
+  ['an email address', 'Cloudflare Access denied ' + at('someone-else'), at('someone-else')],
+  ['a token', 'Cloudflare Access session ' + token + ' has expired', 'eyJ'],
+  ['an address to go to', 'Cloudflare Access: sign in again at ' + login, '://'],
+  ['a machine address', 'Cloudflare Access refused ' + address, address],
+  ['markup', 'Cloudflare Access <img src=x onerror=alert(1)>', '<img'],
+  ['a raw error, several lines long', 'Cloudflare Access\nTypeError: x is undefined\n    at worker.js:1:1', 'TypeError'],
+  ['an address beside "Too many tries"', 'Too many tries from ' + address, address],
+];
+for (const [name, words, secret] of NEVER) {
+  test(`sign-in page, Access pass-through with ${name}: the reader is not shown it`, async () => {
+    const page = await signInPage({ answers: { '/auth/v1/token': [403, { message: words }] } });
+    const shown = await page.signIn();
+    assert.ok(!shown.includes(secret), `shown: ${JSON.stringify(shown)}`);
+    assert.match(shown, /Cloudflare Access|Too many tries/, 'it still says what stopped the sign-in, in plain words');
+  });
+}
+
 test('sign-in page, back from Google: Access words pass, anything else is put in the page\'s own words', async () => {
   const cases = [
     ['Cloudflare Access did not let this sign-in through.', 'Google sign-in did not finish: Cloudflare Access did not let this sign-in through.'],
@@ -535,6 +554,12 @@ test('sign-in page, back from Google: Access words pass, anything else is put in
     assert.equal(page.said().textContent, words);
     assert.doesNotMatch(page.window.location.href, /error/, 'the address is cleaned');
   }
+});
+
+test('sign-in page, back from Google with Access words that carry an address: the address is not shown', async () => {
+  const href = SITE + '/sign-in.html?' + new URLSearchParams({ error: 'server_error', error_description: 'Cloudflare Access: go to ' + login });
+  const page = await signInPage({ href, local: { 'signalshopper.desk.google': 'invented-verifier' } });
+  assert.ok(!page.said().textContent.includes('://'), page.said().textContent);
 });
 
 test('sign-in page, Sign out: forgets the session, says so, and stays on the page', async () => {
