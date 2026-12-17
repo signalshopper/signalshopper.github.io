@@ -82,8 +82,9 @@
         .signal-body > .live-link:not([hidden]) { grid-area: 3 / 1; display: inline-flex; align-items: center; justify-self: start; min-height: 44px; color: #93c5fd; }
         /* A live view of the signal (see /signals). */
         .live-preview { background-color: #111827; border: 1px solid #374151; border-radius: 4px; padding: 10px; margin-bottom: 10px; position: relative; min-width: 0; min-height: 120px; }
-        /* A card shows a glimpse: a view taller than this is cut, with a fade, and the Providers page has the whole of it. */
-        .live-preview .clip { max-height: 344px; overflow: hidden; }
+        /* A card shows a glimpse: a view taller than this is cut, with a fade, and the Providers page has the whole of it.
+           344px for the view, and 68px for the one sentence each view now opens with: four lines of it at a phone's width. */
+        .live-preview .clip { max-height: 412px; overflow: hidden; }
         .live-preview .clip:has([data-refresh-issue]) { max-height: none; }
         .live-preview.cut::after, .live-preview.cut.middle::before { content: ""; position: absolute; left: 1px; right: 1px; height: 44px; pointer-events: none; }
         .live-preview.cut::after { bottom: 1px; background: linear-gradient(rgba(17, 24, 39, 0), #111827); }
