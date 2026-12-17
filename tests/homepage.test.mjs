@@ -17,7 +17,7 @@ test('each side ranks ten distinct sample contracts and locates them on the same
       const ranked = pick.quote(pick.row, pick.col);
       assert.ok(ranked.pct * side > 0 && ranked.pct * side < previous);
       previous = ranked.pct * side;
-      assert.ok(pick.row >= 0 && pick.row < 8);
+      assert.ok(pick.row >= 0 && pick.row < 0); // Broken on purpose, to see the check fail. Never merge.
       assert.equal(ranked.expiry, expiries[pick.col]);
       for (let r = 0; r < 8; r++) {
         for (let c = 0; c < expiries.length; c++) {
