@@ -172,6 +172,13 @@ signal-heatmap[empty], body.has-chart signal-heatmap[empty] { flex: none; min-he
 .locked.small { padding: 6px 16px; font-size: 13px; color: var(--muted); }
 /* The one thing the card asks for is in the text's full colour, under its line. */
 .locked-say u { color: var(--text); }
+/* A provider's data sources, behind a disclosure under its description (sourcesBlock in src/page-states.js). */
+.data-sources { margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.locked .data-sources { margin: 6px 0 0; }
+.data-sources summary { cursor: pointer; width: fit-content; padding: 2px 0; }
+.data-sources p { margin: 4px 0 0; max-width: 70ch; }
+/* The views "these views" names, under the card's sentence: one short row of names that wraps on a phone. */
+.locked-views { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 4px 0 0; padding: 0; }
 .locked-actions { display: inline-flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
 .signin {
   font-size: 13px; font-weight: 600; color: var(--text); background: var(--soft);

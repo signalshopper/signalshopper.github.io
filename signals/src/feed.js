@@ -1421,6 +1421,7 @@ export function validateProvider(p, at = 'provider', ids = new Set()) {
   else ids.add(p.id);
   if (!isStr(p.name)) errors.push(`${at}.name is missing.`);
   if (p.kind !== undefined && !isStr(p.kind)) errors.push(`${at}.kind must be text.`);
+  if (p.sources !== undefined && !isStr(p.sources)) errors.push(`${at}.sources must be text.`);
   if (p.live !== undefined && typeof p.live !== 'boolean' && p.live !== 'only') errors.push(`${at}.live must be true, false or "only": true when the provider's feeds are also held in the database, "only" when they are held there and nowhere else. Leave it out when they are not.`);
   checkPricedBy(p, errors, at);
   if (FEED_KEYS.every((key) => p[key] === undefined)) errors.push(`${at} needs at least one feed address: ${FEED_KEYS.map((key) => `"${key}"`).join(', ')}.`);

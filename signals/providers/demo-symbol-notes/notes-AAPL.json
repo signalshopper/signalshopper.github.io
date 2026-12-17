@@ -25,7 +25,7 @@
    "at": "2026-11-18T20:45:00Z",
    "author": "Demo desk",
    "title": "Front week looks overpriced",
-   "text": "The market has paid more for the weekly options than our model will for 6 sessions in a row. The one-day expected move is close to what the last month delivered. Size accordingly.",
+   "text": "The market has paid more for the weekly options than our model will for 6 sessions in a row. The one-day expected move is close to what the last month delivered.",
    "side": "sell",
    "contracts": [
     "AAPL 2026-12-11 228 P"
