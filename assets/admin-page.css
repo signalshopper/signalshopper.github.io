@@ -148,13 +148,46 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   .main.with-panel .pane { display: none; }
   .panel { position: static; }
 }
+/* Shown on a phone only (the block below). Wider than a phone, they draw nothing. */
+.chips { display: contents; }
+.back { display: none; }
+
 @media (max-width: 700px) {
-  /* One person, two lines: the address, then the role and what there is to say about it. */
-  .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* The phone. One person or licence is a card, the search stays at the top, an open panel fills the
+     screen with a way back, everything to press is at least 44px high, and form text is 16px so a
+     phone does not zoom in when it is touched. Wider screens use none of this. */
+  body { font-size: 15px; }
+  main { padding: 12px 12px 40px; }
+  button { min-height: 44px; padding: 8px 14px; }
+  input[type="search"], input[type="date"], input[type="text"], input[type="number"], select, textarea { font-size: 16px; min-height: 44px; padding: 8px 12px; }
+  .tag { font-size: 13px; line-height: 22px; }
+  .tabs button { flex: 1; padding: 10px 4px; }
+  .rule { padding: 10px 12px; font-size: 13px; }
+
+  /* The search, and what the list shows, stay at the top while the list scrolls. */
+  .tools { position: sticky; top: 0; z-index: 5; margin: 0 -12px; padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line); gap: 8px; }
+  .tools input[type="search"] { flex: 1 1 0; min-width: 0; }
+  .chips { display: flex; gap: 8px; order: 3; flex: 1 1 100%; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; white-space: nowrap; }
+
+  /* A card for each person, licence and change. */
+  .list { background: none; border: 0; border-radius: 0; overflow: visible; display: flex; flex-direction: column; gap: 8px; }
+  .row { position: relative; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px 40px 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  .row.open { border-color: #3B82F6; }
   .row.head, .c-seen, .c-joined { display: none; }
+  .none { background: var(--card); border: 1px solid var(--line); border-radius: 10px; text-align: center; padding: 24px 16px; }
+  /* The whole card opens it, and the arrow says so. A link inside the card stays its own. */
+  .c-who > button.name::after, .lics .row > :first-child > button.name::after {
+    content: '›'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 16px;
+    font-size: 24px; font-weight: 400; color: var(--muted); border-radius: 10px;
+  }
+  .c-who > button.name, .lics .row > :first-child > button.name { min-height: 0; padding: 0; font-size: 16px; }
+  .c-who > button.name:hover, .lics .row > :first-child > button.name:hover { text-decoration: none; }
+  button.name { min-height: 0; padding: 0; }
+  .c-lic button.name { position: relative; z-index: 1; padding: 6px 0; margin: -6px 0; }
   .c-role { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
   .c-role small { display: inline; }
-  .hist .row { grid-template-columns: 1fr; gap: 2px; }
   .with-lic .row { grid-template-columns: minmax(0, 1fr); }
   .c-lic { display: flex; align-items: baseline; gap: 4px 8px; flex-wrap: wrap; }
   .c-lic small { display: inline; }
@@ -166,7 +199,37 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   .lics .c-runs { grid-column: 1; grid-row: 3; }
   .lics .c-on { grid-column: 2; grid-row: 3; justify-self: end; white-space: nowrap; }
   .only-phone { display: inline; }
-  .tools input[type="search"] { flex: 1 1 100%; order: 3; }
-  .tabs button { flex: 1; }
+  /* One change: the day, who it was done to, what, and who did it. */
+  .hist .row { grid-template-columns: 1fr; gap: 2px; padding-right: 14px; }
+  .hist .row > :first-child { color: var(--muted); font-size: 13px; }
+  .hist .row button.name { padding: 6px 0; margin: -6px 0; font-size: 16px; }
+  .hist .row .by:empty { display: none; }
+
+  /* An open person or licence fills the screen. Its top row, with the way back, stays in sight. */
+  body:has(.main.with-panel) .site-header, #app:has(.main.with-panel) > .top, #app:has(.main.with-panel) > .tabs { display: none; }
+  .panel { margin: -12px -12px -40px; min-height: 100vh; border: 0; border-radius: 0; padding: 0 16px 24px; gap: 14px; }
+  .panel-head { position: sticky; top: 0; z-index: 3; align-items: center; margin: 0 -16px; padding: 8px 16px 8px 8px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .panel-head h2 { font-size: 16px; }
+  .close { display: none; }
+  .back { display: inline-flex; align-items: center; gap: 4px; flex: none; border: 0; padding: 8px 10px; color: var(--blue); font-weight: 500; }
+  .back span { font-size: 24px; line-height: 1; margin-top: -2px; }
+  /* What was just done, or what went wrong, stays in sight under the top row. */
+  .panel > .said { position: sticky; top: 61px; z-index: 2; }
+  .choice { padding: 12px; }
+  .choice input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #3B82F6; }
+  .on-list button:not(.name) { font-size: 14px; padding: 8px 12px; }
+  .on-list .name { padding: 10px 0; }
+  .until input[type="text"], .until select { flex: 1 1 100%; }
+  /* Save stays at the foot of the screen while the role or the licence is being changed. */
+  .panel fieldset .acts { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+  .panel fieldset .acts .btn { flex: 1; }
+  /* What cannot be taken lightly comes last, in its own red box. */
+  .panel > .danger { order: 10; border: 1px solid rgba(248, 113, 113, 0.4); border-radius: 10px; background: rgba(248, 113, 113, 0.06); padding: 12px 14px; }
+  .panel > .danger button { align-self: stretch; }
+
+  /* A question to confirm rises from the foot of the screen, with its buttons the width of it. */
+  .box { top: auto; bottom: 0; left: 0; transform: none; width: 100%; max-height: 92vh; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .box .acts { flex-direction: column; }
+  .box .acts button { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
