@@ -173,6 +173,19 @@ export function errorBlock(error) {
   return issue('Signal unavailable · Try reloading', 'If this continues, share the symbol and provider with support.', [error]);
 }
 
+// The warning sits outside the redrawn body. Check focus just before removing it:
+// the reader may have moved elsewhere while the request was pending.
+export function clearRefreshIssue(body, controls, fallback) {
+  const focused = body.previousElementSibling?.matches('.refresh-issue:focus-within');
+  refreshIssue(body);
+  if (!focused) return;
+  const pressed = controls.hidden ? null : controls.querySelector('button[aria-pressed="true"]');
+  const target = pressed || body.querySelector(fallback) || body;
+  // A fixed list has no switch. Its table can take focus without adding a Tab stop.
+  if (target.tabIndex < 0) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+
 // Keep the warning outside the chart body. Zooming, sorting or changing a heat map tab redraws
 // that body without confirming anything. Only the winning load may clear a failed refresh.
 export function refreshIssue(body, errors = [], scope = '') {

@@ -4,9 +4,9 @@ import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, providerLabel, openingProvider, pageNote, pricedWords, lockedWords, lockedPanel, sourcesBlock, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns } from './page-states.js';
+import { openTo, providerLabel, openingProvider, pageNote, pricedWords, lockedWords, lockedPanel, sourcesBlock, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns, needsLicence, licenceAsks, licencePanel } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
-import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown } from './source.js';
+import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown, forgetAccess } from './source.js';
 import { readCustomProviders, readWatch, CUSTOM_KEY } from './watch.js';
 import { symbolPicker } from './signal-picker.js';
 import { KINDS, kindName, kindWords } from './kinds.js';
@@ -49,6 +49,8 @@ let reader = openTo([]); // which providers the one looking can read: all of the
 let fallback = false; // whether the provider on show stands in for the list's first, which is locked to a visitor
 let deskOpen = false; // whether someone is signed in to their desk's notes, which then take room on the page
 let asked = ''; // the symbol the address named, when the provider on show has nothing to show for it
+let licence = null; // the provider whose views are given over to the panel that says a role or a licence is needed
+const access = licenceAsks(); // what the account opens, whether a run is shown and the email confirmed: asked only when due
 const { runs, shown, reset, copy } = pageRuns(() => providers, refreshRun);
 
 // ---------- saved custom providers (this browser only) ----------
@@ -82,7 +84,7 @@ function fillProviderPicker(selectedId) {
 
 // A page with a chart, or with a desk's notes open, is taller than the window, so it scrolls.
 function roomy() {
-  const charts = current && !reader.locked(current) ? CHARTS.some(({ key }) => current[key]) || Boolean(current.contracts && ui.contracts) : false;
+  const charts = current && !reader.locked(current) && licence !== current ? CHARTS.some(({ key }) => current[key]) || Boolean(current.contracts && ui.contracts) : false;
   document.body.classList.toggle('has-chart', charts || (deskOpen && Boolean(ui.desk) && !ui.desk.hidden));
 }
 
@@ -115,7 +117,10 @@ function choose(id, symbol) {
 
   placeDesk();
   asked = symbol && symbols.length && !symbols.includes(symbol) ? symbol : '';
+  licence = null;
   if (locked) return showLocked(provider);
+  if (licenceNeeded(provider)) return showLicence(provider);
+  askLicence(provider);
   ui.locked.hidden = true;
   ui.locked.replaceChildren();
 
@@ -201,6 +206,41 @@ function showLocked(provider) {
   why();
 }
 
+// Whether the provider's views give way to the panel that says a role or a licence is needed (needsLicence,
+// src/page-states.js): a provider read as "licensed" whose run the database gave this account none of, while it
+// shows one, the account's email is confirmed, and it opens nothing. What the account opens is asked only when the
+// run was not given, and whether a run is shown and the email confirmed only when it opens nothing (licenceAsks):
+// a run read as usual asks nothing more. The panel is drawn as soon as the answers come.
+const licenceNeeded = (provider) => reader.signedIn && needsLicence(provider, { ...access.known(provider), run: runs.get(provider.id) });
+
+function askLicence(provider) {
+  if (!reader.signedIn) return;
+  access.ask(provider, runs.get(provider.id)).then((known) => {
+    if (known && current === provider && licence !== current && !reader.locked(current) && licenceNeeded(current)) showLicence(current);
+  });
+}
+
+// A provider whose run is not open to an account that opens nothing: one panel in place of its views, with one
+// sentence and the way to the Store. Every view is hidden and pointed at nothing, so none looks again by itself.
+function showLicence(provider) {
+  licence = provider;
+  ui.symbol.hidden = ui.symbolLabel.hidden = true;
+  ui.runLine?.removeAttribute('provider');
+  for (const view of allViews()) {
+    view.hidden = true;
+    hearRuns(view, null);
+    view.removeAttribute('provider');
+  }
+  if (ui.desk) ui.desk.hidden = true;
+  roomy();
+  ui.locked.replaceChildren(licencePanel(provider));
+  ui.locked.hidden = false;
+  describe();
+  remember();
+  linkSymbol();
+  why();
+}
+
 // Every view the page draws, in no order. A host page may leave some of them out.
 const allViews = () => [...CHARTS.map(({ key }) => ui[key]), ui.top10, ui.heatmap, ui.contracts].filter(Boolean);
 
@@ -214,7 +254,8 @@ const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body
 // panel says its own.
 function why() {
   const locked = !current || reader.locked(current);
-  drawWhy(locked ? [] : providerGaps(current, { asked, shown: ui.symbol.hidden ? '' : ui.symbol.value, run: reader.signedIn ? runs.get(current.id) : '' }));
+  const { opens, ...facts } = access.known(current);
+  drawWhy(locked ? [] : providerGaps(current, { asked, shown: ui.symbol.hidden ? '' : ui.symbol.value, run: reader.signedIn ? runs.get(current.id) : '', opens, facts }));
 }
 
 // The picker, notes and Top 10 must agree about which symbols can be chosen.
@@ -227,7 +268,9 @@ function linkChoices(provider, symbols) {
 onShown(shown);
 
 function refreshRun(provider, different) {
-  if (provider !== current || reader.locked(provider)) return;
+  if (provider !== current || reader.locked(provider) || licence === provider) return;
+  if (licenceNeeded(provider)) return showLicence(provider);
+  askLicence(provider);
   if (different && !ui.symbol.hidden) {
     const symbols = provider.symbols;
     const selected = ui.symbol.value;
@@ -582,6 +625,8 @@ function openPage(params = new URLSearchParams()) {
 globalThis.addEventListener(SIGN_IN_EVENT, () => {
   reset(); // discard the previous reader's symbols and any pending answers
   drawWhy.forget();
+  forgetAccess();
+  access.forget();
   if (!current) return;
   if (fallback) openPage(new URLSearchParams({ symbol: ui.symbol.value }));
   else choose(current.id, ui.symbol.value);

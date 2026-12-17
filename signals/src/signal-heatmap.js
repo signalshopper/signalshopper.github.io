@@ -35,12 +35,13 @@ import {
 import { csvCell } from './chart.js';
 import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, say } from './styles.js';
 import { kindName, kindWords, kindWhat } from './kinds.js';
 import { readGrid, gridCellName } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
+.head > .seg button:focus-visible { outline-offset: -2px; }
 .head { flex-wrap: nowrap; min-height: 22px; }
 .head .title, .head .sub { flex: none; }
 .read { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -69,7 +70,6 @@ ${BASE_CSS}
 .grid { display: grid; gap: 2px; font-size: 12px; font-variant-numeric: tabular-nums; min-width: min-content; grid-auto-rows: 20px; }
 .lab { color: var(--_muted); white-space: nowrap; display: flex; align-items: center; padding-right: 4px; }
 .col { justify-content: center; padding: 0 2px; }
-.col.last { justify-content: flex-end; padding-right: 0; }
 /* Columns too narrow for "Dec 10": the day, under its month where the month starts (gridHeads). */
 .grid.stack { grid-template-rows: 26px; }
 .grid.mirror.stack { grid-template-rows: min-content 26px; }
@@ -229,6 +229,8 @@ ${BASE_CSS}
 :host([compact]) .panels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 8px 10px; }
 :host([compact]) .panel h3 { font-size: 12px; }
 :host([compact]) .grid { grid-auto-rows: 11px; font-size: 10px; gap: 1px; }
+:host([compact]) .col { position: relative; }
+:host([compact]) .col > span { position: absolute; width: max-content; pointer-events: none; overflow: hidden; text-overflow: ellipsis; }
 :host([compact]) .cell { border-radius: 2px; }
 :host([compact]) .foot { font-size: 11px; gap: 4px 10px; }
 /* A page that heads this view has said whose it is and as of when: the line under the map does not say it again. */
@@ -252,6 +254,38 @@ const shortAge = (ms) => {
   return minutes < 60 ? `${minutes}m` : minutes < 1440 ? `${Math.floor(minutes / 60)}h` : `${Math.floor(minutes / 1440)}d`;
 };
 const level = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+
+// Choose the grid's one Tab stop before replacing the old cells. Only restore focus if a cell had it.
+export function gridFocus(active, cells, info) {
+  const focused = info.get(active);
+  // Arrow keys can leave focus away from the selection. Follow the contract, even if its position changed.
+  const match = focused && cells.find((cell) => {
+    const next = info.get(cell);
+    return next.panel.key === focused.panel.key && sameRow(next.label, focused.label) && next.column === focused.column;
+  });
+  // If it disappeared, prefer the selection, then a value. Even an all-empty grid has named "No value" cells.
+  const start = match || cells.find((cell) => cell.getAttribute('aria-pressed') === 'true')
+    || cells.find((cell) => !cell.classList.contains('none')) || cells[0];
+  if (!start) return;
+  start.tabIndex = 0;
+  if (!focused) return;
+
+  const { scrollLeft, scrollTop } = active.closest('.wrap');
+  return () => {
+    start.focus({ preventScroll: true });
+    // The frame was replaced too. Keep its position: the reader may have scrolled away from the cursor.
+    const frame = start.closest('.wrap');
+    frame.scrollLeft = scrollLeft;
+    frame.scrollTop = scrollTop;
+    if (match) return;
+    // The cursor's cell is gone and another took its place: move just enough to show that one.
+    const { left, top } = frame.getBoundingClientRect();
+    const box = start.getBoundingClientRect();
+    const shift = (near, far, size) => Math.min(0, near - 2) || Math.max(0, far + 2 - size);
+    frame.scrollBy(shift(box.left - left, box.right - left, frame.clientWidth),
+      shift(box.top - top, box.bottom - top, frame.clientHeight));
+  };
+}
 
 // What the reader chose here before (the measure, whether the top list shows, and the map or the table), kept
 // in their own browser.
@@ -287,7 +321,7 @@ export class SignalHeatmap extends HTMLElement {
   #foot = el('div', { class: 'foot' });
   #floatText = el('div', { class: 'f-text' });
   #float = el('div', { class: 'float', role: 'status' });
-  #info = new WeakMap(); // cell -> { panel, r, c, value, detail }
+  #info = new WeakMap(); // cell -> { panel, label, column, r, c, value, detail }
   #cells = new Map(); // "panel:r:c" -> the cell on screen
   #topRows = new Map(); // "panel:r:c" -> its row in the top list
   #prefs = readPrefs();
@@ -300,6 +334,7 @@ export class SignalHeatmap extends HTMLElement {
   #pending = null;
   #hot = null; // the cell a sliding finger is on
   #slidAt = -Infinity; // Suppress a trailing click only after a finger has actually slid.
+  #restoring = false; // focus is being put back after a redraw: it shows and pins nothing
   #loadedKey = '';
   #request = 0;
   #queued = false;
@@ -439,8 +474,10 @@ export class SignalHeatmap extends HTMLElement {
       this.#loadedKey = key;
       this.removeAttribute('empty');
       this.#applyPending(false);
-      this.#render();
-      refreshIssue(this.#body);
+      // A refresh of the same symbol keeps the reader's place. Another symbol starts afresh, as a new load does.
+      const same = old?.symbol === feed.symbol;
+      this.#render(quiet && same, !same);
+      clearRefreshIssue(this.#body, this.#seg, '.cell[tabindex="0"], .sheet');
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'grid', feed } }));
       this.#again(key, refreshDelay([feed]));
     } catch (error) {
@@ -516,7 +553,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#render();
   }
 
-  #render() {
+  #render(renewing = false, fresh = false) {
     const feed = this.#feed;
     // What the provider says a reader should know before acting on this grid. It is shown on the small card too.
     this.#notice.textContent = feed.notice || '';
@@ -540,13 +577,20 @@ export class SignalHeatmap extends HTMLElement {
     this.#cells.clear();
 
     // Panel switch (Calls / Puts). Not needed when every panel is on screen or there is only one.
-    this.#seg.replaceChildren();
     this.#seg.hidden = all || feed.panels.length < 2;
-    for (const p of feed.panels) {
-      const button = el('button', { type: 'button', text: p.label, 'aria-pressed': String(p === shown[0]) });
-      button.addEventListener('click', () => this.setAttribute('panel', p.key));
-      this.#seg.append(button);
+    // Keep the focused button in place when switching panels or refreshing the same set.
+    const buttons = this.#seg.children;
+    if (buttons.length !== feed.panels.length || feed.panels.some((panel, i) => panel.key !== buttons[i].value)) {
+      this.#seg.replaceChildren(...feed.panels.map(({ key }) => {
+        const button = el('button', { type: 'button', value: key });
+        button.addEventListener('click', () => this.setAttribute('panel', key));
+        return button;
+      }));
     }
+    feed.panels.forEach((panel, i) => {
+      buttons[i].textContent = panel.label;
+      buttons[i].setAttribute('aria-pressed', String(panel === shown[0]));
+    });
     this.#options(measure, count, tabled, aged);
 
     if (tabled) {
@@ -593,9 +637,15 @@ export class SignalHeatmap extends HTMLElement {
       });
     }
 
-    const allCells = ctx.allCells;
-    const start = allCells.find((cell) => cell.getAttribute('aria-pressed') === 'true') || allCells.find((cell) => !cell.classList.contains('none'));
-    if (start) start.tabIndex = 0;
+    const restoreFocus = gridFocus(fresh ? null : this.#root.activeElement, ctx.allCells, this.#info);
+    // A reader may still be looking at a scrolled map, with or without a cell in focus. Keep the same panels in place.
+    const offsets = new Map();
+    if (renewing) {
+      for (const grid of this.#body.querySelectorAll('.wrap > .grid')) {
+        const { scrollLeft, scrollTop } = grid.parentElement;
+        if (scrollLeft || scrollTop) offsets.set(grid.dataset.panels, [scrollLeft, scrollTop]);
+      }
+    }
     const panels = el('div', { class: 'panels' }, ...blocks);
     panels.addEventListener('mouseleave', () => this.#show(this.#selectedDetail()));
     panels.addEventListener('pointermove', (event) => this.#slide(event));
@@ -607,6 +657,19 @@ export class SignalHeatmap extends HTMLElement {
     this.#readLargest(shown, measure);
     this.#topLists(shown, tops, measure);
     this.#legend(legend, scale, measure, count, shared, false, timed);
+    if (offsets.size) {
+      for (const grid of panels.querySelectorAll('.wrap > .grid')) {
+        const offset = offsets.get(grid.dataset.panels);
+        if (offset) grid.parentElement.scrollTo(...offset);
+      }
+    }
+    // Putting focus back is not a choice of the reader's: the cell's focus handler must not show or pin its detail.
+    this.#restoring = true;
+    try {
+      restoreFocus?.();
+    } finally {
+      this.#restoring = false;
+    }
   }
 
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
@@ -781,6 +844,7 @@ export class SignalHeatmap extends HTMLElement {
 
     const grid = el('div', {
       class: mirror ? 'grid mirror' : 'grid', role: 'grid',
+      'data-panels': JSON.stringify(panels.map((panel) => panel.key)),
       'aria-label': `${feed.symbol} ${panels.map((panel) => panel.label).join(' and ')}`,
     });
     grid.style.gridTemplateColumns = (mirror ? `${track} max-content ${track}` : `max-content ${track}`)
@@ -790,10 +854,8 @@ export class SignalHeatmap extends HTMLElement {
       grid.append(el('div', { role: 'row', style: 'display: contents' },
         ...panels.map((panel, b) => at(el('div', { class: 'ptitle', role: 'columnheader', 'aria-colspan': String(columns), text: panel.label }), 1, starts[b], columns))));
     }
-    // In a card there is no room for a label over every narrow column, so only every second or third is written out.
-    const every = compact ? Math.ceil(columns / 7) : 1;
     const heads = (b) => feed.columns.map((c, i) => at(el('div', {
-      class: every > 1 && i === columns - 1 ? 'lab col last' : 'lab col', role: 'columnheader', title: longDate(c), 'aria-label': longDate(c), text: i % every === 0 ? shortDate(c) : '',
+      class: 'lab col', role: 'columnheader', title: longDate(c), 'aria-label': longDate(c), text: compact ? '' : shortDate(c),
     }), headRows, starts[b] + i));
     const corner = at(el('div', { class: 'lab corner', role: 'columnheader', text: feed.rowLabel || '' }), headRows, labelColumn);
     grid.append(el('div', { role: 'row', style: 'display: contents' },
@@ -857,10 +919,10 @@ export class SignalHeatmap extends HTMLElement {
     }
     const selected = this.#selected;
     cell.setAttribute('aria-pressed', String(Boolean(selected && selected.key === panel.key && selected.r === r && selected.c === c)));
-    this.#info.set(cell, { panel, r, c, value, detail });
+    this.#info.set(cell, { panel, label, column: feed.columns[c], r, c, value, detail });
     if (r >= 0) this.#cells.set(key, cell);
     cell.addEventListener('mouseenter', () => this.#show(detail));
-    cell.addEventListener('focus', () => this.#show(detail));
+    cell.addEventListener('focus', () => { if (!this.#restoring) this.#show(detail); });
     cell.addEventListener('click', () => {
       if (value !== null && performance.now() - this.#slidAt > 400) this.#select(panel, r, c);
     });
@@ -875,13 +937,54 @@ export class SignalHeatmap extends HTMLElement {
     return `${Math.round(abs * 100)}%`;
   }
 
+  // A card has one line for at most seven labels. Keep each column's accessible name
+  // and title even when its visible label has to give way to the next one.
+  #compactHeads(grid, heads) {
+    const labels = [];
+    const every = Math.ceil(heads.length / 7);
+    const mid = Math.floor(heads.length / 2);
+    heads[mid]?.replaceChildren();
+    for (let i = 0; i < heads.length; i += every) {
+      const label = el('span', { text: shortDate(this.#feed.columns[i]) });
+      heads[i].replaceChildren(label);
+      labels.push(label);
+    }
+    const bounds = grid.getBoundingClientRect();
+    if (!bounds.width || !heads.length) return;
+    const corner = document.createRange();
+    corner.selectNodeContents(grid.querySelector('.corner'));
+    const left = Math.max(bounds.left, corner.getBoundingClientRect().right + 1);
+    // Allow a small nudge near the edges. Never put a date over the wrong column.
+    const boxes = labels.map((label) => {
+      const rect = label.getBoundingClientRect();
+      const head = label.parentElement.getBoundingClientRect();
+      const x = Math.min(Math.max(rect.left, left), bounds.right - rect.width);
+      return { label, x, end: x + rect.width, offset: x - head.left, fits: x >= left && Math.abs(x - rect.left) <= head.width / 4 };
+    });
+    const last = boxes.findLast((box) => box.fits);
+    let next = left;
+    boxes.forEach((box) => {
+      const { label, x, end, offset, fits } = box;
+      if (!fits || x < next || (next > left && box !== last && end + 1 > last.x)) return label.remove();
+      label.style.left = `${offset}px`;
+      next = end + 1;
+    });
+    // For an unusually long series of names, keep one centered, ellipsized cue.
+    if (!last) {
+      const cue = el('span', { text: shortDate(this.#feed.columns[mid]) });
+      cue.style.maxWidth = `${100 * (2 * Math.min(mid, heads.length - 1 - mid) + 1)}%`;
+      heads[mid].replaceChildren(cue);
+    }
+  }
+
   // The headings over the columns, in the room a column has: in full, or the day under its month. Read off
   // the page and not worked out, since the width of a column depends on the layout the map ended up in.
   #heads() {
-    if (!this.#feed || this.hasAttribute('compact')) return;
+    if (!this.#feed) return;
     const columns = this.#feed.columns;
     this.#body.querySelectorAll('.grid').forEach((grid) => {
       const heads = [...grid.querySelectorAll('.lab.col')];
+      if (this.hasAttribute('compact')) return this.#compactHeads(grid, heads);
       const cell = grid.querySelector('.cell');
       const room = cell ? cell.getBoundingClientRect().width : 0;
       if (!heads.length || !room) return;
