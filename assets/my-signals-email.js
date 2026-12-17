@@ -200,30 +200,40 @@ export function mountEmail(root, desk) {
   });
   globalThis.addEventListener('pagehide',closeLedger);
 
-  const pending = history => history.some(h => ['queued','retry','sending'].includes(h.status));
+  // Only a known, final status proves a job can no longer send. Any other value,
+  // including one this page doesn't recognise, counts as still outstanding.
+  const final = new Set(Object.keys(statuses).filter(key => !['queued','retry','sending'].includes(key)));
+  const pending = history => history.some(h => typeof h.status !== 'string' || !final.has(h.status));
   const unsubscribe = () => button('Unsubscribe and cancel pending emails',
     () => act('stop', {}, 'No saved choices or pending emails shown.'));
   const refreshStatus = () => button('Refresh status', () => act());
 
-  // Unknown jobs may still be pending. Never act on an ambiguous row identity.
+  // Ids are passed back exactly as received. Compare them as text so 7 and '7' can't
+  // name different rows.
+  const key = id => (typeof id === 'string' && id) || (typeof id === 'number' && Number.isFinite(id)) ? String(id) : null;
+
+  // Show what can be read. Lock down only when a row can't be read or a choice
+  // can't be named, since Remove could then act on the wrong row.
   function identifiable(next) {
-    if (!Array.isArray(next.history) || !next.history.every(row =>
-      typeof row?.status === 'string' && Object.hasOwn(statuses, row.status))) return false;
-    if (!Array.isArray(next.choices) || next.choices.length !== next.saved) return false;
+    if (!Array.isArray(next.history) || !next.history.every(row => row && typeof row === 'object')) return false;
+    if (!Array.isArray(next.choices)) return false;
     const ids = new Set();
     for (const choice of next.choices) {
-      const id = choice?.id;
-      if (typeof id !== 'string' || !id || /[\s\x00-\x1f\x7f]/.test(id) || ids.has(id)) return false;
+      const id = key(choice?.id);
+      if (id === null || ids.has(id)) return false;
       ids.add(id);
     }
     return true;
   }
 
+  // The removed id must be gone and nothing new may appear. Other choices may
+  // also be gone (another tab, or the server tidying up).
   function matchesRemoval(next, id) {
-    const remaining = new Set(state.choices.map(choice => choice.id));
-    return remaining.delete(id) && remaining.size === next.choices.length &&
-      next.choices.every(choice => remaining.has(choice.id));
+    const before = new Set(state.choices.map(choice => key(choice.id)));
+    const after = next.choices.map(choice => key(choice.id));
+    return before.has(key(id)) && !after.includes(key(id)) && after.every(item => before.has(item));
   }
+  const stopped = next => next.saved === 0 && !next.choices.length && !pending(next.history);
 
   function recover(message = 'Email settings not confirmed. Refresh status before retrying.') {
     if (verifying) { afterVerification = () => recover(message); return; }
@@ -297,7 +307,8 @@ export function mountEmail(root, desk) {
       } else {
         if (!identifiable(next) || (action === 'remove' && !matchesRemoval(next, data.id))) return recover();
         state = next;
-        if (action === 'stop' && (next.saved || pending(next.history))) report('Change not confirmed. Refresh status before retrying.', 'review');
+        if (action === 'stop' && !stopped(next)) report('Change not confirmed. Refresh status before retrying.', 'review');
+        else if (action === 'remove' && pending(next.history)) report('Choice no longer listed. Emails still pending or of unknown status may include it. Unsubscribe cancels pending emails.', 'review');
         else report(message);
       }
       render();

@@ -444,10 +444,7 @@ function checkRecovery(ui) {
 }
 
 for (const [kind, rows] of [
-  ['unknown', history('unclassified')], ['missing', [{count:1}]], ['null row', [null]],
-  ['wrong status type', [{status:['queued']}]], ['inherited key', history('toString')],
-  ['malformed row', ['cancelled']], ['missing list', undefined], ['malformed list', {}],
-  ['mixed results', [...history('delivered'), ...history('unknown')]],
+  ['null row', [null]], ['malformed row', ['cancelled']], ['missing list', undefined], ['malformed list', {}],
 ]) {
   test(kind + ' history cannot confirm stop and leaves a safe blocked recovery view', async () => {
     const ui = await mount(saved);
@@ -464,9 +461,52 @@ for (const [kind, rows] of [
   });
 }
 
+// A status this page doesn't recognise is shown, not locked down. It still counts
+// as outstanding, so it can never confirm a stop.
+const unknownStatuses = [
+  ['unknown', history('unclassified')], ['missing', [{count:1}]],
+  ['wrong status type', [{status:['queued'], count:1, due:'2026-03-06T23:15:00Z'}]],
+  ['inherited key', history('toString')],
+  ['mixed results', [...history('delivered'), ...history('unknown')]],
+];
+for (const [kind, rows] of unknownStatuses) {
+  test(kind + ' status cannot confirm stop and keeps cancellation visible', async () => {
+    const ui = await mount(saved);
+    ui.click(stop);
+    await ui.reply({ ...off, history:rows });
+    assert.match(ui.status.textContent, /not confirmed/i);
+    assert.doesNotMatch(ui.status.textContent, /No saved choices/);
+    assert.doesNotMatch(ui.title.textContent, /\bOff\b|Status uncertain/);
+    assert.ok(ui.button(stop));
+    ui.click(refresh);
+    await ui.reply({ ...blocked, history:rows });
+    assert.equal(ui.root.hidden, false);
+    assert.match(ui.title.textContent, /pending/i);
+    assert.deepEqual(ui.body.querySelectorAll('button').map(b => b.textContent), [stop, refresh]);
+    ui.click(stop);
+    await ui.reply(blocked);
+    assert.match(ui.title.textContent, /Off/);
+    assert.deepEqual(ui.actions(), ['state','stop','state','stop']);
+  });
+
+  test(kind + ' status on a read shows the full panel', async () => {
+    const ui = await mount({ ...saved, ready:true, history:rows });
+    assert.doesNotMatch(ui.title.textContent, /Status uncertain/);
+    assert.match(ui.title.textContent, /1 scheduled/);
+    assert.equal(ui.status.textContent, '');
+    for (const label of [stop, 'Remove', 'Send now', 'Subscribe to email', refresh]) assert.ok(ui.button(label), label);
+    assert.ok(ui.body.querySelector('.mail-recent'));
+    if (kind !== 'wrong status type') assert.match(ui.body.textContent, /Status unknown/);
+  });
+}
+
 test('fresh blocked view with unknown history reveals cancellation and refresh only', async () => {
   const ui = await mount({ ...blocked, history:[...history('bounced'), {count:1}] });
-  checkRecovery(ui);
+  assert.equal(ui.root.hidden, false);
+  assert.match(ui.title.textContent, /pending/i);
+  assert.doesNotMatch(ui.title.textContent, /Off|scheduled|to review|Status uncertain/);
+  assert.doesNotMatch(ui.body.textContent, /Bounced|Recent emails|Status unknown/);
+  assert.deepEqual(ui.body.querySelectorAll('button').map(b => b.textContent), [stop, refresh]);
   ui.click(refresh);
   await ui.reply(blocked);
   assert.equal(ui.root.hidden, true);
@@ -482,7 +522,6 @@ for (const [kind, remaining] of [
   ['null row', [null]],
   ['duplicate IDs', [second, second]],
   ['different ID', [{ ...second, id:'unexpected' }]],
-  ['no sibling', []],
 ]) {
   test(kind + ' after removal keeps the outcome uncertain until a fresh read', async () => {
     const ui = await mount({ ...saved, saved:2, choices:[choice, second] });
@@ -509,9 +548,106 @@ test('unknown history prevents a removal receipt even with the correct sibling',
   const ui = await mount({ ...saved, saved:2, choices:[choice, second] });
   ui.click('Remove');
   await ui.reply({ ...saved, choices:[second], history:history('constructor') });
-  checkRecovery(ui);
+  assert.notEqual(ui.status.textContent, 'Choice removed.');
+  assert.match(ui.status.textContent, /pending or of unknown status/);
+  assert.match(ui.body.textContent, /5 Sells/);
+  assert.doesNotMatch(ui.body.textContent, /5 Buys/);
+  assert.ok(ui.button(stop));
   assert.deepEqual(ui.actions(), ['state','remove']);
 });
+
+for (const stage of ['queued','retry','sending']) {
+  test(stage + ' history after removal keeps the receipt hedged and cancellation visible', async () => {
+    const ui = await mount({ ...saved, saved:2, choices:[choice, second] });
+    ui.click('Remove');
+    await ui.reply({ ...saved, choices:[second], history:history(stage) });
+    assert.notEqual(ui.status.textContent, 'Choice removed.');
+    assert.ok(ui.button(stop));
+  });
+}
+
+test('a removal where another choice also vanished is confirmed', async () => {
+  const third = { ...second, id:'later', at:'0930' };
+  const ui = await mount({ ...saved, saved:3, choices:[choice, second, third] });
+  ui.click('Remove');
+  await ui.reply({ ...saved, choices:[third], history:history('cancelled') });
+  assert.equal(ui.status.textContent, 'Choice removed.');
+  assert.match(ui.title.textContent, /1 scheduled/);
+  ui.click('Remove');
+  await ui.reply({ ...off, history:history('cancelled') });
+  assert.equal(ui.status.textContent, 'Choice removed.');
+  assert.match(ui.title.textContent, /Off/);
+  assert.deepEqual(ui.calls.map(c => c.data.id), [undefined, 'evening', 'later']);
+});
+
+test('a removal reply that adds a choice is not confirmed', async () => {
+  const ui = await mount({ ...saved, saved:2, choices:[choice, second] });
+  ui.click('Remove');
+  const added = { ...second, id:'new' };
+  await ui.reply({ ...saved, saved:2, choices:[second, added] });
+  checkRecovery(ui);
+});
+
+test('saved differing from the choice list on a read shows the full panel', async () => {
+  for (const count of [0, 3]) {
+    const ui = await mount({ ...saved, ready:true, saved:count, choices:[choice, second] });
+    assert.doesNotMatch(ui.title.textContent, /Status uncertain|\bOff\b/);
+    assert.match(ui.title.textContent, /2 scheduled/);
+    assert.equal(ui.body.querySelectorAll('button').filter(b => b.textContent === 'Remove').length, 2);
+    for (const label of [stop, 'Send now', 'Subscribe to email', refresh]) assert.ok(ui.button(label), label);
+  }
+});
+
+test('saved differing from the choice list cannot confirm stop', async () => {
+  for (const reply of [{ ...off, saved:1 }, { ...off, choices:[choice] }]) {
+    const ui = await mount(saved);
+    ui.click(stop);
+    await ui.reply(reply);
+    assert.match(ui.status.textContent, /not confirmed/i);
+    assert.doesNotMatch(ui.title.textContent, /\bOff\b/);
+    assert.ok(ui.button(stop));
+  }
+});
+
+test('a numeric choice id round-trips through Remove unchanged', async () => {
+  const numbered = { ...choice, id:7 }, other = { ...second, id:0 };
+  const ui = await mount({ ...saved, saved:2, choices:[numbered, other] });
+  assert.doesNotMatch(ui.title.textContent, /Status uncertain/);
+  ui.click('Remove');
+  assert.deepEqual(ui.calls[1].data, {id:7});
+  assert.equal(typeof ui.calls[1].data.id, 'number');
+  await ui.reply({ ...saved, choices:[other] });
+  assert.equal(ui.status.textContent, 'Choice removed.');
+});
+
+test('a numeric id still listed as text after removal is not confirmed', async () => {
+  const ui = await mount({ ...saved, choices:[{ ...choice, id:7 }] });
+  ui.click('Remove');
+  await ui.reply({ ...saved, choices:[{ ...choice, id:'7' }] });
+  checkRecovery(ui);
+});
+
+test('ids with spaces or punctuation are passed back as they came', async () => {
+  const odd = { ...choice, id:' row 1/a ' };
+  const ui = await mount({ ...saved, choices:[odd] });
+  assert.match(ui.title.textContent, /1 scheduled/);
+  ui.click('Remove');
+  assert.deepEqual(ui.calls[1].data, {id:' row 1/a '});
+});
+
+for (const [kind, choices] of [
+  ['missing', [{ ...choice, id:undefined }]], ['empty', [{ ...choice, id:'' }]],
+  ['non-finite', [{ ...choice, id:NaN }]], ['boolean', [{ ...choice, id:true }]],
+  ['duplicate', [choice, { ...second, id:'evening' }]],
+  ['duplicate across types', [{ ...choice, id:7 }, { ...second, id:'7' }]],
+]) {
+  test('a ' + kind + ' choice id on a read still locks down to cancellation', async () => {
+    const ui = await mount({ ...saved, saved:choices.length, choices });
+    checkRecovery(ui);
+    assert.match(ui.title.textContent, /Status uncertain/);
+    assert.equal(ui.button('Remove'), undefined);
+  });
+}
 
 test('reordered identifiable siblings and a known outcome still confirm removal', async () => {
   const third = { ...second, id:'later', at:'0930' };
