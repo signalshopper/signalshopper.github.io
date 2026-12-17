@@ -41,9 +41,31 @@
    "kind": "Pricing engine",
    "description": "A second pricing provider with invented numbers, covering options and stocks, to show that any feed in the format plugs in.",
    "sample": true,
+   "pricedBy": {
+    "id": "demo-model",
+    "name": "Demo model (made-up)"
+   },
    "ranked": "providers/demo-made-up/ranked-{side}.json",
    "grid": "providers/demo-made-up/grid-{symbol}.json",
    "contracts": "providers/demo-made-up/contracts-{symbol}.json",
+   "symbols": [
+    "QQQ",
+    "IWM"
+   ]
+  },
+  {
+   "id": "demo-made-up-second",
+   "name": "Second demo pricing provider (made-up numbers)",
+   "kind": "Pricing engine",
+   "description": "The same invented options as the demo pricing provider, priced by a second invented model, to show two engines side by side on one symbol.",
+   "sample": true,
+   "pricedBy": {
+    "id": "demo-model-second",
+    "name": "Second demo model (made-up)"
+   },
+   "ranked": "providers/demo-made-up-second/ranked-{side}.json",
+   "grid": "providers/demo-made-up-second/grid-{symbol}.json",
+   "contracts": "providers/demo-made-up-second/contracts-{symbol}.json",
    "symbols": [
     "QQQ",
     "IWM"

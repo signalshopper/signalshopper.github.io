@@ -113,7 +113,7 @@ test('a 401 is a sign-in the service no longer takes: desk.js forgets it, and th
 
 test('signed in and refused is never called signed out', async () => {
   const { error } = await refusal([403]);
-  assert.equal(error.message, 'You are signed out. Sign in again.'); // desk.js's words for the desk's notes, which the page does not show
+  assert.equal(error.message, 'This account may not do that.'); // desk.js's words, which the page does not show
   assert.equal(databaseWords(error), '');
   assert.deepEqual(gateFor(error), { gate: 'no', words: '' }); // the page for owners, and this account is not one
   assert.deepEqual(gateFor(error, true), { gate: 'no', words: '' });

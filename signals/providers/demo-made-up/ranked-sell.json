@@ -3,6 +3,11 @@
  "provider": "demo-made-up",
  "side": "sell",
  "asOf": "2026-12-02T21:00:00Z",
+ "pricedBy": {
+  "id": "demo-model",
+  "name": "Demo model (made-up)",
+  "on": "fitted to each symbol's own option prices"
+ },
  "items": [
   {
    "symbol": "NVDA",

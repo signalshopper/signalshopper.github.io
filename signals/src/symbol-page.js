@@ -15,7 +15,12 @@
 // pointed at it. The views the visitor can read are drawn as they are for a symbol only samples serve
 // (src/page-states.js). Signed in, nothing of this applies.
 //
-// The host page gives: #symbol (a select), #watch (a button), #move, #show, #panels, #empty, #page-error,
+// Each panel has one head, and it says each thing once: what kind of view it is, whose numbers they are, the
+// "Sample data" mark where they are invented, and "as of" once the view's feed is in (`panelHead`, watch.js).
+// The view under it is told so with "headed", and writes no heading, provider or symbol of its own.
+//
+// The host page gives: #symbol (a <signal-picker>, or a <select>, which is swapped for one: signal-picker.js),
+// #watch (a button), #move, #show, #panels, #empty, #page-error,
 // and may give #sample, a <signal-watchlist id="watching">, a <signal-desk-notes id="desk">, #runs:
 // a place for the run line of each provider whose feeds are held in the database (signal-run-line.js),
 // and #locked, a place for the cards of providers a visitor cannot read. Without one they sit over the panels.
@@ -25,11 +30,11 @@
 import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
-import { profileName } from './kinds.js';
-import { loadMoves, movesNext, formatAsOf, contractsNewestOnGrid } from './feed.js';
+import { symbolPicker } from './signal-picker.js';
+import { loadMoves, movesNext } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, onShown } from './source.js';
 import {
-  SECTIONS, symbolList, symbolSections, movesProvider, formatMove,
+  SECTIONS, symbolList, symbolSections, panelHead, movesProvider, formatMove,
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
 } from './watch.js';
 import { SIGN_IN_EVENT } from './desk.js';
@@ -57,6 +62,8 @@ for (const box of [ui.why, ui.whyFoot]) box.classList.add('why-list');
 const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body.dataset.engine || 'panel.html' });
 const theme = document.body.dataset.theme || '';
 const live = document.body.dataset.live || '';
+// The page's own picker stands where the host page put its symbol list, whichever way it wrote it.
+ui.symbol = symbolPicker(ui.symbol, { theme });
 
 let providers = [];
 let reader = openTo([]); // which providers the one looking can read: all of them once signed in
@@ -117,6 +124,8 @@ function buildPanel(section) {
   const { provider, key, tag, name } = section;
   const view = document.createElement(tag);
   if (theme) view.setAttribute('theme', theme);
+  // The panel's head says what the view is, whose it is and as of when. The view says none of it again.
+  view.setAttribute('headed', '');
   view.setAttribute('symbol', current);
   view.dataset.provider = provider.id;
   if (key === 'grid') {
@@ -127,27 +136,17 @@ function buildPanel(section) {
   // A note that names another symbol on this page's list offers it as a button.
   if (key === 'notes') view.linkSymbols = symbols;
 
-  const head = make('div', { className: 'panel-head' });
-  // One header for the panel and its chart. Keep the feed's timestamp on each refresh.
+  // One header for the panel and its chart: the facts of `panelHead`, each said once. The view under it says none again.
   view.setAttribute('data-symbol-panel', '');
-  const heading = make('h2', { textContent: name });
+  const said = panelHead(section);
+  const heading = make('h2', { className: 'panel-name', textContent: said.name, title: said.what });
   const stamp = make('span', { className: 'panel-stamp' });
-  view.addEventListener('ss-loaded', ({ detail }) => {
-    const feed = detail.feed || detail.feeds?.[0];
-    if (!feed || feed.symbol !== current) return;
-    if (key === 'profile') heading.textContent = profileName(feed.valueName);
-    if (key === 'grid') heading.textContent = feed.valueName?.toLowerCase() === 'dealer gamma' ? 'Dealer gamma heat map' : name;
-    stamp.textContent = [
-      feed.asOf && formatAsOf(feed.asOf),
-      key === 'contracts' && contractsNewestOnGrid(feed) && 'Through the last completed day',
-    ].filter(Boolean).join(' · ');
-  });
-  head.append(make('div', { className: 'panel-title' }, heading, stamp));
+  const head = make('div', { className: 'panel-head' }, make('div', { className: 'panel-title' }, heading, stamp));
   // A sample badge links to its source. Distinguish providers when several offer this view.
   const multiple = sections.filter((item) => item.key === key).length > 1;
-  const by = provider.sample ? 'Sample data' + (multiple ? ` · ${providerLabel(provider)}` : '') : provider.name;
+  const by = said.sample ? 'Sample data' + (multiple ? ` · ${providerLabel(provider)}` : '') : said.by;
   const source = make(live ? 'a' : 'span', {
-    className: 'panel-by' + (live ? ' panel-link' : '') + (provider.sample ? ' badge' : ''),
+    className: 'panel-by' + (live ? ' panel-link' : '') + (said.sample ? ' badge' : ''),
     textContent: by, title: provider.name,
   });
   if (live) {
@@ -157,18 +156,26 @@ function buildPanel(section) {
     source.href = url.href;
     source.setAttribute('aria-label', `${by} · Open ${provider.name} on the Providers page`);
   }
-  head.append(source);
   const close = make('button', { type: 'button', className: 'close', title: `Hide ${name}` }, make('span', { textContent: '×' }));
   close.firstChild.setAttribute('aria-hidden', 'true');
   close.setAttribute('aria-label', `Hide ${name}`);
   close.addEventListener('click', () => setShown(key, false, document.activeElement === close));
-  head.append(close);
+  head.append(source, close);
 
   const panel = make('section', { className: `panel${section.wide ? ' wide' : ''}` }, head, view);
   panel.tabIndex = -1;
   panel.dataset.id = panelId(section);
   panel.dataset.key = key;
-  panel.setAttribute('aria-label', `${name}, ${provider.name}`);
+  panel.setAttribute('aria-label', said.label);
+  // Once the view's feed is in, the head says as of when it is, and a profile is named for its own values.
+  view.addEventListener('ss-loaded', (event) => {
+    const feed = event.detail?.feed || event.detail?.feeds?.[0];
+    if (!feed || feed.symbol !== current) return;
+    const now = panelHead(section, feed);
+    heading.textContent = now.name;
+    stamp.textContent = [now.asOf, now.more].filter(Boolean).join(' · ');
+    panel.setAttribute('aria-label', now.label);
+  });
   return panel;
 }
 
@@ -262,6 +269,7 @@ function drawWatch() {
     ui.watching.hidden = watched.length === 0;
     ui.watching.setAttribute('symbol', current);
   }
+  ui.symbol.watched = watched; // the picker lists the watched symbols first
 }
 
 // The symbol's one-day expected move, from the first provider that gives one.
@@ -296,8 +304,7 @@ async function drawMove() {
 }
 
 function fillPicker() {
-  const listed = symbols.includes(current) ? symbols : [current, ...symbols];
-  ui.symbol.replaceChildren(...listed.map((symbol) => new Option(symbol, symbol)));
+  ui.symbol.symbols = symbols.includes(current) ? symbols : [current, ...symbols];
   ui.symbol.value = current;
 }
 

@@ -26,6 +26,37 @@
    "type": "string",
    "format": "date-time"
   },
+  "pricedBy": {
+   "type": "object",
+   "description": "Which model made this feed's numbers and what it was priced on. Optional: a feed without it is read as it always was. A card draws it as one line, such as \"Priced by: Demo model (made-up), fitted to this symbol's own option prices\".",
+   "required": [
+    "name"
+   ],
+   "properties": {
+    "name": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 80,
+     "description": "The model's name as a reader sees it."
+    },
+    "on": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 160,
+     "description": "What the model was priced on, as a clause that reads after the name and a comma."
+    },
+    "id": {
+     "type": "string",
+     "pattern": "^[a-z0-9-]+$",
+     "description": "The model's key in SignalShopper's registry of models. With it the name becomes a link to the models page, when the site's copy of the registry holds that key."
+    },
+    "about": {
+     "type": "string",
+     "pattern": "^https://",
+     "description": "The address of a page about the model, for a model that is not in SignalShopper's registry. The name becomes a link to it, opened in a new tab."
+    }
+   }
+  },
   "refreshSeconds": {
    "type": "number",
    "minimum": 5,

@@ -10,9 +10,11 @@
 //   compact   a small version for a card: no frame, no title, a shorter chart, no table and none of those controls
 
 import { loadZones, zonesLast, evenLevel, zonesLargestGap, zonesChanceAbove, zonesRanges, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
-import { kindName } from './kinds.js';
+import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
+import { kindName, kindWhat } from './kinds.js';
+import { readZones, zonesDefaultDate, priceText, chanceText, gapText } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -141,10 +143,7 @@ function svg(tag, attrs = {}, text) {
 
 const px = (value) => Math.round(value * 10) / 10;
 const day = (date) => Date.parse(`${date}T00:00:00Z`);
-const priceText = (value) => value.toLocaleString('en-US', value >= 10000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tickText = (value) => value.toLocaleString('en-US', { maximumFractionDigits: 2 });
-const chanceText = (value) => `${Math.round(value * 100)}%`;
-const gapText = (value) => `${value > 0 ? '+' : ''}${(value * 100).toFixed(1)}%`;
 // A difference between two prices, without a sign: written to as many decimals as prices of that size are.
 const sizeText = (value, price) => Math.abs(value).toLocaleString('en-US', price >= 10000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const diffText = (value, price) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${sizeText(value, price)}`;
@@ -238,6 +237,7 @@ export class SignalZones extends HTMLElement {
   #title = el('h2', { class: 'title', text: kindName('zones') });
   #note = el('span', { class: 'sub' });
   #opts = el('div', { class: 'opts' });
+  #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -267,7 +267,7 @@ export class SignalZones extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, this.#title, this.#note),
+      el('div', { class: 'head' }, this.#title, el('span', { class: 'what', text: kindWhat('zones') }), this.#note),
       this.#body,
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
@@ -345,9 +345,11 @@ export class SignalZones extends HTMLElement {
       const feed = await loadZones(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
       this.#feed = feed;
+      drawModelLine(this.#note, feed);
       if (!feed.expiries.some((expiry) => expiry.date === this.#chosen)) this.#chosen = '';
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      this.#body.replaceChildren(this.#opts, this.#read, this.#chart, this.#table, this.#foot);
+      say(this.#says, readZones(feed, { named: !this.hasAttribute('headed') }));
+      this.#body.replaceChildren(this.#says, this.#opts, this.#read, this.#chart, this.#table, this.#foot);
       this.#draw();
       if (this.#sheet) this.#sheetFill();
       refreshIssue(this.#body);
@@ -377,10 +379,7 @@ export class SignalZones extends HTMLElement {
 
   // The expiry the table opens on: the furthest one the model reaches, or the furthest of all.
   #defaultDate() {
-    const feed = this.#feed;
-    const dates = new Set(feed.expiries.map((expiry) => expiry.date));
-    const shared = (feed.model?.expiries || []).map((expiry) => expiry.date).filter((date) => dates.has(date));
-    return shared.length ? shared[shared.length - 1] : feed.expiries[feed.expiries.length - 1].date;
+    return zonesDefaultDate(this.#feed);
   }
 
   // What the line above the chart says when nothing is pointed at: even odds on the default expiry,
@@ -392,6 +391,17 @@ export class SignalZones extends HTMLElement {
     const even = evenLevel(levels);
     const model = this.#modelAt(date).find((level) => level.above === even.above);
     const last = zonesLast(feed);
+    // The whole card's sentence, over this line, has said all of that. Under it the line says only where the
+    // model sits furthest from the market, anywhere on the chart, in the units of the price. A panel on the
+    // Symbols page leaves that out too.
+    if (!this.hasAttribute('compact')) {
+      const widest = this.hasAttribute('data-symbol-panel') ? null : zonesLargestGap(feed);
+      if (!widest || !widest.diff) return [];
+      return [el('span', { class: 'why', text: `Largest gap: ${shortDate(widest.date)}, ${chanceText(widest.above)} line, ` }),
+        el('span', { class: 'model', text: `${this.#modelName()} ` }),
+        el('b', { text: `${sizeText(widest.diff, widest.market)} ${widest.diff > 0 ? 'above' : 'below'}` }),
+        el('span', { class: 'why', text: ` the market (${Math.abs(widest.share * 100).toFixed(1)}%)` })];
+    }
     const parts = [];
     if (last !== null && !this.hasAttribute('data-symbol-panel')) parts.push(`Last ${priceText(last)} · `);
     parts.push(`${even.above === 0.5 ? 'Even odds' : `${chanceText(even.above)} above`} on ${shortDate(date)}: `, el('b', { text: priceText(even.price) }));
@@ -403,14 +413,6 @@ export class SignalZones extends HTMLElement {
       const top = levels[0];
       const bottom = levels[levels.length - 1];
       parts.push(el('span', { class: 'why', text: ` · ${chanceText(bottom.above - top.above)} chance between ${priceText(bottom.price)} and ${priceText(top.price)}` }));
-    }
-    // The largest gap between the model and the market anywhere on the chart, in the units of the price.
-    const widest = this.hasAttribute('compact') || this.hasAttribute('data-symbol-panel') ? null : zonesLargestGap(feed);
-    if (widest && widest.diff) {
-      parts.push(el('span', { class: 'why', text: ` · Largest gap: ${shortDate(widest.date)}, ${chanceText(widest.above)} line, ` }),
-        el('span', { class: 'model', text: `${this.#modelName()} ` }),
-        el('b', { text: `${sizeText(widest.diff, widest.market)} ${widest.diff > 0 ? 'above' : 'below'}` }),
-        el('span', { class: 'why', text: ` the market (${Math.abs(widest.share * 100).toFixed(1)}%)` }));
     }
     return parts;
   }
@@ -634,7 +636,7 @@ export class SignalZones extends HTMLElement {
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
       swatch('--_buy-rgb', 'Above even odds'), swatch('--_sell-rgb', 'Below even odds'),
-      feed.model?.expiries.length ? el('span', {}, el('span', { class: 'swatch line' }), `${this.#modelName()}, shaded where it parts from the market`) : null,
+      feed.model?.expiries.length ? el('span', {}, el('span', { class: 'swatch line' }), `${this.#modelName()}, shaded where it leaves the market`) : null,
     );
     this.#foot.hidden = compact;
   }

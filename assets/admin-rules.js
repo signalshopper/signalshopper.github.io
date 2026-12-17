@@ -315,7 +315,7 @@ export function within(asking, limit = LIMIT) {
  *   'busy'       too many requests (429)
  *   'fault'      the service's own fault (500 and above)
  *   'said'       any other answer that is a no, such as a rule of the database's (400)
- *   'unreached'  no answer at all: desk.js marks nothing on a call that never reached the service
+ *   'unreached'  no answer at all
  */
 export function noKind(error) {
   if (error?.slow) return 'slow';
@@ -328,15 +328,11 @@ export function noKind(error) {
   return status ? 'said' : 'unreached';
 }
 
-// desk.js was written for a desk's notes. Where the service sends no words of its own, desk.js puts
-// these in their place. They are about notes and about signing in, so this page never shows them.
-const DESK_WORDS = [/^You are signed out\. Sign in again\.$/, /^The notes service answered \d+\.$/, /^Too many tries\. /, /^Could not reach the notes service\. /];
-
 /** The words the database itself sent with a no, or '' when it sent none. */
 export function databaseWords(error) {
-  if (!error?.status) return '';
-  const said = String(error.message || '').trim();
-  return DESK_WORDS.some((words) => words.test(said)) ? '' : said;
+  // desk.js was written for a desk's notes. Its own sentences are in `message`, and this page never shows
+  // them. What the service said is apart from them, in `said`.
+  return error?.status ? String(error.said || '').trim() : '';
 }
 
 /** Why something was not done, in one sentence of the page's own, or in the database's words when it gave a rule. */
