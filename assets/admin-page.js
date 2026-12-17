@@ -83,9 +83,10 @@ function set(change) {
 const PHONE = window.matchMedia('(max-width: 700px)');
 let listAt = 0;
 const panelShown = () => (state.tab === 'people' && Boolean(state.open)) || (state.tab === 'licences' && Boolean(state.lic));
-function toPanel(wasShown) {
+// `at` is where the list was before the panel was drawn: drawing it makes the page shorter.
+function toPanel(wasShown, at) {
   if (!PHONE.matches || !panelShown()) return;
-  if (!wasShown) listAt = window.scrollY;
+  if (!wasShown) listAt = at;
   window.scrollTo(0, 0);
 }
 function toList(change) {
@@ -96,15 +97,17 @@ function toList(change) {
 function open(email) {
   const one = person(email);
   const was = panelShown();
+  const at = window.scrollY;
   set({ tab: 'people', open: one ? email : '', said: null, putOn: '', form: { role: one?.role || 'none', lastDay: one?.lastDay || '', note: '' } });
-  toPanel(was);
+  toPanel(was, at);
 }
 
 function openLicence(id) {
   const one = licence(id);
   const was = panelShown();
+  const at = window.scrollY;
   set({ tab: 'licences', lic: one ? id : '', licForm: one ? formOf(one) : null, licWrong: '', addTo: '', said: null });
-  toPanel(was);
+  toPanel(was, at);
 }
 
 // ---- Asking the database ----

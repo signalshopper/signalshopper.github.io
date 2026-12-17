@@ -214,12 +214,15 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   .back { display: inline-flex; align-items: center; gap: 4px; flex: none; border: 0; padding: 8px 10px; color: var(--blue); font-weight: 500; }
   .back span { font-size: 24px; line-height: 1; margin-top: -2px; }
   /* What was just done, or what went wrong, stays in sight under the top row. */
-  .panel > .said { position: sticky; top: 61px; z-index: 2; }
+  .panel > .said { position: sticky; top: 61px; z-index: 2; background: #1C3B33; }
+  .panel > .said.oops { background: #3F2630; }
   .choice { padding: 12px; }
   .choice input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #3B82F6; }
   .on-list button:not(.name) { font-size: 14px; padding: 8px 12px; }
   .on-list .name { padding: 10px 0; }
-  .until input[type="text"], .until select { flex: 1 1 100%; }
+  /* A day: its name, the day, then the quick choices side by side. */
+  .until label, .until input[type="date"], .until input[type="text"], .until select { flex: 1 1 100%; }
+  .until button { flex: 1 1 0; }
   /* Save stays at the foot of the screen while the role or the licence is being changed. */
   .panel fieldset .acts { position: sticky; bottom: 0; z-index: 2; margin: 0 -16px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
   .panel fieldset .acts .btn { flex: 1; }
