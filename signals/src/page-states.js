@@ -149,7 +149,11 @@ export function lockedWords(provider, { symbol = '' } = {}) {
 /** The Store, where a licence is bought: a path on the site. */
 export const STORE_PAGE = '/quantitative-signals/store.html';
 
-/** The words of the panel for a reader who needs a role or a licence. They await the owner's yes. */
+/**
+ * The words of the panel for a reader who needs a role or a licence. The owner approved them, with NOT_IN_LICENCE
+ * (src/feed.js), on 17 December 2026: the record is plan/decisions.md, under that day, the owner's "Approve the
+ * wording" of about 10:50 Central.
+ */
 export const LICENCE_WORDS = {
   rule: 'These signals need a role or a licence.',
   store: 'See the Store',

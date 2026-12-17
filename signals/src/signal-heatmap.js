@@ -35,7 +35,7 @@ import {
 import { csvCell } from './chart.js';
 import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, say } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, heldFocus, putFocusBack, say } from './styles.js';
 import { kindName, kindWords, kindWhat } from './kinds.js';
 import { readGrid, gridCellName } from './readings.js';
 
@@ -271,14 +271,19 @@ export function gridFocus(active, cells, info) {
   if (!focused) return;
 
   const { scrollLeft, scrollTop } = active.closest('.wrap');
+  const panels = active.closest('.grid')?.getAttribute('data-panels');
   return () => {
     start.focus({ preventScroll: true });
-    // The frame was replaced too. Keep its position: the reader may have scrolled away from the cursor.
+    // The frame was replaced too. Keep its position if it holds the same panels: the reader may have scrolled away
+    // from the cursor. One map that became two, or two that became one, is laid out otherwise.
     const frame = start.closest('.wrap');
-    frame.scrollLeft = scrollLeft;
-    frame.scrollTop = scrollTop;
-    if (match) return;
-    // The cursor's cell is gone and another took its place: move just enough to show that one.
+    const same = start.closest('.grid')?.getAttribute('data-panels') === panels;
+    if (same) {
+      frame.scrollLeft = scrollLeft;
+      frame.scrollTop = scrollTop;
+      if (match) return;
+    }
+    // The cursor's cell is gone and another took its place, or it is in another frame: move just enough to show it.
     const { left, top } = frame.getBoundingClientRect();
     const box = start.getBoundingClientRect();
     const shift = (near, far, size) => Math.min(0, near - 2) || Math.max(0, far + 2 - size);
@@ -555,6 +560,9 @@ export class SignalHeatmap extends HTMLElement {
 
   #render(renewing = false, fresh = false) {
     const feed = this.#feed;
+    // Focus on a switch, a line of a top list, or the table or one of its buttons goes back to the same one after
+    // the redraw. Another symbol starts afresh.
+    const held = fresh ? null : heldFocus(this.#root);
     // What the provider says a reader should know before acting on this grid. It is shown on the small card too.
     this.#notice.textContent = feed.notice || '';
     this.#notice.hidden = !feed.notice;
@@ -598,9 +606,14 @@ export class SignalHeatmap extends HTMLElement {
       this.#mirrored = false;
       this.#topRows.clear();
       this.#tops.replaceChildren();
+      // A refresh keeps the table where the reader scrolled it.
+      const frame = renewing ? this.#body.querySelector('.sheet') : null;
+      const scroll = frame ? [frame.scrollLeft, frame.scrollTop] : null;
       this.#sheet(shown, measure);
+      if (scroll) this.#body.querySelector('.sheet').scrollTo(...scroll);
       this.#readLargest(shown, measure);
       this.#legend(legend, scale, measure, 0, null, true, timed);
+      putFocusBack(this.#root, held);
       return;
     }
 
@@ -670,19 +683,25 @@ export class SignalHeatmap extends HTMLElement {
     } finally {
       this.#restoring = false;
     }
+    putFocusBack(this.#root, held);
   }
 
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
   #readLargest(shown, measure) {
-    const firsts = gridTop(this.#feed, measure, 1);
-    const first = shown
-      .map((panel) => ({ panel, top: firsts[panel.key][0] }))
-      .filter((one) => one.top)
-      .sort((a, b) => Math.abs(b.top.size) - Math.abs(a.top.size))[0];
+    const first = this.#first(shown, measure);
     this.#peak = first && this.hasAttribute('data-symbol-panel')
       ? this.#cells.get(`${first.panel.key}:${first.top.r}:${first.top.c}`) : null;
     this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
     this.#show(this.#selectedDetail());
+  }
+
+  // The largest gap of the panels on show, the #1: { panel, top: { r, c, size } }, or none.
+  #first(shown, measure) {
+    const firsts = gridTop(this.#feed, measure, 1);
+    return shown
+      .map((panel) => ({ panel, top: firsts[panel.key][0] }))
+      .filter((one) => one.top)
+      .sort((a, b) => Math.abs(b.top.size) - Math.abs(a.top.size))[0];
   }
 
   // The reader's switches: the top list and what the colours measure, for a feed that gives both prices, and
@@ -692,7 +711,7 @@ export class SignalHeatmap extends HTMLElement {
     const feed = this.#feed;
     if (this.hasAttribute('compact')) return;
     const view = el('button', {
-      type: 'button', class: 'chip', text: 'Table', 'aria-pressed': String(tabled),
+      type: 'button', class: 'chip', text: 'Table', 'aria-pressed': String(tabled), 'data-focus': 'table',
       title: tabled ? 'Back to the map' : 'Every cell on a line, to sort and to save as a CSV file',
     });
     view.addEventListener('click', () => {
@@ -702,7 +721,7 @@ export class SignalHeatmap extends HTMLElement {
     view.classList.add('view');
     // The age switch is for the map: the table has the age as a column of its own.
     const age = el('button', {
-      type: 'button', class: 'chip', text: 'Age', 'aria-pressed': String(aged),
+      type: 'button', class: 'chip', text: 'Age', 'aria-pressed': String(aged), 'data-focus': 'age',
       title: aged ? 'Back to the numbers' : 'Write in each cell how long before this grid was made it was calculated',
     });
     age.addEventListener('click', () => {
@@ -717,7 +736,7 @@ export class SignalHeatmap extends HTMLElement {
     }
     const size = this.#topSize();
     const top = el('button', {
-      type: 'button', class: 'chip', text: `Top ${size}`, 'aria-pressed': String(count > 0),
+      type: 'button', class: 'chip', text: `Top ${size}`, 'aria-pressed': String(count > 0), 'data-focus': 'top',
       title: `Number the ${size} largest gaps of each panel on the map and list them under it`,
     });
     top.addEventListener('click', () => this.#choose({ top: !count }));
@@ -728,7 +747,7 @@ export class SignalHeatmap extends HTMLElement {
       ['money', '$', `Colour and rank by the gap in dollars${each}`],
     ];
     for (const [key, text, title] of choices) {
-      const button = el('button', { type: 'button', text, title, 'aria-label': title, 'aria-pressed': String(measure === key) });
+      const button = el('button', { type: 'button', text, title, 'aria-label': title, 'aria-pressed': String(measure === key), 'data-focus': `measure-${key}` });
       button.addEventListener('click', () => this.#choose({ measure: key }));
       by.append(button);
     }
@@ -763,6 +782,7 @@ export class SignalHeatmap extends HTMLElement {
       const how = !on ? '' : sort.order === 'size' ? 'largest first, either side' : sort.order === 'up' ? 'lowest first' : 'highest first';
       const button = el('button', {
         type: 'button', title: [title, on ? `Ordered by this column, ${how}` : 'Order by this column'].filter(Boolean).join('. '),
+        'data-focus': `order-${field}`,
       }, label, long ? el('span', { class: 'long', text: long }) : null, on ? ` ${sort.order === 'up' ? '↑' : '↓'}` : null);
       button.addEventListener('click', () => {
         const text = field === 'panel' || field === 'column';
@@ -799,7 +819,7 @@ export class SignalHeatmap extends HTMLElement {
     }
     body.addEventListener('mouseleave', () => this.#show(this.#selectedDetail()));
 
-    const save = el('button', { type: 'button', class: 'chip', text: 'Download as CSV' });
+    const save = el('button', { type: 'button', class: 'chip', text: 'Download as CSV', 'data-focus': 'csv' });
     save.addEventListener('click', () => {
       const text = gridSheet(feed, lines).map((line) => line.map(csvCell).join(',')).join('\n');
       const link = el('a', { href: URL.createObjectURL(new Blob([`${text}\n`], { type: 'text/csv' })), download: `${feed.symbol} heat map.csv` });
@@ -812,7 +832,7 @@ export class SignalHeatmap extends HTMLElement {
     const sorted = columns.find(([field]) => field === sort.field);
     const by = `${sorted[1]}${sorted[4] || ''}`;
     this.#body.replaceChildren(
-      el('div', { class: 'sheet', tabindex: '0', role: 'region', 'aria-label': `${feed.symbol} ${kindWords('grid')} as a table` },
+      el('div', { class: 'sheet', tabindex: '0', role: 'region', 'aria-label': `${feed.symbol} ${kindWords('grid')} as a table`, 'data-focus': 'sheet' },
         el('table', {}, el('thead', {}, head), body)),
       el('div', { class: 'tools' },
         el('span', { text: `${lines.length.toLocaleString('en-US')} ${lines.length === 1 ? 'line' : 'lines'}${what}, by ${by.toLowerCase()}, ${order}` }),
@@ -940,34 +960,66 @@ export class SignalHeatmap extends HTMLElement {
   // A card has one line for at most seven labels. Keep each column's accessible name
   // and title even when its visible label has to give way to the next one.
   #compactHeads(grid, heads) {
-    const labels = [];
     const every = Math.ceil(heads.length / 7);
     const mid = Math.floor(heads.length / 2);
-    heads[mid]?.replaceChildren();
-    for (let i = 0; i < heads.length; i += every) {
+    // The selected cell's date and the #1's are always written, each in place of the evenly spaced one nearest it.
+    // When the two would touch, the reader's own choice is written, and the date the #1 took the place of comes back
+    // if it has room.
+    const kept = new Set([this.#selected?.c, this.#first(this.#shown(), this.#measure())?.top.c].filter((c) => heads[c]));
+    const picked = new Set();
+    const taken = new Map(); // an evenly spaced column -> the kept one in its place
+    for (let i = 0; i < heads.length; i += every) picked.add(i);
+    for (const c of kept) {
+      if (picked.has(c)) continue;
+      const near = [...picked].filter((i) => !kept.has(i)).sort((a, b) => Math.abs(a - c) - Math.abs(b - c))[0];
+      picked.delete(near);
+      picked.add(c);
+      taken.set(near, c);
+    }
+    for (const head of heads) head.replaceChildren();
+    const date = (i) => {
       const label = el('span', { text: shortDate(this.#feed.columns[i]) });
       heads[i].replaceChildren(label);
-      labels.push(label);
-    }
+      return { label, column: i };
+    };
+    const labels = [...picked].sort((a, b) => a - b).map(date);
     const bounds = grid.getBoundingClientRect();
     if (!bounds.width || !heads.length) return;
+    // The dates given up are measured too, for when the kept one in their place gives way.
+    labels.push(...[...taken.keys()].map(date));
+    labels.sort((a, b) => a.column - b.column);
     const corner = document.createRange();
     corner.selectNodeContents(grid.querySelector('.corner'));
     const left = Math.max(bounds.left, corner.getBoundingClientRect().right + 1);
-    // Allow a small nudge near the edges. Never put a date over the wrong column.
-    const boxes = labels.map((label) => {
+    // Allow a small nudge near the edges. Never put a date over the wrong column. A date that is kept and needs
+    // more starts at its column's left edge instead, or ends at the room's right edge, still over its own column.
+    const boxes = labels.map(({ label, column }) => {
       const rect = label.getBoundingClientRect();
       const head = label.parentElement.getBoundingClientRect();
-      const x = Math.min(Math.max(rect.left, left), bounds.right - rect.width);
-      return { label, x, end: x + rect.width, offset: x - head.left, fits: x >= left && Math.abs(x - rect.left) <= head.width / 4 };
+      const at = (want) => Math.min(Math.max(want, left), bounds.right - rect.width);
+      let x = at(rect.left);
+      let fits = Math.abs(x - rect.left) <= head.width / 4;
+      if (!fits && kept.has(column)) {
+        x = at(head.left);
+        fits = x <= head.left && x + rect.width >= head.right;
+      }
+      return { label, column, x, end: x + rect.width, offset: x - head.left, fits: fits && x >= left };
     });
-    const last = boxes.findLast((box) => box.fits);
-    let next = left;
-    boxes.forEach((box) => {
-      const { label, x, end, offset, fits } = box;
-      if (!fits || x < next || (next > left && box !== last && end + 1 > last.x)) return label.remove();
-      label.style.left = `${offset}px`;
-      next = end + 1;
+    const fitting = boxes.filter((box) => box.fits);
+    // Which dates are written, first to last: the kept ones in their order, the first and the last, then the rest
+    // from the left. A date that would touch one already written gives way. A date given up stays out while the
+    // kept one in its place is written.
+    const written = [];
+    const write = (box) => {
+      if (box && written.every((one) => box.end + 1 <= one.x || one.end + 1 <= box.x)) written.push(box);
+    };
+    for (const c of kept) write(fitting.find((box) => box.column === c));
+    const open = fitting.filter((box) => !written.some((one) => one.column === taken.get(box.column)));
+    const last = open.at(-1);
+    for (const box of new Set([open[0], last, ...open])) write(box);
+    boxes.forEach(({ label, offset }, i) => {
+      if (written.includes(boxes[i])) label.style.left = `${offset}px`;
+      else label.remove();
     });
     // For an unusually long series of names, keep one centered, ellipsized cue.
     if (!last) {
@@ -1051,7 +1103,12 @@ export class SignalHeatmap extends HTMLElement {
         const age = gridAge(feed, panel, top.r, top.c);
         const stamp = panel.asOf?.[top.r]?.[top.c];
         const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
-        const pick = el('button', { type: 'button', text: String(i + 1), 'aria-label': `${i + 1}: ${detail.text}` });
+        // Its key is the cell's, by its labels, and its place is its line in this panel's list.
+        const pick = el('button', {
+          type: 'button', text: String(i + 1), 'aria-label': `${i + 1}: ${detail.text}`,
+          'data-focus': JSON.stringify(['top', panel.key, String(panel.rows[top.r]), feed.columns[top.c]]),
+          'data-focus-near': JSON.stringify(['top', panel.key, i]),
+        });
         const row = el('tr', { class: this.#isSelected(panel, top.r, top.c) ? 'on' : '' },
           el('td', { class: 'l' }, pick),
           el('td', { class: 'l', title: longDate(feed.columns[top.c]), text: shortDate(feed.columns[top.c]) }),
@@ -1207,6 +1264,8 @@ export class SignalHeatmap extends HTMLElement {
     this.#root.querySelectorAll('.cell[aria-pressed="true"]').forEach((cell) => cell.setAttribute('aria-pressed', 'false'));
     this.#cells.get(key)?.setAttribute('aria-pressed', 'true');
     this.#topRows.forEach((row, rowKey) => row.classList.toggle('on', rowKey === key));
+    // A card writes the selected cell's date over its column.
+    if (this.hasAttribute('compact')) this.#heads();
   }
 
   #select(panel, r, c) {
