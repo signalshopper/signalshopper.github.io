@@ -154,6 +154,10 @@ main[hidden],
   font-size: clamp(32px, 3.45vw, 50px);
   font-weight: 710;
 }
+/* Each sentence of the headline stays whole: where both do not fit on one line, the second starts its own. */
+#product h1 span {
+  display: inline-block;
+}
 #product .lead p {
   font-size: clamp(15px, 1.33vw, 18px);
   color: #c3d1e6;
