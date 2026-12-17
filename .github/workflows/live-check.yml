@@ -1,0 +1,31 @@
+# After each deployment, reads every file of the live site and compares it with what was published
+# (.github/check-live.mjs). It fails, and GitHub says so, when one is empty, missing or different.
+# It only reads, and uses no secret.
+
+name: Live site check
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["pages build and deployment"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# A newer deployment makes the check of the one before it pointless.
+concurrency:
+  group: live-site-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Every file on the live site is the one that was published
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
+      - run: node .github/check-live.mjs https://signalshopper.com
