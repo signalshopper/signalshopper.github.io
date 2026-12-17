@@ -14,10 +14,14 @@ on:
 permissions:
   contents: read
 
-# A newer deployment makes the check of the one before it pointless.
+# One check at a time, and a running check is never cancelled: it may be the only record of a fault.
+# GitHub keeps one waiting run in the group, so when three deployments come close together the middle
+# check can still be dropped. Each deployment replaces the whole site, so the newest check reads every file.
+# A check that ends after a newer deployment is "superseded" when each file still wrong is served as main's
+# newest commit has it (.github/check-live.mjs).
 concurrency:
   group: live-site-check
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   check:
