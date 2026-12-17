@@ -1,0 +1,17 @@
+{
+ "format": "signalshopper.provider/1",
+ "name": "Second demo pricing provider (made-up numbers)",
+ "kind": "Pricing engine",
+ "description": "The same invented options as the demo pricing provider, priced by a second invented model, to show two engines side by side on one symbol.",
+ "pricedBy": {
+  "id": "demo-model-second",
+  "name": "Second demo model (made-up)"
+ },
+ "ranked": "ranked-{side}.json",
+ "grid": "grid-{symbol}.json",
+ "contracts": "contracts-{symbol}.json",
+ "symbols": [
+  "QQQ",
+  "IWM"
+ ]
+}

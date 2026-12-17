@@ -4,10 +4,11 @@ import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
 import { SIGN_IN_EVENT } from './desk.js';
-import { openTo, providerLabel, openingProvider, pageNote, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns } from './page-states.js';
+import { openTo, providerLabel, openingProvider, pageNote, pricedWords, lockedWords, lockedPanel, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown } from './source.js';
-import { readCustomProviders, CUSTOM_KEY } from './watch.js';
+import { readCustomProviders, readWatch, CUSTOM_KEY } from './watch.js';
+import { symbolPicker } from './signal-picker.js';
 import { KINDS, kindName, kindWords } from './kinds.js';
 
 const ADD = '__add';
@@ -23,6 +24,10 @@ const ui = {
   addresses: $('feed-addresses'), snippet: $('snippet'), copy: $('copy'), copied: $('copied'), remove: $('remove'),
   addDialog: $('add-dialog'), form: $('add'), cancel: $('add-cancel'), addClose: $('add-close'), save: $('add-save'),
 };
+
+// The symbol list is the pages' own picker (src/signal-picker.js). A host page written with a <select> there has
+// it swapped for one. The provider list stays a <select>: its names are long and it ends in "Add your own feed…".
+ui.symbol = symbolPicker(ui.symbol);
 
 // The one line under the pickers, and the one panel of a provider the visitor cannot read (src/page-states.js).
 // A host page may give each a place. One written before they were added does not: they then sit under the bar.
@@ -49,7 +54,7 @@ const { runs, shown, reset, copy } = pageRuns(() => providers, refreshRun);
 // ---------- saved custom providers (this browser only) ----------
 
 function writeCustom(list) {
-  const plain = list.map((p) => Object.fromEntries(['id', 'name', 'kind', 'description', ...FEED_KEYS, 'symbols'].map((key) => [key, p[key]])));
+  const plain = list.map((p) => Object.fromEntries(['id', 'name', 'kind', 'description', 'pricedBy', ...FEED_KEYS, 'symbols'].map((key) => [key, p[key]])));
   try {
     localStorage.setItem(CUSTOM_KEY, JSON.stringify(plain));
   } catch {
@@ -88,7 +93,7 @@ function choose(id, symbol) {
   reader = openTo(providers);
   const locked = reader.locked(provider);
   ui.provider.value = provider.id;
-  ui.about.textContent = provider.description || (provider.custom ? 'A feed you added in this browser.' : '');
+  ui.about.textContent = [provider.description || (provider.custom ? 'A feed you added in this browser.' : ''), pricedWords(provider)].filter(Boolean).join(' ');
   // The line under the pickers says "Sample data" and what it means, so the bar's own mark is not shown as well.
   ui.sample.hidden = true;
   drawNote(ui.note, pageNote(provider, reader));
@@ -99,8 +104,10 @@ function choose(id, symbol) {
   const charts = CHARTS.filter(({ key }) => provider[key]);
   ui.symbol.hidden = ui.symbolLabel.hidden = !symbols.length;
   ui.symbolLabel.textContent = charts.length ? 'Symbol' : kindName('grid');
-  ui.symbol.replaceChildren(...symbols.map((s) => new Option(s, s)));
-  if (symbols.length) ui.symbol.value = symbols.includes(symbol) ? symbol : symbols[0];
+  ui.symbol.setAttribute('label', 'Symbol'); // what a screen reader calls it, whatever the label beside it says it is for
+  ui.symbol.symbols = symbols;
+  ui.symbol.watched = readWatch(); // the reader's watched symbols come first
+  ui.symbol.value = symbols.length ? (symbols.includes(symbol) ? symbol : symbols[0]) : '';
 
   placeDesk();
   asked = symbol && symbols.length && !symbols.includes(symbol) ? symbol : '';
@@ -221,7 +228,7 @@ function refreshRun(provider, different) {
     const symbols = provider.symbols;
     const selected = ui.symbol.value;
     if (symbols.includes(asked)) asked = '';
-    ui.symbol.replaceChildren(...symbols.map((s) => new Option(s, s)));
+    ui.symbol.symbols = symbols;
     ui.symbol.value = symbols.includes(selected) ? selected : symbols[0];
     linkChoices(provider, symbols);
     if (ui.symbol.value !== selected) return showSymbol(ui.symbol.value, selected);

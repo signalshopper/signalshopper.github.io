@@ -3,6 +3,11 @@
  "provider": "demo-made-up",
  "symbol": "QQQ",
  "asOf": "2026-12-02T21:00:00Z",
+ "pricedBy": {
+  "id": "demo-model",
+  "name": "Demo model (made-up)",
+  "on": "fitted to this symbol's own option prices"
+ },
  "contractSize": 100,
  "contracts": [
   {"type":"call","strike":485,"expiry":"2026-12-04","points":[{"time":"2026-11-12","market":41.03,"model":45.6635},{"time":"2026-11-13","market":28.92,"model":28.9458},{"time":"2026-11-16","market":30.22,"model":26.2708},{"time":"2026-11-17","market":28.43,"model":24.4105},{"time":"2026-11-18","market":33.53,"model":31.5901},{"time":"2026-11-19","market":38.32,"model":38.1224},{"time":"2026-11-20","market":31.58,"model":33.489},{"time":"2026-11-23","market":30.03,"model":31.5501},{"time":"2026-11-24","market":32.39,"model":35.0919},{"time":"2026-11-25","market":41.87,"model":43.6111},{"time":"2026-11-26","market":42.63,"model":43.4615},{"time":"2026-11-27","market":41.38,"model":45.103},{"time":"2026-11-30","market":38.83,"model":40.103},{"time":"2026-12-01","market":36.42,"model":38.4669},{"time":"2026-12-02","market":36.35,"model":34.5325}]},
