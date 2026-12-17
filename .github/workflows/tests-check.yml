@@ -1,0 +1,37 @@
+# Runs the site's own tests on every pull request to main, on GitHub's runner.
+#
+# A merge to main publishes the site, so this is the look before that. The other check here, the live
+# site check, looks after it. It runs on every change, whatever the files, because every file is published.
+#
+# Anyone can open a pull request on a public repository, so what is run here may be a stranger's code. It
+# is started by "pull_request", never "pull_request_target": it can read the repository and nothing more.
+# It uses no secret, installs nothing and publishes nothing.
+
+name: Tests check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: The site's tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # The files are named, not the folder: "node --test tests/" takes a folder on Node 20 and not on the
+      # runner's Node 22.
+      - name: The site's tests
+        run: node --version && node --test tests/*.test.mjs
