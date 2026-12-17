@@ -1,0 +1,36 @@
+# After each deployment, reads every file of the live site and compares it with what was published
+# (.github/check-live.mjs). It fails, and GitHub says so, when one is empty, missing or different.
+# It only reads, and uses no secret.
+
+name: Live site check
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    # The workflow's own name. "pages build and deployment" is only the title of its runs, and starts nothing.
+    workflows: ["pages-build-deployment"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# One check at a time, and a running check is never cancelled: it may be the only record of a fault.
+# GitHub keeps one waiting run in the group, so when three deployments come close together the middle
+# check can still be dropped. Each deployment replaces the whole site, so the newest check reads every file.
+# A check that ends after a newer deployment is "superseded" when each file still wrong is served as main's
+# newest commit has it (.github/check-live.mjs).
+concurrency:
+  group: live-site-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Every file on the live site is the one that was published
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
+      - run: node .github/check-live.mjs https://signalshopper.com
