@@ -1513,11 +1513,7 @@ export const HELD_RETRY_MS = 30000;
 /** How many files a page keeps the text of, so as not to fetch one again that has not changed. */
 export const HELD_FILES = 40;
 
-/**
- * What a view says of a feed whose signal the reader's licence does not open. The owner approved the words on
- * 17 December 2026: the record is plan/decisions.md, under that day, the owner's "Approve the wording" of about
- * 10:50 Central.
- */
+/** What a view says of a feed whose signal the reader's licence does not open. The owner approved the words on 17 December 2026. */
 export const NOT_IN_LICENCE = 'Not in your licence';
 
 /**
