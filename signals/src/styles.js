@@ -186,6 +186,26 @@ export function clearRefreshIssue(body, controls, fallback) {
   target.focus({ preventScroll: true });
 }
 
+// A redraw replaces the buttons and lines a reader may have focus on. Each such item carries a key that is the same
+// for the same item in the next drawing ("data-focus"), and may carry its place ("data-focus-near"), such as the
+// third line of a list. Read what has focus before the redraw, and put it back after: on the same item, or on the
+// one in its place when that item is gone. Nothing is put back when nothing keyed had focus.
+export function heldFocus(root) {
+  const active = root.activeElement;
+  const key = active?.getAttribute?.('data-focus');
+  return key ? { key, near: active.getAttribute('data-focus-near') } : null;
+}
+
+export function putFocusBack(root, held) {
+  if (!held) return;
+  const items = [...root.querySelectorAll('[data-focus]')];
+  // A list may hold the same item twice, so the same item in the same place comes first.
+  const same = (one) => one.getAttribute('data-focus') === held.key;
+  const near = (one) => Boolean(held.near) && one.getAttribute('data-focus-near') === held.near;
+  const item = items.find((one) => same(one) && near(one)) || items.find(same) || items.find(near);
+  item?.focus({ preventScroll: true });
+}
+
 // Keep the warning outside the chart body. Zooming, sorting or changing a heat map tab redraws
 // that body without confirming anything. Only the winning load may clear a failed refresh.
 export function refreshIssue(body, errors = [], scope = '') {
