@@ -1,6 +1,7 @@
 // Presentation only. A calculation, an observation and a reader posting are
 // independent facts. This interface has no evidence of publisher stops or sends.
 import {health,stamp} from './operations-data.mjs';
+import {sessionOn,wallDay} from '../signals/src/panel/market.mjs';
 const finite=Number.isFinite;
 const late=(at,now)=>!finite(at)||at>now+5000||now-at>90000;
 const zones={CT:'America/Chicago',UTC:'UTC'};
@@ -52,9 +53,35 @@ export function nightIssue(report,now){
   return '';
 }
 
-// `shut` and `previous` come from a page that holds the exchange's calendar (processes.mjs).
-// shut: the calendar is known and the market is not in its hours now.
-// previous: the session on hand began on an earlier day.
+// What the exchange's calendar says of `now`, for the Engine page's cards and for Live
+// Operations: one rule for both, so the two pages never say different things of one hour.
+//   known     the calendar is on hand and reaches today
+//   market    today's session by the calendar, or null on a day the exchange is shut
+//   previous  the daytime session on hand began on an earlier Central day
+//   shut      known, and now is outside the market's hours (five minutes are left after the
+//             close, for the closing pull)
+//   during    inside the hours, from five minutes after the open: undefined when not known,
+//             so the notice then guesses from the session, as it did
+export function hours(calendar,session,now){
+  const date=wallDay(now,'America/Chicago');
+  const known=Boolean(calendar && calendar.through>=date);
+  const market=known?sessionOn(calendar,date):null;
+  const inside=from=>Boolean(market && now>=+market.opens+from && now<=+market.closes+300000);
+  return {known,market,previous:Boolean(session && wallDay(session.started,'America/Chicago')!==date),
+    shut:known && !inside(0),during:known?inside(300000):undefined};
+}
+
+// The Intraday card's own rule for its label, used by Live Operations for its badge too: a
+// stopped session is always said; on a day the exchange is shut, and for a session of an
+// earlier day, the state of that session's clock is not today's news.
+export function intradayState(state,when){
+  if(state[1]==='Session stopped')return state;
+  if(when.known && !when.market)return ['muted','Market closed'];
+  if(when.previous)return ['muted','Previous session'];
+  return state;
+}
+
+// `shut` and `previous` are `hours` above, from a page that holds the exchange's calendar.
 // Outside market hours nothing is late (the owner's standing choice, 17 December 2026). So when
 // the market is shut, no intraday report, history or run is called delayed, overdue or unknown,
 // unless today's own session is still going: its last run is due after the close, and that run

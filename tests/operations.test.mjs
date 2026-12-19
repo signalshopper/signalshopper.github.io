@@ -64,3 +64,78 @@ test('local reports validate totals and times and omit arbitrary fields',()=>{
   assert.throws(()=>localDay({...input,runs:[]},now));
   assert.throws(()=>localDay({...input,runs:[{...input.runs[0],seconds:2}]},now));
 });
+
+// Item engine-page-three-amber-lines. Every time, count and run name below is invented.
+// On the evening of Friday 18 December 2026 Live Operations said "Reader feed over 10 min behind ·
+// Intraday · Report delayed · Run overdue" of a daytime session three days old, with the market
+// shut and the night's run on the feed. The page had no calendar at all.
+import {readFileSync} from 'node:fs';
+const {noticeOf,sessionBadge,dashboard,WAITING}=await import('../assets/operations.mjs');
+const {dayResult,hours}=await import('../assets/operator-notice.mjs');
+const calendar=JSON.parse(readFileSync(new URL('../signals/src/panel/market.json',import.meta.url)));
+const CT=text=>Date.parse(text+'-06:00'),iso=ms=>new Date(ms).toISOString();
+const sentAt=(name,body,ms)=>({name,body,sent_at:iso(ms)});
+// A daytime session that began at `began`, made one run, was last heard from at `heard`, and waits for a run due at `next`.
+const dayRows=(began,heard,next)=>[sentAt('session',{state:'waiting',started:iso(began),updated:iso(heard),every:300,next:iso(next),
+  runs:{finished:1,due:79,failed:0,skipped:0}},heard),
+  sentAt('ledger',{lines:[{kind:'run-started',run:'day-1',at:iso(began+60000)},{kind:'run-finished',run:'day-1',at:iso(began+90000)}]},heard)];
+// The page's report as assets/operations-live.js builds it, with the night of 18 December on the feed.
+function reportAt(rows,at,market=calendar){
+  const nightRows=[sentAt('status',{run:{id:'night-18',state:'finished',madeUp:false,asOf:iso(CT('2026-12-18T15:00:00')),
+    started:iso(CT('2026-12-18T17:00:00')),finished:iso(CT('2026-12-18T17:02:00'))},symbols:[]},at-1000)];
+  const parsed=engineData(rows,at);
+  Object.assign(parsed,nightData(nightRows),dayResult(rows,parsed.session,at));
+  const shown={run:'record',engine_run:'night-18',as_of:iso(CT('2026-12-18T15:00:00')),shown_at:iso(CT('2026-12-18T17:02:05')),made_up:false};
+  return {...parsed,feed:feedData(shown,at),market,checked:at};
+}
+const oldRows=dayRows(CT('2026-12-15T08:35:00'),CT('2026-12-15T14:55:00'),CT('2026-12-15T15:00:00'));
+
+test('Live Operations: with the market shut and the night on the feed, a previous session raises no notice',()=>{
+  const evening=CT('2026-12-18T19:34:00');
+  assert.equal(noticeOf(reportAt(oldRows,evening),evening),'');
+  assert.deepEqual(sessionBadge(reportAt(oldRows,evening),evening),['muted','Previous session']);
+  const saturday=CT('2026-12-19T11:00:00');
+  assert.equal(noticeOf(reportAt(oldRows,saturday),saturday),'');
+  assert.deepEqual(sessionBadge(reportAt(oldRows,saturday),saturday),['muted','Market closed']);
+});
+test('Live Operations: what is real is still said, and with no calendar the page says what it said',()=>{
+  // Today's own session, not heard from since before the close, with its last run overdue.
+  const after=CT('2026-12-18T16:30:00');
+  const today=dayRows(CT('2026-12-18T08:35:00'),CT('2026-12-18T15:01:00'),CT('2026-12-18T16:20:00'));
+  assert.match(noticeOf(reportAt(today,after),after),/Intraday · Report delayed · Run overdue/);
+  assert.deepEqual(sessionBadge(reportAt(today,after),after),['warn','Report delayed']);
+  // In market hours a previous session's report is still said to be missing, and no run of it is overdue.
+  const monday=CT('2026-12-21T11:00:00');
+  assert.match(noticeOf(reportAt(oldRows,monday),monday),/Intraday · Report delayed/);
+  assert.doesNotMatch(noticeOf(reportAt(oldRows,monday),monday),/Run overdue/);
+  // No calendar: the feed is called behind off the old session, and the report delayed, as before.
+  const evening=CT('2026-12-18T19:34:00');
+  assert.match(noticeOf(reportAt(oldRows,evening,null),evening),/Reader feed over 10 min behind · Intraday · Report delayed/);
+  assert.equal(hours(null,null,evening).during,undefined);
+});
+test('Live Operations: both pages take the calendar from one rule, and the page hands its report the calendar',()=>{
+  const read=name=>readFileSync(new URL('../assets/'+name,import.meta.url),'utf8');
+  assert.match(read('processes.mjs'),/=hours\(calendar,s,now\)/);
+  assert.match(read('operations.mjs'),/noteHtml=noticeOf\(data,now\)/);
+  assert.doesNotMatch(read('operations.mjs'),/operatorNotice\(data,now\)/);
+  assert.match(read('operations-live.js'),/currentReport=\{\.\.\.parsed,feed,market,/);
+});
+test('Live Operations: while the first report is read the page says so, in the words it opens with',()=>{
+  assert.ok(readFileSync(new URL('../quantitative-signals/operations.html',import.meta.url),'utf8').includes(WAITING));
+  const had=globalThis.document;
+  globalThis.document={createElement:()=>({setAttribute(){},className:'',textContent:''})};
+  try {
+    const root={innerHTML:'',firstElementChild:null,before(){},addEventListener(){},querySelector:()=>null,querySelectorAll:()=>[],
+      replaceChildren(){this.innerHTML='';this.firstElementChild=null;}};
+    const board=dashboard(root,()=>{});
+    board.clear();                       // as the page does when the account is known
+    assert.equal(root.innerHTML,'');     // and this is what stayed on screen while the report was read
+    board.waiting();
+    assert.equal(root.innerHTML,WAITING);
+    // A message already on the page is left alone.
+    root.innerHTML='<section class="panel">a made-up message</section>';root.firstElementChild={};
+    board.waiting();
+    assert.match(root.innerHTML,/a made-up message/);
+  } finally {globalThis.document=had;}
+  assert.match(readFileSync(new URL('../assets/operations-live.js',import.meta.url),'utf8'),/root\.setAttribute\('aria-busy','true'\);\n  board\.waiting\(\);/);
+});

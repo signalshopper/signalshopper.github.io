@@ -1,6 +1,6 @@
-import {operatorNotice,nightIssue,dayResult} from './operator-notice.mjs';
+import {operatorNotice,nightIssue,dayResult,hours} from './operator-notice.mjs';
 import {engineData,feedData,health,nightData,stamp} from './operations-data.mjs';
-import {nextRun,sessionOn,wallDay} from '../signals/src/panel/market.mjs';
+import {nextRun} from '../signals/src/panel/market.mjs';
 
 const CT='America/Chicago';
 const clean=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -33,13 +33,10 @@ export function cards(report,now,calendar,utc=false) {
   const {session:s,day,night,nightHeartbeat,feed,schedule}=report;
   const zone=utc?'UTC':CT;
   const at=t=>time(t,zone);
-  const date=wallDay(now,CT);
-  const known=calendar && calendar.through>=date;
-  const market=known?sessionOn(calendar,date):null;
+  const {known,market,previous:yesterday,shut,during}=hours(calendar,s,now);
   const [tone,state]=health(report,now);
   const next=nextRun(schedule,now);
   const stale=!finite(nightHeartbeat)||now-nightHeartbeat>90000||nightHeartbeat>now+5000;
-  const yesterday=s && wallDay(s.started,CT)!==date;
   const closed=known && !market;
   const uncertain=nightIssue(report,now);
   const nstate=night?.state==='failed'?'Failed':stale?'Report delayed':uncertain?'Unconfirmed':({failed:'Failed',finished:'Finished',running:'Computing'})[night?.state]||'Unknown';
@@ -53,12 +50,10 @@ export function cards(report,now,calendar,utc=false) {
     <dl>${item('Last finish',at(run?.end))}${item('Data as of',at(run?.asOf))}${item('Next run',when)}</dl>
     <div class="process-note"><span>${clean(summary)}</span><b>${clean(run?.simulated?'Simulated':run===night&&uncertain?'Unconfirmed':report.approx && run?.start>report.approx+60000?'Newer than feed':match(run,feed))}</b></div></section>`;
   const stats=s?`${s.finished} of ${s.due} finished · ${s.failed} failed · ${s.skipped} skipped`:'Daytime session data unavailable';
-  const during=market && now>=+market.opens+300000 && now<=+market.closes+300000;
-  // The market's hours by the calendar, with five minutes after the close for the closing pull.
-  // Outside them the notice calls nothing intraday late. An unknown calendar silences nothing.
-  // On a day the exchange is shut `during` is said as false, and not left for the notice to
-  // guess from a session that still reads "waiting": the reader feed is not behind on a Saturday.
-  const shut=Boolean(known && !(market && now>=+market.opens && now<=+market.closes+300000));
+  // Outside the market's hours the notice calls nothing intraday late, and an unknown calendar
+  // silences nothing (`hours`). On a day the exchange is shut `during` is false, and not left
+  // for the notice to guess from a session that still reads "waiting": the reader feed is not
+  // behind on a Saturday.
   const delayed=during && feed && now-feed.asOf>600000;
   const text=report.approx?'Posted around '+at(report.approx)+' · Market time unverified':
     !feed?'No visible publication record':feed.simulated?'Simulated data':
@@ -66,7 +61,7 @@ export function cards(report,now,calendar,utc=false) {
   return `<div class="processes nums" aria-label="Calculation schedules">
     <div class="process-top"><span class="eyebrow">Processes · ${utc?'UTC':'Central time'}${known?' · '+(!market?'Market closed':now<market.opens?'Before open':now>market.closes?'After close':'Market open'):''}</span>
     <a href="/quantitative-signals/operations.html">Run history ↗</a></div>
-    ${operatorNotice(report,now,{utc,during:known?Boolean(during):undefined,shut,previous:Boolean(yesterday)})}
+    ${operatorNotice(report,now,{utc,during,shut,previous:yesterday})}
     <div class="process-grid">
     ${card('Intraday'+(s?.every===300?' · 5 min':''),'M2 12h5l3-9 4 18 3-9h5',label,tone==='bad'?'stopped':closed||yesterday||tone==='muted'||tone==='ok'?'none':tone,day,dnext,stats)}
     ${card('End of day','M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',nstate,night?.state==='failed'?'stopped':uncertain?'watch':'none',night,next?at(stamp(next.at)):'Unknown',next?.every||'Schedule unavailable')}
