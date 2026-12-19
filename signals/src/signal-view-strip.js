@@ -1,0 +1,196 @@
+// <signal-view-strip></signal-view-strip>
+// The view strip of the Providers page: one tile for each card the page shows, side by side in the page's order.
+// A press on a tile jumps to that card. It stays at the top of the window while the page scrolls under it, and
+// marks the tile of the card in view. More tiles than fit slide sideways.
+//
+//   strip.tiles = [{ key, name }, ...]          what it lists (stripTiles, src/view-strip.js)
+//   strip.current = 'zones';                    the key of the card in view: its tile is marked
+//   strip.addEventListener('jump', ...)         the reader pressed a tile: event.detail.key says which
+//
+// A tile is a preview of its card over the card's name: a small picture of the card in the card's own colours,
+// its main line white on a dark page and near-black on a light one. Where there is little room, on a phone or in
+// a short window, it is the small icon of the same drawing, in one colour, beside the name (src/icons.js). The page does the jumping:
+// the strip only asks.
+//
+// For a keyboard each tile is a button, in the page's order. For a screen reader the strip is a landmark, "On
+// this page", and the tile of the card in view is the current one (aria-current). The arrows at its ends are for
+// a pointer alone: they slide the tiles and are hidden from a screen reader, who goes through the tiles themselves.
+//
+// It takes the page's own colours where the page has them (--bg, --card, --text, --muted, --line, --soft, --focus
+// and --blue), so it needs no line in the page's style sheet. A page can set the --ss-* variables over them.
+// It is the pages' own and is not in embed.js.
+
+import { el } from './styles.js';
+import { drawing, drawingCss, iconNode, previewNode } from './icons.js';
+
+const CSS = `
+:host {
+  --_page: var(--ss-page, var(--bg, Canvas));
+  --_bg: var(--ss-bg, var(--card, Canvas));
+  --_text: var(--ss-text, var(--text, CanvasText));
+  --_muted: var(--ss-muted, var(--muted, GrayText));
+  --_line: var(--ss-line, var(--line, rgba(128, 128, 128, 0.4)));
+  --_soft: var(--ss-soft, var(--soft, rgba(128, 128, 128, 0.14)));
+  --_focus: var(--ss-focus, var(--focus, Highlight));
+  --_accent: var(--ss-accent, var(--blue, var(--_focus)));
+  --_ink: var(--_text); --_mut: var(--_muted);
+  --_up: var(--ss-buy, var(--green, #2f7d1c)); --_down: var(--ss-sell, var(--red, #b8322f));
+  display: block; box-sizing: border-box; flex: none; min-width: 0; position: sticky; top: 0; z-index: 20; font: inherit;
+}
+/* A preview's green and red are the cards' own where the page names them. Where it names none, the cards' own
+   two for a dark screen. */
+@media (prefers-color-scheme: dark) {
+  :host { --_up: var(--ss-buy, var(--green, #8fd070)); --_down: var(--ss-sell, var(--red, #f08a86)); }
+}
+:host([hidden]) { display: none; }
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+nav { position: relative; padding: 6px 0; }
+/* Once the page has scrolled under it, it stands on the page's own colour with a line beneath. */
+:host([stuck]) nav { background: var(--_page); box-shadow: 0 1px 0 var(--_line), 0 12px 18px -14px rgba(0, 0, 0, 0.5); }
+.rail { display: flex; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; scroll-padding-inline: 44px; padding: 2px; }
+.rail::-webkit-scrollbar { display: none; }
+.tile {
+  flex: none; width: 128px; margin: 0; padding: 7px 7px 6px; font: inherit; color: var(--_text); background: var(--_bg);
+  border: 1px solid var(--_line); border-radius: 10px; cursor: pointer; text-align: left;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.tile:hover { border-color: var(--_accent); }
+.tile:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
+.tile[aria-current="true"] { border-color: var(--_accent); box-shadow: inset 0 0 0 1px var(--_accent); }
+/* The small icon sits on a tint of the accent. The preview is a picture with colours of its own, on a quiet well. */
+.ico { color: var(--_accent); background: var(--_soft); }
+.pre { color: var(--_accent); background: var(--_page); }
+@supports (background: color-mix(in srgb, red 10%, transparent)) {
+  .ico { background: color-mix(in srgb, var(--_accent) 16%, transparent); }
+  .pre { background: color-mix(in srgb, var(--_page) 62%, var(--_bg)); }
+}
+.pre { display: block; border-radius: 6px; }
+.pre svg { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; }
+.ico { display: none; flex: none; width: 26px; height: 26px; border-radius: 7px; place-items: center; }
+.ico svg { width: 18px; height: 18px; }
+${drawingCss('.pre svg, .ico svg')}
+/* A name of two lines at most, and every tile as tall as one with two. */
+.name {
+  font-size: 12px; font-weight: 600; line-height: 1.3; min-height: 2.6em; overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+/* The arrows: a pointer's way along the tiles. Each fades the tiles under it into the page. */
+.go {
+  position: absolute; top: 0; bottom: 0; width: 40px; margin: 0; padding: 0; border: 0; cursor: pointer;
+  color: var(--_text); display: grid; place-items: center;
+}
+.go.back { left: 0; background: linear-gradient(to right, var(--_page) 35%, transparent); }
+.go.on { right: 0; background: linear-gradient(to left, var(--_page) 35%, transparent); }
+.go svg { width: 22px; height: 22px; padding: 5px; border-radius: 50%; background: var(--_bg); border: 1px solid var(--_line); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.go:hover svg { border-color: var(--_accent); }
+@media (pointer: coarse) { .go { display: none; } }
+/* Little room, on a phone or in a short window: a tile is its small icon beside its name, on one line. */
+@media (max-width: 640px), (max-height: 620px) {
+  .tile { width: auto; flex-direction: row; align-items: center; gap: 7px; padding: 5px 11px 5px 5px; border-radius: 10px; }
+  .pre { display: none; }
+  .ico { display: grid; }
+  .name { min-height: 0; white-space: nowrap; display: block; }
+}
+@media (prefers-reduced-motion: reduce) { .rail { scroll-behavior: auto; } }
+`;
+
+export class SignalViewStrip extends HTMLElement {
+  #root = this.attachShadow({ mode: 'open' });
+  #rail = el('div', { class: 'rail' });
+  #back = el('button', { type: 'button', class: 'go back', tabindex: '-1', 'aria-hidden': 'true', hidden: '' }, drawing('0 0 10 10', [{ d: 'M6.5 1.5 3 5l3.5 3.5' }]));
+  #on = el('button', { type: 'button', class: 'go on', tabindex: '-1', 'aria-hidden': 'true', hidden: '' }, drawing('0 0 10 10', [{ d: 'M3.5 1.5 7 5 3.5 8.5' }]));
+  #tiles = []; // the tiles on show, in order: { key, node, name }
+  #current = '';
+  #sized = null;
+  #seen = null;
+
+  constructor() {
+    super();
+    this.#root.append(el('style', { text: CSS }), el('nav', { 'aria-label': 'On this page' }, this.#rail, this.#back, this.#on));
+    this.#rail.addEventListener('scroll', () => this.#ends());
+    this.#back.addEventListener('click', () => this.#slide(-1));
+    this.#on.addEventListener('click', () => this.#slide(1));
+  }
+
+  connectedCallback() {
+    // With no tiles yet it takes no room. That is said here and not as it is made: a browser refuses an element
+    // whose making gives it an attribute.
+    if (!this.#tiles.length) this.hidden = true;
+    // The arrows follow the room there is, and the strip knows when the page has scrolled under it.
+    if (!this.#sized) {
+      this.#sized = new ResizeObserver(() => this.#ends());
+      this.#sized.observe(this.#rail);
+    }
+    if (!this.#seen && globalThis.IntersectionObserver) {
+      // At the top of the window its first line is over the edge by the margin below. Lower down, all of it is in.
+      this.#seen = new IntersectionObserver(([entry]) => {
+        this.toggleAttribute('stuck', entry.intersectionRatio < 1 && entry.boundingClientRect.top < 1);
+      }, { rootMargin: '-1px 0px 0px 0px', threshold: 1 });
+      this.#seen.observe(this);
+    }
+  }
+
+  disconnectedCallback() {
+    this.#sized?.disconnect();
+    this.#seen?.disconnect();
+    this.#sized = this.#seen = null;
+  }
+
+  /** The tiles listed, in the page's order: { key, name }. With none, the strip takes no room. */
+  get tiles() { return this.#tiles.map(({ key, name }) => ({ key, name: name.textContent })); }
+  set tiles(list) {
+    const tiles = (Array.isArray(list) ? list : []).filter((tile) => tile && typeof tile.key === 'string' && tile.key && typeof tile.name === 'string' && tile.name);
+    this.hidden = !tiles.length;
+    // The same cards with another heading: the words change and the tiles stay, so a focus on one is not lost.
+    if (tiles.length === this.#tiles.length && tiles.every((tile, at) => tile.key === this.#tiles[at].key)) {
+      tiles.forEach((tile, at) => { if (this.#tiles[at].name.textContent !== tile.name) this.#tiles[at].name.textContent = tile.name; });
+      return;
+    }
+    this.#tiles = tiles.map(({ key, name: words }) => {
+      const name = el('span', { class: 'name', text: words });
+      const node = el('button', { type: 'button', class: 'tile' }, el('span', { class: 'pre' }, previewNode(key)), el('span', { class: 'ico' }, iconNode(key)), name);
+      node.addEventListener('click', () => this.dispatchEvent(new CustomEvent('jump', { detail: { key }, bubbles: true, composed: true })));
+      return { key, node, name };
+    });
+    this.#rail.replaceChildren(...this.#tiles.map((tile) => tile.node));
+    this.#mark();
+    this.#ends();
+  }
+
+  /** The key of the card in view. Its tile is marked, and brought into sight along the strip. */
+  get current() { return this.#tiles.some((tile) => tile.key === this.#current) ? this.#current : ''; }
+  set current(key) {
+    const next = typeof key === 'string' ? key : '';
+    if (next === this.#current) return;
+    this.#current = next;
+    this.#mark();
+    const tile = this.#tiles.find((one) => one.key === next);
+    if (!tile) return;
+    // Along the strip only: the page itself is not moved.
+    const { offsetLeft: left, offsetWidth: wide } = tile.node;
+    const { scrollLeft: from, clientWidth: room } = this.#rail;
+    if (left < from + 44) this.#rail.scrollTo({ left: left - 44, behavior: 'smooth' });
+    else if (left + wide > from + room - 44) this.#rail.scrollTo({ left: left + wide - room + 44, behavior: 'smooth' });
+  }
+
+  #mark() {
+    for (const tile of this.#tiles) {
+      if (tile.key === this.#current) tile.node.setAttribute('aria-current', 'true');
+      else tile.node.removeAttribute('aria-current');
+    }
+  }
+
+  // An arrow shows only where there are tiles out of sight on its side.
+  #ends() {
+    const { scrollLeft: from, clientWidth: room, scrollWidth: all } = this.#rail;
+    this.#back.hidden = !(from > 2);
+    this.#on.hidden = !(from + room < all - 2);
+  }
+
+  #slide(way) {
+    this.#rail.scrollBy({ left: way * Math.max(140, this.#rail.clientWidth * 0.7), behavior: 'smooth' });
+  }
+}
+
+if (!customElements.get('signal-view-strip')) customElements.define('signal-view-strip', SignalViewStrip);

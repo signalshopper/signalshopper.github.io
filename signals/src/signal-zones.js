@@ -14,7 +14,7 @@ import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
 import { kindName, kindWhat } from './kinds.js';
-import { readZones, zonesDefaultDate, priceText, chanceText, gapText } from './readings.js';
+import { readZones, zonesDefaultDate, zonesStrip, priceText, chanceText, gapText } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -113,6 +113,28 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
 .swatch.line { height: 0; border-radius: 0; border-top: 2px solid var(--_model); vertical-align: 3px; }
 .foot { margin-top: 8px; }
+/* On the Symbols page a strip for the expiry the sentence reads shows what the sentence says, which is kept for a
+   screen reader. Each mark has a shape of its own, on the strip and in the key, and words in the key. */
+.strip { margin: 0 0 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.strip[hidden] { display: none; }
+.strip .verdict { margin: 0 0 4px; }
+.strip .verdict .on { color: var(--_muted); }
+.strip .verdict b { font-weight: 600; }
+.strip .track { position: relative; height: 18px; margin: 0 7px; }
+.strip .track::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: var(--_line); }
+.strip .range { position: absolute; top: 3px; height: 12px; box-sizing: border-box; border: 1px solid var(--_muted); border-radius: 3px; background: var(--_soft); }
+.strip .ends { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 2px 7px 0; box-sizing: border-box; }
+.strip .ends .what { flex: 1; text-align: center; color: var(--_muted); }
+.strip .key { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; }
+.strip .key > span { white-space: nowrap; }
+.mk { display: inline-block; vertical-align: -1px; margin-right: 5px; box-sizing: border-box; }
+.track .mk { position: absolute; margin: 0; }
+.mk.model { width: 11px; height: 11px; background: var(--_model); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.track .mk.model { top: 3.5px; transform: translateX(-50%); z-index: 1; }
+.mk.market { width: 10px; height: 10px; border: 2px solid var(--_text); border-radius: 50%; background: var(--_bg); }
+.track .mk.market { top: 4px; transform: translateX(-50%); z-index: 1; }
+.mk.last { width: 2px; height: 11px; background: repeating-linear-gradient(var(--_text) 0 4px, transparent 4px 7px); }
+.track .mk.last { top: 0; height: 18px; transform: translateX(-1px); }
 @media (max-width: 760px) {
   .sheet .cols { grid-template-columns: minmax(0, 1fr); }
   .sheet .in { padding: 12px; }
@@ -238,6 +260,7 @@ export class SignalZones extends HTMLElement {
   #note = el('span', { class: 'sub' });
   #opts = el('div', { class: 'opts' });
   #says = el('p', { class: 'says' });
+  #strip = el('div', { class: 'strip', 'aria-hidden': 'true', hidden: '' }); // on the Symbols page, the sentence shown
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -354,7 +377,8 @@ export class SignalZones extends HTMLElement {
       if (!feed.expiries.some((expiry) => expiry.date === this.#chosen)) this.#chosen = '';
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readZones(feed, { named: !this.hasAttribute('headed') }));
-      this.#body.replaceChildren(this.#says, this.#opts, this.#read, this.#chart, this.#table, this.#foot);
+      this.#drawStrip(this.hasAttribute('data-symbol-panel') && !this.hasAttribute('compact') ? zonesStrip(feed) : null, this.#says.textContent);
+      this.#body.replaceChildren(this.#says, this.#strip, this.#opts, this.#read, this.#chart, this.#table, this.#foot);
       this.#draw();
       if (this.#sheet) this.#sheetFill();
       refreshIssue(this.#body);
@@ -744,6 +768,41 @@ export class SignalZones extends HTMLElement {
     ].filter(Boolean);
   }
 
+  // On the Symbols page: the expiry the sentence reads as one strip, in place of the sentence. The market's outer range
+  // is a bar with its two ends, and a mark each stands for the model's and the market's even odds and the last price,
+  // named in a key under it; a verdict of four words at most is over it. The sentence stays, out of sight, for a screen
+  // reader, is the strip's title, and is said in full in the Explain sheet. With no strip the sentence is on show.
+  #drawStrip(strip, sentence = '') {
+    this.#says.className = strip ? 'says sr' : 'says';
+    this.#strip.hidden = !strip;
+    if (!strip) {
+      this.#strip.replaceChildren();
+      this.#strip.removeAttribute('title');
+      return;
+    }
+    this.#strip.setAttribute('title', sentence);
+    const share = (at) => `${(at * 100).toFixed(2)}%`;
+    const range = el('i', { class: 'range' });
+    range.style.left = share(strip.range.from);
+    range.style.width = share(strip.range.to - strip.range.from);
+    const mark = (one) => {
+      const made = el('i', { class: `mk ${one.key}` });
+      made.style.left = share(one.at);
+      return made;
+    };
+    // The two ends' prices sit under the range's two ends.
+    const ends = el('div', { class: 'ends' },
+      el('span', { text: strip.range.low }), el('span', { class: 'what', text: strip.range.words }), el('span', { text: strip.range.high }));
+    ends.style.paddingLeft = share(strip.range.from);
+    ends.style.paddingRight = share(1 - strip.range.to);
+    this.#strip.replaceChildren(
+      el('div', { class: 'verdict' }, el('span', { class: 'on', text: strip.verdict ? `${shortDate(strip.date)} · ` : shortDate(strip.date) }),
+        strip.verdict ? el('b', { text: strip.verdict }) : null),
+      el('div', { class: 'track' }, range, ...strip.marks.map(mark)),
+      ends,
+      el('div', { class: 'key' }, ...strip.marks.map((one) => el('span', {}, el('i', { class: `mk ${one.key}` }), `${one.words} ${one.price}`))));
+  }
+
   // Open the Explain sheet: this chart again, what each part of it is, what the controls do, and a question to try.
   #explain() {
     if (this.#sheet || !this.#feed) return;
@@ -758,10 +817,12 @@ export class SignalZones extends HTMLElement {
     const read = el('p', { class: 'tryread', 'aria-live': 'polite' });
     const list = el('ul', { class: 'parts' });
     const controls = el('dl', { class: 'controls' });
+    const said = el('p', { class: 'small said', hidden: '' });
     const close = el('button', { type: 'button', class: 'x', title: 'Close', 'aria-label': 'Close', text: '×' });
     const dialog = el('dialog', { class: 'sheet', 'aria-label': `${kindName('zones')}, explained` }, el('div', { class: 'in' },
       el('div', { class: 'head' }, el('h2', { class: 'title', text: `${kindName('zones')}, explained` }),
         el('span', { class: 'sub', text: `${feed.symbol}, the chart on this page` }), el('span', { class: 'grow' }), close),
+      said,
       el('div', { class: 'cols' },
         el('div', {}, wrap, el('h3', { text: 'Try it: the chance of ending above a price' }), chips,
           el('div', { class: 'opts' }, el('span', { class: 'label', text: 'Price' }), slider, value, el('span', { class: 'label', text: 'or click the chart' })),
@@ -773,7 +834,7 @@ export class SignalZones extends HTMLElement {
       const width = Math.round(wrap.clientWidth);
       if (this.#sheet && width && width !== this.#sheet.width) this.#sheetDraw();
     });
-    this.#sheet = { dialog, wrap, chips, slider, value, read, list, controls, sizes, parts: new Map(), scale: null, width: 0,
+    this.#sheet = { dialog, said, wrap, chips, slider, value, read, list, controls, sizes, parts: new Map(), scale: null, width: 0,
       e: Math.max(0, start), price: Math.round((last ?? evenLevel(feed.expiries[Math.max(0, start)].levels).price) * 100) / 100, pointed: null, kept: null };
 
     close.addEventListener('click', () => dialog.close());
@@ -819,6 +880,9 @@ export class SignalZones extends HTMLElement {
     const sheet = this.#sheet;
     const feed = this.#feed;
     const name = this.#modelName();
+    // The card's sentence in full, where the card shows it as a strip. Anywhere else it is on show, and is not said twice.
+    sheet.said.hidden = this.#strip.hidden;
+    sheet.said.textContent = this.#strip.hidden ? '' : this.#says.textContent;
     sheet.e = Math.min(sheet.e, feed.expiries.length - 1);
     sheet.chips.replaceChildren(el('span', { class: 'label', text: 'On' }), ...feed.expiries.map((expiry, i) => {
       const chip = el('button', { type: 'button', class: 'chip', text: shortDate(expiry.date), title: longDate(expiry.date) });
