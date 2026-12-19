@@ -7,6 +7,12 @@ import {dashboard} from './operations.mjs';
 const root=document.getElementById('operations');
 const board=dashboard(root,()=>update());
 let revision=0,busy=false,imported=null,currentReport=null;
+// The exchange's hours, the panel's own file. Asked for once, beside everything else: with no
+// answer the page has no calendar and says what it said before there was one. A request that
+// never answers is given up after 9 seconds, as every other read here is, and for good.
+const calendar=Promise.race([
+  fetch('/signals/src/panel/market.json').then(answer=>answer.ok?answer.json():null).catch(()=>null),
+  new Promise(done=>setTimeout(()=>done(null),9000))]);
 const controls=document.createElement('div');
 controls.id='imports';
 controls.hidden=true;
@@ -70,6 +76,7 @@ async function update() {
   const current=()=>revision===request && account.email===email && account.listed;
   busy=true;
   root.setAttribute('aria-busy','true');
+  board.waiting();
   try {
     const desk=await limited(theDesk());
     if(!current()) return;
@@ -86,7 +93,9 @@ async function update() {
     catch(error){if(error?.signedOut) throw error;}
     if(!current())return;
     if(!desk.signedIn())return notice('Sign in again to view Live Operations.',true);
-    currentReport={...parsed,feed,checked:Date.now(),timing:timings(day,rows,Date.now(),feed)};
+    const market=await calendar;
+    if(!current())return;
+    currentReport={...parsed,feed,market,checked:Date.now(),timing:timings(day,rows,Date.now(),feed)};
     draw();
   } catch(error) {
     if(current())notice(error?.signedOut?'Sign in again to view Live Operations.':'The Engine report is unavailable. Retrying automatically.',Boolean(error?.signedOut));
