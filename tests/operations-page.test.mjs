@@ -222,6 +222,36 @@ test('with the market shut the same heard session is grey, and nothing over Run 
     assert.deepEqual(historyContext(reportOf(page.answers.day,at),at),{mark:false,words:''});
   }));
 
+// The owner's answer of 19 December 2026: the notice stays amber in market hours when no session began that day.
+// An earlier day's session that ended whole, its machine still heard from, drew a green badge and no line of its own.
+const endedRows=(began,ended,heard)=>[sentAt('session',{state:'ended',ending:'over',started:iso(began),updated:iso(ended),ended:iso(ended),
+  every:300,next:null,runs:{finished:79,due:79,failed:0,skipped:0}},heard),
+  sentAt('ledger',{lines:[{kind:'run-started',run:'day-1',at:iso(began+60000)},{kind:'run-finished',run:'day-1',at:iso(began+90000)}]},heard)];
+test('in market hours an earlier day\'s session that ended is drawn amber: the badge, the notice, the advice and the line over Run history',
+  withPage({at:monday,day:endedRows(CT('2026-12-18T08:35:00'),CT('2026-12-18T15:05:00'),monday-1000)},async page=>{
+    assert.equal(page.part('state').innerHTML,'<span class="badge warn">Run overdue</span>');
+    assert.match(page.part('op-notice').innerHTML,/<strong>Reader feed over 10 min behind · Run overdue<\/strong>/);
+    assert.equal(page.part('session-check').textContent,'Check daytime diagnostics for the scheduled start. Verify a new start or a recorded skip.');
+    assert.equal(page.part('history-note').textContent,'Run overdue · Check the intraday session before relying on this report.');
+    assert.equal(page.part('history-note').hidden,false);
+    assert.equal(page.part('history').classList.contains('as-observed'),true);
+    assert.equal(page.part('next').textContent,'Session ended','what the card says of the session itself is as it was');
+  }));
+
+test('with the market shut the same ended session is grey, and with no calendar it is as it was',async()=>{
+  const at=CT('2026-12-21T19:01:00');
+  await withPage({at,day:endedRows(CT('2026-12-18T08:35:00'),CT('2026-12-18T15:05:00'),at-1000)},async page=>{
+    assert.equal(page.part('state').innerHTML,'<span class="badge muted">Previous session</span>');
+    assert.equal(page.part('op-notice').innerHTML,'');
+    assert.equal(page.part('history-note').textContent,'');
+  })();
+  await withPage({at:monday,market:null,day:endedRows(CT('2026-12-18T08:35:00'),CT('2026-12-18T15:05:00'),monday-1000)},async page=>{
+    assert.equal(page.part('state').innerHTML,'<span class="badge ok">Session complete</span>');
+    assert.equal(page.part('op-notice').innerHTML,'');
+    assert.equal(page.part('history-note').textContent,'');
+  })();
+});
+
 // Should-fix 2 of the same comment: the nine seconds, and what the page says after them.
 test('a calendar that never answers is given up after nine seconds, and for good: the page then says what it said with none',
   withPage({market:'held'},async page=>{

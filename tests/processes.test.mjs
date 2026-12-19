@@ -111,3 +111,35 @@ test('what is real is still said: today\'s own session, a stopped session, an un
  // With no calendar the page cannot say the market is shut, and silences nothing.
  assert.match(notice(drawn(old,CT('2026-12-18T19:01:00'),null)),/Intraday · Report delayed/);
 });
+
+// The owner's answer of 19 December 2026: in market hours, on a trading day by the calendar, the notice stays
+// amber when no daytime session began that day. An earlier day's session that ended, with its machine still
+// heard from, raised no line of its own. It now raises the one a session still waiting raises.
+const over=(began,ended,heard,more={})=>[sent('session',{state:'ended',ending:'over',started:iso(began),updated:iso(ended),ended:iso(ended),
+  every:300,next:null,runs:{finished:79,due:79,failed:0,skipped:0},...more},heard),
+  sent('ledger',{lines:[{kind:'run-started',run:'day-1',at:iso(began+60000)},{kind:'run-finished',run:'day-1',at:iso(began+90000)}]},heard)];
+test('in market hours an earlier day\'s session that ended, its machine heard from, raises "Run overdue"',()=>{
+ const monday=CT('2026-12-21T11:00:00'),began=CT('2026-12-18T08:35:00'),ended=CT('2026-12-18T15:05:00');
+ const text=drawn(over(began,ended,monday-1000),monday);
+ assert.match(notice(text),/<strong>Reader feed over 10 min behind · Run overdue<\/strong>/);
+ assert.match(notice(text),/Check the daytime schedule and latest start\./);
+ assert.doesNotMatch(notice(text),/op-stop/,'amber, and not a stop');
+ // The card is as it was: grey, an earlier day's session, with no next run.
+ assert.match(text,/<span class="process-tag none">Previous session<\/span>/);
+ // From the open it is the one line.
+ const open=CT('2026-12-21T08:31:00');
+ assert.match(notice(drawn(over(began,ended,open-1000),open)),/<strong>Run overdue<\/strong>/);
+ // One that ended on a day the exchange was shut.
+ const after=CT('2026-12-28T11:00:00');
+ assert.match(notice(drawn(over(CT('2026-12-25T08:35:00'),CT('2026-12-25T08:35:05'),after-1000,{ending:'shut',runs:{finished:0,due:79,failed:0,skipped:0}}),after)),/Run overdue/);
+ // Not with the market shut, not with no calendar, not of today's own session, not of a silent machine, not of a stop.
+ for(const at of ['2026-12-21T08:29:00','2026-12-21T19:01:00','2026-12-19T11:00:00','2026-12-25T11:00:00']) {
+  assert.equal(notice(drawn(over(began,ended,CT(at)-1000),CT(at))),'',at);
+ }
+ assert.doesNotMatch(notice(drawn(over(began,ended,monday-1000),monday,null)),/Run overdue/);
+ assert.doesNotMatch(notice(drawn(over(CT('2026-12-21T08:35:00'),CT('2026-12-21T10:30:00'),monday-1000),monday)),/Run overdue/);
+ assert.match(notice(drawn(over(began,ended,ended),monday)),/Intraday · Report delayed/);
+ assert.doesNotMatch(notice(drawn(over(began,ended,ended),monday)),/Run overdue/);
+ assert.match(notice(drawn(over(began,ended,monday-1000,{ending:'broke'}),monday)),/Session stopped/);
+ assert.doesNotMatch(notice(drawn(over(began,ended,monday-1000,{ending:'broke'}),monday)),/Run overdue/);
+});
