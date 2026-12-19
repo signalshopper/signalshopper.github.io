@@ -1,6 +1,6 @@
 // The admin page on a phone (assets/admin-page.css, assets/admin-page.js), and who may open the page.
 // What a browser must show is in the pull request's pictures. These are the parts that need no browser:
-// the phone's rules stay inside the phone's width, the few new words are shown on a phone only, the page
+// the phone's rules stay inside the phone's width, the phone adds no word to the page, the page
 // is drawn for an owner alone, and nothing about a machine is written into the page's files.
 
 import { test } from 'node:test';
@@ -68,11 +68,16 @@ test('on a phone, an open panel fills the screen, its way back stays in sight, a
   assert.match(rule(body, '.panel > .danger'), /order: 10/);
 });
 
-test('the new words are few, and shown on a phone only', () => {
-  // "Back" is the way out of an open panel; "By" names who made a change, where the column heads are hidden.
-  assert.match(js, /class: 'back', 'data-key': 'back' \}, \[el\('span', \{ 'aria-hidden': 'true', text: '‹' \}\), 'Back'\]/);
+test('the phone adds no word to the page', () => {
+  // The way back is an arrow, named "Close" as the × is. "By" is the History list's own column head: on a
+  // phone the heads are not drawn, so the word stands beside the name it heads.
+  assert.match(js, /const back = \(heard\) => button\('‹', heard, \{ class: 'back', 'aria-label': 'Close', 'data-key': 'back' \}\);/);
+  assert.match(js, /button\('×', \(\) => toList\(\{ open: '', said: null \}\), \{ class: 'close', 'aria-label': 'Close'/);
+  assert.match(js, /\['When', 'Who it was done to', 'What', 'By', 'Note'\]/);
   assert.match(js, /el\('span', \{ class: 'only-phone', text: 'By ' \}\), line\.by/);
   assert.equal((js.match(/back\(\(\) => toList\(/g) || []).length, 2, 'a way back in the person panel and in the licence panel');
+  // Every word the page can show is one main's page shows too.
+  assert.doesNotMatch(js, /'Back'/);
 });
 
 test('the questions that ask first are kept as they were', () => {

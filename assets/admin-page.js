@@ -65,8 +65,9 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 const button = (text, heard, attrs = {}, children = []) => el('button', { type: 'button', text, on: { click: heard }, ...attrs }, children);
-// The way back to the list from an open panel. Shown on a phone only, where the panel fills the screen.
-const back = (heard) => button('', heard, { class: 'back', 'data-key': 'back' }, [el('span', { 'aria-hidden': 'true', text: '‹' }), 'Back']);
+// The way back to the list from an open panel. Shown on a phone only, where the panel fills the screen, in
+// the ×'s place. It is an arrow, and it is named as the × is, so the page gains no word.
+const back = (heard) => button('‹', heard, { class: 'back', 'aria-label': 'Close', 'data-key': 'back' });
 
 const person = (email) => state.people.find((one) => one.email === email) || null;
 const licence = (id) => state.licences.find((one) => one.id === id) || null;
