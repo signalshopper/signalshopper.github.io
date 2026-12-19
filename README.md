@@ -24,4 +24,6 @@ It needs Node and nothing else. `site.webmanifest` names the icons a phone's hom
 
 `robots.txt` says what a search engine's reader may fetch, and `sitemap.xml` lists the pages for everybody. A page for signed-in people is kept out of search by `<meta name="robots" content="noindex">` in its own head, never by `robots.txt`: a reader must fetch a page to see that line.
 
-A new page goes on one of the lists at the top of `tests/search-and-share.test.mjs`. `node --test tests/` fails until it does, and fails when a listed page lacks its title, its description or its canonical address, when the sitemap and the list differ, or when an icon file is not what the script draws.
+A new page goes on one of the lists at the top of `tests/search-and-share.test.mjs`. `node --test tests/` fails until it does, and fails when a listed page lacks its title, its description or its canonical address, when the sitemap and the list differ, when a page carries a preview tag the test does not hold, when a line in the head of a page for everybody keeps it from a search engine under any name, or when an icon file is not what the script draws.
+
+A page for everybody whose words another open change is mending is held back from `sitemap.xml`: it is on the list `HELD_BACK`, and it is read as before. It goes back to the list `LISTED`, and into the sitemap, in the change after that mend.

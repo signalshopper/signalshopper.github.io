@@ -1,12 +1,15 @@
 // What a search engine and a link preview are told about each page.
 //   node --test tests/
 //
-// Every page of the site is on one of the three lists below, so a new page cannot be forgotten:
+// Every page of the site is on one of the four lists below, so a new page cannot be forgotten:
 //   LISTED       a page for everybody. It is in sitemap.xml, and it has one title, one description and one
 //                canonical address, which is the address the sitemap gives.
+//   HELD_BACK    a page for everybody that is left out of sitemap.xml until a change open today mends its words.
+//                It goes back to LISTED in the change after that mend. Until then it is read as before: nothing
+//                shuts it, and nothing in its head keeps it from a search engine.
 //   KEPT_OUT     a page for signed-in people, or the door to them. Its head says "noindex".
 //   NOT_DECIDED  a page that may be indexed today as before, and is not in the sitemap. Whether it should be
-//                found by a search is the owner's to say. This file changes nothing about it.
+//                found by a search is the owner's to say. This file changes nothing about it, and holds it so.
 // Two shorter lists say what waits. A page comes off one of them in the change that gives it what it waits for:
 // the test fails if a page on the list has the thing already.
 
@@ -25,14 +28,21 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8');
 /** Each page for everybody, and the one address it is to be known by. */
 const LISTED = {
   'index.html': '/',
-  'quantitative-signals/store.html': '/quantitative-signals/store.html',
   'quantitative-signals/live.html': '/quantitative-signals/live.html',
   'quantitative-signals/symbol.html': '/quantitative-signals/symbol.html',
   'quantitative-signals/try.html': '/quantitative-signals/try.html',
   'quantitative-signals/signals-agreement.html': '/quantitative-signals/signals-agreement.html',
   'host/index.html': '/host/',
-  'signals/docs/index.html': '/signals/docs/',
   'game/index.html': '/game/',
+};
+
+/**
+ * Pages for everybody left out of the sitemap until a change open today mends their words, and the address each
+ * goes back to. Their heads are those changes' too, so they have no canonical address, preview or icon lines yet.
+ */
+const HELD_BACK = {
+  'quantitative-signals/store.html': '/quantitative-signals/store.html', // another open change edits this page
+  'signals/docs/index.html': '/signals/docs/', // signals/ comes whole by an install, so it is mended where the views are kept
 };
 
 const KEPT_OUT = [
@@ -53,26 +63,24 @@ const NOT_DECIDED = [
   'signals/docs/models.html',
 ];
 
-/** Listed pages whose head another change holds today, so their tags and icon lines wait for it. */
-const TAGS_WAIT = [
-  'quantitative-signals/store.html', // another open change edits this file
-  'signals/docs/index.html', // signals/ comes whole by an install, so its head is changed where the views are kept
-];
-
 /** Listed pages with no description yet. The words are the owner's to choose. */
 const WORDS_WAIT = [
-  'quantitative-signals/store.html',
   'quantitative-signals/live.html',
   'quantitative-signals/symbol.html',
   'quantitative-signals/signals-agreement.html',
-  'signals/docs/index.html',
 ];
 
 /** A page another open change takes out of the site. It may be here or gone. */
 const MAY_BE_GONE = ['signals/docs/models.html'];
 
-/** Pages whose icon lines are not this file's to hold: the two that wait, and two that are not built on the site's header. */
-const ICONS_LEFT = [...TAGS_WAIT, ...NOT_DECIDED.filter((path) => /\/messages\/|^signals\//.test(path))];
+/** Pages whose icon lines are not this file's to hold: the two held back, and two that are not built on the site's header. */
+const ICONS_LEFT = [...Object.keys(HELD_BACK), ...NOT_DECIDED.filter((path) => /\/messages\/|^signals\//.test(path))];
+
+/** The preview tags of a listed page, each once. og:description is there when the page has a description. */
+const PREVIEW_TAGS = ['og:description', 'og:image', 'og:image:height', 'og:image:width', 'og:site_name', 'og:title', 'og:type', 'og:url', 'twitter:card'];
+
+/** The company that publishes the site, as the site's own agreement page names it. */
+const COMPANY = 'SignalShopper LLC';
 
 function pages(folder = '') {
   return readdirSync(new URL(folder || '.', root), { withFileTypes: true }).flatMap((entry) => {
@@ -93,6 +101,7 @@ function head(path) {
   const meta = (key, value) => tags.filter((tag) => tag.tag === 'meta' && tag[key] === value).map((tag) => tag.content);
   return {
     html,
+    tags,
     titles: [...inside.matchAll(/<title[^>]*>([^<]*)<\/title>/gi)].map((match) => match[1]),
     descriptions: meta('name', 'description'),
     robots: meta('name', 'robots'),
@@ -107,6 +116,17 @@ const one = (found, what) => {
   assert.equal(found.length, 1, `${what}: ${found.length} found, and one is wanted`);
   return found[0];
 };
+
+/**
+ * The lines of a page's head that keep it from a search engine: any meta line that says "noindex" or "none",
+ * whatever it is named. An engine reads a line under its own name ("googlebot", "bingbot") as well as "robots".
+ */
+const shutOut = (page) => page.tags.filter((tag) => tag.tag === 'meta' && /\b(noindex|none)\b/i.test(tag.content || ''));
+
+/** The names of a page's preview tags, whichever attribute carries the name. */
+const previewTags = (page) => page.tags
+  .filter((tag) => tag.tag === 'meta' && /^(og|twitter):/i.test(tag.property || tag.name || ''))
+  .map((tag) => (tag.property || tag.name).toLowerCase());
 
 /** A PNG file's size and, when asked, its dots as RGBA. Only the kind .github/make-icons.mjs writes is unpacked. */
 function png(file, { dots = false } = {}) {
@@ -140,12 +160,12 @@ function ico(file) {
 }
 
 test('every page is on one list, and on one only', () => {
-  const lists = [...Object.keys(LISTED), ...KEPT_OUT, ...NOT_DECIDED];
+  const lists = [...Object.keys(LISTED), ...Object.keys(HELD_BACK), ...KEPT_OUT, ...NOT_DECIDED];
   assert.equal(new Set(lists).size, lists.length, 'a page is on two lists');
   const found = pages();
   for (const path of found) assert.ok(lists.includes(path), `${path} is on no list`);
   for (const path of lists) assert.ok(found.includes(path) || MAY_BE_GONE.includes(path), `${path} is on a list and is not a page of the site`);
-  for (const path of [...TAGS_WAIT, ...WORDS_WAIT]) assert.ok(path in LISTED, `${path} waits and is not listed`);
+  for (const path of WORDS_WAIT) assert.ok(path in LISTED, `${path} waits and is not listed`);
   for (const path of MAY_BE_GONE) assert.ok(NOT_DECIDED.includes(path), `${path} may be gone, so it is not to be counted on`);
 });
 
@@ -154,13 +174,34 @@ test('each listed page has one title, one description and one canonical address,
     const page = head(path);
     assert.ok(one(page.titles, `${path}, title`).trim());
     assert.deepEqual(page.robots, [], `${path} is listed, so it says nothing against being indexed`);
+    assert.deepEqual(shutOut(page), [], `${path} is listed, so no line in its head keeps it from any search engine`);
     if (WORDS_WAIT.includes(path)) assert.deepEqual(page.descriptions, [], `${path} has a description now, so it comes off WORDS_WAIT`);
     else assert.ok(one(page.descriptions, `${path}, description`).trim());
-    if (TAGS_WAIT.includes(path)) assert.deepEqual(page.canonicals, [], `${path} has its tags now, so it comes off TAGS_WAIT`);
-    else assert.equal(one(page.canonicals, `${path}, canonical address`), SITE + address);
+    assert.equal(one(page.canonicals, `${path}, canonical address`), SITE + address);
   }
   const titles = Object.keys(LISTED).map((path) => head(path).titles[0]);
   assert.equal(new Set(titles).size, titles.length, 'two listed pages have the same title');
+});
+
+test('a page held back is out of the sitemap until it is mended, and is read as before', () => {
+  const map = read('sitemap.xml');
+  for (const [path, address] of Object.entries(HELD_BACK)) {
+    const page = head(path);
+    assert.equal(address, '/' + path.replace(/(^|\/)index\.html$/, '$1'), `${path}: the address it goes back to`);
+    assert.ok(!map.includes(`<loc>${SITE}${address}</loc>`), `${path} is held back, and the sitemap lists it`);
+    assert.deepEqual(page.robots, [], `${path} is held back, not kept out, so it has no robots line`);
+    assert.deepEqual(shutOut(page), [], `${path} is held back, not kept out, so nothing in its head keeps it from a search engine`);
+    assert.deepEqual(page.canonicals, [], `${path} has a canonical address now: its head is another change's, so it moves back to LISTED with it`);
+    assert.deepEqual(previewTags(page), [], `${path} has preview tags now: its head is another change's, so it moves back to LISTED with them`);
+  }
+});
+
+test('a page not decided is left as it is: no robots line, and nothing that keeps it from a search engine', () => {
+  for (const path of NOT_DECIDED.filter(there)) {
+    const page = head(path);
+    assert.deepEqual(page.robots, [], `${path} is not decided, so it has no robots line`);
+    assert.deepEqual(shutOut(page), [], `${path} is not decided, so nothing in its head keeps it from a search engine`);
+  }
 });
 
 test('the sitemap lists the listed pages and nothing else', () => {
@@ -240,8 +281,11 @@ test('robots.txt lets a reader fetch every page and what a page loads, and keeps
 test('a link preview repeats the page’s own title and description, and shows the share picture', () => {
   const picture = png(bytes('assets/share.png'));
   assert.deepEqual(picture, { width: 1200, height: 630 });
-  for (const path of Object.keys(LISTED).filter((listed) => !TAGS_WAIT.includes(listed))) {
+  for (const path of Object.keys(LISTED)) {
     const page = head(path);
+    // Every preview tag is one this test holds, so each says only what the page says or what the site is.
+    const wanted = PREVIEW_TAGS.filter((name) => name !== 'og:description' || page.descriptions.length > 0);
+    assert.deepEqual([...previewTags(page)].sort(), wanted, `${path}: a preview tag this test does not hold, or one missing`);
     assert.equal(one(page.property('og:title'), `${path}, og:title`), page.titles[0]);
     assert.deepEqual(page.property('og:description'), page.descriptions, `${path}: the preview's description is the page's own, or neither is there`);
     assert.equal(one(page.property('og:url'), `${path}, og:url`), page.canonicals[0]);
@@ -253,7 +297,7 @@ test('a link preview repeats the page’s own title and description, and shows t
     assert.equal(one(page.named('twitter:card'), `${path}, twitter:card`), 'summary_large_image');
   }
   for (const path of [...KEPT_OUT, ...NOT_DECIDED.filter(there)]) {
-    assert.doesNotMatch(read(path), /property="og:|name="twitter:/, `${path} is not listed, so it has no preview tags`);
+    assert.doesNotMatch(read(path), /(property|name)="(og|twitter):/i, `${path} is not listed, so it has no preview tags`);
   }
 });
 
@@ -313,7 +357,11 @@ test('the home page tells a search engine the site’s name, its other spelling 
   }
   assert.deepEqual(site.publisher, { '@id': company['@id'] });
   assert.ok(there(company.logo.replace(SITE + '/', '')), 'the logo is a file of the site');
-  // The company's name is the one the site's own agreement page gives.
-  assert.ok(read('quantitative-signals/signals-agreement.html').includes(company.legalName));
+  // The company's name is the one the site's own agreement page gives, whole, and that page gives it no other way.
+  assert.equal(company.legalName, COMPANY);
+  const agreement = read('quantitative-signals/signals-agreement.html');
+  const named = [...agreement.matchAll(/SignalShopper[\s,]+(?:L\.L\.C\.|LLC|Inc|Ltd|Corp|Corporation|Company)\b/g)].map((match) => match[0]);
+  assert.ok(named.length > 0, 'the agreement page names the company');
+  assert.deepEqual([...new Set(named)], [COMPANY], 'the agreement page names the company as the structured data does, and in no other way');
   for (const path of pages().filter((page) => page !== 'index.html')) assert.doesNotMatch(read(path), /application\/ld\+json/, path);
 });
