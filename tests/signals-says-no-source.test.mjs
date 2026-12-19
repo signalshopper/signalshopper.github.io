@@ -48,7 +48,7 @@ const files = filesOf(signals);
 
 test('signals/ is there to be read', () => {
   assert.ok(files.length > 200, `${files.length} files`);
-  for (const name of ['src/models.js', 'src/panel/panel.mjs', 'docs/models.html', 'providers.json']) {
+  for (const name of ['src/model-line.js', 'src/panel/panel.mjs', 'docs/index.html', 'providers.json']) {
     assert.ok(files.includes(join(signals, name)), name);
   }
 });
