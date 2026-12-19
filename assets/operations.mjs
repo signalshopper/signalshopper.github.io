@@ -261,7 +261,7 @@ export function dashboard(root,refresh) {
       <details class="explain"><summary>What’s being tested? ${icon('down')}</summary>
         <p>SignalShopper’s scheduled engine runs test collection and computation. A completed run does not certify fresh inputs or prove delivery.</p>
         ${latest?.symbols?.length?`<p>Latest run · ${latest.symbols.length} ${latest.symbols.length===1?'symbol':'symbols'}<br>${esc(latest.symbols.join(' · '))}</p>`:''}
-        ${snapshot?'<p>Separate offline tests cover the Rough Bergomi and Rough Heston fits. They have no verified live trial in this report.</p>':''}</details></section>
+        ${snapshot?'<p>Separate offline tests cover the fits of two of our models. They have no verified live trial in this report.</p>':''}</details></section>
       <section class="panel publication">
       <div class="row"><h2>${icon('send')} Reader feed</h2>${badge(!observed||observed.simulated?'warn':'muted',!observed?'Unverified':observed.simulated?'Simulated':observed.approx?'Estimate':'Last posting')}</div>
       <h3>${observed?'Posted '+last:'Publication unverified'}</h3>
