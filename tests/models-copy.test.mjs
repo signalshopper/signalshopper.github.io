@@ -55,7 +55,6 @@ test('the page has an entry for those four and the two made-up models, and a car
 });
 
 test('the copy says nothing of where it was made: no commit is written in it', () => {
-  const words = readFileSync(FILE, 'utf8');
-  assert.doesNotMatch(words, /\b[0-9a-f]{40}\b/);
-  assert.doesNotMatch(words, /TAKEN_FROM|commit/);
+  // A commit's hash is looked for by signals-says-no-source.test.mjs, in every file under signals/, this one by name.
+  assert.doesNotMatch(readFileSync(FILE, 'utf8'), /TAKEN_FROM|commit/);
 });
