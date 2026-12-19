@@ -58,10 +58,12 @@ test('an answer that comes after the limit changes nothing and upsets nothing', 
   let unhandled = 0;
   const count = () => { unhandled += 1; };
   process.on('unhandledRejection', count);
-  const lateNo = new Promise((_, refuse) => { setTimeout(() => refuse(new Error('too late')), 40); });
-  const lateYes = new Promise((done) => { setTimeout(() => done('owner'), 40); });
-  assert.equal((await within(lateNo, 10).then(() => null, (thrown) => thrown)).slow, true);
-  assert.equal((await within(lateYes, 10).then(() => null, (thrown) => thrown)).slow, true);
+  // Each late answer starts its 40 milliseconds in the same breath as its limit of 10 starts. Made beforehand, the
+  // second would be part spent while the first is waited for, and on a slow computer it answered in time.
+  const lateNo = () => new Promise((_, refuse) => { setTimeout(() => refuse(new Error('too late')), 40); });
+  const lateYes = () => new Promise((done) => { setTimeout(() => done('owner'), 40); });
+  assert.equal((await within(lateNo(), 10).then(() => null, (thrown) => thrown))?.slow, true);
+  assert.equal((await within(lateYes(), 10).then(() => null, (thrown) => thrown))?.slow, true);
   await wait(80);
   process.off('unhandledRejection', count);
   assert.equal(unhandled, 0);
