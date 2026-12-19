@@ -93,6 +93,8 @@ details p { color: var(--soft); margin-top: 8px; max-width: 75ch; }
 .kinds button[aria-pressed="true"] { background: #273f61; border-color: #5278aa; color: white; }
 
 .preview .card { padding: 18px; }
+/* The list shows every row it is given, with its prices: the card is its frame, so the view draws none of its own. */
+.preview signal-top10 { border: 0; border-radius: 0; padding: 0; background: transparent; }
 .publisher .preview h3 { font-size: 18px; color: var(--text); text-transform: none; margin-bottom: 12px; }
 @media (max-width: 900px) {
     #check { padding-top: 16px; }
