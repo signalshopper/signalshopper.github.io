@@ -1,7 +1,7 @@
 import {timings} from './run-timing.mjs';
 import {dayResult} from './operator-notice.mjs';
 import {account,theDesk} from './site-header.js';
-import {engineData,feedData,nightData,localDay} from './operations-data.mjs';
+import {engineData,feedData,nightData,localDay,readings} from './operations-data.mjs';
 import {dashboard} from './operations.mjs';
 
 const root=document.getElementById('operations');
@@ -80,16 +80,14 @@ async function update() {
   try {
     const desk=await limited(theDesk());
     if(!current()) return;
-    // mac-mini reports night/status. The daytime schedule has a different folder.
-    // Missing separate rows are expected until an authorized day source exists.
-    const [rows,day]=await Promise.all([limited(desk.panelFiles('mac-mini')),
-      limited(desk.panelFiles('mac-mini-day')).catch(()=>[])]);
+    // Both machines' rows and the run on show are asked for together: one wait, not one after another.
+    const {rows,day,run,lost}=await readings(desk,limited);
     if(!current())return;
     if(!Array.isArray(rows)||!rows.length) return notice('No Engine records are available to this account.');
     const parsed=engineData(Array.isArray(day)?day:[],Date.now());
     Object.assign(parsed,nightData(rows),dayResult(Array.isArray(day)?day:[],parsed.session,Date.now()));
     let feed=null;
-    try {feed=feedData(await limited(desk.publishedRun('signalshopper')),Date.now());}
+    try {if(lost)throw lost;feed=feedData(run,Date.now());}
     catch(error){if(error?.signedOut) throw error;}
     if(!current())return;
     if(!desk.signedIn())return notice('Sign in again to view Live Operations.',true);
