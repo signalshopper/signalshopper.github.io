@@ -65,6 +65,9 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 const button = (text, heard, attrs = {}, children = []) => el('button', { type: 'button', text, on: { click: heard }, ...attrs }, children);
+// The way back to the list from an open panel. Shown on a phone only, where the panel fills the screen, in
+// the ×'s place. It is an arrow, and it is named as the × is, so the page gains no word.
+const back = (heard) => button('‹', heard, { class: 'back', 'aria-label': 'Close', 'data-key': 'back' });
 
 const person = (email) => state.people.find((one) => one.email === email) || null;
 const licence = (id) => state.licences.find((one) => one.id === id) || null;
@@ -76,14 +79,43 @@ function set(change) {
   render();
 }
 
+// On a phone an open person or licence fills the screen (assets/admin-page.css). It opens at its top, and
+// going back returns to the place in the list. Wider screens keep the panel beside the list, and this does nothing.
+const PHONE = window.matchMedia('(max-width: 700px)');
+let listAt = 0;
+const panelShown = () => (state.tab === 'people' && Boolean(state.open)) || (state.tab === 'licences' && Boolean(state.lic));
+// `at` is where the list was before the panel was drawn: drawing it makes the page shorter.
+// The keyboard goes with it: to the panel's way back when it opens, since the list is not drawn behind it, and
+// back to the card that was opened.
+const keyed = (key) => [...app.querySelectorAll('[data-key]')].find((node) => node.dataset.key === key);
+function toPanel(wasShown, at) {
+  if (!PHONE.matches || !panelShown()) return;
+  if (!wasShown) listAt = at;
+  window.scrollTo(0, 0);
+  keyed('back')?.focus({ preventScroll: true });
+}
+function toList(change) {
+  const from = state.tab === 'licences' ? `lic-${state.lic}` : `row-${state.open}`;
+  set(change);
+  if (!PHONE.matches) return;
+  window.scrollTo(0, listAt);
+  keyed(from)?.focus({ preventScroll: true });
+}
+
 function open(email) {
   const one = person(email);
+  const was = panelShown();
+  const at = window.scrollY;
   set({ tab: 'people', open: one ? email : '', said: null, putOn: '', form: { role: one?.role || 'none', lastDay: one?.lastDay || '', note: '' } });
+  toPanel(was, at);
 }
 
 function openLicence(id) {
   const one = licence(id);
+  const was = panelShown();
+  const at = window.scrollY;
   set({ tab: 'licences', lic: one ? id : '', licForm: one ? formOf(one) : null, licWrong: '', addTo: '', said: null });
+  toPanel(was, at);
 }
 
 // ---- Asking the database ----
@@ -293,9 +325,9 @@ function drawRule() {
 
 function drawTools(number) {
   return el('div', { class: 'tools' }, [
-    ...FILTERS.filter((filter) => !filter.licences || state.hasLicences).map((filter) => button('', () => set({ filter: filter.id }), {
+    el('div', { class: 'chips' }, FILTERS.filter((filter) => !filter.licences || state.hasLicences).map((filter) => button('', () => set({ filter: filter.id }), {
       class: 'chip', 'aria-pressed': String(state.filter === filter.id), 'data-key': `filter-${filter.id}`,
-    }, [`${filter.id === 'none' && state.hasLicences ? 'No role or licence' : filter.text} `, el('b', { text: String(number[filter.id]) })])),
+    }, [`${filter.id === 'none' && state.hasLicences ? 'No role or licence' : filter.text} `, el('b', { text: String(number[filter.id]) })]))),
     el('input', {
       type: 'search', placeholder: 'Find an email', 'aria-label': 'Find an email', value: state.search, 'data-key': 'search',
       on: { input: (event) => set({ search: event.target.value }) },
@@ -385,8 +417,9 @@ function drawPanel() {
 
   return el('aside', { class: 'panel', 'aria-label': `${one.email}` }, [
     el('div', { class: 'panel-head' }, [
+      back(() => toList({ open: '', said: null })),
       el('h2', { text: one.email }),
-      button('×', () => set({ open: '', said: null }), { class: 'close', 'aria-label': 'Close', 'data-key': 'close' }),
+      button('×', () => toList({ open: '', said: null }), { class: 'close', 'aria-label': 'Close', 'data-key': 'close' }),
     ]),
     drawSaid(),
     el('dl', { class: 'facts' }, [
@@ -527,8 +560,9 @@ function drawLicencePanel() {
 
   return el('aside', { class: 'panel', 'aria-label': one.firm }, [
     el('div', { class: 'panel-head' }, [
+      back(() => toList({ lic: '', said: null })),
       el('h2', { text: one.firm }),
-      button('×', () => set({ lic: '', said: null }), { class: 'close', 'aria-label': 'Close', 'data-key': 'close' }),
+      button('×', () => toList({ lic: '', said: null }), { class: 'close', 'aria-label': 'Close', 'data-key': 'close' }),
     ]),
     drawSaid(),
     el('div', { class: 'now' }, [
@@ -620,7 +654,7 @@ function drawHistory() {
             ? button(line.who, () => openLicence(state.licences.find((one) => one.firm === line.who).id), { class: 'name', 'data-key': `hist-${line.who}-${line.at}` })
             : el('span', { class: 'name', text: line.who })]),
         el('div', { role: 'cell', text: line.what }),
-        el('div', { role: 'cell', class: 'by', text: line.by }),
+        el('div', { role: 'cell', class: 'by' }, [el('span', { class: 'only-phone', text: 'By ' }), line.by]),
         el('div', { role: 'cell', class: 'by', text: line.note }),
       ])),
       state.history.length ? null : el('p', { class: 'none', text: 'No change has been made yet.' }),
@@ -812,8 +846,8 @@ function heard({ email }) {
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape' || state.gate !== 'in' || state.busy) return;
   if (state.box) set({ box: null });
-  else if (state.tab === 'licences' && state.lic) set({ lic: '', said: null });
-  else if (state.tab === 'people' && state.open) set({ open: '', said: null });
+  else if (state.tab === 'licences' && state.lic) toList({ lic: '', said: null });
+  else if (state.tab === 'people' && state.open) toList({ open: '', said: null });
 });
 document.addEventListener('signalshopper:account', (event) => heard(event.detail));
 enter();
