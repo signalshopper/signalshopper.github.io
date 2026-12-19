@@ -1,0 +1,19 @@
+# What a search engine's reader may fetch on signalshopper.com.
+#
+# The pages for signed-in people are not named here. Each of them says "noindex" in its own head,
+# and a reader must be able to fetch a page to see that.
+# What is named here is not a page: the site's tests, and files left from how the site was first built.
+
+User-agent: *
+Disallow: /tests/
+Disallow: /src/
+Disallow: /public/
+Disallow: /README.md
+Disallow: /package.json
+Disallow: /postcss.config.js
+Disallow: /tailwind.config.js
+Disallow: /tailwind.front-page.config.js
+Disallow: /assets/favicon-base64.txt
+Disallow: /qualitative-signals/*.py$
+
+Sitemap: https://signalshopper.com/sitemap.xml
