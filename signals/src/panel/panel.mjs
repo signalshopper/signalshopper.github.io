@@ -24,7 +24,9 @@ const kept = { rules: null, status: null, session: null, ledger: [], chosen: nul
                site: null, probedFor: null, probing: false,
                // `progress` is where each symbol stands in a run that is going, `control` what the dial has set, `shape` which
                // boxes the last drawing made for the work, and `setting` is true while a press on the dial is on its way.
-               progress: null, control: null, shape: "none", setting: false, reading: false };
+               progress: null, control: null, shape: "none", setting: false,
+               // `reading` is true while `readAgain` reads, and `again` when it was asked for once more meanwhile.
+               reading: false, again: false };
 
 // The state in words for somebody walking by. The judge's own reason stands under it. A watch does not say "up to date":
 // it is also the light of a run that is late and of a site that is behind, and of those the page cannot say so.
@@ -129,6 +131,22 @@ async function read() {
   look();
 }
 
+// Everything read and drawn again, one reading at a time. Asked for while it is reading, it reads once more when that is
+// done: what is on its way may have been asked for before the page was hidden, and the site throws such an answer away.
+async function readAgain() {
+  kept.again = true;
+  if (kept.reading) return;
+  kept.reading = true;
+  try {
+    while (kept.again) {
+      kept.again = false;
+      await read();
+    }
+  } finally {
+    kept.reading = false;
+  }
+}
+
 // Look at the live site when it has not been looked at for a while, or when a new run has landed.
 async function look() {
   const site = kept.rules && kept.rules.site;
@@ -162,12 +180,7 @@ async function glance() {
   kept.progress = progress;
   const work = workOf(progress, kept.status ? kept.status.run.id : null);
   if (shapeOf(work) !== kept.shape || (work && work.stale && work.state === "running")) {
-    kept.reading = true;
-    try {
-      await read();
-    } finally {
-      kept.reading = false;
-    }
+    await readAgain();
     return;
   }
   if (!before || before.updated !== progress.updated) paint(work);
@@ -930,7 +943,13 @@ app.addEventListener("toggle", (event) => {
   else kept.open.delete(name);
 }, true);
 
-await read();
+// A page that is shown again is read at once, and does not wait for its next reading, up to `refreshSeconds` away. A
+// browser slows the clocks of a hidden page, and the site takes its own cards off while its page is hidden.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) readAgain();
+});
+
+await readAgain();
 // The progress file is looked at every second, since a run can start and end between two readings, and more often
 // while a run is going, so a bar is never far behind the words beside it.
 let looks = 0;

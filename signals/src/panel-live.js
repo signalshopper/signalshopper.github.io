@@ -17,6 +17,9 @@ export const FILES = {
   'status/schedule.json': 'schedule', 'status/session.json': 'session', control: 'machine',
 };
 const OWN = ['rules.json', 'market.json']; // the page's own files, served beside it
+// Where desk.js keeps the session. It is written out here and not taken from there: a browser that still holds an
+// older copy of desk.js would find no such name in it, and the page would not start.
+const SESSION_KEY = 'signalshopper.desk';
 
 /** True for what the sender puts in place of a file its folder does not hold: the table takes no row without a body. */
 const isAbsent = (body) => Boolean(body) && typeof body === 'object' && body.absent === true && Object.keys(body).length === 1;
@@ -134,8 +137,8 @@ export function machineLines(shown, mine, others, now = Date.now(), page = 'pane
 
 /**
  * The fold's own look. It takes the panel's colours (src/panel/panel.css), and adds none of its own. On a narrow
- * screen a link to a machine is 44 px high, as the panel's own buttons are, so that a thumb can find it. The
- * name stays on its line of words: the room is above it, between one machine and the next.
+ * screen a link to a machine and the fold's own line are 44 px high, as the panel's own buttons are, so that a
+ * thumb can find them. A name stays on its line of words: the room is above it, between one machine and the next.
  */
 const MACHINES_CSS = `
 .machines { padding: 6px 32px; border-bottom: 1px solid var(--line); font-size: 13px; }
@@ -147,7 +150,9 @@ const MACHINES_CSS = `
 .machines .said { color: var(--muted); margin: 4px 0 0; }
 .machines .said:empty { margin: 0; }
 @media (max-width: 700px) {
-  .machines { padding: 6px 16px; }
+  .machines { padding: 0 16px; }
+  .machines[open] { padding-bottom: 6px; }
+  .machines > summary { box-sizing: border-box; min-height: 44px; padding: 13px 0; }
   .machine-lines a.name { display: inline-flex; align-items: flex-end; min-height: 44px; max-width: 100%; }
 }
 `;
@@ -159,7 +164,8 @@ const MACHINES_CSS = `
  * null when the lines are switched off or the page cannot hold them.
  *
  * The fold is optional, and the page it sits on is not. So this never throws: if putting the fold on the page
- * fails, whatever of it reached the page is taken off again, and the page goes on without it.
+ * fails, whatever of it reached the page is taken off again, and the page goes on without it. What went wrong is
+ * put in the browser's console, for whoever looks after the page: a reader is told nothing.
  */
 export function mountMachines({ document, after, shown, mine, read, page = 'panel.html', every = MACHINE_EVERY_MS, now = () => Date.now(), on = MACHINE_LINES }) {
   if (!on || !after || typeof document?.createElement !== 'function' || typeof after.after !== 'function') return null;
@@ -206,7 +212,7 @@ export function mountMachines({ document, after, shown, mine, read, page = 'pane
       } catch {
         failed = true;
       }
-      if (asked !== turn || !fold.open) return;
+      if (asked !== turn) return; // closed since, or closed and opened again: `stop` has counted a turn
       draw(machineLines(shown, mine(), rows, now(), page));
       // Words that have not changed are left alone, so a reading that keeps failing is said once, not each minute.
       const words = failed ? 'The other machines could not be read just now.' : '';
@@ -215,15 +221,19 @@ export function mountMachines({ document, after, shown, mine, read, page = 'pane
     const stop = () => { clearInterval(timer); timer = 0; turn += 1; };
     fold.addEventListener('toggle', () => {
       stop();
-      if (!fold.open) return;
+      if (!fold.open) {
+        said.textContent = ''; // so that a reading which fails when it is opened again is a change, and is told of
+        return;
+      }
       load();
       timer = setInterval(() => { if (!document.hidden) load(); }, every);
     });
     return { fold, load, stop };
-  } catch {
+  } catch (error) {
     for (const part of [fold, style]) {
       try { part?.remove(); } catch { /* it could not be taken off: nothing more to do here */ }
     }
+    try { console.error(error); } catch { /* no console to say it in */ }
     return null;
   }
 }
@@ -279,6 +289,22 @@ function inTime(work, ms) {
 }
 
 const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (mark) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[mark]));
+
+/**
+ * Whether a "storage" event may mean that another tab changed who is signed in here. The browser tells of every key
+ * of this site, and of a session that was only made new for the same person: neither does. What cannot be read counts
+ * as a change, and so does an event that names no key, as when everything kept is taken away.
+ */
+function changesSignIn({ key, oldValue, newValue }) {
+  if (key && key !== SESSION_KEY) return false;
+  const person = (kept) => JSON.parse(kept).user.id;
+  try {
+    const was = person(oldValue);
+    return !was || was !== person(newValue);
+  } catch {
+    return true;
+  }
+}
 
 /** Start the page: sign in, be let in, and hand the engine's page its files. */
 export async function start({ document = globalThis.document, location = globalThis.location, history = globalThis.history, config = DESK, wait = WAIT_MS } = {}) {
@@ -361,6 +387,13 @@ export async function start({ document = globalThis.document, location = globalT
     if(timing)chart.paint(app.querySelector('#plot'),timing,focus);
     else app.querySelector('#plot')?.remove();
   };
+  // What was drawn for the person signed in comes off at once when they may be another, and while the page is hidden.
+  const dropWith=forget=>{
+    for (const event of ['pagehide','signalshopper:sign-in','signalshopper:access-change'])
+      globalThis.addEventListener(event,forget);
+    globalThis.addEventListener('storage',event=>{if(changesSignIn(event)||!desk.signedIn())forget();});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)forget();});
+  };
   if (machine === 'mac-mini') {
     const {processes,cards} = await import('../../assets/processes.mjs');
     let report=null, generation=0;
@@ -378,19 +411,15 @@ export async function start({ document = globalThis.document, location = globalT
       report=processes(Array.isArray(day)?day:[],source.rows(),feed,Date.now());
       timing=timings(day,source.rows(),Date.now(),report.feed);
     };
-    for (const event of ['pagehide','storage','signalshopper:sign-in','signalshopper:access-change'])
-      globalThis.addEventListener(event,forget);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)forget();});
+    dropWith(forget);
     source.forgetOverview=forget;
   } else if(machine==='mac-mini-day'){
     source.loadOverview=()=>{
       if(document.hidden||!desk.signedIn()||!source.rows().length)return forgetTiming();
       timing=timings(source.rows(),[],Date.now());
     };
+    dropWith(forgetTiming);
     source.forgetOverview=forgetTiming;
-    for(const event of ['pagehide','storage','signalshopper:sign-in','signalshopper:access-change'])
-      globalThis.addEventListener(event,forgetTiming);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)forgetTiming()});
   }
   globalThis.signalshopperPanel = source;
   // Do not announce the changing age each second or replace the focused button.
