@@ -85,14 +85,21 @@ const PHONE = window.matchMedia('(max-width: 700px)');
 let listAt = 0;
 const panelShown = () => (state.tab === 'people' && Boolean(state.open)) || (state.tab === 'licences' && Boolean(state.lic));
 // `at` is where the list was before the panel was drawn: drawing it makes the page shorter.
+// The keyboard goes with it: to the panel's way back when it opens, since the list is not drawn behind it, and
+// back to the card that was opened.
+const keyed = (key) => [...app.querySelectorAll('[data-key]')].find((node) => node.dataset.key === key);
 function toPanel(wasShown, at) {
   if (!PHONE.matches || !panelShown()) return;
   if (!wasShown) listAt = at;
   window.scrollTo(0, 0);
+  keyed('back')?.focus({ preventScroll: true });
 }
 function toList(change) {
+  const from = state.tab === 'licences' ? `lic-${state.lic}` : `row-${state.open}`;
   set(change);
-  if (PHONE.matches) window.scrollTo(0, listAt);
+  if (!PHONE.matches) return;
+  window.scrollTo(0, listAt);
+  keyed(from)?.focus({ preventScroll: true });
 }
 
 function open(email) {

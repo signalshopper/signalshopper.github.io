@@ -80,6 +80,16 @@ test('the phone adds no word to the page', () => {
   assert.doesNotMatch(js, /'Back'/);
 });
 
+test('on a phone the keyboard goes to the open panel, and back to the card that was opened; wider, nothing moves', () => {
+  const toPanel = js.slice(js.indexOf('function toPanel('), js.indexOf('function toList('));
+  const toList = js.slice(js.indexOf('function toList('), js.indexOf('function open('));
+  assert.match(toPanel, /if \(!PHONE\.matches \|\| !panelShown\(\)\) return;[\s\S]*keyed\('back'\)\?\.focus\(\{ preventScroll: true \}\);/);
+  assert.match(toList, /const from = state\.tab === 'licences' \? `lic-\$\{state\.lic\}` : `row-\$\{state\.open\}`;\n  set\(change\);\n  if \(!PHONE\.matches\) return;\n  window\.scrollTo\(0, listAt\);\n  keyed\(from\)\?\.focus\(\{ preventScroll: true \}\);/);
+  // The cards' own keys, which the way back looks for.
+  assert.ok(js.includes("'data-key': `row-${one.email}`") && js.includes("'data-key': `lic-${one.id}`"));
+  assert.match(js, /const PHONE = window\.matchMedia\('\(max-width: 700px\)'\);/);
+});
+
 test('the questions that ask first are kept as they were', () => {
   for (const words of ['`Make ${one.email} an owner?`', '`Block ${one.email}?`', '`Unblock ${one.email}?`', '`End ${held.firm}’s licence?`', '`Start ${held.firm}’s licence again?`']) {
     assert.ok(js.includes(words), words);
