@@ -11,6 +11,8 @@
 // than 40, so every run of 40 to 63 such letters is told. Such a run may be another sum and no commit's hash, so
 // the words name the run. A run of 64 or more is not told: 64 is a sha256, which a feed may hold. So a hash with
 // 24 or more such letters glued to it is not found.
+// It is told as well alone on a line, whatever ends the line, beside a tab or another mark that prints nothing, and
+// beside a letter outside ASCII, both as written and as the letter's bytes are read here.
 // Every file is read, whatever its kind. Capitals are read as small letters, in the hash and in the name.
 //
 // A record's own file is not here either. It is told by the names the tools give one, and by what it is: a
@@ -48,7 +50,7 @@ const files = filesOf(signals);
 
 test('signals/ is there to be read', () => {
   assert.ok(files.length > 200, `${files.length} files`);
-  for (const name of ['src/models.js', 'src/panel/panel.mjs', 'docs/models.html', 'providers.json']) {
+  for (const name of ['src/model-line.js', 'src/panel/panel.mjs', 'docs/index.html', 'providers.json']) {
     assert.ok(files.includes(join(signals, name)), name);
   }
 });
@@ -126,4 +128,63 @@ test('the check finds what it looks for, and passes what it should', () => {
   assert.deepEqual(saysOfItsSource(hash.slice(1)), []);
   assert.deepEqual(saysOfItsSource(`build${'ab12'.repeat(16)}`), []);
   assert.deepEqual(saysOfItsSource('SignalShopper\'s Engine page, and the SignalShopper Engine'), []);
+});
+
+// The three tests below hold the rule where the 73 characters of a keyboard do not reach: at a line's end, beside a
+// mark that prints nothing, and beside a letter outside ASCII. Every hash and sum in them is invented.
+const INVENTED = 'ab12'.repeat(10); // 40 letters
+const TOLD = ['a run of 40 to 63 hash letters'];
+/** The words with the hash at their start, at their end, between two of the mark, and in the middle of a line of words. */
+/** Words as a failed check prints them: every character that is not a printed one of ASCII by its number, so the line can be read. */
+const shown = (words) => JSON.stringify(words).replace(/[^ -~]/g, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const placesBeside = (mark, hash = INVENTED) => [`${mark}${hash}`, `${hash}${mark}`, `${mark}${hash}${mark}`, `taken at${mark}${hash}${mark}that day`];
+
+test('a hash alone on a line is told, whatever ends the line', () => {
+  assert.deepEqual(saysOfItsSource(INVENTED), TOLD, 'the whole of the words');
+  for (const [name, end] of [['a line feed', '\n'], ['a carriage return and a line feed', '\r\n'], ['a carriage return', '\r']]) {
+    for (const words of placesBeside(end)) assert.deepEqual(saysOfItsSource(words), TOLD, `${name}: ${shown(words)}`);
+    assert.deepEqual(saysOfItsSource(`first line${end}${INVENTED.toUpperCase()}${end}last line`), TOLD, `${name}, in capitals`);
+    // What is passed elsewhere is passed here: a sha256, and a run one letter short.
+    assert.deepEqual(saysOfItsSource(`${end}${'ab12'.repeat(16)}${end}`), [], `${name}: a sha256`);
+    assert.deepEqual(saysOfItsSource(`${end}${INVENTED.slice(1)}${end}`), [], `${name}: 39 letters`);
+  }
+});
+
+test('a hash beside a tab, or another mark that prints nothing, is told', () => {
+  const marks = [['a tab', '\t'], ['a line tab', '\v'], ['a form feed', '\f'], ['a null', '\0'], ['a space that does not break', '\u00a0'],
+    ['a mark of byte order', '\ufeff'], ['a line separator', '\u2028'], ['a paragraph separator', '\u2029'], ['a space of no width', '\u200b']];
+  for (const [name, mark] of marks) {
+    for (const words of placesBeside(mark)) assert.deepEqual(saysOfItsSource(words), TOLD, `${name}: ${shown(words)}`);
+    // As the check reads a file: each byte of the file as one character.
+    const read = Buffer.from(`${mark}${INVENTED}${mark}`, 'utf8').toString('latin1');
+    assert.deepEqual(saysOfItsSource(read), TOLD, `${name}, as its bytes are read`);
+    assert.deepEqual(saysOfItsSource(`${mark}${'ab12'.repeat(16)}${mark}`), [], `${name}: a sha256`);
+    assert.deepEqual(saysOfItsSource(`${mark}${INVENTED.slice(1)}${mark}`), [], `${name}: 39 letters`);
+  }
+  // Set in by tabs, as a line of a file may be, and in a row of a table whose cells a tab parts.
+  assert.deepEqual(saysOfItsSource(`\t\t${INVENTED}\n`), TOLD);
+  assert.deepEqual(saysOfItsSource(`name\tcommit\npanel\t${INVENTED}\tan invented day\n`), TOLD);
+});
+
+test('a hash beside a letter outside ASCII is told, as written and as its bytes are read', () => {
+  // Letters of several alphabets, three that look like or fold to a letter of ASCII, and one made of two halves.
+  const letters = ['\u00e9', '\u00df', '\u00f1', '\u00c5', '\u044f', '\u03bb', '\u4e2d', '\uff41', '\uff26', '\u017f', '\u212a', '\u0430', '\u{1f600}'];
+  for (const letter of letters) {
+    assert.ok(letter.codePointAt(0) > 127, 'outside ASCII');
+    for (const words of placesBeside(letter)) {
+      const name = shown(words);
+      assert.deepEqual(saysOfItsSource(words), TOLD, name);
+      assert.deepEqual(saysOfItsSource(Buffer.from(words, 'utf8').toString('latin1')), TOLD, `${name}, as its bytes are read`);
+      // A file kept one byte a letter holds only the letters up to U+00FF.
+      if (letter.codePointAt(0) < 256) assert.deepEqual(saysOfItsSource(Buffer.from(words, 'latin1').toString('latin1')), TOLD, `${name}, as one byte a letter`);
+    }
+    assert.deepEqual(saysOfItsSource(`${letter}${INVENTED.toUpperCase()}${letter}`), TOLD, 'in capitals');
+    assert.deepEqual(saysOfItsSource(`${letter}${'ab12'.repeat(16)}${letter}`), [], 'a sha256');
+    assert.deepEqual(saysOfItsSource(`${letter}${INVENTED.slice(1)}${letter}`), [], '39 letters');
+  }
+  // Every byte outside ASCII, each as the one character the check reads it as. There are 128 of them.
+  const bytes = Array.from({ length: 128 }, (_, n) => String.fromCharCode(128 + n));
+  for (const one of bytes) for (const words of placesBeside(one)) assert.deepEqual(saysOfItsSource(words), TOLD, shown(words));
+  // No letter outside ASCII counts as a hash letter: 39 letters and one that looks like "a" are not a full hash.
+  for (const like of ['\uff41', '\u0430', '\uff21']) assert.deepEqual(saysOfItsSource(`${INVENTED.slice(1)}${like}`), [], `U+${like.codePointAt(0).toString(16)}`);
 });

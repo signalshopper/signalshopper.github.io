@@ -122,12 +122,12 @@ test('the reading finds the files it is there to hold', () => {
   assert.ok(has('host/index.html', 'signals/src/checker.js'));
   // A script of the site's own that imports a view from the top of the site.
   assert.ok(has('assets/my-signals-page.js', 'signals/src/embed.js'));
-  // A view that imports a view, a view that imports a file of the site's own, and a view that names a page.
+  // A view that imports a view, and a view that imports a file of the site's own. No view names a page today.
   assert.ok(has('signals/src/embed.js', 'signals/src/signal-heatmap.js'));
   assert.ok(has('signals/src/panel-live.js', 'assets/run-timing.mjs'));
-  assert.ok(has('signals/src/model-line.js', 'signals/docs/models.html'));
-  // The models page's inline module imports the script that draws it.
-  assert.ok(has('signals/docs/models.html', 'signals/src/models-page.js'));
+  assert.ok(has('signals/src/signal-heatmap.js', 'signals/src/model-line.js'));
+  // The list of models and the models page are gone since the install of 19 December 2026, and nothing names either.
+  assert.deepEqual(all.filter((one) => /\/models(-page|-shown|-made-up)?\.(js|html)$/.test(one.wants)), []);
   assert.ok(all.length > 150, `${all.length} named files were found`);
 });
 
@@ -155,22 +155,24 @@ test('the site\'s own tests are left out at the top only: a served folder named 
   // On this site: the tests at the top are not read, and no served folder is left out.
   const read = filesUnder(site).map((path) => relative(site, path).split(sep).join('/'));
   assert.equal(read.some((name) => name.startsWith('tests/')), false);
-  assert.ok(read.includes('signals/src/models.js') && read.includes('assets/operations-live.js'));
+  assert.ok(read.includes('signals/src/model-line.js') && read.includes('assets/operations-live.js'));
 });
 
-test('the copy of the list of models is there while a card reads it, and its absence would be told', () => {
-  // The model line on a card reads models-shown.js, which reads models.js. Without models.js no card is drawn.
+test('the model line is there while every card reads it, its absence would be told, and the list of models is gone', () => {
+  // Every card that draws a model line reads model-line.js, which reads the feed's checker alone. Without it no card is drawn.
+  const views = ['contracts', 'health', 'heatmap', 'moves', 'notes', 'top10', 'trades', 'zones'];
   const all = named();
   const reads = (from, wants) => all.some((one) => one.from === from && one.wants === wants);
-  assert.ok(reads('signals/src/model-line.js', 'signals/src/models-shown.js'));
-  assert.ok(reads('signals/src/models-shown.js', 'signals/src/models.js'));
-  assert.ok(reads('signals/src/signal-heatmap.js', 'signals/src/model-line.js'));
-  assert.ok(existsSync(join(signals, 'src', 'models.js')));
+  for (const view of views) assert.ok(reads(`signals/src/signal-${view}.js`, 'signals/src/model-line.js'), view);
+  assert.deepEqual(all.filter((one) => one.from === 'signals/src/model-line.js').map((one) => one.wants), ['signals/src/feed.js']);
+  assert.ok(existsSync(join(signals, 'src', 'model-line.js')));
+  // The list of models, its three sister files and the models page left with the install of 19 December 2026.
+  for (const gone of ['src/models.js', 'src/models-page.js', 'src/models-shown.js', 'src/models-made-up.js', 'docs/models.html']) {
+    assert.equal(existsSync(join(signals, ...gone.split('/'))), false, gone);
+  }
   // The same reading, with that one file taken as gone: this is what the first test would say.
-  assert.deepEqual(missing(['signals/src/models.js']), [
-    'signals/src/models-page.js names "./models.js", and signals/src/models.js is not there.',
-    'signals/src/models-shown.js names "./models.js", and signals/src/models.js is not there.',
-  ]);
+  assert.deepEqual(missing(['signals/src/model-line.js']).sort(),
+    views.map((view) => `signals/src/signal-${view}.js names "./model-line.js", and signals/src/model-line.js is not there.`));
 });
 
 test('a file asked for softly may be missing only when it is on the list, and one asked for plainly never', () => {
