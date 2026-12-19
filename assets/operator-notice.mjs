@@ -63,6 +63,8 @@ export function nightIssue(report,now){
 //   going     today's own session, not yet ended: its last run is due after the close
 //   during    inside the hours, from five minutes after the open: undefined when not known,
 //             so the notice then guesses from the session, as it did
+//   unbegun   inside the hours by the calendar, from the open, and the session on hand is an
+//             earlier day's and has ended: no session of today has begun
 export function hours(calendar,session,now){
   const date=wallDay(now,'America/Chicago');
   const known=Boolean(calendar && calendar.through>=date);
@@ -70,14 +72,30 @@ export function hours(calendar,session,now){
   const inside=from=>Boolean(market && now>=+market.opens+from && now<=+market.closes+300000);
   const previous=Boolean(session && wallDay(session.started,'America/Chicago')!==date);
   return {known,market,previous,going:Boolean(session && !previous && session.state!=='ended'),
-    shut:known && !inside(0),during:known?inside(300000):undefined};
+    shut:known && !inside(0),during:known?inside(300000):undefined,
+    unbegun:inside(0) && previous && session.state==='ended'};
+}
+
+// The owner's rule of 19 December 2026: in market hours, on a trading day by the calendar, the
+// notice stays amber when no daytime session began that day. An earlier day's session that still
+// waits says so by its old clock, "Run overdue". One that ended has no clock, and said nothing:
+// of itself it is whole, or it ended on a day the exchange was shut. Its machine heard from, it
+// is said in the same words, since the same thing is true: the machine is up, the market is open
+// and no session of today has begun. Not heard from, the report is what is missing, and that
+// line stands. A session that stopped says so itself. `state` is `health`'s.
+const UNHEARD=['Report unavailable','Report delayed','Session unknown'];
+export function neverBegan(state,when){
+  return Boolean(when?.unbegun) && state[1]!=='Session stopped' && !UNHEARD.includes(state[1]);
 }
 
 // Live Operations' badge, quiet exactly when the notice is: the market shut, and no session of
 // today still going. Then it takes the Intraday card's two labels. A stopped session is always
 // said. In market hours, and with no calendar, the badge is the session's state as it was: a
 // session of an earlier day whose clock is overdue is then the one sign that today's never began.
+// An earlier day's session that ended has no such clock, and its own state would be green or
+// grey: it is amber, in the same words (`neverBegan`). One already amber keeps its own words.
 export function intradayState(state,when){
+  if(neverBegan(state,when) && state[0]!=='warn')return ['warn','Run overdue'];
   if(state[1]==='Session stopped' || !when.shut || when.going)return state;
   if(!when.market)return ['muted','Market closed'];
   if(when.previous)return ['muted','Previous session'];
@@ -93,9 +111,10 @@ export function intradayState(state,when){
 // since this page cannot tell a day with no session planned from a session that never began.
 // Not heard from, the line is that its report is delayed, and its old clock adds nothing.
 // Heard from, the line is what its clock says, overdue or delayed or unknown: the machine is
-// up and no session of today has begun.
-// A page with no calendar hands in neither, and the notice is as it was.
-export function operatorNotice(report,now,{utc=false,during,shut=false,previous=false}={}){
+// up and no session of today has begun. One that ended has no clock, and is said to be overdue
+// all the same (`neverBegan`).
+// A page with no calendar hands in none of these, and the notice is as it was.
+export function operatorNotice(report,now,{utc=false,during,shut=false,previous=false,unbegun=false}={}){
   if(report.local||report.snapshot)return '';
   const zone=utc?'UTC':'CT',at=t=>when(t,zone),exact=t=>when(t,zone,true);
   const {session:s,day,historyHeartbeat}=report;
@@ -139,7 +158,7 @@ export function operatorNotice(report,now,{utc=false,during,shut=false,previous=
     add('Session stopped','Check the session log before the next run.',true);
   const going=s && !previous && s.state!=='ended';
   if(!closed && !(shut && !going)){
-    const unheard=['Report unavailable','Report delayed','Session unknown'].includes(state);
+    const unheard=UNHEARD.includes(state);
     if(unheard)add('Intraday · '+state,relay);
     else if(late(historyHeartbeat,now) && !(run===day && day && !late(report.dayHeartbeat,now)))
       add('Intraday history unverified',relay);
@@ -148,6 +167,7 @@ export function operatorNotice(report,now,{utc=false,during,shut=false,previous=
     if(!(previous && unheard) && ['Schedule unknown','Run delayed','Run overdue'].includes(delay))
       add(delay,'Check the daytime schedule and latest start.');
   }
+  if(neverBegan([tone,state],{unbegun}))add('Run overdue','Check the daytime schedule and latest start.');
   if(!closed){
     // Counts persist after recovery. Keep them in the session card and history.
     if(state==='Check session' && !failed && run?.state!=='skipped' &&

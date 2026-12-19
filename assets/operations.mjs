@@ -1,4 +1,4 @@
-import {operatorNotice,nightIssue,statusFor,readerRecord,newest,hours,intradayState} from './operator-notice.mjs';
+import {operatorNotice,nightIssue,statusFor,readerRecord,newest,hours,intradayState,neverBegan} from './operator-notice.mjs';
 import {timingPanel,savedTimings,timingLine,matchTiming} from './run-timing.mjs';
 import {comparison,health} from './operations-data.mjs';
 
@@ -154,12 +154,12 @@ export function sessionBadge(data,now){
 // are the words the page opens with (operations.html), so no line is new.
 // The line over Run history: that the daytime report is old, or what the session's clock says.
 // The clock is read as the notice reads it, so an earlier day's session is not called overdue
-// with the market shut.
+// with the market shut. In market hours one that ended is, as the notice calls it.
 export function historyContext(data,now){
   const s=data.session,when=hours(data.market,s,now),state=sessionBadge(data,now);
   const stale=[data.heartbeat,data.historyHeartbeat].some(t=>!Number.isFinite(t)||now-t>90000||t>now+5000);
   const quiet=when.shut && !when.going;
-  const reason=!quiet && s?.state==='waiting' && now-s.next>60000?'Run overdue':state[1];
+  const reason=!quiet && (s?.state==='waiting' && now-s.next>60000 || neverBegan(health(data,now),when))?'Run overdue':state[1];
   const overdue=['Run delayed','Run overdue','Session unknown','Schedule unknown','Session stopped'].includes(reason);
   return {mark:stale||overdue,words:stale?'Daytime report delayed or unavailable. Status reflects the last observation.':
     overdue?reason+' · Check the intraday session before relying on this report.':''};

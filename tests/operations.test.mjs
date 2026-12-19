@@ -171,3 +171,78 @@ test('Live Operations: a stopped session is never greyed, and the close has five
   // That the page draws this badge and this line over Run history, and does not wait for the calendar without
   // end, is held where the page is run: tests/operations-page.test.mjs.
 });
+
+// The owner's answer of 19 December 2026: in market hours, on a trading day by the calendar the page holds, the
+// notice stays amber when no daytime session began that day. One state said nothing of it: an earlier day's
+// session that ended, with its machine still heard from. It now says what the page says of an earlier day's
+// session that still waits: "Run overdue", and an amber badge.
+// A daytime session that began at `began`, ended at `ended` in the way `ending` names, and whose machine was last heard from at `heard`.
+const endedRows=(began,ended,heard,more={})=>[sentAt('session',{state:'ended',ending:'over',started:iso(began),updated:iso(ended),ended:iso(ended),
+  every:300,next:null,runs:{finished:79,due:79,failed:0,skipped:0},...more},heard),
+  sentAt('ledger',{lines:[{kind:'run-started',run:'day-1',at:iso(began+60000)},{kind:'run-finished',run:'day-1',at:iso(began+90000)}]},heard)];
+const fridayBegan=CT('2026-12-18T08:35:00'),fridayEnded=CT('2026-12-18T15:05:00');
+const OVERDUE='Run overdue · Check the intraday session before relying on this report.';
+test('Live Operations: in market hours an earlier day\'s session that ended, its machine heard from, is amber, "Run overdue"',()=>{
+  const monday=CT('2026-12-21T11:00:00');
+  const whole=reportAt(endedRows(fridayBegan,fridayEnded,monday-1000),monday);
+  assert.equal(health(whole,monday)[1],'Session complete','of itself the session is whole, and green');
+  assert.deepEqual(sessionBadge(whole,monday),['warn','Run overdue']);
+  assert.match(noticeOf(whole,monday),/<strong>Reader feed over 10 min behind · Run overdue<\/strong>/);
+  assert.match(noticeOf(whole,monday),/Check the daytime schedule and latest start\./);
+  assert.doesNotMatch(noticeOf(whole,monday),/op-stop/,'amber, and not a stop');
+  assert.deepEqual(historyContext(whole,monday),{mark:true,words:OVERDUE});
+  // From the open, before the reader feed is called behind: the one line there is.
+  const open=CT('2026-12-21T08:31:00');
+  const early=reportAt(endedRows(fridayBegan,fridayEnded,open-1000),open);
+  assert.match(noticeOf(early,open),/<strong>Run overdue<\/strong>/);
+  assert.deepEqual(sessionBadge(early,open),['warn','Run overdue']);
+  // And through the five minutes after the close, as the market's hours are counted here.
+  const closing=CT('2026-12-21T15:04:00');
+  assert.match(noticeOf(reportAt(endedRows(fridayBegan,fridayEnded,closing-1000),closing),closing),/Run overdue/);
+  // The session before it ended on a day the exchange was shut, and said so. That was of its own day.
+  const afterChristmas=CT('2026-12-28T11:00:00');
+  const shut=reportAt(endedRows(CT('2026-12-25T08:35:00'),CT('2026-12-25T08:35:05'),afterChristmas-1000,
+    {ending:'shut',runs:{finished:0,due:79,failed:0,skipped:0}}),afterChristmas);
+  assert.equal(health(shut,afterChristmas)[1],'Market closed');
+  assert.deepEqual(sessionBadge(shut,afterChristmas),['warn','Run overdue']);
+  assert.match(noticeOf(shut,afterChristmas),/Run overdue/);
+  // One that ended with a run failed keeps its own amber badge, and the notice has the line.
+  const gaps=reportAt(endedRows(fridayBegan,fridayEnded,monday-1000,{runs:{finished:78,due:79,failed:1,skipped:0}}),monday);
+  assert.deepEqual(sessionBadge(gaps,monday),['warn','Check session']);
+  assert.match(noticeOf(gaps,monday),/Run overdue/);
+  assert.deepEqual(historyContext(gaps,monday),{mark:true,words:OVERDUE});
+});
+test('Live Operations: that line is said only in market hours by the calendar, of an earlier day, with the machine heard from',()=>{
+  const said=(rows,at,market=calendar)=>[sessionBadge(reportAt(rows,at,market),at).join(' '),/Run overdue/.test(noticeOf(reportAt(rows,at,market),at))];
+  // With the market shut: before the open, after the close, a Saturday, a day the exchange is shut.
+  for(const at of ['2026-12-21T08:29:00','2026-12-21T15:06:00','2026-12-21T19:00:00']) {
+    assert.deepEqual(said(endedRows(fridayBegan,fridayEnded,CT(at)-1000),CT(at)),['muted Previous session',false],at);
+  }
+  for(const at of ['2026-12-19T11:00:00','2026-12-25T11:00:00']) {
+    assert.deepEqual(said(endedRows(fridayBegan,fridayEnded,CT(at)-1000),CT(at)),['muted Market closed',false],at);
+  }
+  const monday=CT('2026-12-21T11:00:00');
+  // With no calendar the page cannot say the market is open, and says what it said.
+  assert.deepEqual(said(endedRows(fridayBegan,fridayEnded,monday-1000),monday,null),['ok Session complete',false]);
+  // A calendar that does not reach today is none.
+  assert.deepEqual(said(endedRows(fridayBegan,fridayEnded,monday-1000),monday,{...calendar,through:'2026-12-20'}),['ok Session complete',false]);
+  // Today's own session, ended whole before the close: nothing of today is missing.
+  assert.deepEqual(said(endedRows(CT('2026-12-21T08:35:00'),CT('2026-12-21T10:30:00'),monday-1000),monday),['ok Session complete',false]);
+  // The machine not heard from: the report is what is missing, and that is the line, as it was.
+  const silent=reportAt(endedRows(fridayBegan,fridayEnded,fridayEnded),monday);
+  assert.deepEqual(sessionBadge(silent,monday),['warn','Report delayed']);
+  assert.match(noticeOf(silent,monday),/Intraday · Report delayed/);
+  assert.doesNotMatch(noticeOf(silent,monday),/Run overdue/);
+  // A session that stopped says so, and nothing is added to it.
+  const broke=reportAt(endedRows(fridayBegan,fridayEnded,monday-1000,{ending:'broke'}),monday);
+  assert.deepEqual(sessionBadge(broke,monday),['bad','Session stopped']);
+  assert.match(noticeOf(broke,monday),/Session stopped/);
+  assert.doesNotMatch(noticeOf(broke,monday),/Run overdue/);
+  // No daytime rows at all: the report is unavailable, as it was.
+  assert.deepEqual(said([],monday),['muted Report unavailable',false]);
+  // What the calendar says of the hour, for both pages.
+  assert.equal(hours(calendar,reportAt(endedRows(fridayBegan,fridayEnded,monday-1000),monday).session,monday).unbegun,true);
+  assert.equal(hours(null,reportAt(endedRows(fridayBegan,fridayEnded,monday-1000),monday).session,monday).unbegun,false);
+  assert.equal(hours(calendar,null,monday).unbegun,false);
+  assert.equal(hours(calendar,reportAt(oldRows,monday).session,monday).unbegun,false,'a session still waiting has its own clock');
+});

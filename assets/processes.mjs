@@ -33,7 +33,7 @@ export function cards(report,now,calendar,utc=false) {
   const {session:s,day,night,nightHeartbeat,feed,schedule}=report;
   const zone=utc?'UTC':CT;
   const at=t=>time(t,zone);
-  const {known,market,previous:yesterday,shut,during}=hours(calendar,s,now);
+  const {known,market,previous:yesterday,shut,during,unbegun}=hours(calendar,s,now);
   const [tone,state]=health(report,now);
   const next=nextRun(schedule,now);
   const stale=!finite(nightHeartbeat)||now-nightHeartbeat>90000||nightHeartbeat>now+5000;
@@ -61,7 +61,7 @@ export function cards(report,now,calendar,utc=false) {
   return `<div class="processes nums" aria-label="Calculation schedules">
     <div class="process-top"><span class="eyebrow">Processes · ${utc?'UTC':'Central time'}${known?' · '+(!market?'Market closed':now<market.opens?'Before open':now>market.closes?'After close':'Market open'):''}</span>
     <a href="/quantitative-signals/operations.html">Run history ↗</a></div>
-    ${operatorNotice(report,now,{utc,during,shut,previous:yesterday})}
+    ${operatorNotice(report,now,{utc,during,shut,previous:yesterday,unbegun})}
     <div class="process-grid">
     ${card('Intraday'+(s?.every===300?' · 5 min':''),'M2 12h5l3-9 4 18 3-9h5',label,tone==='bad'?'stopped':closed||yesterday||tone==='muted'||tone==='ok'?'none':tone,day,dnext,stats)}
     ${card('End of day','M20 15a9 9 0 0 1-11-11 9 9 0 1 0 11 11Z',nstate,night?.state==='failed'?'stopped':uncertain?'watch':'none',night,next?at(stamp(next.at)):'Unknown',next?.every||'Schedule unavailable')}
