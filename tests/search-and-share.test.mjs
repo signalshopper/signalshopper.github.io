@@ -118,10 +118,12 @@ const one = (found, what) => {
 };
 
 /**
- * The lines of a page's head that keep it from a search engine: any meta line that says "noindex" or "none",
- * whatever it is named. An engine reads a line under its own name ("googlebot", "bingbot") as well as "robots".
+ * The lines of a page's head that keep it from a search engine: any meta line whose content, read as a list
+ * split by commas, says "noindex" or "none", whatever the line is named. An engine reads a line under its own
+ * name ("googlebot", "bingbot") as well as "robots". A sentence that only holds the word "none" is not such a list.
  */
-const shutOut = (page) => page.tags.filter((tag) => tag.tag === 'meta' && /\b(noindex|none)\b/i.test(tag.content || ''));
+const shutOut = (page) => page.tags.filter((tag) => tag.tag === 'meta'
+  && (tag.content || '').split(',').some((word) => /^(noindex|none)$/i.test(word.trim())));
 
 /** The names of a page's preview tags, whichever attribute carries the name. */
 const previewTags = (page) => page.tags
