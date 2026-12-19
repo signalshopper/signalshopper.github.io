@@ -157,3 +157,17 @@ export function localDay(input,now) {
   for(const key of ['failed','finished','skipped'])valid(runs.filter(r=>r.state===key).length===s[key]);
   return {session,runs,local:t,heartbeat:t};
 }
+
+// What Live Operations asks the database, all at once: the night machine's rows, the daytime machine's
+// rows and the run on show. The wait is the longest of the three, not their sum. `limited` puts the
+// page's time limit on each. mac-mini reports night/status; the daytime schedule has a different folder,
+// and missing separate rows are expected until an authorized day source exists: []. The night's rows
+// failing fails the whole reading. The run failing does not: run is null and `lost` is why.
+export function readings(desk,limited=work=>work) {
+  const ask=asking=>{try{return limited(asking());}catch(error){return Promise.reject(error);}};
+  return Promise.all([
+    ask(()=>desk.panelFiles('mac-mini')),
+    ask(()=>desk.panelFiles('mac-mini-day')).catch(()=>[]),
+    ask(()=>desk.publishedRun('signalshopper')).then(run=>({run,lost:null}),lost=>({run:null,lost})),
+  ]).then(([rows,day,shown])=>({rows,day,...shown}));
+}
