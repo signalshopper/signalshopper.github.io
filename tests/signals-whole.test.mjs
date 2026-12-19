@@ -14,14 +14,20 @@
 // page or a file beside it. In a page: each <script src>, and the same inside each inline module. An address that
 // starts "./" or "../" is beside the file that names it, and one that starts "/" is from the top of the site. Any
 // other address is not a file here.
+//
+// The workspace keeps the same reading as a tool of its own, which its runbook for an install runs on the site's
+// worktree before the pull request is opened. Nothing holds the two together but this line and the runbook: a
+// change to one is carried to the other.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const site = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SITE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const site = SITE;
 const signals = join(site, 'signals');
 
 const SKIP = new Set(['.git', 'node_modules', '.claude']);
@@ -59,10 +65,13 @@ function filesUnder(folder, top = true) {
 }
 
 const inside = (folder, path) => path === folder || path.startsWith(folder + sep);
-const short = (path) => relative(site, path).split(sep).join('/');
 
-/** Every file named that signals/ is held to: [{ from, names, wants, there }], each path written from the top of the site. */
-function named(gone = []) {
+/**
+ * Every file named that signals/ is held to: [{ from, names, wants, there }], each path written from the top of the site.
+ * `site` and `signals` are this site's, or a made folder's that a test gives.
+ */
+function named(gone = [], site = SITE, signals = join(site, 'signals')) {
+  const short = (path) => relative(site, path).split(sep).join('/');
   const out = [];
   for (const file of filesUnder(site)) {
     const words = readFileSync(file, 'utf8');
@@ -80,7 +89,7 @@ function named(gone = []) {
   }
   return out;
 }
-const missing = (gone) => named(gone).filter((one) => !one.there).map(({ from, names, wants }) => `${from} names "${names}", and ${wants} is not there.`);
+const missing = (gone, site) => named(gone, site).filter((one) => !one.there).map(({ from, names, wants }) => `${from} names "${names}", and ${wants} is not there.`);
 
 test('every file a script of signals/ names is there, and every file of signals/ that the site names', () => {
   assert.deepEqual(missing(), []);
@@ -101,6 +110,33 @@ test('the reading finds the files it is there to hold', () => {
   // The models page's inline module imports the script that draws it.
   assert.ok(has('signals/docs/models.html', 'signals/src/models-page.js'));
   assert.ok(all.length > 150, `${all.length} named files were found`);
+});
+
+test('the site\'s own tests are left out at the top only: a served folder named tests is read like any other', (t) => {
+  // A made site. Each script names a file that is not there.
+  const made = mkdtempSync(join(tmpdir(), 'signals-whole-'));
+  t.after(() => rmSync(made, { recursive: true, force: true }));
+  const write = (name, words) => { mkdirSync(dirname(join(made, name)), { recursive: true }); writeFileSync(join(made, name), words); };
+  write('tests/a.test.mjs', "import '../signals/src/gone-a.js';\n");
+  write('signals/tests/b.js', "import './gone-b.js';\n");
+  write('signals/src/tests/c.mjs', "import x from './gone-c.mjs';\n");
+  write('pages/tests/d.html', '<script type="module" src="/signals/src/gone-d.js"></script>\n');
+  write('signals/src/whole.js', "import './beside.js';\n");
+  write('signals/src/beside.js', 'export {};\n');
+  write('.git/e.js', "import '../signals/src/gone-e.js';\n");
+  write('node_modules/f/g.js', "import '../../signals/src/gone-g.js';\n");
+  assert.deepEqual(filesUnder(made).map((path) => relative(made, path).split(sep).join('/')), [
+    'pages/tests/d.html', 'signals/src/beside.js', 'signals/src/tests/c.mjs', 'signals/src/whole.js', 'signals/tests/b.js',
+  ]);
+  assert.deepEqual(missing([], made), [
+    'pages/tests/d.html names "/signals/src/gone-d.js", and signals/src/gone-d.js is not there.',
+    'signals/src/tests/c.mjs names "./gone-c.mjs", and signals/src/tests/gone-c.mjs is not there.',
+    'signals/tests/b.js names "./gone-b.js", and signals/tests/gone-b.js is not there.',
+  ]);
+  // On this site: the tests at the top are not read, and no served folder is left out.
+  const read = filesUnder(site).map((path) => relative(site, path).split(sep).join('/'));
+  assert.equal(read.some((name) => name.startsWith('tests/')), false);
+  assert.ok(read.includes('signals/src/models.js') && read.includes('assets/operations-live.js'));
 });
 
 test('the copy of the list of models is there while a card reads it, and its absence would be told', () => {
