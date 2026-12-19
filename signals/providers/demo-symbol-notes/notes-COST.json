@@ -9,7 +9,7 @@
    "at": "2026-11-26T14:40:00Z",
    "author": "Demo desk, morning letter",
    "title": "Morning letter: Model above market",
-   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. The one-day expected move is close to what the last month delivered. Size accordingly.\n\nAcross the book this morning: SPY, PG and AAPL carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
+   "text": "The model has the near-dated puts cheap against their own history, and the gap widened today. The one-day expected move is close to what the last month delivered.\n\nAcross the book this morning: SPY, PG and AAPL carry the widest gaps between our price and the market's. This letter is invented, like every number beside it.",
    "side": "buy",
    "contracts": [
     "COST 2026-12-11 970 P"
@@ -26,7 +26,7 @@
    "at": "2026-10-29T13:05:00Z",
    "author": "Demo desk, volatility",
    "title": "Nothing to do",
-   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. The back-test on this symbol is ahead over the last quarter. Size accordingly."
+   "text": "Nothing on this symbol clears our threshold today. The model and the market agree to within a few cents. The back-test on this symbol is ahead over the last quarter."
   },
   {
    "id": "COST-2026-10-19-2",

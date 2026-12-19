@@ -102,6 +102,12 @@ function tell(words, tone = 'bad') {
   $('said').className = `said ${tone}`;
 }
 
+// Two kinds of the service's own words reach the reader as they are: those that name Cloudflare Access, which
+// stands in front of the private app, and "Too many tries". Only when they are plain words: one short line,
+// with no address, email, token, markup or code in it. Anything else is said in this page's own words.
+const plain = (words) => words.length <= 200 && !/[\r\n<>@]|:\/\/|\bwww\.|\d{1,3}(\.\d{1,3}){3}|\S{25,}/.test(words);
+const passed = (detail, otherwise) => (plain(detail) ? detail : otherwise);
+
 function busy(on) {
   $('go').disabled = on;
   $('google').disabled = on;
@@ -147,8 +153,9 @@ $('enter').addEventListener('submit', async (event) => {
     go();
   } catch (error) {
     const detail=String(error.message || error);
-    tell(detail.includes('Cloudflare Access') || /Too many tries/.test(detail)
-      ? detail : /password/.test(detail) ? 'Sign-in failed. Check your email and password.'
+    tell(detail.includes('Cloudflare Access') ? passed(detail, 'Sign-in stopped by Cloudflare Access. Reload the page and try again.')
+      : /Too many tries/.test(detail) ? passed(detail, 'Too many tries. Wait a minute and try again.')
+      : /password/.test(detail) ? 'Sign-in failed. Check your email and password.'
       : 'Sign-in not confirmed. Check your connection and try again.');
     busy(false);
     $('password').focus();
@@ -201,7 +208,7 @@ async function start() {
         arrived = Boolean(who);
       } catch (error) {
         const detail=String(error.message || error);
-        trouble=detail.includes('Cloudflare Access') ? detail :
+        trouble=detail.includes('Cloudflare Access') ? passed(detail, 'Google sign-in stopped by Cloudflare Access. Reload the page and try again.') :
           /cancelled/.test(detail) ? 'Google sign-in cancelled. You can try again.' :
           /ran out/.test(detail) ? 'Google sign-in expired. Start again on this page.' :
           'Google sign-in not confirmed. Check your connection and try again.';

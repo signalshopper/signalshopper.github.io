@@ -329,13 +329,19 @@ export class SignalZones extends HTMLElement {
     });
   }
 
+  // Keep attribution with the chart. A quiet refresh keeps both until a new feed wins.
+  #setFeed(feed) {
+    this.#feed = feed;
+    drawModelLine(this.#note, feed);
+  }
+
   async #load(quiet = 0) {
     const request = ++this.#request;
     clearTimeout(this.#timer);
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
       refreshIssue(this.#body);
-      this.#feed = null;
+      this.#setFeed(null);
       this.#note.textContent = symbol;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
     }
@@ -344,8 +350,7 @@ export class SignalZones extends HTMLElement {
       const source = await resolveSource(this, 'zones');
       const feed = await loadZones(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
-      this.#feed = feed;
-      drawModelLine(this.#note, feed);
+      this.#setFeed(feed);
       if (!feed.expiries.some((expiry) => expiry.date === this.#chosen)) this.#chosen = '';
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readZones(feed, { named: !this.hasAttribute('headed') }));
@@ -636,7 +641,8 @@ export class SignalZones extends HTMLElement {
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
       swatch('--_buy-rgb', 'Above even odds'), swatch('--_sell-rgb', 'Below even odds'),
-      feed.model?.expiries.length ? el('span', {}, el('span', { class: 'swatch line' }), `${this.#modelName()}, shaded where it leaves the market`) : null,
+      // replaceChildren writes a null as the word "null": a feed with no model gives nothing here.
+      ...(feed.model?.expiries.length ? [el('span', {}, el('span', { class: 'swatch line' }), `${this.#modelName()}, shaded where it leaves the market`)] : []),
     );
     this.#foot.hidden = compact;
   }
@@ -893,8 +899,9 @@ export class SignalZones extends HTMLElement {
     const theirs = zonesChanceAbove(this.#modelAt(expiry.date), sheet.price);
     sheet.read.replaceChildren(el('b', { text: capital(chanceWords(market)) }), ` chance ${feed.symbol} ends above `, el('b', { text: priceText(sheet.price) }),
       ' on ', el('b', { text: longDate(expiry.date) }), market.edge ? '.' : `, about ${chanceText(1 - market.chance)} below.`,
-      theirs ? el('span', { class: 'model', text: ` ${this.#modelName()}'s lines say ${chanceWords(theirs)}.` })
-        : feed.model ? el('span', { class: 'why', text: ` ${this.#modelName()} does not reach this date.` }) : null);
+      // As in the legend: with no model, nothing at all is given here.
+      ...(theirs ? [el('span', { class: 'model', text: ` ${this.#modelName()}'s lines say ${chanceWords(theirs)}.` })]
+        : feed.model ? [el('span', { class: 'why', text: ` ${this.#modelName()} does not reach this date.` })] : []));
   }
 
   // Leave one part standing on the sheet's chart: the one pointed at, or else the one kept by a click.

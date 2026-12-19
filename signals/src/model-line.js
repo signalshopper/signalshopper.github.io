@@ -6,6 +6,7 @@
 // The line says who priced a number. It never says what to do about it (test/model-line.test.mjs).
 
 import { pricedBy } from './feed.js';
+import { PAGE_MODELS } from './models-shown.js';
 
 /**
  * The line's label on each kind of card. "Priced by" on a card of prices; "Model" on a card whose numbers are
@@ -23,10 +24,12 @@ export const MODEL_LABELS = {
   notes: 'Model',
 };
 
-// THE REGISTRY PLUGS IN HERE. The site's copy of the registry of models, by each model's key. There is no
-// copy yet, so no "id" is known and an "id" alone draws plain words. When src/models.js exists
-// (to-dos/which-engine.md, step 1.5), import its table and give it here in place of the empty one.
-export const KNOWN_MODELS = {};
+// THE REGISTRY PLUGS IN HERE. The models the models page has an entry for, by each model's key (src/models-shown.js):
+// those of the site's copy of the engine's registry (src/models.js, made by tools/take_models.py) that the page
+// shows, and the made-up models the sample providers name (src/models-made-up.js). A feed's "id" that is one of
+// these keys makes the name a link to that entry. An "id" that is not here draws the name as plain words, and
+// nothing is said about it.
+export const KNOWN_MODELS = PAGE_MODELS;
 
 /** The models page, at one model. It sits beside the Provider API page, wherever these files are served. */
 export function modelAddress(id) {

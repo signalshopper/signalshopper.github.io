@@ -51,6 +51,183 @@ export function agoWords(then, now) {
   return `${Math.round(seconds / 86400)} days ago`;
 }
 
+// ---------- a line for each machine ----------
+
+/**
+ * Whether the Engine page draws a line for each machine that sends. The owner, 17 December 2026: "build it. But
+ * tastefully, because we might hide it later or hide it behind something later for a user to expose only if
+ * needed." So the lines sit behind a fold that is closed until a reader opens it, and nothing is asked for until
+ * then. Setting this to false takes the fold away, and its one request with it.
+ */
+export const MACHINE_LINES = true;
+
+/** How often the lines are read again while the fold is open and the page is on show (milliseconds). */
+export const MACHINE_EVERY_MS = 60000;
+
+const isText = (value) => typeof value === 'string' && value.trim() !== '';
+
+/** A moment as the lines write it, in Central time: "Dec 17, 8:05 PM CST". Empty for no moment. */
+export function momentWords(text, zone = 'America/Chicago') {
+  const time = isText(text) ? Date.parse(text) : NaN;
+  if (!Number.isFinite(time)) return '';
+  return new Date(time).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', timeZone: zone });
+}
+
+/** A run's length in a few words: "42 s", "12 min", "1 h 05 min". Empty when it is not said. */
+export function tookWords(seconds) {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return '';
+  if (seconds < 90) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
+/**
+ * What a machine's status says of its last run, as the parts of one line. Only what the status file holds
+ * (the engine's docs/status.md, "run"), said as facts: the line does not judge the run. The panel opened from
+ * it does that, with its own words.
+ */
+export function runWords(status) {
+  const run = status && typeof status === 'object' ? status.run : null;
+  if (!run || typeof run !== 'object') return ['No run on record'];
+  const parts = [];
+  if (run.state === 'running') {
+    parts.push(momentWords(run.started) ? `Running since ${momentWords(run.started)}` : 'Running');
+  } else if (run.state === 'finished') {
+    parts.push(momentWords(run.finished) ? `Last run finished ${momentWords(run.finished)}` : 'Last run finished');
+    if (tookWords(run.seconds)) parts.push(`took ${tookWords(run.seconds)}`);
+  } else if (run.state === 'failed') {
+    const at = momentWords(run.finished) || momentWords(run.started);
+    parts.push(at ? `Last run failed ${at}` : 'Last run failed');
+  } else {
+    parts.push('The run does not say its state');
+  }
+  if (momentWords(run.asOf)) parts.push(`figures as of ${momentWords(run.asOf)}`);
+  return parts;
+}
+
+/**
+ * One line for each machine: the one whose panel is open first, then every other that sends, by name.
+ *   shown   the machine whose panel is open
+ *   mine    its rows, as the panel read them: its line is made from the same reading as the panel under it
+ *   others  every other machine's rows (`panelRow` of desk.js)
+ *   page    the address of this page: a line of another machine opens it for that machine
+ * A line is { name, here, href, heard, says }: "heard" is the newest moment the machine sent anything (ISO
+ * text, or null), and "says" the parts of the line, in order.
+ */
+export function machineLines(shown, mine, others, now = Date.now(), page = 'panel.html') {
+  const byName = new Map();
+  for (const row of others || []) {
+    if (!row || typeof row.machine !== 'string' || !row.machine || row.machine === shown) continue;
+    if (!byName.has(row.machine)) byName.set(row.machine, []);
+    byName.get(row.machine).push(row);
+  }
+  const line = (name, rows, here) => {
+    const heard = heardAt(rows);
+    const valid = heard && +heard <= now + 5000;
+    const says = rows.length ? runWords(fileFor('status/status.json', rows, true)) : [];
+    says.push(!rows.length ? 'Nothing heard' : valid ? `last heard ${agoWords(heard, now)}` : 'when last heard is not known');
+    return { name, here, href: `${page}?machine=${encodeURIComponent(name)}`, heard: valid ? heard.toISOString() : null, says };
+  };
+  return [line(shown, mine || [], true), ...[...byName.keys()].sort().map((name) => line(name, byName.get(name), false))];
+}
+
+/**
+ * The fold's own look. It takes the panel's colours (src/panel/panel.css), and adds none of its own. On a narrow
+ * screen a link to a machine is 44 px high, as the panel's own buttons are, so that a thumb can find it. The
+ * name stays on its line of words: the room is above it, between one machine and the next.
+ */
+const MACHINES_CSS = `
+.machines { padding: 6px 32px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.machines > summary { cursor: pointer; color: var(--muted); width: max-content; max-width: 100%; }
+.machines > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.machine-lines { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; gap: 4px; }
+.machine-lines li { overflow-wrap: anywhere; }
+.machine-lines .name { font-weight: 600; }
+.machines .said { color: var(--muted); margin: 4px 0 0; }
+.machines .said:empty { margin: 0; }
+@media (max-width: 700px) {
+  .machines { padding: 6px 16px; }
+  .machine-lines a.name { display: inline-flex; align-items: flex-end; min-height: 44px; max-width: 100%; }
+}
+`;
+
+/**
+ * Put the fold of a line for each machine on the page, after `after` (the strip at the top). Closed, it asks for
+ * nothing. Opened, it reads the other machines once (`read`), draws a line for each, and reads them again every
+ * `every` while it is open and the page is on show. Closed again, it stops. Gives back { fold, load, stop }, or
+ * null when the lines are switched off or the page cannot hold them.
+ *
+ * The fold is optional, and the page it sits on is not. So this never throws: if putting the fold on the page
+ * fails, whatever of it reached the page is taken off again, and the page goes on without it.
+ */
+export function mountMachines({ document, after, shown, mine, read, page = 'panel.html', every = MACHINE_EVERY_MS, now = () => Date.now(), on = MACHINE_LINES }) {
+  if (!on || !after || typeof document?.createElement !== 'function' || typeof after.after !== 'function') return null;
+  let fold = null;
+  let style = null; // the fold's look, when this call put it on the page
+  try {
+    const make = (tag, className, words) => {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (words !== undefined) node.textContent = words;
+      return node;
+    };
+    if (!document.getElementById?.('machines-css')) {
+      style = make('style', '', MACHINES_CSS);
+      style.id = 'machines-css';
+      (document.head || after.parentNode)?.append(style);
+    }
+    fold = make('details', 'machines');
+    fold.id = 'machines';
+    const list = make('ul', 'machine-lines');
+    // Where a failed reading is said. It is on the page, empty, before there is anything to say, and it is a
+    // status: a screen reader tells of words that come into a place it already knows, and does not cut in.
+    const said = make('p', 'said');
+    said.setAttribute('role', 'status');
+    fold.append(make('summary', '', 'Every machine'), list, said);
+    after.after(fold);
+
+    const draw = (lines) => list.replaceChildren(...lines.map((line) => {
+      const item = make('li');
+      const name = make(line.here ? 'span' : 'a', 'name', line.name);
+      if (line.here) item.setAttribute('aria-current', 'page');
+      else name.setAttribute('href', line.href);
+      item.append(name, line.here ? ' (this page)' : '', ` · ${line.says.join(' · ')}`);
+      return item;
+    }));
+    let timer = 0;
+    let turn = 0;
+    const load = async () => {
+      const asked = turn;
+      let rows = [];
+      let failed = false;
+      try {
+        rows = await read();
+      } catch {
+        failed = true;
+      }
+      if (asked !== turn || !fold.open) return;
+      draw(machineLines(shown, mine(), rows, now(), page));
+      // Words that have not changed are left alone, so a reading that keeps failing is said once, not each minute.
+      const words = failed ? 'The other machines could not be read just now.' : '';
+      if (said.textContent !== words) said.textContent = words;
+    };
+    const stop = () => { clearInterval(timer); timer = 0; turn += 1; };
+    fold.addEventListener('toggle', () => {
+      stop();
+      if (!fold.open) return;
+      load();
+      timer = setInterval(() => { if (!document.hidden) load(); }, every);
+    });
+    return { fold, load, stop };
+  } catch {
+    for (const part of [fold, style]) {
+      try { part?.remove(); } catch { /* it could not be taken off: nothing more to do here */ }
+    }
+    return null;
+  }
+}
+
 /**
  * What the panel reads its files through.
  *   read    answers the rows the database holds, as the signed-in person
@@ -220,6 +397,13 @@ export async function start({ document = globalThis.document, location = globalT
   strip.setAttribute('aria-live','off');
   strip.innerHTML = `<span id="relay"></span><span class="grow"></span><span class="muted">${esc(who.email)}</span>${leave}`;
   bindLeave();
+  // A line for each machine, behind a fold a reader opens. It reads nothing until it is opened. The mount never
+  // throws: if the fold cannot be put on the page, the page starts without it.
+  mountMachines({
+    document, after: strip, shown: machine, page: location.pathname,
+    mine: () => (source.rows().length ? source.rows() : rows),
+    read: () => inTime(desk.panelRow(machine), wait),
+  });
   const relay=strip.querySelector('#relay');
   const say = () => {
     if(timing?.prior)chart.expire(app.querySelector('#plot'),timing);

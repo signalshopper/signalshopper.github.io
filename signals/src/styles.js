@@ -173,6 +173,66 @@ export function errorBlock(error) {
   return issue('Signal unavailable · Try reloading', 'If this continues, share the symbol and provider with support.', [error]);
 }
 
+// The warning sits outside the redrawn body. Check focus just before removing it:
+// the reader may have moved elsewhere while the request was pending.
+export function clearRefreshIssue(body, controls, fallback) {
+  const focused = body.previousElementSibling?.matches('.refresh-issue:focus-within');
+  refreshIssue(body);
+  if (!focused) return;
+  const pressed = controls.hidden ? null : controls.querySelector('button[aria-pressed="true"]');
+  const target = pressed || body.querySelector(fallback) || body;
+  // A fixed list has no switch. Its table can take focus without adding a Tab stop.
+  if (target.tabIndex < 0) target.tabIndex = -1;
+  target.focus({ preventScroll: true });
+}
+
+// A redraw replaces the buttons and lines a reader may have focus on. Each such item carries a key that is the same
+// for the same item in the next drawing ("data-focus"), and may carry its place ("data-focus-near"), such as the
+// third line of a list. Read what has focus before the redraw, and put it back after: on the same item, or on the
+// one in its place when that item is gone. Nothing is put back when nothing keyed had focus.
+export function heldFocus(root) {
+  const active = root.activeElement;
+  const key = active?.getAttribute?.('data-focus');
+  return key ? { key, near: active.getAttribute('data-focus-near') } : null;
+}
+
+export function putFocusBack(root, held) {
+  if (!held) return;
+  const items = [...root.querySelectorAll('[data-focus]')];
+  // A list may hold the same item twice, so the same item in the same place comes first.
+  const same = (one) => one.getAttribute('data-focus') === held.key;
+  const near = (one) => Boolean(held.near) && one.getAttribute('data-focus-near') === held.near;
+  const item = items.find((one) => same(one) && near(one)) || items.find(same) || items.find(near);
+  item?.focus({ preventScroll: true });
+}
+
+// A row of buttons that is drawn again while a reader may have focus on one of them. An item that stays is left
+// where it is, never taken out and put back, so focus stays on the button the reader pressed. Each item carries its
+// key ("data-keep"). `keys` is the items wanted, in order; `build` makes the item for a key that is not there yet.
+// An item whose key is no longer wanted is taken out. One that stays moves only when the order itself has changed.
+export function keepItems(box, keys, build) {
+  const have = new Map();
+  for (const item of [...box.children]) {
+    const key = item.getAttribute('data-keep');
+    if (keys.includes(key) && !have.has(key)) have.set(key, item);
+    else item.remove();
+  }
+  let last = null;
+  for (const key of keys) {
+    let item = have.get(key);
+    const here = last ? last.nextElementSibling : box.firstElementChild;
+    if (!item) {
+      item = build(key);
+      item.setAttribute('data-keep', key);
+    }
+    if (item !== here) {
+      if (last) last.after(item);
+      else box.prepend(item);
+    }
+    last = item;
+  }
+}
+
 // Keep the warning outside the chart body. Zooming, sorting or changing a heat map tab redraws
 // that body without confirming anything. Only the winning load may clear a failed refresh.
 export function refreshIssue(body, errors = [], scope = '') {

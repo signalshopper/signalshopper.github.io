@@ -1421,6 +1421,7 @@ export function validateProvider(p, at = 'provider', ids = new Set()) {
   else ids.add(p.id);
   if (!isStr(p.name)) errors.push(`${at}.name is missing.`);
   if (p.kind !== undefined && !isStr(p.kind)) errors.push(`${at}.kind must be text.`);
+  if (p.sources !== undefined && !isStr(p.sources)) errors.push(`${at}.sources must be text.`);
   if (p.live !== undefined && typeof p.live !== 'boolean' && p.live !== 'only') errors.push(`${at}.live must be true, false or "only": true when the provider's feeds are also held in the database, "only" when they are held there and nowhere else. Leave it out when they are not.`);
   checkPricedBy(p, errors, at);
   if (FEED_KEYS.every((key) => p[key] === undefined)) errors.push(`${at} needs at least one feed address: ${FEED_KEYS.map((key) => `"${key}"`).join(', ')}.`);
@@ -1512,23 +1513,63 @@ export const HELD_RETRY_MS = 30000;
 /** How many files a page keeps the text of, so as not to fetch one again that has not changed. */
 export const HELD_FILES = 40;
 
+/** What a view says of a feed whose signal the reader's licence does not open. The owner approved the words on 17 December 2026. */
+export const NOT_IN_LICENCE = 'Not in your licence';
+
+/**
+ * Which signal a file of a provider held in the database belongs to, by the file's name: the one place the page
+ * keeps it. It is the rule of ss_feed_signal_of in access/readers.sql, and the table "Which signal a file belongs
+ * to" in access/README.md (a test holds the three together). `any` is what every signal shares: any role or
+ * licence opens it. A name that matches none of these is opened only by a role or a licence for every signal.
+ */
+export const FILE_SIGNALS = [
+  { names: ['ranked-*', 'grid-*', 'contracts-*', 'trades-*'], signal: 'pricing-engine' },
+  { names: ['profile-*'], signal: 'dealer-gamma' },
+  { names: ['zones-*'], signal: 'probability-zones' },
+  { names: ['moves-*'], signal: 'volatility-pack' },
+  { names: ['provider.json', 'status.json', 'health-*'], signal: 'any' },
+];
+
+const fileMatch = (pattern, name) => (pattern.endsWith('-*')
+  ? new RegExp(`^${pattern.slice(0, -1)}[A-Za-z0-9._-]+\\.json$`).test(name)
+  : pattern === name);
+
+/** The signal of a file, by its name: 'pricing-engine', ..., 'any', or null for one only `all` opens. */
+export function fileSignal(name) {
+  if (typeof name !== 'string') return null;
+  return FILE_SIGNALS.find(({ names }) => names.some((pattern) => fileMatch(pattern, name)))?.signal ?? null;
+}
+
+/**
+ * Whether what an account opens (ss_access_opens, as readerOpens of src/desk.js gives it) is a licence that does
+ * not open a file's signal. The matching is ss_access_covers of access/readers.sql. False for a role, for a
+ * licence of every signal, for "nothing" and for an answer the page does not have: those are not this case.
+ */
+export function outsideLicence(opens, name) {
+  if (!opens || opens.by !== 'licence' || opens.all !== false || !Array.isArray(opens.signals) || !opens.signals.length) return false;
+  const signal = fileSignal(name);
+  return signal !== 'any' && !opens.signals.includes(signal);
+}
+
 /**
  * Thrown for a provider whose feeds are held in the database and nowhere else, when a feed cannot be shown.
- * It is a state of the view and not a fault: `held` is "sign-in" when nobody is signed in, and "none" when
- * the database gave nothing or did not answer.
+ * It is a state of the view and not a fault: `held` is "sign-in" when nobody is signed in, "licence" when the
+ * run holds the file and the reader's licence does not open its signal, and "none" when the database gave
+ * nothing or did not answer.
  *   gone     the feed is known not to be there for this reader, so a view takes down what it shows
- *   retry    how long a view waits before it looks again
+ *   retry    how long a view waits before it looks again. 0 for "licence": looking again would not change it
  *   signIn   for "sign-in": gives the address of the page to sign in on
  */
 export class FeedHeld extends FeedError {
   constructor(held, { gone = false, signIn } = {}) {
     // Signed in, the two are told apart: the database answered and had nothing for this reader, or it could not be read.
     super(held === 'sign-in' ? 'These signals are for people who are signed in.'
+      : held === 'licence' ? NOT_IN_LICENCE
       : `${gone ? 'Nothing is published here for this account right now.' : 'Couldn\'t read these signals just now.'} This view will look again by itself.`);
     this.name = 'FeedHeld';
     this.held = held;
     this.gone = gone;
-    this.retry = HELD_RETRY_MS;
+    this.retry = held === 'licence' ? 0 : HELD_RETRY_MS;
     if (held === 'sign-in' && signIn) this.signIn = signIn;
   }
 }
@@ -1641,11 +1682,38 @@ async function liveRead(url, validate, live) {
   }
 }
 
+// Whether a file the database gave no row for was refused by the reader's licence, and not merely missing.
+// Both must be seen: the reader's licence does not open the file's signal (live.opens, asked once a page), and
+// the run shown lists the file (live.listed). A run is read whole by anyone who may read one file of it
+// (access/readers.sql), so before a provider is read as "licensed" a listed file is always given to a reader of
+// its run: this is never true then. The view's state is said as soon as the answers are in. One wait covers both
+// asks (live.wait, LIVE_WAIT_MS), not one each: an ask that never answers ends the check when it runs out, and
+// anything that fails, or does not answer in time, is false: the view says what it says today.
+async function refusedByLicence(name, live) {
+  if (!name || typeof live.opens !== 'function' || typeof live.listed !== 'function') return false;
+  const LATE = {};
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, live.wait ?? LIVE_WAIT_MS, LATE); });
+  const within = (asking) => Promise.race([Promise.resolve().then(asking).catch(() => null), late]);
+  try {
+    // The run's list first: a reader who is given no run (a provider that shows nothing, or an account that opens
+    // nothing) is not asked about, and a file the run does not hold is not either.
+    const names = await within(() => live.listed(live.provider));
+    if (names === LATE || !Array.isArray(names) || !names.includes(name)) return false;
+    const opens = await within(() => live.opens());
+    return opens !== LATE && outsideLicence(opens, name);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // `live` is given for a provider whose feeds are held in the database (src/source.js, liveFor):
 // { provider, read }, where read(provider, name) answers { body, sha256, run } with the file's text, or null.
 // With `held`, a map the page keeps, `shown(provider)`, which answers the provider's row { run }, and
 // `mark(provider, name)`, which answers a file's hash alone, a file's text is fetched only when it has changed. `only` says there is no committed file behind the provider:
-// nothing is asked for at the feed's address, and a feed that cannot be had is a FeedHeld.
+// nothing is asked for at the feed's address, and a feed that cannot be had is a FeedHeld. With `opens()`, what
+// the reader's role and licences open, and `listed(provider)`, the names of the files the run shown holds, a file
+// refused by a licence is told apart from one that is not there (refusedByLicence).
 async function loadChecked(url, validate, what, live) {
   if (live) {
     const signedOut = () => live.only && live.signedIn && !live.signedIn();
@@ -1658,6 +1726,7 @@ async function loadChecked(url, validate, what, live) {
     if (live.only) {
       // A sign-in that ran out on the way is asked for, and is not called "no signals".
       if (signedOut()) throw new FeedHeld('sign-in', { gone: true, signIn: live.signIn });
+      if (held.gone === true && await refusedByLicence(feedFileName(url), live)) throw new FeedHeld('licence', { gone: true });
       throw new FeedHeld('none', { gone: held.gone === true });
     }
   }

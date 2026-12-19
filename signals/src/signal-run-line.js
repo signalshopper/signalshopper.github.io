@@ -232,6 +232,25 @@ export function foldButton(state, was = false) {
   return { shown: false, words: '' };
 }
 
+/** Whether the "New run" badge is up: while the run is new, with no notice and no missing symbol beside it. */
+export function newBadge(state, notice = null) {
+  return Boolean(state?.fresh) && !notice && !(state.missing > 0);
+}
+
+/**
+ * What the hidden line a screen reader is told by holds after a draw: { words, told }.
+ * It says "New run, put up at …" while the badge is up, and only then. The words are put there when the badge
+ * goes up, and taken out at the draw that takes it down, so a reader who comes to the line later hears no
+ * stale "New run". A notice's heading, which the element puts there itself, is left as it is.
+ *   state, notice   what the line draws
+ *   words           what the hidden line holds now
+ *   told            the "New run" words this put there last, or ''
+ */
+export function spoken({ state, notice = null, words = '', told = '' }) {
+  if (newBadge(state, notice) && state.said) return { words: state.said.words, told: state.said.words };
+  return { words: told && words === told ? '' : words, told: '' };
+}
+
 /**
  * The line's reads and its clock, with no page: the element below draws what this hands to `draw`.
  *   provider   the provider's entry in the provider list: { id, name, symbols }
@@ -544,7 +563,7 @@ export class SignalRunLine extends Element {
   #model = null;
   #state = null;
   #pointed = '';
-  #saidRun = null;
+  #told = ''; // the "New run" words put in the hidden line, while they are there
   #open = null; // the reader's own choice to unfold the symbols on a phone, once they have made one
   #symsKey = '';
   #place = ''; // the symbol whose link the reader was on when a new run took the links down
@@ -691,7 +710,7 @@ export class SignalRunLine extends Element {
     if (state.local) this.#time.title = `Your time: ${state.local}`;
     else this.#time.removeAttribute('title');
     this.#age.textContent = `· ${state.age}`;
-    this.#new.hidden = !state.fresh || Boolean(notice) || state.missing > 0;
+    this.#new.hidden = !newBadge(state, notice);
 
     // The symbols. On a phone they fold under their count, and open by themselves when one is missing.
     const some = state.symbols.length > 0;
@@ -734,11 +753,11 @@ export class SignalRunLine extends Element {
     }
     if (some || !state.reading) this.#place = ''; // the links are back, or the read is over without them
 
-    // Said to a screen reader once for each run that arrives, and not again when the line is drawn anew.
-    if (state.said && state.said.run !== this.#saidRun) {
-      this.#saidRun = state.said.run;
-      if (!notice) this.#say.textContent = state.said.words;
-    }
+    // Said to a screen reader when the badge goes up, and not again when the line is drawn anew. Taken out
+    // when the badge goes, so the hidden line and the badge always agree (spoken).
+    const heard = spoken({ state, notice, words: this.#say.textContent, told: this.#told });
+    this.#told = heard.told;
+    if (heard.words !== this.#say.textContent) this.#say.textContent = heard.words;
   }
 }
 

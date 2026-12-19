@@ -22,12 +22,14 @@
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
 import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, heldFocus, putFocusBack, say } from './styles.js';
 import { topName, kindWhat } from './kinds.js';
 import { readRanked } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
+.head > .seg button:focus-visible { outline-offset: -2px; }
+table:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
 .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 10px 28px; }
 .list { min-width: 0; overflow-x: auto; container: list / inline-size; }
 .list h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
@@ -269,7 +271,7 @@ export class SignalTop10 extends HTMLElement {
           if (request === this.#request && feed.label) this.#buttons.get(other).textContent = feed.label;
         }).catch(() => {});
       }
-      refreshIssue(this.#body);
+      clearRefreshIssue(this.#body, this.#seg, 'table');
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'ranked', feeds: this.#feeds.map((f) => f.feed) } }));
       this.#again(refreshDelay(this.#feeds.map((f) => f.feed)));
     } catch (error) {
@@ -286,6 +288,8 @@ export class SignalTop10 extends HTMLElement {
   }
 
   #render() {
+    // Focus on a line that links to a chart or the heat map goes back to the same line after the redraw.
+    const held = heldFocus(this.#root);
     // One scale for every bar on show, so the lists can be compared with each other.
     const largest = rankedLargest(this.#feeds.map((entry) => entry.feed), this.limit);
     const lists = this.#feeds.map(({ side, feed, error }) => {
@@ -305,6 +309,7 @@ export class SignalTop10 extends HTMLElement {
     const says = el('p', { class: 'says' });
     say(says, readRanked(this.#feeds.map((entry) => entry.feed)));
     this.#body.replaceChildren(says, el('div', { class: 'lists' }, ...lists));
+    putFocusBack(this.#root, held);
     // The switch carries the feeds' own names for the two sides once they are known.
     for (const [key, button] of this.#buttons) {
       if (!this.#feeds.some((entry) => entry.side !== key && entry.feed?.label)) button.textContent = SIDES[key][0];
@@ -366,6 +371,9 @@ export class SignalTop10 extends HTMLElement {
       if (target || this.#charts.has(item.symbol)) {
         row.classList.add('link');
         row.tabIndex = 0;
+        // The same entry in the next list has the same key; its place is its line in this side's list.
+        row.setAttribute('data-focus', JSON.stringify([side, item.symbol, item.type ?? null, item.expiry ?? null, item.strike ?? null]));
+        row.setAttribute('data-focus-near', JSON.stringify([side, index]));
         row.title = target ? 'Show on the heat map' : `Show ${item.symbol} on the chart`;
         const detail = { item, side, target, symbol: target ? target.symbol : item.symbol };
         const pick = () => this.dispatchEvent(new CustomEvent('ss-pick', { bubbles: true, composed: true, detail }));

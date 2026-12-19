@@ -1,0 +1,126 @@
+// The views in signals/ are whole: every file one of their scripts names is there.
+//
+// The views are plain modules, with no build step. A script names each file it needs, and the browser fetches it.
+// When one named file is missing, the script that names it does not run, and neither does any script that imports
+// that one. So one file left out of signals/ can empty every card on a page, and the other tests here would not
+// notice: they read the files that are there.
+//
+// signals/ is held to two things. Every file a script or page of signals/ names must be there, the site's own
+// files among them. And every file of signals/ that a page or script of the site's own names must be there.
+// What the site's own files name elsewhere is not looked at here.
+//
+// It reads words, not a parse of each script: "import ... from", "export ... from", a bare "import '...'",
+// "import('...')" with its address written out, and "new URL('...', import.meta.url)", which is how a view names a
+// page or a file beside it. In a page: each <script src>, and the same inside each inline module. An address that
+// starts "./" or "../" is beside the file that names it, and one that starts "/" is from the top of the site. Any
+// other address is not a file here.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const site = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const signals = join(site, 'signals');
+
+const SKIP = new Set(['.git', 'node_modules', '.claude']);
+const QUOTED = `['"]([^'"\\n]+)['"]`;
+const IN_A_SCRIPT = [
+  new RegExp(`(?:^|[;\\n}])\\s*(?:import|export)\\b[^;'"\`]*?\\bfrom\\s*${QUOTED}`, 'g'),
+  new RegExp(`(?:^|[;\\n}])\\s*import\\s*${QUOTED}`, 'g'),
+  new RegExp(`\\bimport\\s*\\(\\s*${QUOTED}\\s*\\)`, 'g'),
+  new RegExp(`\\bnew\\s+URL\\(\\s*${QUOTED}\\s*,\\s*import\\.meta\\.url\\s*\\)`, 'g'),
+];
+const addressesIn = (script) => IN_A_SCRIPT.flatMap((pattern) => [...script.matchAll(pattern)].map((found) => found[1]));
+
+function addressesInPage(page) {
+  const found = [];
+  for (const [, attributes, body] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attributes);
+    if (src) found.push(src[1]);
+    else if (/\btype\s*=\s*["']module["']/i.test(attributes)) found.push(...addressesIn(body));
+  }
+  return found;
+}
+
+function filesUnder(folder) {
+  const found = [];
+  for (const name of readdirSync(folder).sort()) {
+    if (SKIP.has(name)) continue;
+    const path = join(folder, name);
+    if (statSync(path).isDirectory()) found.push(...filesUnder(path));
+    else if (/\.(js|mjs|html)$/.test(name)) found.push(path);
+  }
+  return found;
+}
+
+const inside = (folder, path) => path === folder || path.startsWith(folder + sep);
+const short = (path) => relative(site, path).split(sep).join('/');
+
+/** Every file named that signals/ is held to: [{ from, names, wants, there }], each path written from the top of the site. */
+function named(gone = []) {
+  const out = [];
+  for (const file of filesUnder(site)) {
+    const words = readFileSync(file, 'utf8');
+    const names = file.endsWith('.html') ? addressesInPage(words) : addressesIn(words);
+    for (const name of new Set(names)) {
+      const path = name.split(/[?#]/)[0];
+      let wants;
+      if (path.startsWith('./') || path.startsWith('../')) wants = resolve(dirname(file), path);
+      else if (path.startsWith('/') && !path.startsWith('//')) wants = join(site, path);
+      else continue;
+      if (!inside(site, wants)) continue;
+      if (!inside(signals, wants) && !inside(signals, file)) continue;
+      out.push({ from: short(file), names: name, wants: short(wants), there: existsSync(wants) && !gone.includes(short(wants)) });
+    }
+  }
+  return out;
+}
+const missing = (gone) => named(gone).filter((one) => !one.there).map(({ from, names, wants }) => `${from} names "${names}", and ${wants} is not there.`);
+
+test('every file a script of signals/ names is there, and every file of signals/ that the site names', () => {
+  assert.deepEqual(missing(), []);
+});
+
+test('the reading finds the files it is there to hold', () => {
+  const all = named();
+  const has = (from, wants) => all.some((one) => one.from === from && one.wants === wants);
+  // A page of the site's own that loads the views, and an inline module that imports one.
+  assert.ok(has('quantitative-signals/live.html', 'signals/src/app.js'));
+  assert.ok(has('host/index.html', 'signals/src/checker.js'));
+  // A script of the site's own that imports a view from the top of the site.
+  assert.ok(has('assets/my-signals-page.js', 'signals/src/embed.js'));
+  // A view that imports a view, a view that imports a file of the site's own, and a view that names a page.
+  assert.ok(has('signals/src/embed.js', 'signals/src/signal-heatmap.js'));
+  assert.ok(has('signals/src/panel-live.js', 'assets/run-timing.mjs'));
+  assert.ok(has('signals/src/model-line.js', 'signals/docs/models.html'));
+  // The models page's inline module imports the script that draws it.
+  assert.ok(has('signals/docs/models.html', 'signals/src/models-page.js'));
+  assert.ok(all.length > 150, `${all.length} named files were found`);
+});
+
+test('the copy of the list of models is there while a card reads it, and its absence would be told', () => {
+  // The model line on a card reads models-shown.js, which reads models.js. Without models.js no card is drawn.
+  const all = named();
+  const reads = (from, wants) => all.some((one) => one.from === from && one.wants === wants);
+  assert.ok(reads('signals/src/model-line.js', 'signals/src/models-shown.js'));
+  assert.ok(reads('signals/src/models-shown.js', 'signals/src/models.js'));
+  assert.ok(reads('signals/src/signal-heatmap.js', 'signals/src/model-line.js'));
+  assert.ok(existsSync(join(signals, 'src', 'models.js')));
+  // The same reading, with that one file taken as gone: this is what the first test would say.
+  assert.deepEqual(missing(['signals/src/models.js']), [
+    'signals/src/models-page.js names "./models.js", and signals/src/models.js is not there.',
+    'signals/src/models-shown.js names "./models.js", and signals/src/models.js is not there.',
+  ]);
+});
+
+test('the panel of where two models differ is given the site\'s colours and font with the other views', () => {
+  const css = readFileSync(join(site, 'assets', 'inside.css'), 'utf8');
+  const [, list] = /((?:signal-[a-z0-9-]+,\s*)+signal-[a-z0-9-]+)\s*\{\s*--ss-bg:/.exec(css);
+  const given = list.split(/,\s*/);
+  for (const view of ['signal-heatmap', 'signal-top10', 'signal-contracts', 'signal-differ']) assert.ok(given.includes(view), view);
+  // The Symbols page draws it, and that page loads this stylesheet.
+  assert.match(readFileSync(join(signals, 'src', 'symbol-page.js'), 'utf8'), /createElement\('signal-differ'\)/);
+  assert.ok(readFileSync(join(site, 'quantitative-signals', 'symbol.html'), 'utf8').includes('/assets/inside.css'));
+});
