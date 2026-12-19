@@ -5,15 +5,9 @@
 // label is a letter of the radio alphabet by the code's number: m1 is Alpha. A code past the letters, and
 // anything that is not a code, is "Our model". A code that was asked for is never drawn.
 //
-// A LABEL IS DRAWN AS IT IS SET. It is not checked here against the real names: this file is served to anyone,
-// so it cannot hold the list of them (test/real-model-names.mjs, which is never installed). A real name set as
-// a label would be drawn. The refusal belongs where a label is set, and that is still to be built, in two drafts.
-// One is workspace pull request 402, the split's piece 6: the database's own function for setting a label,
-// ss_model_label_set in labels/schema.sql, which keeps the real names out of a visitor's reach and refuses a
-// label that gives one away, with its check, labels/check_schema.sql. The other is the split's piece 8: the admin
-// panel's editor, which says that refusal in a sentence. Until both are in, no page hands this module a label,
-// and every model reads as its letter. A test holds that: test/model-labels.test.mjs, "no file an install copies
-// hands the module a label yet". The draft that first hands it one takes that test out, and says so.
+// A label is the word a page uses for a model: it starts with a letter and is 20 characters at most. It is
+// drawn as it is set: this file looks at a label's shape, and not at what it says. What a label may say is
+// decided where a label is set, and not here.
 
 /** The radio alphabet, without Delta: on a page about options that word has a meaning of its own. */
 export const DEFAULT_LABELS = Object.freeze([

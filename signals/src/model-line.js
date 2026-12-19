@@ -3,7 +3,7 @@
 //
 // It is read from the card's own feed ("pricedBy", src/feed.js) and from nowhere else: a card is never given
 // its provider's model. A feed that says nothing of a model gets no line and no gap where one would be.
-// The line says who priced a number. It never says what to do about it (test/model-line.test.mjs).
+// The line says who priced a number. It never says what to do about it, and a test holds that.
 
 import { pricedBy } from './feed.js';
 

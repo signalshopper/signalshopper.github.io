@@ -1,6 +1,6 @@
 // When a provider's run is due on the site, and whether the run it shows is late.
 //
-// One rule and one calendar, read by two: the owner's alert (tools/feed_shown.mjs), which tells the owner,
+// One rule and one calendar, read by two: the owner's alert, which tells the owner,
 // and the run line on the pages (src/signal-run-line.js), which tells the reader. They read the same
 // lines here, so the page and the alert do not disagree about a trading day or about the night.
 //
@@ -43,7 +43,7 @@ const SHORT_UNTIL = 12 * 60; // 1:00 PM in New York is noon in Chicago
 // The clocks of New York and Chicago, by sum and not by Intl. Making the first Intl clock costs more CPU
 // than the backup watch on Cloudflare (monitor/cloudflare/watch.mjs) may spend on a whole run, 10 ms.
 // The US rule since 2007: summer time from 2:00 on the second Sunday of March to 2:00 on the first Sunday
-// of November. test/run-due-clock.test.mjs checks the sums against Intl, hour by hour, 2026 to 2028.
+// of November. A test checks the sums against Intl, hour by hour, 2026 to 2028.
 // Other zones, and years before 2007, still ask Intl. If the US rule changes, this table must change too.
 const US_STANDARD = { 'America/New_York': -5, 'America/Chicago': -6 }; // hours from UTC in winter
 const sunday = (year, month, nth) => 1 + ((7 - new Date(Date.UTC(year, month, 1)).getUTCDay()) % 7) + 7 * (nth - 1);
