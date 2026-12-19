@@ -39,8 +39,8 @@ function checkValueFields(feed, errors) {
 
 // Which model made a feed's numbers, and what it was priced on: "pricedBy", optional on every kind of feed.
 // A feed without it is the feed it was. "name" is what a reader sees; "on" is a clause that reads after the name
-// and a comma; "id" is the model's key in SignalShopper's registry of models; "about" is a page about a model
-// that is not in that registry. Each kind's checker calls this one check.
+// and a comma; "id" is a short key for the model, which no card draws; "about" is the provider's own page about
+// the model. Each kind's checker calls this one check.
 // A provider's entry and its own description take the same object, for what its heat maps and top lists are
 // priced by: it is read where there is no feed to read, and a card's line never comes from it.
 const MODEL_ID = /^[a-z0-9-]+$/;
