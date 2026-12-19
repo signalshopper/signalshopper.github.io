@@ -66,14 +66,31 @@ test('outside market hours nothing intraday is called late',()=>{
  assert.equal(notice(drawn(old,CT('2026-12-25T11:00:00'))),'','a day the exchange is shut');
  assert.equal(notice(drawn([],evening)),'','no daytime report at all, after the close');
 });
-test('in market hours a previous session has no run overdue, and a report not heard is still said',()=>{
+test('in market hours a previous session not heard from is said once, as a report delayed',()=>{
  const monday=CT('2026-12-21T11:00:00');
  const text=notice(drawn(old,monday));
  assert.match(text,/Intraday · Report delayed/);
  assert.doesNotMatch(text,/Run overdue|Run delayed|Schedule unknown|Check the daytime schedule/);
- // A previous session whose machine is still heard from: its old clock is not called overdue either.
- const heard=session(CT('2026-12-18T08:35:00'),monday-1000,CT('2026-12-18T15:00:00'));
- assert.doesNotMatch(notice(drawn(heard,monday)),/Intraday · |Run overdue|Run delayed|Schedule unknown/);
+});
+// The quality role's must-fix on site 102 (comment 7859153148). The machine is up, the market is
+// open, and the only session on hand is an earlier day's: today's never began. Its old clock is
+// then the one line there is, and it is said as it was before this item.
+test('in market hours a previous session whose machine is heard from still raises what its clock says',()=>{
+ const monday=CT('2026-12-21T11:00:00'),friday=CT('2026-12-18T08:35:00');
+ const waiting=session(friday,monday-1000,CT('2026-12-18T15:00:00'));
+ assert.match(notice(drawn(waiting,monday)),/<strong>[^<]*Run overdue<\/strong>/);
+ assert.match(notice(drawn(waiting,monday)),/Check the daytime schedule and latest start\./);
+ assert.doesNotMatch(notice(drawn(waiting,monday)),/Intraday · Report/);
+ // Still "running" since Friday, and one with no next run.
+ const running=session(friday,monday-1000,CT('2026-12-18T15:00:00'),{state:'running',updated:iso(CT('2026-12-18T15:00:00'))});
+ assert.match(notice(drawn(running,monday)),/Run delayed/);
+ const noNext=session(friday,monday-1000,CT('2026-12-18T15:00:00'),{next:null});
+ assert.match(notice(drawn(noNext,monday)),/Schedule unknown/);
+ // With no calendar at all it is the same.
+ assert.match(notice(drawn(waiting,monday,null)),/Run overdue/);
+ // And with the market shut the same session raises nothing: the evening's mend stands.
+ const evening=CT('2026-12-21T19:01:00');
+ assert.doesNotMatch(notice(drawn(session(friday,evening-1000,CT('2026-12-18T15:00:00')),evening)),/Run overdue|Intraday · /);
 });
 test('what is real is still said: today\'s own session, a stopped session, an unknown calendar',()=>{
  // Today's session waits for its last run, due after the close, and that run did not start.

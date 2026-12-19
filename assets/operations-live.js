@@ -8,8 +8,11 @@ const root=document.getElementById('operations');
 const board=dashboard(root,()=>update());
 let revision=0,busy=false,imported=null,currentReport=null;
 // The exchange's hours, the panel's own file. Asked for once, beside everything else: with no
-// answer the page has no calendar and says what it said before there was one.
-const calendar=fetch('/signals/src/panel/market.json').then(answer=>answer.ok?answer.json():null).catch(()=>null);
+// answer the page has no calendar and says what it said before there was one. A request that
+// never answers is given up after 9 seconds, as every other read here is, and for good.
+const calendar=Promise.race([
+  fetch('/signals/src/panel/market.json').then(answer=>answer.ok?answer.json():null).catch(()=>null),
+  new Promise(done=>setTimeout(()=>done(null),9000))]);
 const controls=document.createElement('div');
 controls.id='imports';
 controls.hidden=true;

@@ -152,6 +152,19 @@ export function sessionBadge(data,now){
 
 // What the page shows from the moment access is known until the first report is drawn. They
 // are the words the page opens with (operations.html), so no line is new.
+// The line over Run history: that the daytime report is old, or what the session's clock says.
+// The clock is read as the notice reads it, so an earlier day's session is not called overdue
+// with the market shut.
+export function historyContext(data,now){
+  const s=data.session,when=hours(data.market,s,now),state=sessionBadge(data,now);
+  const stale=[data.heartbeat,data.historyHeartbeat].some(t=>!Number.isFinite(t)||now-t>90000||t>now+5000);
+  const quiet=when.shut && !when.going;
+  const reason=!quiet && s?.state==='waiting' && now-s.next>60000?'Run overdue':state[1];
+  const overdue=['Run delayed','Run overdue','Session unknown','Schedule unknown','Session stopped'].includes(reason);
+  return {mark:stale||overdue,words:stale?'Daytime report delayed or unavailable. Status reflects the last observation.':
+    overdue?reason+' · Check the intraday session before relying on this report.':''};
+}
+
 export const WAITING='<p role="status">Checking Engine access…</p>';
 
 export function dashboard(root,refresh) {
@@ -313,12 +326,8 @@ export function dashboard(root,refresh) {
     const historyNote=by('history-note');
     if(saved)by('history').classList.add('as-observed');
     if(historyNote&&!saved) {
-      const stale=[heartbeat,data.historyHeartbeat].some(t=>!Number.isFinite(t)||now-t>90000||t>now+5000);
-      const reason=s?.state==='waiting'&&now-s.next>60000?'Run overdue':state[1];
-      const overdue=['Run delayed','Run overdue','Session unknown','Schedule unknown','Session stopped'].includes(reason);
-      const context=stale?'Daytime report delayed or unavailable. Status reflects the last observation.':
-        overdue?reason+' · Check the intraday session before relying on this report.':'';
-      by('history').classList.toggle('as-observed',stale||overdue);
+      const {mark,words:context}=historyContext(data,now);
+      by('history').classList.toggle('as-observed',mark);
       if(historyNote.textContent!==context){historyNote.textContent=context;historyNote.hidden=!context;}
     }
     const note=by('session-check');

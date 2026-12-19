@@ -60,6 +60,7 @@ export function nightIssue(report,now){
 //   previous  the daytime session on hand began on an earlier Central day
 //   shut      known, and now is outside the market's hours (five minutes are left after the
 //             close, for the closing pull)
+//   going     today's own session, not yet ended: its last run is due after the close
 //   during    inside the hours, from five minutes after the open: undefined when not known,
 //             so the notice then guesses from the session, as it did
 export function hours(calendar,session,now){
@@ -67,16 +68,18 @@ export function hours(calendar,session,now){
   const known=Boolean(calendar && calendar.through>=date);
   const market=known?sessionOn(calendar,date):null;
   const inside=from=>Boolean(market && now>=+market.opens+from && now<=+market.closes+300000);
-  return {known,market,previous:Boolean(session && wallDay(session.started,'America/Chicago')!==date),
+  const previous=Boolean(session && wallDay(session.started,'America/Chicago')!==date);
+  return {known,market,previous,going:Boolean(session && !previous && session.state!=='ended'),
     shut:known && !inside(0),during:known?inside(300000):undefined};
 }
 
-// The Intraday card's own rule for its label, used by Live Operations for its badge too: a
-// stopped session is always said; on a day the exchange is shut, and for a session of an
-// earlier day, the state of that session's clock is not today's news.
+// Live Operations' badge, quiet exactly when the notice is: the market shut, and no session of
+// today still going. Then it takes the Intraday card's two labels. A stopped session is always
+// said. In market hours, and with no calendar, the badge is the session's state as it was: a
+// session of an earlier day whose clock is overdue is then the one sign that today's never began.
 export function intradayState(state,when){
-  if(state[1]==='Session stopped')return state;
-  if(when.known && !when.market)return ['muted','Market closed'];
+  if(state[1]==='Session stopped' || !when.shut || when.going)return state;
+  if(!when.market)return ['muted','Market closed'];
   if(when.previous)return ['muted','Previous session'];
   return state;
 }
@@ -86,10 +89,11 @@ export function intradayState(state,when){
 // the market is shut, no intraday report, history or run is called delayed, overdue or unknown,
 // unless today's own session is still going: its last run is due after the close, and that run
 // can be late. What a session itself says always stays: a stopped session, a failed run, gaps.
-// A previous session's clock is that day's, so no run of it is overdue today, in market hours
-// or out: the Intraday card shows no next run for it. A report not heard is still said in
-// market hours, since this page cannot tell a day with no session planned from a session that
-// never began.
+// In market hours, and with no calendar, a session of an earlier day still raises one line,
+// since this page cannot tell a day with no session planned from a session that never began.
+// Not heard from, the line is that its report is delayed, and its old clock adds nothing.
+// Heard from, the line is what its clock says, overdue or delayed or unknown: the machine is
+// up and no session of today has begun.
 // A page with no calendar hands in neither, and the notice is as it was.
 export function operatorNotice(report,now,{utc=false,during,shut=false,previous=false}={}){
   if(report.local||report.snapshot)return '';
@@ -135,13 +139,13 @@ export function operatorNotice(report,now,{utc=false,during,shut=false,previous=
     add('Session stopped','Check the session log before the next run.',true);
   const going=s && !previous && s.state!=='ended';
   if(!closed && !(shut && !going)){
-    if(['Report unavailable','Report delayed','Session unknown'].includes(state))
-      add('Intraday · '+state,relay);
+    const unheard=['Report unavailable','Report delayed','Session unknown'].includes(state);
+    if(unheard)add('Intraday · '+state,relay);
     else if(late(historyHeartbeat,now) && !(run===day && day && !late(report.dayHeartbeat,now)))
       add('Intraday history unverified',relay);
     const delay=s?.state==='waiting' && now-s.next>60000?'Run overdue':
       s?.state==='running' && now-s.updated>Math.max(600,s.every*2)*1000?'Run delayed':state;
-    if(!previous && ['Schedule unknown','Run delayed','Run overdue'].includes(delay))
+    if(!(previous && unheard) && ['Schedule unknown','Run delayed','Run overdue'].includes(delay))
       add(delay,'Check the daytime schedule and latest start.');
   }
   if(!closed){

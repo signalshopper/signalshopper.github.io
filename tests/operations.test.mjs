@@ -70,14 +70,14 @@ test('local reports validate totals and times and omit arbitrary fields',()=>{
 // Intraday · Report delayed · Run overdue" of a daytime session three days old, with the market
 // shut and the night's run on the feed. The page had no calendar at all.
 import {readFileSync} from 'node:fs';
-const {noticeOf,sessionBadge,dashboard,WAITING}=await import('../assets/operations.mjs');
-const {dayResult,hours}=await import('../assets/operator-notice.mjs');
+const {noticeOf,sessionBadge,historyContext,dashboard,WAITING}=await import('../assets/operations.mjs');
+const {dayResult,hours,intradayState}=await import('../assets/operator-notice.mjs');
 const calendar=JSON.parse(readFileSync(new URL('../signals/src/panel/market.json',import.meta.url)));
 const CT=text=>Date.parse(text+'-06:00'),iso=ms=>new Date(ms).toISOString();
 const sentAt=(name,body,ms)=>({name,body,sent_at:iso(ms)});
 // A daytime session that began at `began`, made one run, was last heard from at `heard`, and waits for a run due at `next`.
-const dayRows=(began,heard,next)=>[sentAt('session',{state:'waiting',started:iso(began),updated:iso(heard),every:300,next:iso(next),
-  runs:{finished:1,due:79,failed:0,skipped:0}},heard),
+const dayRows=(began,heard,next,more={})=>[sentAt('session',{state:'waiting',started:iso(began),updated:iso(heard),every:300,next:iso(next),
+  runs:{finished:1,due:79,failed:0,skipped:0},...more},heard),
   sentAt('ledger',{lines:[{kind:'run-started',run:'day-1',at:iso(began+60000)},{kind:'run-finished',run:'day-1',at:iso(began+90000)}]},heard)];
 // The page's report as assets/operations-live.js builds it, with the night of 18 December on the feed.
 function reportAt(rows,at,market=calendar){
@@ -138,4 +138,42 @@ test('Live Operations: while the first report is read the page says so, in the w
     assert.match(root.innerHTML,/a made-up message/);
   } finally {globalThis.document=had;}
   assert.match(readFileSync(new URL('../assets/operations-live.js',import.meta.url),'utf8'),/root\.setAttribute\('aria-busy','true'\);\n  board\.waiting\(\);/);
+});
+
+// The quality role's must-fix on site 102 (comment 7859153148): in market hours the badge is not
+// grey for an earlier day's session whose machine is heard from, and the notice still has a line.
+test('Live Operations: in market hours a previous session whose machine is heard from is amber, "Run overdue"',()=>{
+  const monday=CT('2026-12-21T11:00:00');
+  const heard=dayRows(CT('2026-12-18T08:35:00'),monday-1000,CT('2026-12-18T15:00:00'));
+  assert.deepEqual(sessionBadge(reportAt(heard,monday),monday),['warn','Run overdue']);
+  assert.match(noticeOf(reportAt(heard,monday),monday),/Run overdue/);
+  assert.deepEqual(sessionBadge(reportAt(heard,monday,null),monday),['warn','Run overdue'],'and with no calendar');
+  // Not heard from, in market hours: amber too, as the notice's own line is.
+  assert.deepEqual(sessionBadge(reportAt(oldRows,monday),monday),['warn','Report delayed']);
+  // With the market shut the same heard session is grey, and nothing over Run history calls it overdue.
+  const evening=CT('2026-12-21T19:01:00');
+  const late=reportAt(dayRows(CT('2026-12-18T08:35:00'),evening-1000,CT('2026-12-18T15:00:00')),evening);
+  assert.deepEqual(sessionBadge(late,evening),['muted','Previous session']);
+  assert.equal(noticeOf(late,evening).includes('Run overdue'),false);
+  assert.deepEqual(historyContext(late,evening),{mark:false,words:''});
+  assert.equal(historyContext(reportAt(heard,monday),monday).words,'Run overdue · Check the intraday session before relying on this report.');
+  assert.match(historyContext(reportAt(oldRows,evening),evening).words,/^Daytime report delayed or unavailable\./);
+});
+test('Live Operations: a stopped session is never greyed, the close has five minutes, and the page draws this badge',()=>{
+  const saturday=CT('2026-12-19T11:00:00');
+  assert.deepEqual(intradayState(['bad','Session stopped'],hours(calendar,null,saturday)),['bad','Session stopped']);
+  const broke=dayRows(CT('2026-12-15T08:35:00'),CT('2026-12-15T14:55:00'),CT('2026-12-15T15:00:00'),{state:'ended',ending:'broke',ended:iso(CT('2026-12-15T14:55:00'))});
+  // Not heard from, so the state is the report's. Heard from, it is the stop, and the stop is said on a shut day.
+  const heardBroke=dayRows(CT('2026-12-15T08:35:00'),saturday-1000,CT('2026-12-15T15:00:00'),{state:'ended',ending:'broke',ended:iso(CT('2026-12-15T14:55:00'))});
+  assert.deepEqual(sessionBadge(reportAt(heardBroke,saturday),saturday),['bad','Session stopped']);
+  assert.match(noticeOf(reportAt(broke,saturday),saturday),/Session stopped/);
+  // The close on Friday 18 December is 3:00 PM Central.
+  assert.equal(hours(calendar,null,CT('2026-12-18T15:04:00')).shut,false);
+  assert.equal(hours(calendar,null,CT('2026-12-18T15:06:00')).shut,true);
+  assert.equal(hours(calendar,null,CT('2026-12-18T08:29:00')).shut,true);
+  const page=readFileSync(new URL('../assets/operations.mjs',import.meta.url),'utf8');
+  assert.match(page,/const state=data\.local\|\|snapshot\?health\(data,now\):sessionBadge\(data,now\);/);
+  assert.match(page,/=historyContext\(data,now\);/);
+  // The calendar is not waited for without end.
+  assert.match(readFileSync(new URL('../assets/operations-live.js',import.meta.url),'utf8'),/const calendar=Promise\.race\(\[/);
 });
