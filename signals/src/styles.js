@@ -206,6 +206,33 @@ export function putFocusBack(root, held) {
   item?.focus({ preventScroll: true });
 }
 
+// A row of buttons that is drawn again while a reader may have focus on one of them. An item that stays is left
+// where it is, never taken out and put back, so focus stays on the button the reader pressed. Each item carries its
+// key ("data-keep"). `keys` is the items wanted, in order; `build` makes the item for a key that is not there yet.
+// An item whose key is no longer wanted is taken out. One that stays moves only when the order itself has changed.
+export function keepItems(box, keys, build) {
+  const have = new Map();
+  for (const item of [...box.children]) {
+    const key = item.getAttribute('data-keep');
+    if (keys.includes(key) && !have.has(key)) have.set(key, item);
+    else item.remove();
+  }
+  let last = null;
+  for (const key of keys) {
+    let item = have.get(key);
+    const here = last ? last.nextElementSibling : box.firstElementChild;
+    if (!item) {
+      item = build(key);
+      item.setAttribute('data-keep', key);
+    }
+    if (item !== here) {
+      if (last) last.after(item);
+      else box.prepend(item);
+    }
+    last = item;
+  }
+}
+
 // Keep the warning outside the chart body. Zooming, sorting or changing a heat map tab redraws
 // that body without confirming anything. Only the winning load may clear a failed refresh.
 export function refreshIssue(body, errors = [], scope = '') {

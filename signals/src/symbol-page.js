@@ -19,6 +19,12 @@
 // "Sample data" mark where they are invented, and "as of" once the view's feed is in (`panelHead`, watch.js).
 // The view under it is told so with "headed", and writes no heading, provider or symbol of its own.
 //
+// One panel is the page's own and not a provider's: where two models differ (src/signal-differ.js). It is
+// drawn under the heat maps once one of them, loaded, carries a model's prices of calls and puts. Where one heat
+// map sits beside the zones, it is drawn under the two of them. It compares the heat maps the page has already
+// loaded, and asks for nothing. With one model on the page it says plainly that it has nothing to show, and while
+// another heat map is not in yet it says that. The reader can hide it as any other view.
+//
 // The host page gives: #symbol (a <signal-picker>, or a <select>, which is swapped for one: signal-picker.js),
 // #watch (a button), #move, #show, #panels, #empty, #page-error,
 // and may give #sample, a <signal-watchlist id="watching">, a <signal-desk-notes id="desk">, #runs:
@@ -30,8 +36,11 @@
 import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
+import './signal-differ.js';
 import { symbolPicker } from './signal-picker.js';
+import { keepItems } from './styles.js';
 import { loadMoves, movesNext } from './feed.js';
+import { DIFFER_NAME, DIFFER_WHAT, pricesContracts } from './differ.js';
 import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, onShown } from './source.js';
 import {
   SECTIONS, symbolList, symbolSections, panelHead, movesProvider, formatMove,
@@ -74,14 +83,22 @@ let moveRequest = 0;
 let moveTimer = 0;
 let lastMoveRefresh = 0; // the moves feed's own "refreshSeconds", kept through a reading that fails
 let missed = ''; // the symbol the address named, when no provider has a view of it
+// The heat maps of the symbol on show, by their panel's id, once each is loaded: what the panel of where two
+// models differ compares. A heat map that is taken off the page is taken out of it. A heat map on show that is
+// not in it is still loading, or could not be read.
+const gridFeeds = new Map();
+let differOn = false; // whether the panel of where two models differ has heat maps to read
 const { runs, shown, reset, copy } = pageRuns(() => providers, refreshRun);
 
 // ---------- what the reader has hidden (this browser only) ----------
 
+/** The key under which the panel of where two models differ is shown or hidden, beside the views' keys. */
+const DIFFER_KEY = 'differ';
+
 function readHidden() {
   try {
     const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
-    const keys = SECTIONS.map(({ key }) => key);
+    const keys = [...SECTIONS.map(({ key }) => key), DIFFER_KEY];
     return new Set(Array.isArray(saved?.hidden) ? saved.hidden.filter((key) => keys.includes(key)) : []);
   } catch {
     return new Set();
@@ -117,7 +134,7 @@ function point(view, provider, template) {
 }
 
 // Lead with the map, then its companion chart. Preserve provider order within each kind.
-const priority = ['grid', 'zones', 'contracts', 'moves', 'profile', 'notes', 'trades', 'health'];
+const priority = ['grid', DIFFER_KEY, 'zones', 'contracts', 'moves', 'profile', 'notes', 'trades', 'health'];
 const orderOf = ({ key }) => priority.includes(key) ? priority.indexOf(key) : priority.length;
 
 const panelId = (section) => `${section.key}:${section.provider.id}`;
@@ -180,7 +197,85 @@ function buildPanel(section) {
     // The strip at the top reads the same feed: each time this panel's feed is read again, the strip is drawn
     // again from it, so no figure of the earlier feed stays above the panel's newer ones.
     if (key === 'moves' && provider.id === movesProvider(reader.open, current)?.id) showMove(provider, movesNext(feed), ++moveRequest);
+    if (key === 'grid') {
+      gridFeeds.set(panelId(section), { name: provider.name, sample: Boolean(provider.sample), feed });
+      drawDiffer();
+    }
   });
+  return panel;
+}
+
+// The panel of where two models differ: under the last heat map, while a heat map on the page that is loaded
+// carries a model's prices of calls and puts. It is the page's own, so its head names no provider, and it says
+// "Sample data" when either heat map it reads is a sample's.
+const gridSections = () => sections.filter(({ key }) => key === 'grid');
+
+function differSides() {
+  return gridSections()
+    .map((section) => gridFeeds.get(panelId(section)))
+    .filter((side) => side && side.feed.symbol === current && pricesContracts(side.feed));
+}
+
+// How many kinds of view are on show: what a host page's Views button counts (#view-count). It is the number of
+// chips that are pressed, so the panel of where two models differ is one of them while it is on show.
+function drawCount() {
+  if (!ui.count) return;
+  const kinds = new Set(sections.filter(({ key }) => !hidden.has(key)).map(({ key }) => key));
+  ui.count.textContent = kinds.size + (differOn && !hidden.has(DIFFER_KEY) ? 1 : 0);
+}
+
+function drawDiffer() {
+  const sides = differSides();
+  let panel = ui.panels.querySelector(`[data-id="${DIFFER_KEY}"]`);
+  const had = Boolean(differOn);
+  differOn = sides.length > 0;
+  if (had !== differOn) drawShow();
+  drawCount();
+  if (!differOn || hidden.has(DIFFER_KEY)) {
+    panel?.remove();
+    return;
+  }
+  if (!panel) panel = buildDiffer();
+  const sample = sides.slice(0, 2).some((side) => side.sample);
+  const mark = panel.querySelector('.panel-by');
+  mark.hidden = !sample;
+  const view = panel.querySelector('signal-differ');
+  view.setAttribute('symbol', current);
+  // A heat map on show whose feed is not in: still loading, or it could not be read. With one model's prices in
+  // and another heat map not in, the panel says that, and not that only one model prices the symbol.
+  view.waiting = hidden.has('grid') ? 0 : gridSections().filter((section) => !gridFeeds.has(panelId(section))).length;
+  view.sides = sides;
+  // Under the last heat map. Where one heat map sits beside the zones ("paired", drawPanels), under the two of
+  // them: put between them, it would push the zones to the next row on a host page that lays the pair side by
+  // side, and leave a hole beside the heat map.
+  const maps = [...ui.panels.querySelectorAll('[data-key="grid"]')];
+  const beside = ui.panels.classList.contains('paired') ? ui.panels.querySelector('[data-key="zones"]') : null;
+  const after = beside || maps[maps.length - 1];
+  if (after) {
+    if (after.nextElementSibling !== panel) after.after(panel);
+  } else if (ui.panels.firstElementChild !== panel) {
+    ui.panels.prepend(panel);
+  }
+}
+
+function buildDiffer() {
+  const view = document.createElement('signal-differ');
+  if (theme) view.setAttribute('theme', theme);
+  view.setAttribute('headed', '');
+  view.setAttribute('data-symbol-panel', '');
+  const heading = make('h2', { className: 'panel-name', textContent: DIFFER_NAME, title: DIFFER_WHAT });
+  const head = make('div', { className: 'panel-head' }, make('div', { className: 'panel-title' }, heading));
+  const mark = make('span', { className: 'panel-by badge', textContent: 'Sample data', hidden: true });
+  const close = make('button', { type: 'button', className: 'close', title: `Hide ${DIFFER_NAME}` }, make('span', { textContent: '×' }));
+  close.firstChild.setAttribute('aria-hidden', 'true');
+  close.setAttribute('aria-label', `Hide ${DIFFER_NAME}`);
+  close.addEventListener('click', () => setShown(DIFFER_KEY, false, document.activeElement === close));
+  head.append(mark, close);
+  const panel = make('section', { className: 'panel wide' }, head, view);
+  panel.tabIndex = -1;
+  panel.dataset.id = DIFFER_KEY;
+  panel.dataset.key = DIFFER_KEY;
+  panel.setAttribute('aria-label', DIFFER_NAME);
   return panel;
 }
 
@@ -189,8 +284,13 @@ function buildPanel(section) {
 function drawPanels() {
   const wanted = sections.filter(({ key }) => !hidden.has(key));
   const ids = new Set(wanted.map(panelId));
-  for (const panel of [...ui.panels.children]) if (!ids.has(panel.dataset.id)) panel.remove();
+  for (const panel of [...ui.panels.children]) {
+    if (panel.dataset.id === DIFFER_KEY || ids.has(panel.dataset.id)) continue;
+    gridFeeds.delete(panel.dataset.id);
+    panel.remove();
+  }
   const have = new Map([...ui.panels.children].map((panel) => [panel.dataset.id, panel]));
+  have.delete(DIFFER_KEY);
   let next = null;
   for (const section of [...wanted].reverse()) {
     const id = panelId(section);
@@ -202,9 +302,10 @@ function drawPanels() {
       next = panel;
     }
   }
-  const visible = new Set(wanted.map(({ key }) => key));
-  if (ui.count) ui.count.textContent = visible.size;
+  // The first two panels are a pair when they are one heat map and the zones: a host page may lay them side by
+  // side. The panel of where two models differ is not one of `wanted`, and goes under the pair (drawDiffer).
   ui.panels.classList.toggle('paired', wanted[0]?.key === 'grid' && wanted[1]?.key === 'zones');
+  drawDiffer(); // it also writes the count of kinds on show
   if (!sections.length) ui.empty.textContent = `No listed provider has a view of ${current}.`;
   else if (!wanted.length) ui.empty.textContent = `All ${current} views are hidden. Open Views to show a chart.`;
   // A locked provider's card already says what there is of the symbol, so "no view" is not said beside it.
@@ -217,28 +318,41 @@ function drawLocked() {
 }
 
 // One chip for each kind of view some provider has of this symbol. Pressed means shown.
+// The chips are drawn again whenever the panel of where two models differ comes or goes, which is also when a
+// reader has just pressed the Heat map chip, or the × of a heat map. So a chip that stays is left where it is
+// (keepItems, src/styles.js): the reader's focus is on it, and a button that is taken out loses it.
 function drawShow() {
-  const kinds = SECTIONS.filter(({ key }) => sections.some((section) => section.key === key)).sort((a, b) => orderOf(a) - orderOf(b));
-  ui.show.replaceChildren(...kinds.map(({ key, name }) => {
-    const chip = make('button', { type: 'button', className: 'chip', textContent: name });
-    chip.dataset.view = key;
-    chip.setAttribute('aria-label', name);
-    updateChip(chip, key);
-    chip.addEventListener('click', () => setShown(key, hidden.has(key)));
-    if (!ui.picker) return chip;
-    const jump = make('button', { type: 'button', className: 'jump', title: `Go to ${name}`, textContent: '↓' });
-    jump.setAttribute('aria-label', jump.title);
-    jump.addEventListener('click', () => {
-      ui.picker.open = false;
-      if (hidden.has(key)) setShown(key, true);
-      const panel = ui.panels.querySelector(`[data-key="${key}"]`);
-      panel.focus({ preventScroll: true });
-      panel.scrollIntoView({ block: 'start' });
-    });
-    return make('div', { className: 'view-option' }, chip, jump);
-  }));
+  const kinds = SECTIONS.filter(({ key }) => sections.some((section) => section.key === key));
+  if (differOn) kinds.push({ key: DIFFER_KEY, name: DIFFER_NAME });
+  kinds.sort((a, b) => orderOf(a) - orderOf(b));
+  const names = new Map(kinds.map(({ key, name }) => [key, name]));
+  keepItems(ui.show, [...names.keys()], (key) => buildChip(key, names.get(key)));
+  // A chip that stayed says how many providers have the view of this symbol, which a new symbol can change.
+  for (const chip of ui.show.querySelectorAll('[data-view]')) updateChip(chip, chip.dataset.view);
   ui.show.parentElement.hidden = kinds.length === 0;
 }
+
+// The chip of one kind of view, and beside it, on a host page with a Views button, the arrow that goes to its panel.
+function buildChip(key, name) {
+  const chip = make('button', { type: 'button', className: 'chip', textContent: name });
+  chip.dataset.view = key;
+  chip.setAttribute('aria-label', name);
+  updateChip(chip, key);
+  chip.addEventListener('click', () => setShown(key, hidden.has(key)));
+  if (!ui.picker) return chip;
+  const jump = make('button', { type: 'button', className: 'jump', title: `Go to ${name}`, textContent: '↓' });
+  jump.setAttribute('aria-label', jump.title);
+  jump.addEventListener('click', () => {
+    ui.picker.open = false;
+    if (hidden.has(key)) setShown(key, true);
+    const panel = ui.panels.querySelector(`[data-key="${key}"]`);
+    panel.focus({ preventScroll: true });
+    panel.scrollIntoView({ block: 'start' });
+  });
+  return make('div', { className: 'view-option' }, chip, jump);
+}
+
+const chipOf = (key) => ui.show.querySelector(`[data-view="${key}"]`);
 
 function updateChip(chip, key) {
   const count = sections.filter(section => section.key === key).length;
@@ -250,13 +364,14 @@ function setShown(key, shown, returnFocus = false) {
   if (shown) hidden.delete(key);
   else hidden.add(key);
   writeHidden(hidden);
-  // Keep the focused button in the document when hiding or showing its panels.
-  const chip = ui.show.querySelector(`[data-view="${key}"]`);
-  updateChip(chip, key);
+  const chip = chipOf(key);
+  if (chip) updateChip(chip, key);
   drawPanels();
+  // The × that was pressed has gone with its panel: focus goes to the view's chip, which shows it again. The
+  // chips may have been drawn again with the panels, so the chip is looked for now, not before.
   if (returnFocus) {
     if (ui.picker) ui.picker.open = true;
-    chip.focus();
+    chipOf(key)?.focus();
   }
 }
 
@@ -370,6 +485,8 @@ function choose(symbol, asked = '') {
   sections = symbolSections(reader.open, symbol).sort((a, b) => orderOf(a) - orderOf(b));
   fillPicker();
   ui.panels.replaceChildren();
+  gridFeeds.clear();
+  differOn = false;
   drawLocked();
   drawShow();
   drawPanels();
