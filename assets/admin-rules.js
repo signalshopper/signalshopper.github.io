@@ -293,8 +293,11 @@ export function licenceChanges(licence, form) {
 //
 // Each of SignalShopper's models has a code, m1 to m99. A customer reads a label and the word "model", and never the
 // model's own name. That name is kept in the database. It reaches this page only when an owner has it open, and it
-// is in no file of the site, this one and its tests included. The database holds every rule below, and one more
-// that only it can hold: its own list of the words that give a model away.
+// is in no file of the site, this one and its tests included.
+//
+// No list of the words that give a model away is here, and none can be: every file of the site is public. What
+// this page has for that rule is the names the database sent to this owner, and no more. When a label is set, the
+// database checks it again by rules of its own, which are not word for word these, and its no is shown as it is.
 
 const MODEL_CODE = /^m[1-9]\d?$/;
 /** The most characters a label has. */
@@ -322,7 +325,8 @@ export const labelNow = (row, letters = []) => row.label || labelLetter(row.code
 /** What a customer reads for a label: the label and the word "model". Without a label, the words handed in. */
 export const labelReads = (label, without = '') => (label ? `${label} model` : without);
 
-// The words of a model's name that would give it away in a label: each of four letters or more.
+// The words of a model's name that would give it away in a label: each of four letters or more. One is found
+// anywhere in a label, once only its letters and digits are left: with a letter or a digit joined on, or split by a space.
 const nameParts = (name) => String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length >= 4 && part !== 'model' && part !== 'models');
 const squeezed = (words) => String(words || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 
@@ -341,8 +345,7 @@ export function labelProblem(words, code, rows = [], letters = []) {
   if (rows.some((row) => row.code !== code && row.label.toLowerCase() === lower)) return 'Another model has that label.';
   if (letters.some((letter, at) => `m${at + 1}` !== code && String(letter).toLowerCase() === lower)) return 'That is another model’s letter.';
   const within = squeezed(label);
-  const parts = lower.split(/[^a-z0-9]+/);
-  if (rows.some((row) => (squeezed(row.name) && within.includes(squeezed(row.name))) || nameParts(row.name).some((part) => parts.includes(part)))) {
+  if (rows.some((row) => (squeezed(row.name) && within.includes(squeezed(row.name))) || nameParts(row.name).some((part) => within.includes(part)))) {
     return 'A label must not hold a model’s name.';
   }
   return '';

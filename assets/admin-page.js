@@ -144,11 +144,16 @@ async function read() {
   let labels = null;
   let lettering = null;
   if (desk.modelLabelsForOwner) {
-    try {
-      labels = await desk.modelLabelsForOwner();
-      lettering = await import('/signals/src/model-labels.js').catch(() => null);
-    } catch (error) {
-      if (error?.status !== 404) throw error;
+    // The list of letters first: without it no tab is drawn, so the names are not asked for.
+    lettering = await import('/signals/src/model-labels.js').catch(() => null);
+    if (Array.isArray(lettering?.DEFAULT_LABELS)) {
+      try {
+        labels = await desk.modelLabelsForOwner();
+      } catch (error) {
+        // A no to this one question leaves the tab out and the rest of the page as it was: a fault in the labels'
+        // step must not shut an owner out of People and Roles. Signed out is for the whole page to tell.
+        if (noKind(error) === 'out') throw error;
+      }
     }
   }
   return { people, history, licences, labels, lettering };
@@ -227,7 +232,7 @@ const leave = () => location.replace(signInAddress());
 function signedOut() {
   turn += 1;
   asked = undefined;
-  set({ gate: 'out', busy: false, box: null, said: null, people: [], history: [], licences: [], hasLicences: false, open: '', lic: '', licForm: null });
+  set({ gate: 'out', busy: false, box: null, said: null, people: [], history: [], licences: [], hasLicences: false, labels: [], hasLabels: false, letters: [], unlabelled: '', open: '', lic: '', licForm: null });
 }
 
 function save() {
@@ -329,8 +334,9 @@ function end(ended) {
   });
 }
 
-// A model's label. The page's own rules are asked first, so most refusals cost no question. The database holds
-// them all again, and its own list of the words that give a model away: its no is said in its words.
+// A model's label. The page's own rules are asked first, so most refusals cost no question. The database then
+// checks the label by rules of its own, and its no is said in its words. The page holds no list of the words that
+// give a model away: for that it has only the names the database sent.
 function changeLabel(one) {
   // The keyboard leaves the button pressed, so the page puts it in the box's field: a label is typed at once.
   document.activeElement?.blur?.();

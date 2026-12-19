@@ -17,11 +17,11 @@ const load = (source) => import(`data:text/javascript;base64,${Buffer.from(sourc
 const rules = await load(text('../assets/admin-rules.js'));
 const { LABEL_MOST, labelRows, labelLetter, labelNow, labelReads, labelProblem, labelChanges } = rules;
 
-// Three invented models and three invented letters. None is a model the engine uses.
+// Three invented models and four invented letters. None is a model the engine uses, and "zorbil" is no word at all.
 const SENT = [
   { code: 'm2', label: ' Harbour ', name: 'Made-up pricer two' },
   { code: 'm1', label: null, name: 'Made-up pricer one' },
-  { code: 'm3', label: 'Quay', name: 'Invented lattice' },
+  { code: 'm3', label: 'Quay', name: 'Invented zorbil' },
 ];
 const LETTERS = ['Ash', 'Birch', 'Cedar', 'Elm'];
 const rows = labelRows(SENT);
@@ -30,7 +30,7 @@ test('the models are listed by the number of their code, with what the database 
   assert.deepEqual(rows, [
     { code: 'm1', label: '', name: 'Made-up pricer one' },
     { code: 'm2', label: 'Harbour', name: 'Made-up pricer two' },
-    { code: 'm3', label: 'Quay', name: 'Invented lattice' },
+    { code: 'm3', label: 'Quay', name: 'Invented zorbil' },
   ]);
   assert.deepEqual(labelRows([{ code: 'm10', name: 'x' }, { code: 'm9', name: 'y' }, { code: 'm2', name: 'z' }]).map((row) => row.code), ['m2', 'm9', 'm10']);
   // No code, a code that is none, a code given twice, and an answer that is no list.
@@ -90,22 +90,28 @@ test('a label that holds a model’s name is refused by the page, from the names
   const wrong = (words, code = 'm1') => labelProblem(words, code, rows, LETTERS);
   const said = 'A label must not hold a model’s name.';
   // The whole name, with other marks between its words or none, of any model, its own included.
-  assert.equal(wrong('Invented lattice'), said);
-  assert.equal(wrong('invented-lattice'), said);
-  assert.equal(wrong('InventedLattice'), said);
-  assert.equal(wrong('An inventedlattice 2'), said);
+  assert.equal(wrong('Invented zorbil'), said);
+  assert.equal(wrong('invented-zorbil'), said);
+  assert.equal(wrong('InventedZorbil'), said);
+  assert.equal(wrong('An inventedzorbil 2'), said);
   // One word of a name, of four letters or more.
-  assert.equal(wrong('Lattice'), said);
+  assert.equal(wrong('Zorbil'), said);
   assert.equal(wrong('Blue pricer'), said);
   assert.equal(wrong('Made-up'), said, '"made" has four letters');
-  assert.equal(wrong('Lattice', 'm3'), said, 'its own name too');
-  // A word of three letters or fewer, part of a longer word, and the word "model" are not held against it.
+  assert.equal(wrong('Zorbil', 'm3'), said, 'its own name too');
+  // The same word with a digit or a letter joined on, inside a longer word, or split by a space or a hyphen.
+  assert.equal(wrong('Zorbil2'), said);
+  assert.equal(wrong('Zorbils'), said);
+  assert.equal(wrong('Zorbilwork'), said);
+  assert.equal(wrong('Zorbi l'), said);
+  assert.equal(wrong('Pri-cer'), said);
+  // A word of three letters or fewer, a part of a name's word, and the word "model" are not held against it.
   assert.equal(wrong('Two'), '');
   assert.equal(wrong('One'), '');
-  assert.equal(wrong('Latticework'), '', 'the database, which holds the whole list, decides such a word');
+  assert.equal(wrong('Zorb'), '', 'a part of a name’s word is not the word');
   assert.equal(labelProblem('Pier', 'm1', [{ code: 'm2', label: '', name: 'A model of models' }], LETTERS), '');
   // With no name sent, there is nothing to hold against a label.
-  assert.equal(labelProblem('Lattice', 'm1', labelRows([{ code: 'm1' }, { code: 'm2' }]), LETTERS), '');
+  assert.equal(labelProblem('Zorbil', 'm1', labelRows([{ code: 'm1' }, { code: 'm2' }]), LETTERS), '');
 });
 
 test('a label is a change when it differs from the one an owner set', () => {
@@ -121,24 +127,32 @@ test('the tab is drawn only when the account script, the database and the list o
   assert.match(js, /\{ id: 'roles', text: 'Roles' \}, \{ id: 'labels', text: 'Labels' \}, \{ id: 'history', text: 'History' \}/);
   assert.match(js, /\(tab\.id !== 'labels' \|\| state\.hasLabels\)/);
   const read = js.slice(js.indexOf('async function read()'), js.indexOf('function take('));
-  // Asked only of a copy of desk.js that has the question, and a database without the answer is no fault.
-  // The letters are asked for softly: without the file the page is as it was.
-  assert.ok(read.includes([
-    '  if (desk.modelLabelsForOwner) {',
-    '    try {',
-    '      labels = await desk.modelLabelsForOwner();',
-    "      lettering = await import('/signals/src/model-labels.js').catch(() => null);",
-    '    } catch (error) {',
-    '      if (error?.status !== 404) throw error;',
-    '    }',
-    '  }',
-  ].join('\n')));
+  // Asked only of a copy of desk.js that has the question. The letters are asked for softly and first: without
+  // the file the page is as it was, and the names are not asked for. A no to the names' question, of any kind but
+  // signed out, leaves the tab out and the rest of the page as it was.
+  const lines = read.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//'));
+  const from = lines.indexOf('if (desk.modelLabelsForOwner) {');
+  assert.deepEqual(lines.slice(from, from + 10), [
+    'if (desk.modelLabelsForOwner) {',
+    "lettering = await import('/signals/src/model-labels.js').catch(() => null);",
+    'if (Array.isArray(lettering?.DEFAULT_LABELS)) {',
+    'try {',
+    'labels = await desk.modelLabelsForOwner();',
+    '} catch (error) {',
+    "if (noKind(error) === 'out') throw error;",
+    '}',
+    '}',
+    '}',
+  ]);
+  assert.equal((js.match(/desk\.modelLabelsForOwner\(\)/g) || []).length, 1);
   const take = js.slice(js.indexOf('function take('), js.indexOf('async function act('));
   assert.match(take, /state\.hasLabels = Array\.isArray\(labels\) && Array\.isArray\(lettering\?\.DEFAULT_LABELS\);/);
   assert.match(take, /state\.labels = state\.hasLabels \? labelRows\(labels\) : \[\];/);
   assert.match(take, /if \(!state\.hasLabels && state\.tab === 'labels'\) state\.tab = 'people';/);
-  // Whoever signs in next starts with none.
+  // Whoever signs in next starts with none, and a sign-out leaves none in the page.
   assert.match(js, /hasLicences: false, labels: \[\], hasLabels: false, letters: \[\], unlabelled: '' \}\);/);
+  const out = js.slice(js.indexOf('function signedOut()'), js.indexOf('function save()'));
+  assert.match(out, /set\(\{ gate: 'out', [^\n]*labels: \[\], hasLabels: false, letters: \[\], unlabelled: '', /);
 });
 
 test('a label is saved by the page’s rules first, then by one question with the limit, and a no keeps the box', () => {
@@ -156,7 +170,7 @@ test('a label is saved by the page’s rules first, then by one question with th
   assert.match(js, /button\('Change', \(\) => changeLabel\(one\), \{/);
 });
 
-test('a model’s name is written into the page as text, from the database’s rows, and is in no file of the page', () => {
+test('a model’s name is written into the page as text, in two places, from the database’s rows, and nothing is written as HTML', () => {
   // The two places a name is drawn. Each takes it from a row the database sent.
   assert.equal((js.match(/\b(one|model)\.name\b/g) || []).length, 3);
   assert.match(js, /el\('span', \{ class: 'only-phone', text: 'Model’s name: ' \}\), one\.name\]/);
