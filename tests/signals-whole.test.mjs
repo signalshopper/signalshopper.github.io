@@ -25,6 +25,9 @@ const site = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const signals = join(site, 'signals');
 
 const SKIP = new Set(['.git', 'node_modules', '.claude']);
+// The site's own tests, at the top of the site only. They are not pages: no visitor's browser runs one, and a
+// test may write an address as an example. A served folder of that name, deeper down, is read like any other.
+const SKIP_AT_THE_TOP = new Set(['tests']);
 const QUOTED = `['"]([^'"\\n]+)['"]`;
 const IN_A_SCRIPT = [
   new RegExp(`(?:^|[;\\n}])\\s*(?:import|export)\\b[^;'"\`]*?\\bfrom\\s*${QUOTED}`, 'g'),
@@ -44,12 +47,12 @@ function addressesInPage(page) {
   return found;
 }
 
-function filesUnder(folder) {
+function filesUnder(folder, top = true) {
   const found = [];
   for (const name of readdirSync(folder).sort()) {
-    if (SKIP.has(name)) continue;
+    if (SKIP.has(name) || (top && SKIP_AT_THE_TOP.has(name))) continue;
     const path = join(folder, name);
-    if (statSync(path).isDirectory()) found.push(...filesUnder(path));
+    if (statSync(path).isDirectory()) found.push(...filesUnder(path, false));
     else if (/\.(js|mjs|html)$/.test(name)) found.push(path);
   }
   return found;

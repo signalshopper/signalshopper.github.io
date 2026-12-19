@@ -7,7 +7,11 @@
 // of models until the install of that day, and the Engine panel's record until this one.
 //
 // A full hash is 40 letters, each 0 to 9 or a to f, standing alone. A longer run, such as the 64 letters of a
-// sha256, is not one. Every file is read, whatever its kind.
+// sha256, is not one. Every file is read, whatever its kind. Capitals are read as small letters, in the hash
+// and in the name.
+//
+// A record's own file is not here either, by the names the tools give one. A record under some other name,
+// which names nothing, is not found by this: the check of the words is what holds.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,8 +57,14 @@ test('no file under signals/ holds a commit\'s full hash or names the repository
   assert.deepEqual(found, []);
 });
 
-test('the Engine panel\'s record is not under signals/', () => {
-  assert.deepEqual(files.filter((path) => /(^|[\\/])from\.json$/.test(path)).map((path) => relative(site, path)), []);
+/** The names the tools give a record of where a copy came from: the old one, and the two kept beside the tools. */
+export const isARecord = (path) => /(^|[\\/])(from\.json|[^\\/]*-taken\.json)$/i.test(path);
+
+test('no record of where a copy came from is under signals/', () => {
+  assert.deepEqual(files.filter(isARecord).map((path) => relative(site, path)), []);
+  assert.ok(isARecord('signals/src/panel/from.json') && isARecord('signals/src/panel/FROM.json'));
+  assert.ok(isARecord('signals/tools/panel-taken.json') && isARecord('signals/src/models-taken.json'));
+  assert.ok(!isARecord('signals/src/panel/market.json') && !isARecord('signals/providers.json'));
 });
 
 test('the check finds what it looks for, and passes what it should', () => {
