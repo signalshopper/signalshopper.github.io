@@ -68,7 +68,8 @@ main a, .controls a, .panel-link, dialog a { color: var(--blue); text-underline-
     white-space: nowrap;
 }
 signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health,
-signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist, signal-run-line {
+signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist, signal-run-line,
+signal-differ {
     --ss-bg: var(--card);
     --ss-text: var(--text);
     --ss-muted: var(--muted);

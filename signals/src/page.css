@@ -70,7 +70,7 @@ button.primary:hover { opacity: 0.88; background: var(--text); }
 button[disabled] { opacity: 0.6; cursor: progress; }
 select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
-signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-watchlist { --ss-bg: var(--card); padding: 8px 16px; }
+signal-top10, signal-heatmap, signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal-notes, signal-desk-notes, signal-contracts, signal-differ, signal-watchlist { --ss-bg: var(--card); padding: 8px 16px; }
 /* The symbol picker is one of the page's own controls: it takes the page's colours and its font, whatever they are. */
 signal-picker { --ss-bg: var(--card); --ss-text: var(--text); --ss-muted: var(--muted); --ss-line: var(--line); --ss-soft: var(--soft); --ss-focus: var(--focus); }
 /* A sentence's subject and action (src/emphasis.js). A link is underlined too: this line is in the text's own
