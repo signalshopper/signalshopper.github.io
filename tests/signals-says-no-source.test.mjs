@@ -6,10 +6,11 @@
 // hold a commit's full hash, or the name of that repository. On 18 December 2026 two files here did: the list
 // of models until the install of that day, and the Engine panel's record until this one.
 //
-// A full hash is 40 letters, each 0 to 9 or a to f, with no such letter before or after them. A longer run,
-// such as the 64 letters of a sha256, is not one. A hash glued to any other letter or to an underscore, as in
-// a file's name or a version, is one. Every file is read, whatever its kind. Capitals are read as small
-// letters, in the hash and in the name.
+// A full hash is 40 letters, each 0 to 9 or a to f. It is told alone, glued to another letter or to an
+// underscore, as in a file's name or a version, and straight after a word that ends in a to f, such as "build".
+// There it makes a run longer than 40, so every run of 40 to 63 such letters is told. A run of 64 or more is
+// not: 64 is a sha256, which a feed may hold. So a hash with 24 or more such letters glued to it is not found.
+// Every file is read, whatever its kind. Capitals are read as small letters, in the hash and in the name.
 //
 // A record's own file is not here either. It is told by the names the tools give one, and by what it is: a
 // json whose top level holds a key every record carries, "from" or "commit", whatever the value. A record
@@ -24,8 +25,8 @@ import { fileURLToPath } from 'node:url';
 const site = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const signals = join(site, 'signals');
 
-/** A commit's full hash: 40 of its letters, and not part of a longer run of them. */
-export const FULL_HASH = /(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])/i;
+/** A commit's full hash: 40 of its letters, or up to 63 when it is glued to more of them. 64 is a sha256. */
+export const FULL_HASH = /(?<![0-9a-f])[0-9a-f]{40,63}(?![0-9a-f])/i;
 // The repository's name, with either mark between its two words. It is put together here, so that this file
 // does not hold it either. The two words with a space between them are the site's own, and are not it.
 const REPOSITORY = new RegExp(['signalshopper', 'engine'].join('[-_]'), 'i');
@@ -108,8 +109,12 @@ test('the check finds what it looks for, and passes what it should', () => {
   for (const glued of [`build_${hash}`, `v${hash}`, `${hash}_panel.js`, `${hash}z`, `Z${hash.toUpperCase()}Z`, `/${hash}/`]) {
     assert.deepEqual(saysOfItsSource(glued), ['a commit\'s full hash'], glued);
   }
-  // One more of its own letters on either side makes a longer run, which is not one.
-  assert.deepEqual(saysOfItsSource(`a${hash}`), []);
-  assert.deepEqual(saysOfItsSource(`${hash}0`), []);
+  // Glued to letters of its own, as after a word that ends in a to f, or before one that starts so: still told.
+  for (const glued of [`build${hash}`, `head${hash}`, `sha${hash}`, `feed${hash.toUpperCase()}`, `a${hash}`, `${hash}0`, `${hash}e.js`, `${hash}${hash.slice(0, 23)}`]) {
+    assert.deepEqual(saysOfItsSource(glued), ['a commit\'s full hash'], glued);
+  }
+  // One letter short is no full hash. A sha256 is none either, alone or after such a word.
+  assert.deepEqual(saysOfItsSource(hash.slice(1)), []);
+  assert.deepEqual(saysOfItsSource(`build${'ab12'.repeat(16)}`), []);
   assert.deepEqual(saysOfItsSource('SignalShopper\'s Engine page, and the SignalShopper Engine'), []);
 });
