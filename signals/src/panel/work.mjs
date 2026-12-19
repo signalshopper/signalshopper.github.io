@@ -152,3 +152,40 @@ export function pullOf(pull, now) {
     shape: `${pull.state}|${pull.symbols.map((one) => `${one.symbol}:${one.state}`).join(",")}`,
   };
 }
+
+// What the dividend job last found, for the reader: `dividends.json` as the dial's answer carries it, on the machine and
+// from the site alike (engine/dividend_files.py). Null when there is none, it is of another version, or it is not one:
+// the page then draws nothing, as it did before there was such a file.
+//
+// `priced` is the symbols of the run the page shows. A row is a symbol to say something of: one named for its dividends
+// that has no file, with the job's own words for why; one the job could not read; and one not named that has a file left
+// over, which a run reads all the same. A priced symbol the job was not told to read is "not named". That is no fault:
+// a symbol is named when it pays a dividend.
+export const DIVIDENDS_FORMAT = "signalshopper.dividends/1";
+export function dividendsOf(said, priced = []) {
+  if (!said || typeof said !== "object" || said.format !== DIVIDENDS_FORMAT || !Array.isArray(said.symbols)) return null;
+  const text = (value, most) => (typeof value === "string" && value ? value.slice(0, most) : null);
+  const named = said.symbols.filter((one) => one && typeof one === "object" && text(one.symbol, 24) && typeof one.file === "boolean")
+    .map((one) => ({ symbol: text(one.symbol, 24), file: one.file, word: text(one.word, 24), chain: text(one.chain, 24), why: text(one.why, 320) }));
+  if (!named.length) return null;
+  const names = new Set(named.map((one) => one.symbol));
+  const left = [...new Set((Array.isArray(said.left) ? said.left : []).map((name) => text(name, 24)).filter((name) => name && !names.has(name)))];
+  const rows = named.filter((one) => !one.file || one.word === "not-read").map((one) => {
+    if (one.word === "not-read") return { symbol: one.symbol, kind: "not-read", words: `${one.why || "Not read"}.` };
+    // Put together as the job's line has it: "The chain of 2026-12-11 shows none: ...". A year read again has no one day.
+    const why = one.why ? (one.chain ? `The chain of ${one.chain} ${one.why}` : one.why) : "The job did not say why";
+    return { symbol: one.symbol, kind: "none", words: `No dividend file. ${why}.` };
+  });
+  for (const symbol of left) {
+    rows.push({ symbol, kind: "left", words: "Not named for its dividends, and a dividend file is left for it. A run reads that file all the same." });
+  }
+  const none = named.filter((one) => !one.file).length;
+  const count = `${named.length} symbol${named.length === 1 ? "" : "s"} named`;
+  return {
+    updated: text(said.updated, 24) && !Number.isNaN(Date.parse(said.updated)) ? said.updated : null,
+    named: named.length, withFile: named.length - none, rows,
+    notNamed: [...new Set((Array.isArray(priced) ? priced : []).filter((name) => typeof name === "string" && !names.has(name) && !left.includes(name)))],
+    said: none === 0 ? `${count}, ${named.length === 1 ? "and it has" : "each with"} a dividend file.`
+      : `${count}: ${named.length - none} with a dividend file, ${none} with none.`,
+  };
+}

@@ -2,7 +2,8 @@
 // status/session.json when runs are made through the day, has judge.mjs work out the lights, and
 // draws them. It reads again, and judges again against the
 // clock, every few seconds: a status that stops changing grows old on the page by itself.
-// Every few minutes it also has probe.mjs look at the live site.
+// Every few minutes it also has probe.mjs look at the live site. Which run the site's database shows it takes
+// from the sender's lines in the ledger, since nobody is signed in on this page.
 //
 // The page is for somebody walking by, who wants to see that things are up to date. So the front
 // of it shows: the state in two words, when the last run was, the runs of the day and of the last
@@ -14,6 +15,7 @@ import { view, short, ago, WORDS } from "./judge.mjs";
 import { probe } from "./probe.mjs";
 import { local, since, span, wallClock, zoneName, placeInDay, runsOf, lastDays, dayNumber, symbolsOf } from "./when.mjs";
 import { workOf, shapeOf, dialled, STEP_MEANS, heldOf, dayWords, pullOf } from "./work.mjs";
+import * as fromWork from "./work.mjs";
 import { nextRun, marketAt } from "./market.mjs";
 
 const app = document.getElementById("app");
@@ -24,8 +26,9 @@ const kept = { rules: null, status: null, session: null, ledger: [], chosen: nul
                // boxes the last drawing made for the work, and `setting` is true while a press on the dial is on its way.
                progress: null, control: null, shape: "none", setting: false, reading: false };
 
-// The state in words for somebody walking by. The judge's own word and reason stand beside it.
-const PLAINLY = { ok: "Up to date", busy: "Running now", watch: "Review checks", none: "Nothing to show yet", stopped: "Not up to date" };
+// The state in words for somebody walking by. The judge's own reason stands under it. A watch does not say "up to date":
+// it is also the light of a run that is late and of a site that is behind, and of those the page cannot say so.
+const PLAINLY = { ok: "Up to date", busy: "Running now", watch: "Something to look at", none: "Nothing to show yet", stopped: "Not up to date" };
 
 const COLOURS = { ok: "#8fd070", watch: "#f3d48a", stopped: "#f08a86", none: "#a3a29b", busy: "#7fb0f5" };
 const SHAPES = {
@@ -52,7 +55,25 @@ function light(kind, words, plainly = false) {
 // this module loads. The site does, reading them from its database for the people let in (`engine/relay.py` sends
 // them there). `get` answers as the one below does. With `readOnly` the dial is shown and cannot be turned: it stays
 // on the machine. Here, on the machine, there is no such thing and the files come from the server beside the page.
+//
+// The site's page hands in more, each of it optional, and this page asks for none of it on the machine:
+//   loadOverview()         asked after each reading, so the site can read what it draws above the headline
+//   forgetOverview()       asked when a reading fails
+//   overview(market, utc)  the site's own cards, as HTML, drawn above the headline
+//   late()                 true when the site has not heard from the machine lately: the headline then says so
+//   timingFocus(), paintTiming(focus)   the site's chart of run times, drawn into the #plot this page leaves for it
+//   announce()             asked after each drawing, for the site's own status line
+// They were written into the site's copy of this file by hand on 14 December 2026, and are kept here so that the
+// site's copy is this file again, unchanged. `late` is what says the page is the site's: its words for the headline
+// and for a reading that failed are the site's own, as they were on its page, and the machine's page keeps its own.
 const outside = globalThis.signalshopperPanel || null;
+const onSite = Boolean(outside && typeof outside.late === "function");
+
+// The row at the top, "What is running", is worked out by engines.mjs. It is asked for softly: files reach the engine's
+// machine one at a time, and a server from before the row answers "not found" for it. The page then draws as it did.
+// The site's page draws its own line for each machine and hands in no `engines`. It is not sent engines.mjs, so the row is
+// not asked for there: asking would be a file not found on every opening of the page, to draw nothing.
+const engines = onSite && !outside.engines ? null : await import("./engines.mjs").catch(() => null);
 
 async function get(path, json) {
   if (outside) return outside.get(path, json);
@@ -83,7 +104,8 @@ async function read() {
     const ledger = lines(await get("status/runs.jsonl", false));
     const session = await get("status/session.json", true); // there only when runs are made through the day
     const progress = await get("status/progress.json", true); // there once a run has kept one
-    const control = await get("control", true).catch(() => null); // an older server has no dial
+    // An older server has no dial. A newer one's answer also carries what the dividend job found, as `dividends`.
+    const control = await get("control", true).catch(() => null);
     // A page left open is an old page once its files change on the machine: it loads itself again.
     if (control && control.page) {
       if (kept.page && kept.page !== control.page) {
@@ -96,10 +118,12 @@ async function read() {
     if (kept.market === undefined) kept.market = await get("market.json", true).catch(() => null); // the exchange's hours
     const pull = await get("status/pull.json", true).catch(() => null); // there when a pull of data is watched
     Object.assign(kept, { status, ledger, session, progress, control, schedule, pull, trouble: null, readAt: new Date() });
-    await outside?.loadOverview?.();
+    // A page on the site is sent more than one status folder, and hands them all in for the row at the top.
+    kept.folders = outside && outside.engines ? await (async () => outside.engines())().catch(() => null) : null; // with none, the row is this page's own folder
+    if (outside && outside.loadOverview) await outside.loadOverview();
   } catch (error) {
-    outside?.forgetOverview?.();
     kept.trouble = String(error.message || error);
+    if (outside && outside.forgetOverview) outside.forgetOverview();
   }
   draw();
   look();
@@ -185,9 +209,24 @@ function fold(name) {
   return `data-open="${esc(name)}"${kept.open.has(name) ? " open" : ""}`;
 }
 
+// What the top of the page says when the page itself has stopped reading: nothing, until three readings have been missed.
+// A reading that fails says so in a line of its own. One that never answers throws nothing, and the clock would tick on
+// over figures that had stopped changing. This is looked at every second, with the clock.
+function staleWords() {
+  if (!kept.rules || !kept.readAt || kept.trouble) return "";
+  const every = Math.max(5, kept.rules.refreshSeconds || 30);
+  const gone = Math.round((Date.now() - kept.readAt.getTime()) / 1000);
+  if (gone <= 3 * every) return "";
+  // Under two minutes it is said in seconds, since "just now" beside "may be old" would read as a slip.
+  const last = gone < 120 ? `${gone} seconds ago` : since(kept.readAt.toISOString(), new Date());
+  return `This page last read the engine's status ${last}, and it should read it every ${every} seconds. What is shown may be old. `
+    + "The page has lost its connection, or this device slept. Load the page again.";
+}
+
 function header() {
   const now = new Date();
   const today = local(now.toISOString(), now).named;
+  const stale = staleWords();
   return `<header>
     <div class="title"><span class="eyebrow">SignalShopper</span><h1>Control panel</h1></div>
     <div class="now nums">
@@ -195,7 +234,43 @@ function header() {
       <span>${esc(today)}, ${esc(zoneName(now))}</span>
       <button type="button" class="chip" data-utc aria-pressed="${kept.utc}" title="Show every time in UTC as well">UTC</button>
     </div>
-  </header>`;
+    <p class="trouble" id="stale" role="status"${stale ? "" : " hidden"}>${esc(stale)}</p>
+  </header>${running()}`;
+}
+
+// What is running, under the header: a line for each status folder this page reads, each worked out by engines.mjs.
+// On the engine's machine the page reads one folder, so there is one line. A page on the site hands in every folder it
+// is sent (`outside.engines`), and a press on a line opens that folder's own panel. The line of the folder drawn on
+// this page is made from this page's own reading and is handed the headline's verdict (`kept.verdict`, set as the
+// page is drawn), so it never reads better than the panel under it.
+function running() {
+  if (!engines || !kept.rules || !kept.rules.engines) return "";
+  const mine = { status: kept.status, ledger: kept.ledger, session: kept.session, panel: kept.verdict, here: true };
+  const folders = Array.isArray(kept.folders) && kept.folders.length ? kept.folders.map((one) => (one && one.here ? { ...one, ...mine } : one)) : [mine];
+  const said = (words) => `<b>${esc(words)}</b>`;
+  const cell = (label, value, ...notes) => `<span class="cell"><span class="eyebrow">${esc(label)}</span>${value}${
+    notes.filter(Boolean).map((note) => `<span class="muted small">${note}</span>`).join("")}</span>`;
+  const lines = engines.rowOf(kept.rules, folders, new Date()).map((line) => {
+    const to = line.here ? "#where" : line.href; // a folder handed in with nowhere to open is a line that goes nowhere
+    const why = line.light === "ok" ? "" : `<span class="why">${esc(line.say || line.because)}</span>`;
+    return `<a class="engine ${line.light}"${to ? ` href="${esc(to)}"` : ""}${line.here ? ' aria-current="true"' : ""}>
+      ${cell("Engine", said(line.engine.name), line.name ? esc(line.name) : "", esc(line.engine.why), `Priced on: ${esc(line.engine.pricedOn)}`, `Model: ${esc(line.engine.model)}`,
+             line.madeUp ? '<span class="pill">Made-up data, not the market</span>' : "")}
+      ${cell(line.lastRun.label, line.lastRun.at ? at(line.lastRun.at, { split: true }) : said(line.lastRun.words), esc(line.lastRun.why))}
+      ${cell("Took", said(line.took.words), esc(line.took.with))}
+      ${cell("Figures are of", line.figures.asOf ? at(line.figures.asOf, { split: true }) : said(line.figures.words), esc(line.figures.why))}
+      ${cell("Symbols", said(line.symbols.words), line.symbols.of ? "done" : "")}
+      <span class="cell"><span class="eyebrow">State</span><span class="light ${line.light}">${mark(line.light, 12)}${esc(line.word)}</span></span>
+      ${cell("On the site", said(line.site.words), line.site.at ? `the sender's newest word, ${at(line.site.at, { since: true })}` : "")}
+      ${cell("Code", said(line.code.words), esc(line.code.why))}
+      <span class="foot">${why}<span class="go small">${line.here ? "Its full panel is under this row" : to ? "Open its full panel" : ""}</span></span>
+    </a>`;
+  });
+  if (!lines.length) return "";
+  return `<section class="card running" aria-label="What is running">
+    <div class="heading"><h2>What is running</h2><span class="muted small">A line for each status folder this page reads. Press a line for that run's full panel.</span></div>
+    <div class="engines nums">${lines.join("")}</div>
+  </section>`;
 }
 
 // The state, large, and the three moments that say how fresh things are.
@@ -205,19 +280,24 @@ function hero(seen) {
   const took = run && run.seconds !== null && run.seconds !== undefined ? `took ${esc(span(run.seconds * 1000))}` : "not finished";
   const last = run
     ? `<div><span class="eyebrow">${running ? "Running since" : "Last run"}</span>${at(running ? run.started : run.finished || run.started, { split: true })}<span class="muted">${running ? "" : took}</span></div>`
-    : `<div><span class="eyebrow">Last run</span><b>None on record</b></div>`;
+    : `<div><span class="eyebrow">Last run</span><b>None on record</b><span class="muted">no status file has reached this page</span></div>`;
+  // Why the moment of the figures is not known. With no session it is the latest run's own moment, and only once that run has finished.
+  const noFigures = kept.session ? "no run of this session has finished yet" : !run ? "no status file has reached this page"
+    : run.state === "running" ? "a run is under way: known when it finishes" : run.state === "failed" ? "the last run failed before it could say" : "the last run does not say";
   const figures = seen.figures
     ? `<div><span class="eyebrow">Figures are of</span>${at(seen.figures.asOf, { split: true })}</div>`
-    : `<div><span class="eyebrow">Figures are of</span><b>Not known</b></div>`;
+    : `<div><span class="eyebrow">Figures are of</span><b>Not known</b><span class="muted">${esc(noFigures)}</span></div>`;
   const next = `<div><span class="eyebrow">Next run</span>${nextMoment()}</div>`;
   const madeUp = run && run.madeUp ? '<span class="pill">Made-up data, not the market</span>' : "";
-  const delayed=kept.trouble || outside?.late?.();
-  const light=delayed && seen.verdict.light!=="stopped"?"watch":seen.verdict.light;
-  const headline=light==="stopped"?"Not up to date":delayed?"Report unverified":
-    outside?.overview && light==="watch"?"Review nightly checks":PLAINLY[light];
-  return `<section class="hero ${light}" aria-label="Where things stand">
+  // On the site the headline also goes by whether the machine has been heard from lately (`outside.late`), in the
+  // site's own words. A verdict that is "stopped" stays so. On the machine the light and the words are the verdict's.
+  const delayed = onSite && Boolean(kept.trouble || outside.late());
+  const light = delayed && seen.verdict.light !== "stopped" ? "watch" : seen.verdict.light;
+  const headline = !onSite ? PLAINLY[light] : light === "stopped" ? PLAINLY.stopped : delayed ? "Report unverified"
+    : light === "watch" ? (outside.overview ? "Review nightly checks" : "Review checks") : PLAINLY[light];
+  return `<section class="hero ${light}" id="where" aria-label="Where things stand">
     <div class="state">${mark(light, 56)}
-      <div><h2>${esc(headline)}</h2><p>${delayed?"Last assessment · ":""}${esc(seen.verdict.because)}</p>${madeUp}</div></div>
+      <div><h2>${esc(headline)}</h2><p>${delayed ? "Last assessment · " : ""}${esc(seen.verdict.because)}</p>${madeUp}</div></div>
     <div class="moments nums">${last}${figures}${next}${marketMoment()}</div>
   </section>`;
 }
@@ -231,7 +311,7 @@ function due() {
 
 function nextMoment() {
   const next = due();
-  if (!next) return '<b>Not on record</b><span class="muted">the status does not say when</span>';
+  if (!next) return '<b>Not known</b><span class="muted">no schedule file and no session says when</span>';
   return `${at(next.at, { split: true })}${next.every ? `<span class="muted">${esc(next.every)}, ${esc(local(next.at, new Date()).time)}</span>` : ""}`;
 }
 
@@ -305,17 +385,26 @@ function theLine(seen) {
     const arrow = index === seen.line.length - 1 ? "" : seen.links[index]
       ? `<div class="link" aria-hidden="true"><svg width="36" height="12" viewBox="0 0 36 12"><path d="M0 6 H26" stroke="${COLOURS.ok}" stroke-width="2" fill="none"></path><path d="M26 1 L34 6 L26 11 Z" fill="${COLOURS.ok}"></path></svg></div>`
       : `<div class="link" aria-hidden="true"><svg width="36" height="12" viewBox="0 0 36 12"><path d="M0 6 H26" stroke="${COLOURS.none}" stroke-width="2" stroke-dasharray="4 4" fill="none"></path><path d="M26 1 L34 6 L26 11 Z" fill="${COLOURS.none}"></path></svg></div>`;
-    // The front shows a part's figures and when it last did something. Why its light is what it is waits for a press,
-    // and a line that carries a UTC time is left to the moment under it, which is on the reader's clock.
-    const [figure, ...rest] = (part.lines.length ? part.lines.filter((line) => !/\bUTC\b/.test(line)) : [part.word])
+    // The front shows a part's light in words, its figures and when it last did something. For any light but healthy it also
+    // says the cause and whether somebody is needed, in the rule's own short sentence: a phone has no pointer to hold over a
+    // light. The rules behind the light wait for a press. A line that carries a UTC time is left to the moment under it.
+    const [figure, ...rest] = part.lines.filter((line) => !/\bUTC\b/.test(line))
       .map((line) => String(line).replace(/\/Users\/[^/\s]+\//, "~/")); // a home folder is said the short way
-    const moment = part.key === "site" ? seen.site && seen.site.changed : part.stage && (part.stage.finished || part.stage.started);
+    const why = part.light === "ok" ? "" : `<span class="why">${esc(part.say || part.because)}</span>`; // `say` is not there beside an older judge.mjs
+    // The live site's moment: where it reads the engine's provider from its database, when the run the sender saw there
+    // finished, and nothing when the sender has not said. Where it keeps files, when those last changed.
+    const shows = seen.site && seen.site.reads === "database" ? seen.sender && seen.sender.shownFinished : seen.site && seen.site.changed;
+    const moment = part.key === "site" ? shows : part.stage && (part.stage.finished || part.stage.started);
+    // What the moment is of, so a time is never shown bare.
+    const momentOf = part.key !== "site" ? (part.stage && part.stage.finished ? "Finished" : "Started")
+      : seen.site && seen.site.reads === "database" ? "The run it shows finished" : "Its files changed";
     return `<div class="hop"><button type="button" class="part ${part.light}" data-part="${esc(part.key)}" aria-pressed="${part.key === kept.chosen}">
       <span class="step">${index + 1} ${esc(part.short)}</span>
       <span class="sign">${mark(part.light, 22)}<span class="name">${esc(part.label)}</span></span>
-      <span class="figure">${esc(figure)}</span>
+      <span class="word ${part.light}">${esc(part.word)}</span>${why}
+      ${figure ? `<span class="figure">${esc(figure)}</span>` : ""}
       ${rest.length ? `<span class="facts">${rest.map(esc).join("<br>")}</span>` : ""}
-      <span class="when">${moment ? at(moment) : `<span class="muted">${esc(part.word)}</span>`}</span>
+      ${moment ? `<span class="when"><span class="muted">${momentOf}</span> ${at(moment)}</span>` : ""}
     </button>${arrow}</div>`;
   });
   return `<section aria-label="The line">
@@ -346,14 +435,14 @@ function compute() {
   const dial = control && outside && outside.readOnly ? `<div class="dial" role="group" aria-label="Workers for the next run">
       <span class="eyebrow">Workers</span>
       <b class="count nums">${esc(set)}</b>
-      <span class="muted small">of ${esc(control.cores)} cores, from the next run. The dial is on the machine.</span>
+      <span class="muted small">of ${esc(control.cores)} cores, from the next run. The dial is on the engine's machine.</span>
     </div>` : control ? `<div class="dial" role="group" aria-label="Workers for the next run">
       <span class="eyebrow">Workers</span>
       <button type="button" class="turn" data-turn="-1" aria-label="One worker fewer" ${set <= 1 || kept.setting ? "disabled" : ""}>&minus;</button>
       <b class="count nums" aria-live="polite">${esc(set)}</b>
       <button type="button" class="turn" data-turn="1" aria-label="One worker more" ${set >= control.cores || kept.setting ? "disabled" : ""}>+</button>
       <span class="muted small">of ${esc(control.cores)} cores, from the next run</span>
-    </div>` : "";
+    </div>` : '<span class="muted small dial">The workers set for the next run are not known: this page was given no dial.</span>';
   const run = kept.status ? kept.status.run : null;
   const lanes = going ? now.lanes : Array.from({ length: Math.max(set || (run && run.workers) || 1, 1) }, (_, at) => ({ worker: at + 1, on: null, done: [] }));
   const rows = lanes.map((lane) => {
@@ -367,17 +456,19 @@ function compute() {
     </div>`;
   }).join("");
   let said;
+  let lastRan = ""; // when the run those figures are of was, so they are never shown with no time beside them
   if (going) {
     said = `${now.done} of ${now.of} symbols done${now.waiting.length ? `, ${now.waiting.length} waiting` : ""}.`;
   } else if (run && run.workers) {
     const count = kept.status.symbols.length;
     said = `The last run priced ${count} symbol${count === 1 ? "" : "s"} with ${run.workers} worker${run.workers === 1 ? "" : "s"}${
       run.seconds !== null && run.seconds !== undefined ? `, in ${span(run.seconds * 1000)}` : ""}.`;
+    lastRan = run.finished || run.started ? ` It ${run.finished ? "finished" : "started"} ${at(run.finished || run.started)}.` : "";
   } else {
     said = "A worker prices one symbol at a time. More workers price more symbols at once.";
   }
   return `<section class="card compute" aria-label="Compute">
-    <div class="heading"><h2>Compute</h2><span class="muted small">${esc(said)}</span>${dial}</div>
+    <div class="heading"><h2>Compute</h2><span class="muted small nums">${esc(said)}${lastRan}</span>${dial}</div>
     <div class="lanes">${rows}</div>
   </section>`;
 }
@@ -385,7 +476,14 @@ function compute() {
 // What the compute reads: how far back each symbol's data goes, on one line of time for them all.
 function dataRead() {
   const found = heldOf(kept.status ? kept.status.symbols : []);
-  if (!found) return "";
+  const run = kept.status ? kept.status.run : null;
+  if (!found) {
+    // A run that does not say what it read: said in a line, so the card is not simply gone. With no run at all the top of the page says so.
+    return run ? `<section class="card held" aria-label="Data">
+      <div class="heading"><h2>Data</h2><span class="muted small">Not known: the latest run has not said what data it read, or how far back.</span></div>
+    </section>` : "";
+  }
+  const readAt = run && (run.finished || run.started) ? ` Read by the latest run, ${at(run.finished || run.started)}.` : "";
   const count = `${found.rows.length} symbol${found.rows.length === 1 ? "" : "s"}`;
   const said = found.rows.length === 1 ? `${count}, with ${found.longest} behind it.`
     : found.same ? `${count}, each with ${found.longest} behind it.` : `${count}, with ${found.shortest} to ${found.longest} behind them.`;
@@ -405,9 +503,29 @@ function dataRead() {
     </div>`;
   }).join("");
   return `<section class="card held" aria-label="Data">
-    <div class="heading"><h2>Data</h2><span class="muted small">What the compute reads, and how far back. ${esc(said)}</span>
+    <div class="heading"><h2>Data</h2><span class="muted small nums">What the compute reads, and how far back. ${esc(said)}${readAt}</span>
       <span class="muted small nums ends">${esc(dayWords(found.from))} to ${esc(dayWords(found.to))}</span></div>
     <div class="reaches">${rows}</div>
+  </section>`;
+}
+
+// What the dividend job last found: how many of the symbols named for their dividends have a file, and a line for each
+// that has none, with the job's own words for why. Quiet when each has one: the heading alone. The dial's answer carries
+// it, on the machine and from the site. An older relay or an older engine carries none, and nothing is drawn.
+function dividendsRead() {
+  // Asked for by name on the whole module, and not in the list at the top: beside a work.mjs from before there was such a
+  // thing, a name in that list that is not there stops the whole page. Files reach the machine one at a time, by hand.
+  const dividendsOf = fromWork.dividendsOf || (() => null);
+  const priced = kept.status && Array.isArray(kept.status.symbols) ? kept.status.symbols.map((one) => one && one.symbol) : [];
+  const found = dividendsOf(kept.control ? kept.control.dividends : null, priced);
+  if (!found) return "";
+  const rows = found.rows.map((row) => `<div class="nofile" data-kind="${esc(row.kind)}"><span class="ticker">${esc(row.symbol)}</span><span class="small">${esc(row.words)}</span></div>`).join("");
+  const notNamed = found.notNamed.length
+    ? `<p class="muted small">Not named for ${found.notNamed.length === 1 ? "its" : "their"} dividends: ${esc(found.notNamed.join(", "))}.</p>` : "";
+  return `<section class="card held dividends" aria-label="Dividends">
+    <div class="heading"><h2>Dividends</h2><span class="muted small">Read off each share's chains. ${esc(found.said)}</span>
+      ${found.updated ? `<span class="muted small nums ends">Read ${at(found.updated)}</span>` : ""}</div>
+    ${rows ? `<div class="nofiles">${rows}</div>` : ""}${notNamed}
   </section>`;
 }
 
@@ -420,7 +538,7 @@ function pullSaid(seen) {
   const on = seen.current ? `${seen.current} now` : "Starting";
   const left = seen.left === null ? "too early to say how long"
     : `about ${span(seen.left)} left, until around ${plainly(seen.endsAt, now)}`;
-  return `${on}, ${seen.done} of ${count} done, ${left}.${seen.silent ? " Nothing heard from it lately." : ""}`;
+  return `${on}, ${seen.done} of ${count} done, ${left}.${seen.silent ? ` Nothing heard from it lately: not since ${plainly(seen.updated, now)}. It may have stopped. If it does not move, tell whoever looks after the engine.` : ""}`;
 }
 
 // A moment in the reader's words, with the day when it is not today: "4:30 AM", "Tomorrow, 4:30 AM".
@@ -485,13 +603,19 @@ function symbols(seen, runs) {
     return `<div class="standing ${one.state}"><span class="small">${esc(words)}</span>${bar(one)}
       <span class="small nums muted" data-saying="${esc(name)}">${esc(one.saying)}</span></div>`;
   };
+  // A symbol a run that is going has not done yet has no figures of this run: a zero there is not a fault.
+  const notYet = (name) => Boolean(going && going.symbols.some((held) => held.symbol === name && held.state !== "done"));
   // A symbol the status holds and the ledger does not name: its time is the run's own end.
   for (const symbol of status) {
     if (all.some((one) => one.symbol === symbol.symbol)) continue;
     const run = kept.status.run || {};
     all.push({ symbol: symbol.symbol, last: run.finished || run.started || null, run: run.id, times: 1, latest: true });
   }
-  if (!all.length) return "";
+  if (!all.length) {
+    return `<section aria-label="The symbols">
+      <div class="heading"><h2>Symbols</h2><span class="muted small">None yet: no run on record has finished a symbol.</span></div>
+    </section>`;
+  }
   const tiles = all.map((one) => {
     const symbol = one.latest ? status.find((held) => held.symbol === one.symbol) : null;
     const row = symbol ? seen.health.rows.find((held) => held.symbol === one.symbol) : null;
@@ -499,13 +623,13 @@ function symbols(seen, runs) {
     const inRun = going ? going.symbols.find((held) => held.symbol === one.symbol) : null; // its place in a run that is going
     const kind = inRun && inRun.state === "running" ? "busy" : !symbol ? "none"
       : lights.includes("stopped") ? "stopped" : lights.includes("watch") ? "watch" : symbol.contracts > 0 ? "ok" : "none";
-    const when = `<div class="when"><span class="eyebrow">Last run</span>${one.last ? at(one.last) : '<b>Not on record</b>'}</div>`;
+    const when = `<div class="when"><span class="eyebrow">Last run</span>${one.last ? at(one.last) : '<b>Not known</b>'}</div>`;
     if (!symbol) {
       // In a run that is going its figures are still to come: the tile keeps the time it was last run and says where it stands.
       return `<div class="tile${inRun ? "" : " out"}">
         <div class="sign">${mark(kind, 14)}<span class="ticker">${esc(one.symbol)}</span></div>
         ${when}
-        ${inRun ? "" : `<div class="small muted">${one.latest ? "No figures on record" : "Not in the last run"}</div>`}
+        ${inRun ? "" : `<div class="small muted">${one.latest ? "No figures: the status file has none for it" : "Not in the last run"}</div>`}
         ${standing(one.symbol)}
       </div>`;
     }
@@ -517,6 +641,7 @@ function symbols(seen, runs) {
       ${when}
       <div class="figure nums">${esc((symbol.contracts || 0).toLocaleString("en-US"))}<span>contracts priced</span></div>
       <div class="small muted nums">${priced} of ${priced + refused} expiries${dots}</div>
+      ${symbol.contracts ? "" : `<div class="small">${notYet(one.symbol) ? "Not priced yet in this run." : refused && !priced ? "Nothing priced: every expiry was refused." : "Nothing priced, and the run does not say why."}</div>`}
       ${standing(one.symbol)}
     </div>`;
   });
@@ -530,18 +655,24 @@ function symbols(seen, runs) {
   </section>`;
 }
 
+// The sender's newest word on a run, for its row.
+const ON_SITE = { shown: "on the site", refused: "held back from the site", "not-reached": "not sent: the database was not reached" };
+
 // What has been going on: a row a run, newest first, each opening to what the ledger says of it.
 function lately(runs) {
   const rows = runs.slice(0, 8).map((run) => {
     const took = run.ended ? `in ${span(Date.parse(run.ended) - Date.parse(run.started))}` : "";
-    const said = [`${RUN_WORD[run.state]} ${took}`.trim(), run.symbols.length ? run.symbols.join(", ") : null,
-                  run.warnings ? `${run.warnings} ${run.warnings === 1 ? "warning" : "warnings"}` : null, run.madeUp ? "made-up data" : null].filter(Boolean);
+    // A run the ledger never ended is called running only while the status file says that run is. Else it stopped without a line.
+    const lost = run.state === "running" && !(kept.status && kept.status.run.id === run.id && kept.status.run.state === "running");
+    const said = [`${lost ? "Started, and no end is on record" : RUN_WORD[run.state]} ${took}`.trim(), run.symbols.length ? run.symbols.join(", ") : null,
+                  run.warnings ? `${run.warnings} ${run.warnings === 1 ? "warning" : "warnings"}` : null, run.madeUp ? "made-up data" : null,
+                  run.site ? ON_SITE[run.site] : null].filter(Boolean);
     const events = run.events.map((event) => {
       const [word, kind] = KINDS[event.kind] || [event.kind, ""];
       return `<div class="event"><span class="at nums">${at(event.at, { since: false })}</span><span class="kind ${kind}">${esc(word)}</span><span class="text">${esc(event.text)}</span></div>`;
     });
     return `<details class="run" ${fold(`run-${run.id}`)}>
-      <summary>${mark(RUN_LIGHT[run.state], 12)}<span class="nums">${at(run.ended || run.started)}</span><span class="said">${esc(said.join(" · "))}</span></summary>
+      <summary>${mark(lost ? "none" : RUN_LIGHT[run.state], 12)}<span class="nums">${at(run.ended || run.started)}</span><span class="said">${esc(said.join(" · "))}</span></summary>
       <div class="events">${events.join("")}</div>
     </details>`;
   });
@@ -565,7 +696,7 @@ function detail(seen) {
   const others = rest.length
     ? `<details ${fold("others")}><summary>${rest.length} other ${rest.length === 1 ? "rule" : "rules"}, not holding now</summary><ul class="rules">${rest.join("")}</ul></details>`
     : "";
-  const rules = `<ul class="rules">${held.join("") || '<li class="held"><span>No rule holds, so nothing is claimed.</span></li>'}</ul>${others}`;
+  const rules = `<ul class="rules">${held.join("") || `<li class="held"><span>${esc(part.because)}</span></li>`}</ul>${others}`;
   const stage = part.stage;
   let reported = `<p class="muted">${esc(part.reports ? "The status file has nothing from this part." : "This part does not report to the status file.")}</p>`;
   if (part.key === "site" && seen.site) {
@@ -577,8 +708,10 @@ function detail(seen) {
       ...(site.changed ? [["Files last changed", site.changedAt]] : []),
       ...(site.listRead ? [["Providers listed", `${site.providerCount}, of which ${site.sampleCount} marked as sample data`], ["Their ids", site.providers.join(", ")]] : []),
       ["Engine's provider", site.engineKnown ? `${site.engineId}, ${site.listed === undefined ? "not looked for" : site.listed ? "listed" : "not listed"}` : "not named in the status file"],
-      ...(site.listed ? [["Files the engine wrote", site.filesWritten], ["Same on the site", site.filesSame], ["Different on the site", site.filesDifferent],
-                         ["Missing from the site", site.filesMissing], ...(site.notSame.length ? [["Not the same", site.notSame.join(", ")]] : [])] : []),
+      ...(site.reads === "files" ? [["Files the engine wrote", site.filesWritten], ["Same on the site", site.filesSame], ["Different on the site", site.filesDifferent],
+                                    ["Missing from the site", site.filesMissing], ...(site.notSame.length ? [["Not the same", site.notSame.join(", ")]] : [])] : []),
+      ...(site.reads === "database" ? [["Provider read from", `its database${site.committed ? ", with files kept to fall back to" : ", with no file kept beside it"}. This page does not read it: it goes by the sender's lines in the ledger`]] : []),
+      ...(site.reads === "database" && seen.sender ? senderRows(seen.sender) : []),
     ];
     reported = `<dl class="nums">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`;
   }
@@ -600,9 +733,23 @@ function detail(seen) {
     <div class="detail">
       <div><span class="eyebrow">${esc(part.label)}: what it is</span><span>${esc(part.what)}</span></div>
       <div><span class="eyebrow">The rules behind its light</span>${rules}</div>
-      <div><span class="eyebrow">${part.key === "site" ? "What the panel last found" : "What it last reported"}</span>${reported}</div>
+      <div><span class="eyebrow">${part.key === "site" ? "What this page last found at the site" : "What it last reported"}</span>${reported}</div>
     </div>
   </section>`;
+}
+
+// What the sender wrote in the ledger about the last run that finished, as rows for the live site's detail.
+const SENDER_SAID = { shown: "the site's database shows it", refused: "it was refused, and is not on the site", "not-reached": "the database could not be reached with it",
+                      nothing: "nothing yet" };
+function senderRows(sender) {
+  return [
+    ["Last run finished", sender.finished ? `${both(sender.finished)}, ${sender.finishedAgo}` : "none on record"],
+    ...(sender.said ? [["Sender on that run", SENDER_SAID[sender.said] + (sender.saidAt ? `. Written ${sender.saidAt} (${sender.saidAgo})` : "")]] : []),
+    ...(sender.saidText && sender.said !== "shown" ? [["In its words", sender.saidText]] : []),
+    ["Database shows", sender.shownRun
+      ? `${sender.shownRun === sender.lastRun ? "the last run" : sender.shownFinished ? `the run that finished ${both(sender.shownFinished)}` : "an older run"}. The sender saw it there ${sender.sawAt} (${sender.sawAgo})`
+      : "the sender has never said"],
+  ];
 }
 
 // The runs through the day: one light, the rule that set it, the others that hold, and the session's own figures.
@@ -616,23 +763,32 @@ function through(seen) {
     <div class="detail">
       <div>${light(part.light, part.word)}<p><b>${esc(part.because)}</b>${set ? `<br><span class="muted">Rule: ${esc(set.when)}</span>${cameFrom(set)}` : ""}</p>
         ${also.length ? `<ul class="rules">${also.join("")}</ul>` : ""}</div>
-      <div class="nums">${part.lines.map(esc).join("<br>") || '<span class="muted">Nothing to show.</span>'}</div>
+      <div class="nums">${part.lines.map(esc).join("<br>") || '<span class="muted">No figures of a session to show: there is no session file, or it does not hold them.</span>'}</div>
     </div>
   </section>`;
 }
 
 function health(seen) {
   if (!seen.health.rows.length) {
-    return `<section class="card" aria-label="Model health"><h2>Model health</h2><p class="muted">No symbol has reported.</p></section>`;
+    return `<section class="card" aria-label="Model health"><h2>Model health</h2><p class="muted">No symbol has reported: there is no status file, or its run names no symbol.</p></section>`;
   }
   const head = seen.health.columns.map((column) => `<th scope="col">${esc(column.label)}<br>${esc(column.note)}</th>`).join("");
   const limits = seen.health.columns.filter((column) => column.from).map((column) =>
     `<dt>${esc(column.label)}, ${esc(column.note)}</dt><dd>${esc(column.from)}</dd>`).join("");
   const body = seen.health.rows.map((row) => `<tr><th scope="row">${esc(row.symbol)}</th>${row.cells.map((cell) =>
     `<td>${cell.light ? `<span title="${esc(cell.because || "")}">${light(cell.light, cell.text, cell.light === "ok")}</span>` : esc(cell.text)}</td>`).join("")}</tr>`).join("");
+  // Why each mark is there is said under the table as well as in a tooltip: a phone has no pointer to hold over a cell.
+  const marked = seen.health.rows.flatMap((row) => row.cells.map((cell, index) => ({ cell, column: seen.health.columns[index] }))
+    .filter((one) => (one.cell.light === "watch" || one.cell.light === "stopped") && one.cell.because)
+    .map((one) => `<li class="held">${mark(one.cell.light)}<span><b>${esc(row.symbol)}, ${esc(one.column.label)}: ${esc(one.cell.text)}.</b> ${esc(one.cell.because)}</span></li>`));
+  const blank = seen.health.rows.filter((row) => row.cells.some((cell) => cell.light === "none")).map((row) => row.symbol);
+  const run = kept.status ? kept.status.run : null;
+  const ranAt = run && (run.finished || run.started) ? ` It ${run.finished ? "finished" : "started"} ${at(run.finished || run.started)}.` : "";
   return `<section class="card" aria-label="Model health">
-    <div class="heading"><h2>Model health</h2><span class="muted small">One row a symbol, from the latest run. A figure outside its limit is marked.</span></div>
+    <div class="heading"><h2>Model health</h2><span class="muted small nums">One row a symbol, from the latest run. A figure outside its limit is marked.${ranAt}</span></div>
     <div class="scroll"><table class="nums"><thead><tr><th scope="col">Symbol</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
+    ${marked.length ? `<div><span class="eyebrow">What is marked, and why</span><ul class="rules">${marked.join("")}</ul><p class="muted small">A mark is a figure outside its limit. It is for whoever looks after the engine to weigh, and nothing to do for anybody else. Where it is also a fault, The line says so on the part it is about.</p></div>` : ""}
+    ${blank.length ? `<p class="muted small">"no report" (${esc(blank.join(", "))}): the latest run wrote no such figure for that symbol. While a run is going, a symbol has none until the run has done it.</p>` : ""}
     ${limits ? `<details ${fold("limits")}><summary>Where each limit came from</summary><dl class="limits">${limits}</dl></details>` : ""}
   </section>`;
 }
@@ -640,12 +796,14 @@ function health(seen) {
 function checks(seen) {
   const rows = seen.checks.map((check) => `<div class="check"><span>${esc(check.label)}</span>${light(check.light, check.because, check.light === "ok")}</div>`);
   return `<section class="card" aria-label="Standing checks">
-    <div class="heading"><h2>Standing checks</h2><span class="muted small">What must hold before a desk is sold to.</span></div>
+    <div class="heading"><h2>Standing checks</h2><span class="muted small">What must hold before a desk is sold to. Each is judged now, from the latest run and this page's last look at the site. One that does not read Yes is a thing still to settle before selling. Where it is also a fault, The line says so on the part it is about, and who to tell.</span></div>
     <div class="checks nums">${rows.join("")}</div>
   </section>`;
 }
 
-const KINDS = { "run-started": ["Run", "ok"], "run-finished": ["Run", "ok"], "run-failed": ["Failed", "stopped"], warning: ["Warning", "watch"], "symbol-done": ["Symbol", ""] };
+const KINDS = { "run-started": ["Run", "ok"], "run-finished": ["Run", "ok"], "run-failed": ["Failed", "stopped"], warning: ["Warning", "watch"], "symbol-done": ["Symbol", ""],
+                // The sender's lines about a run (engine/post.py).
+                "site-shown": ["Site", "ok"], "site-refused": ["Held back", "watch"], "site-not-reached": ["Not sent", "watch"] };
 
 // A moment on both clocks, for the part of the page where a fault is looked for: "Fri 11 Dec, 3:37 PM (11 Dec, 21:37 UTC)".
 function both(stamp) {
@@ -659,8 +817,8 @@ function activity(seen) {
     return `<div class="event"><span class="at wide nums">${esc(both(event.at))}</span><span class="kind ${kind}">${esc(word)}</span><span class="text">${esc(event.text)}</span></div>`;
   });
   return `<section class="card narrow" aria-label="Recent activity">
-    <div class="heading"><h2>The ledger</h2><span class="muted small">Every line the runs wrote, newest first, on this clock and in UTC.</span></div>
-    <div>${rows.join("") || '<p class="muted">The ledger is empty.</p>'}</div>
+    <div class="heading"><h2>The ledger</h2><span class="muted small">Every line the runs and the sender wrote, newest first, on this clock and in UTC.</span></div>
+    <div>${rows.join("") || '<p class="muted">The ledger is empty: no run has written a line.</p>'}</div>
   </section>`;
 }
 
@@ -686,36 +844,42 @@ function diagnosis(seen) {
 
 function draw() {
   if (!kept.rules) {
-    app.innerHTML = `<p class="trouble">The panel cannot read its rules. ${esc(kept.trouble || "")}</p>`;
+    app.innerHTML = `<p class="trouble">This page cannot read its rules file, so it can show nothing${kept.trouble ? ` (${esc(kept.trouble)})` : ""}. It tries again by itself. If this stays, tell whoever looks after the engine.</p>`;
     return;
   }
   const seen = view(kept.rules, kept.status, kept.ledger, new Date(), kept.site, kept.session);
+  kept.verdict = seen.verdict; // for the row at the top, which header() draws
   // No part is opened for the reader: the front shows, and a press on a part asks for what is behind its light.
   if (kept.chosen && !seen.line.some((part) => part.key === kept.chosen)) kept.chosen = null;
   const runs = runsOf(kept.ledger);
   const held = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.part : null;
-  const focused=document.activeElement?.closest('.op-note')?.dataset.open;
-  // A poll may race the asynchronous toggle event.
-  const expanded=new Set([...app.querySelectorAll('.op-note[open]')].map(x=>x.dataset.open));
-  const trouble = kept.trouble
-    ? `<details class="op-note op-stop" ${fold("read-error")}><summary><strong>Engine report unavailable</strong>
-        <span>${kept.readAt?"Last read "+esc(kept.readAt.toLocaleString("en-US",{timeZone:"America/Chicago"}))+" CT.":"No confirmed read."} Check the connection and refresh.</span></summary>
-        <p>${esc(kept.trouble)}</p><p>Confirm a newer report time before relying on the diagnostics below.</p></details>`
+  // The site's notes above the headline fold open and shut, and a drawing must not shut one or take the reader's place
+  // in it. A reading may come between a press and the note's own "toggle", so what is open is read off the page.
+  const active = document.activeElement;
+  const focused = active && typeof active.closest === "function" && active.closest(".op-note") ? active.closest(".op-note").dataset.open : null;
+  const expanded = new Set([...app.querySelectorAll(".op-note[open]")].map((note) => note.dataset.open));
+  const siteTrouble = () => `<details class="op-note op-stop" ${fold("read-error")}><summary><strong>Engine report unavailable</strong>
+        <span>${kept.readAt ? `Last read ${esc(kept.readAt.toLocaleString("en-US", { timeZone: "America/Chicago" }))} CT.` : "No confirmed read."} Check the connection and refresh.</span></summary>
+        <p>${esc(kept.trouble)}</p><p>Confirm a newer report time before relying on the diagnostics below.</p></details>`;
+  const trouble = kept.trouble && onSite ? siteTrouble() : kept.trouble
+    ? `<p class="trouble" role="alert">This page could not read the engine's status just now (${esc(kept.trouble)}). ${kept.readAt ? `What is shown was read ${esc(ago(Math.floor((Date.now() - kept.readAt.getTime()) / 60000)))} and may be old.` : "Nothing has been read yet."} It tries again every ${esc(kept.rules.refreshSeconds)} seconds. If this stays, the page has lost its connection: load it again.</p>`
     : "";
   kept.shape = shapeOf(workOf(kept.progress, kept.status ? kept.status.run.id : null));
-  const timingFocus=outside?.timingFocus?.();
-  app.innerHTML = `${header()}${trouble}${outside?.overview?.(kept.market,kept.utc)||""}${hero(seen)}${outside?.paintTiming?'<section id="plot"></section>':''}${rhythm(runs)}${compute()}${dataRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
+  const timingFocus = outside && outside.timingFocus ? outside.timingFocus() : undefined;
+  const overview = outside && outside.overview ? outside.overview(kept.market, kept.utc) || "" : "";
+  const plot = outside && outside.paintTiming ? '<section id="plot"></section>' : "";
+  app.innerHTML = `${header()}${trouble}${overview}${hero(seen)}${plot}${rhythm(runs)}${compute()}${dataRead()}${dividendsRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
     ${diagnosis(seen)}${footer()}`;
-  for(const note of app.querySelectorAll('.op-note')){
-    note.open=expanded.has(note.dataset.open);
-    if(focused===note.dataset.open)note.querySelector('summary').focus({preventScroll:true});
-  }
-  outside?.paintTiming?.(timingFocus);
-  outside?.announce?.();
   if (held) {
     const again = app.querySelector(`[data-part="${CSS.escape(held)}"]`);
     if (again) again.focus();
   }
+  for (const note of app.querySelectorAll(".op-note")) {
+    note.open = expanded.has(note.dataset.open);
+    if (focused && focused === note.dataset.open) note.querySelector("summary").focus({ preventScroll: true });
+  }
+  if (outside && outside.paintTiming) outside.paintTiming(timingFocus);
+  if (outside && outside.announce) outside.announce();
 }
 
 // A press on the dial: the count is sent, and what the server then holds is what the page shows.
@@ -782,4 +946,11 @@ setInterval(read, Math.max(5, (kept.rules && kept.rules.refreshSeconds) || 30) *
 setInterval(() => {
   const clock = document.getElementById("now");
   if (clock) clock.textContent = wallClock(new Date());
+  // The same tick says so when the page has stopped reading: a reading that never answers draws nothing again.
+  const stale = document.getElementById("stale");
+  if (stale) {
+    const words = staleWords();
+    stale.textContent = words;
+    stale.hidden = !words;
+  }
 }, 1000);
