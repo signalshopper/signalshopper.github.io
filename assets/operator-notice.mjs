@@ -52,7 +52,19 @@ export function nightIssue(report,now){
   return '';
 }
 
-export function operatorNotice(report,now,{utc=false,during}={}){
+// `shut` and `previous` come from a page that holds the exchange's calendar (processes.mjs).
+// shut: the calendar is known and the market is not in its hours now.
+// previous: the session on hand began on an earlier day.
+// Outside market hours nothing is late (the owner's standing choice, 17 December 2026). So when
+// the market is shut, no intraday report, history or run is called delayed, overdue or unknown,
+// unless today's own session is still going: its last run is due after the close, and that run
+// can be late. What a session itself says always stays: a stopped session, a failed run, gaps.
+// A previous session's clock is that day's, so no run of it is overdue today, in market hours
+// or out: the Intraday card shows no next run for it. A report not heard is still said in
+// market hours, since this page cannot tell a day with no session planned from a session that
+// never began.
+// A page with no calendar hands in neither, and the notice is as it was.
+export function operatorNotice(report,now,{utc=false,during,shut=false,previous=false}={}){
   if(report.local||report.snapshot)return '';
   const zone=utc?'UTC':'CT',at=t=>when(t,zone),exact=t=>when(t,zone,true);
   const {session:s,day,historyHeartbeat}=report;
@@ -94,15 +106,18 @@ export function operatorNotice(report,now,{utc=false,during}={}){
   else if(behind)add('Reader feed over 10 min behind',verify);
   if(['broke','told'].includes(s?.ending))
     add('Session stopped','Check the session log before the next run.',true);
-  if(!closed){
+  const going=s && !previous && s.state!=='ended';
+  if(!closed && !(shut && !going)){
     if(['Report unavailable','Report delayed','Session unknown'].includes(state))
       add('Intraday · '+state,relay);
     else if(late(historyHeartbeat,now) && !(run===day && day && !late(report.dayHeartbeat,now)))
       add('Intraday history unverified',relay);
     const delay=s?.state==='waiting' && now-s.next>60000?'Run overdue':
       s?.state==='running' && now-s.updated>Math.max(600,s.every*2)*1000?'Run delayed':state;
-    if(['Schedule unknown','Run delayed','Run overdue'].includes(delay))
+    if(!previous && ['Schedule unknown','Run delayed','Run overdue'].includes(delay))
       add(delay,'Check the daytime schedule and latest start.');
+  }
+  if(!closed){
     // Counts persist after recovery. Keep them in the session card and history.
     if(state==='Check session' && !failed && run?.state!=='skipped' &&
         (!current || !feed || feed.id!==run.id || mismatch) && !expected)
