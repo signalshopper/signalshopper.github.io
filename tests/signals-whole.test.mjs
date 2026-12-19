@@ -12,10 +12,11 @@
 // It reads words, not a parse of each script: "import ... from", "export ... from", a bare "import '...'",
 // "import('...')" with its address written out and no ".catch(" straight after it, and "new URL('...',
 // import.meta.url)", which is how a view names a page or a file beside it. An "import('...')" with ".catch(" straight
-// after it is asked for softly: the script goes on without the file, so it is not counted. The Engine page's script
-// asks so for engines.mjs, the row "What is running", which this site's page never loads and signals/ does not hold. In a page: each <script src>, and the same inside each inline module. An address that
-// starts "./" or "../" is beside the file that names it, and one that starts "/" is from the top of the site. Any
-// other address is not a file here.
+// after it is asked for softly: the script goes on without the file. Such a file may be missing only when it is on
+// the short list below, MAY_BE_MISSING, so that a file left out by mistake is told of whichever way it is asked for.
+// In a page: each <script src>, and the same inside each inline module. An address that starts "./" or "../" is
+// beside the file that names it, and one that starts "/" is from the top of the site. Any other address is not a
+// file here.
 //
 // The workspace keeps the same reading as a tool of its own, which its runbook for an install runs on the site's
 // worktree before the pull request is opened. Nothing holds the two together but this line and the runbook: a
@@ -36,6 +37,12 @@ const SKIP = new Set(['.git', 'node_modules', '.claude']);
 // The site's own tests, at the top of the site only. They are not pages: no visitor's browser runs one, and a
 // test may write an address as an example. A served folder of that name, deeper down, is read like any other.
 const SKIP_AT_THE_TOP = new Set(['tests']);
+// The files a script may ask for softly that are not here, each with its reason. A file comes off the list when it is
+// installed, or when no script asks for it: a test holds both.
+const MAY_BE_MISSING = [
+  // The row "What is running", which the Engine page's script never loads on this site.
+  'signals/src/panel/engines.mjs',
+];
 const QUOTED = `['"]([^'"\\n]+)['"]`;
 const IN_A_SCRIPT = [
   new RegExp(`(?:^|[;\\n}])\\s*(?:import|export)\\b[^;'"\`]*?\\bfrom\\s*${QUOTED}`, 'g'),
@@ -43,14 +50,15 @@ const IN_A_SCRIPT = [
   new RegExp(`\\bimport\\s*\\(\\s*${QUOTED}\\s*\\)(?!\\s*\\.catch\\s*\\()`, 'g'),
   new RegExp(`\\bnew\\s+URL\\(\\s*${QUOTED}\\s*,\\s*import\\.meta\\.url\\s*\\)`, 'g'),
 ];
-const addressesIn = (script) => IN_A_SCRIPT.flatMap((pattern) => [...script.matchAll(pattern)].map((found) => found[1]));
+const SOFTLY = [new RegExp(`\\bimport\\s*\\(\\s*${QUOTED}\\s*\\)\\s*\\.catch\\s*\\(`, 'g')];
+const addressesIn = (script, patterns = IN_A_SCRIPT) => patterns.flatMap((pattern) => [...script.matchAll(pattern)].map((found) => found[1]));
 
-function addressesInPage(page) {
+function addressesInPage(page, patterns = IN_A_SCRIPT) {
   const found = [];
   for (const [, attributes, body] of page.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(attributes);
-    if (src) found.push(src[1]);
-    else if (/\btype\s*=\s*["']module["']/i.test(attributes)) found.push(...addressesIn(body));
+    if (src && patterns === IN_A_SCRIPT) found.push(src[1]);
+    else if (!src && /\btype\s*=\s*["']module["']/i.test(attributes)) found.push(...addressesIn(body, patterns));
   }
   return found;
 }
@@ -70,14 +78,15 @@ const inside = (folder, path) => path === folder || path.startsWith(folder + sep
 
 /**
  * Every file named that signals/ is held to: [{ from, names, wants, there }], each path written from the top of the site.
- * `site` and `signals` are this site's, or a made folder's that a test gives.
+ * `site` and `signals` are this site's, or a made folder's that a test gives. With `patterns` SOFTLY, the files that
+ * are asked for softly and not the others.
  */
-function named(gone = [], site = SITE, signals = join(site, 'signals')) {
+function named(gone = [], site = SITE, signals = join(site, 'signals'), patterns = IN_A_SCRIPT) {
   const short = (path) => relative(site, path).split(sep).join('/');
   const out = [];
   for (const file of filesUnder(site)) {
     const words = readFileSync(file, 'utf8');
-    const names = file.endsWith('.html') ? addressesInPage(words) : addressesIn(words);
+    const names = file.endsWith('.html') ? addressesInPage(words, patterns) : addressesIn(words, patterns);
     for (const name of new Set(names)) {
       const path = name.split(/[?#]/)[0];
       let wants;
@@ -91,7 +100,12 @@ function named(gone = [], site = SITE, signals = join(site, 'signals')) {
   }
   return out;
 }
-const missing = (gone, site) => named(gone, site).filter((one) => !one.there).map(({ from, names, wants }) => `${from} names "${names}", and ${wants} is not there.`);
+const askedSoftly = (gone, site) => named(gone, site, undefined, SOFTLY);
+const missing = (gone, site) => [
+  ...named(gone, site).filter((one) => !one.there).map(({ from, names, wants }) => `${from} names "${names}", and ${wants} is not there.`),
+  ...askedSoftly(gone, site).filter((one) => !one.there && !MAY_BE_MISSING.includes(one.wants))
+    .map(({ from, names, wants }) => `${from} asks softly for "${names}", and ${wants} is not there and not on the list of files that may be missing.`),
+];
 
 test('every file a script of signals/ names is there, and every file of signals/ that the site names', () => {
   assert.deepEqual(missing(), []);
@@ -156,34 +170,50 @@ test('the copy of the list of models is there while a card reads it, and its abs
   ]);
 });
 
-test('a file asked for softly is not counted, and one asked for plainly still is', () => {
-  // What counts as naming a file in a script.
-  assert.deepEqual(addressesIn([
+test('a file asked for softly may be missing only when it is on the list, and one asked for plainly never', () => {
+  // What counts as naming a file in a script, and what as asking for one softly.
+  const script = [
     "import a from './a.js';",
     "const plain = await import('./b.js');",
     "const kept = await import('./c.js').then((found) => found);",
     'const soft = await import("./not-d.mjs").catch(() => null);',
     "const also = await import('./not-e.mjs')\n  .catch(() => null);",
     "await import(where).catch(() => null);",
-  ].join('\n')).sort(), ['./a.js', './b.js', './c.js']);
+  ].join('\n');
+  assert.deepEqual(addressesIn(script).sort(), ['./a.js', './b.js', './c.js']);
+  assert.deepEqual(addressesIn(script, SOFTLY).sort(), ['./not-d.mjs', './not-e.mjs']);
+  assert.deepEqual(addressesInPage(`<script type="module">${script}</script><script src="./f.js"></script>`, SOFTLY).sort(), ['./not-d.mjs', './not-e.mjs']);
 
   // On this site: the Engine page's script asks softly for the row it does not draw here, and the file is not held.
   const panel = readFileSync(join(signals, 'src', 'panel', 'panel.mjs'), 'utf8');
   assert.match(panel, /await import\("\.\/engines\.mjs"\)\.catch\(\(\) => null\)/);
   assert.equal(existsSync(join(signals, 'src', 'panel', 'engines.mjs')), false);
   assert.equal(named().some((one) => one.wants === 'signals/src/panel/engines.mjs'), false);
+  // The list is no longer than it need be: each file on it is asked for softly, and is not there.
+  const soft = askedSoftly();
+  for (const name of MAY_BE_MISSING) {
+    assert.ok(soft.some((one) => one.wants === name), `${name} is on the list, and no script asks for it softly`);
+    assert.equal(existsSync(join(site, name)), false, `${name} is there now, so it comes off the list`);
+  }
   // The same script names the files it cannot run without, and each is there.
   for (const wants of ['judge.mjs', 'probe.mjs', 'when.mjs', 'work.mjs', 'market.mjs']) {
     assert.ok(named().some((one) => one.from === 'signals/src/panel/panel.mjs' && one.wants === `signals/src/panel/${wants}` && one.there), wants);
   }
 
-  // A made site: a soft import of a file that is not there is not told, and a plain one is.
+  // A made site: a soft import of a file that is not there is told, unless the file is on the list. A plain one always is.
   const made = mkdtempSync(join(tmpdir(), 'signals-soft-'));
   try {
     mkdirSync(join(made, 'signals', 'src'), { recursive: true });
     writeFileSync(join(made, 'signals', 'src', 'soft.js'), 'const row = await import("./gone-soft.mjs").catch(() => null);\n');
+    writeFileSync(join(made, 'signals', 'src', 'whole.js'), 'const row = await import("./plain.js").catch(() => null);\n');
+    writeFileSync(join(made, 'signals', 'src', 'listed.js'), 'const row = await import("./panel/engines.mjs").catch(() => null);\n');
+    writeFileSync(join(made, 'signals', 'src', 'page.html'), '<script type="module">await import("./gone-page.mjs").catch(() => null);</script>\n');
     writeFileSync(join(made, 'signals', 'src', 'plain.js'), "const row = await import('./gone-plain.mjs');\n");
-    assert.deepEqual(missing([], made), ['signals/src/plain.js names "./gone-plain.mjs", and signals/src/gone-plain.mjs is not there.']);
+    assert.deepEqual(missing([], made), [
+      'signals/src/plain.js names "./gone-plain.mjs", and signals/src/gone-plain.mjs is not there.',
+      'signals/src/page.html asks softly for "./gone-page.mjs", and signals/src/gone-page.mjs is not there and not on the list of files that may be missing.',
+      'signals/src/soft.js asks softly for "./gone-soft.mjs", and signals/src/gone-soft.mjs is not there and not on the list of files that may be missing.',
+    ]);
   } finally {
     rmSync(made, { recursive: true, force: true });
   }
