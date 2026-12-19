@@ -1,10 +1,11 @@
 // Live Operations asks for the run on show together with the machines' rows (assets/operations-data.mjs,
 // assets/operations-live.js), so a load waits for the slowest answer and not for one after another.
 // The desk here is made up: each question is answered when the test says, and every row is invented.
+// This file holds the one function that asks. What the page does with each answer is held where the page is
+// run, tests/operations-page.test.mjs.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {readings} from '../assets/operations-data.mjs';
 
 // A made-up desk. `asked` is what it has been asked so far; answer(name, value) and refuse(name, error) end a question.
@@ -70,16 +71,4 @@ test('the night\'s rows failing fails the reading, as before',async()=>{
 
 test('a desk that cannot ask at all fails the reading and throws nothing past it',async()=>{
   await assert.rejects(readings({panelFiles(){throw new Error('no client');},publishedRun:async()=>null}),/no client/);
-});
-
-test('the page reads through that one function, and asks for the run nowhere else',()=>{
-  const page=readFileSync(new URL('../assets/operations-live.js',import.meta.url),'utf8');
-  assert.match(page,/const \{rows,day,run,lost\}=await readings\(desk,limited\);/);
-  assert.doesNotMatch(page,/publishedRun|panelFiles/);
-  // What the page did with each answer is as it was: no rows is said first, a sign-in that ended is thrown,
-  // and any other failure of the run leaves the report without a feed.
-  const at=name=>page.indexOf(name);
-  assert.ok(at('await readings(desk,limited)')<at("notice('No Engine records are available to this account.')"));
-  assert.ok(at("notice('No Engine records are available to this account.')")<at('if(lost)throw lost;feed=feedData(run,Date.now());'));
-  assert.match(page,/try \{if\(lost\)throw lost;feed=feedData\(run,Date\.now\(\)\);\}\n    catch\(error\)\{if\(error\?\.signedOut\) throw error;\}/);
 });

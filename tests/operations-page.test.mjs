@@ -1,0 +1,314 @@
+// Live Operations, run as a page: what it asks for, and what it draws.
+//
+// The page's own script, assets/operations-live.js, is run here as it is served. Each of its import lines is
+// answered with the real module, but for the site's header, which is made up: an account, and a desk whose
+// answers the test gives. The browser's document, window, address, fetch and timers are made up too, so a test
+// says when a second passes and when a question is answered. Nothing here matches the script's own text: a
+// rewording that keeps what the page does leaves every test green.
+//
+// The made-up page is small. An element keeps the text it was given, finds a part by its id, its class or its
+// tag when that text names one, and holds what was appended to it. That is all the page's scripts ask of one.
+//
+// Every row, time, run name and address here is invented.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {engineData,feedData,nightData} from '../assets/operations-data.mjs';
+import {dayResult} from '../assets/operator-notice.mjs';
+import {sessionBadge,historyContext,WAITING} from '../assets/operations.mjs';
+
+const calendar=JSON.parse(readFileSync(new URL('../signals/src/panel/market.json',import.meta.url)));
+const CT=text=>Date.parse(text+'-06:00'),iso=ms=>new Date(ms).toISOString();
+const sentAt=(name,body,ms)=>({name,body,sent_at:iso(ms)});
+// A daytime session that began at `began`, made one run, was last heard from at `heard`, and waits for a run due at `next`.
+const dayRows=(began,heard,next,more={})=>[sentAt('session',{state:'waiting',started:iso(began),updated:iso(heard),every:300,next:iso(next),
+  runs:{finished:1,due:79,failed:0,skipped:0},...more},heard),
+  sentAt('ledger',{lines:[{kind:'run-started',run:'day-1',at:iso(began+60000)},{kind:'run-finished',run:'day-1',at:iso(began+90000)}]},heard)];
+// The night of 18 December, finished and on the feed.
+const nightRows=at=>[sentAt('status',{run:{id:'night-18',state:'finished',madeUp:false,asOf:iso(CT('2026-12-18T15:00:00')),
+  started:iso(CT('2026-12-18T17:00:00')),finished:iso(CT('2026-12-18T17:02:00'))},symbols:[]},at-1000)];
+const onShow={run:'record',engine_run:'night-18',as_of:iso(CT('2026-12-18T15:00:00')),shown_at:iso(CT('2026-12-18T17:02:05')),made_up:false};
+// A session of 15 December, last heard from that day.
+const oldRows=dayRows(CT('2026-12-15T08:35:00'),CT('2026-12-15T14:55:00'),CT('2026-12-15T15:00:00'));
+const evening=CT('2026-12-18T19:34:00'),monday=CT('2026-12-21T11:00:00');
+const ended=()=>Object.assign(new Error('signed out'),{signedOut:true});
+
+// ---- The made-up page.
+
+const camel=name=>name.replace(/-(.)/g,(_,letter)=>letter.toUpperCase());
+function element(tag) {
+  let html='';
+  const parts=new Map(),classes=new Set();
+  const el={tag,id:'',className:'',textContent:'',hidden:false,isConnected:true,dataset:{},style:{},attributes:{},children:[],parent:null,
+    listeners:{},
+    get innerHTML(){return html;},
+    set innerHTML(value){html=String(value);parts.clear();el.children=[];},
+    get firstElementChild(){return el.children[0]||(html.includes('<')?part('<first>'):null);},
+    classList:{add:name=>classes.add(name),remove:name=>classes.delete(name),contains:name=>classes.has(name),
+      toggle:(name,on)=>{if(on)classes.add(name);else classes.delete(name);}},
+    setAttribute(name,value){el.attributes[name]=String(value);},
+    getAttribute:name=>el.attributes[name]??null,
+    removeAttribute(name){delete el.attributes[name];},
+    addEventListener(kind,heard){(el.listeners[kind]||=[]).push(heard);},
+    append(...nodes){for(const node of nodes){node.parent=el;el.children.push(node);}},
+    replaceChildren(){html='';parts.clear();el.children=[];},
+    remove(){if(el.parent)el.parent.children=el.parent.children.filter(node=>node!==el);el.parent=null;},
+    before(){},after(){},focus(){},
+    contains:()=>false,closest:()=>null,matches:()=>false,
+    querySelectorAll:()=>[],
+    querySelector(selector){
+      const below=node=>node.children.flatMap(child=>[child,...below(child)]);
+      const data=/^\[data-([a-z-]+)\]$/.exec(selector);
+      if(data)return below(el).find(node=>camel(data[1]) in node.dataset)||null;
+      const id=/^#([\w-]+)$/.exec(selector),named=/^\.([\w-]+)$/.exec(selector),tagged=/^[a-z]+$/.test(selector);
+      if(id)return below(el).find(node=>node.id===id[1])||(html.includes(`id="${id[1]}"`)?part(selector):null);
+      if(named)return new RegExp(`class="(?:[^"]* )?${named[1]}(?: [^"]*)?"`).test(html)?part(selector):null;
+      if(tagged)return html.includes('<'+selector)?part(selector):null;
+      return null;
+    }};
+  // One part of the text this element was given, the same one each time it is asked for, until the text changes.
+  function part(selector){if(!parts.has(selector))parts.set(selector,element(selector));return parts.get(selector);}
+  el.partsNow=()=>[...parts.values()];
+  return el;
+}
+// Everything the page shows under an element: its own text, each part's, and each appended element's.
+const shown=el=>[el.innerHTML,el.textContent,...el.partsNow().map(shown),...el.children.map(shown)].join('\n');
+
+// What the page was given, and what a test may do to it. `rows` and `run` are what the desk answers, each a
+// value, an Error to refuse with, or 'held' to leave the question open until answer() or refuse() ends it.
+async function open({at=evening,account={known:true,email:'reader@example.test',listed:true},night=nightRows(at),day=oldRows,run=onShow,
+  market=calendar,signedIn=true}={}) {
+  let now=at,serial=0;
+  const timers=[],asked=[],fetched=[],held={};
+  const root=element('main');
+  const document={hidden:false,activeElement:null,listeners:{},getElementById:id=>id==='operations'?root:null,createElement:element,
+    addEventListener(kind,heard){(this.listeners[kind]||=[]).push(heard);}};
+  const window={addEventListener(){}},location={pathname:'/quantitative-signals/operations.html',hash:''};
+  const settle=async()=>{for(let turn=0;turn<4;turn++)await new Promise(done=>setImmediate(done));};
+  const question=(name,with_)=>{
+    asked.push(name);
+    if(with_==='held')return new Promise((done,fail)=>{held[name]={done,fail};});
+    return with_ instanceof Error?Promise.reject(with_):Promise.resolve(with_);
+  };
+  const page={root,document,asked,fetched,settle,answers:{night,day,run},
+    desk:{panelFiles:machine=>question(machine,machine==='mac-mini'?page.answers.night:page.answers.day),
+      publishedRun:provider=>question('run of '+provider,page.answers.run),signedIn:()=>signedIn},
+    answer:async(name,value)=>{held[name].done(value);await settle();},
+    refuse:async(name,error)=>{held[name].fail(error);await settle();},
+    // Time passes: each timer that falls due is run in its turn, and the page is left to finish what it began.
+    async pass(ms) {
+      const end=now+ms;
+      for(;;){
+        const next=timers.filter(timer=>timer.due<=end).sort((a,b)=>a.due-b.due)[0];
+        if(!next)break;
+        now=next.due;
+        if(next.every)next.due+=next.every;else timers.splice(timers.indexOf(next),1);
+        next.run();
+        await settle();
+      }
+      now=end;await settle();
+    },
+    // The message the page shows in place of a report, and the link under it.
+    message(){const said=root.querySelector('[data-op-error]');return said?[said.textContent,said.parent.children[1].textContent,said.parent.children[1].href]:null;},
+    part:id=>root.querySelector('#'+id),
+    close(){Date.now=clock;delete globalThis.document;delete globalThis.location;}};
+  const clock=Date.now;
+  Date.now=()=>now;
+  globalThis.document=document;globalThis.location=location;
+  const browser={document,window,location,
+    fetch:address=>{fetched.push(address);
+      return market==='held'?new Promise(()=>{}):market instanceof Error?Promise.reject(market):
+        Promise.resolve({ok:market!==null,json:async()=>market});},
+    setTimeout:(run,ms)=>{timers.push({id:++serial,due:now+ms,run});return serial;},
+    clearTimeout:id=>{const found=timers.findIndex(timer=>timer.id===id);if(found>=0)timers.splice(found,1);},
+    setInterval:(run,every)=>{timers.push({id:++serial,due:now+every,run,every});return serial;}};
+  // The script's import lines, each answered: the site's header with the made-up one, the rest with the real module.
+  const source=readFileSync(new URL('../assets/operations-live.js',import.meta.url),'utf8');
+  const IMPORT=/^import\s*\{([^}]*)\}\s*from\s*'\.\/([^']+)';\n/gm;
+  const header={account,theDesk:async()=>page.desk};
+  const names=[],values=[];
+  for(const [,list,from] of source.matchAll(IMPORT)) {
+    const module=from==='site-header.js'?header:await import(new URL('../assets/'+from,import.meta.url));
+    for(const name of list.split(',').map(one=>one.trim()).filter(Boolean)) {
+      assert.ok(name in module,`${from} gives the page "${name}"`);
+      names.push(name);values.push(module[name]);
+    }
+  }
+  const body=source.replace(IMPORT,'');
+  assert.doesNotMatch(body,/^\s*import\b/m,'an import line this test does not know how to answer');
+  try {
+    new Function(...names,...Object.keys(browser),'"use strict";'+body)(...values,...Object.values(browser));
+    await settle();
+  } catch(error) {page.close();throw error;}
+  return page;
+}
+// A page is opened, looked at, and closed whatever the look finds.
+const withPage=(given,look)=>async()=>{const page=await open(given);try{await look(page);}finally{page.close();}};
+
+// What the modules say of the same rows, for a test to hold the drawn page to.
+function reportOf(rows,at,market=calendar){
+  const parsed=engineData(rows,at);
+  Object.assign(parsed,nightData(nightRows(at)),dayResult(rows,parsed.session,at));
+  return {...parsed,feed:feedData(onShow,at),market,checked:at};
+}
+
+// ---- The calendar. The quality role's should-fix 1 on site 102 (comment 7859975891).
+
+test('the page asks for the exchange\'s calendar once and draws by it: market shut, a previous session is grey and nothing is called late',
+  withPage({},async page=>{
+    assert.deepEqual(page.fetched,['/signals/src/panel/market.json']);
+    assert.equal(page.part('state').innerHTML,'<span class="badge muted">Previous session</span>');
+    assert.equal(page.part('op-notice').innerHTML,'');
+    assert.equal(page.part('session-check').textContent,'','no advice under a grey badge');
+    assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
+    // The badge is the one the calendar's rule gives, not the session's plain state.
+    assert.deepEqual(sessionBadge(reportOf(oldRows,evening),evening),['muted','Previous session']);
+    // Half a minute on, the page reads again and has asked for the calendar no second time.
+    await page.pass(30000);
+    assert.equal(page.asked.length,6,'the rows and the run were read again');
+    assert.deepEqual(page.fetched,['/signals/src/panel/market.json']);
+  }));
+
+test('with no calendar the page says what it said before there was one',async()=>{
+  for(const market of [null,new Error('no answer')]) {
+    await withPage({market},async page=>{
+      assert.match(page.part('op-notice').innerHTML,/Reader feed over 10 min behind · Intraday · Report delayed/);
+      assert.equal(page.part('state').innerHTML,'<span class="badge warn">Report delayed</span>');
+      assert.deepEqual(sessionBadge(reportOf(oldRows,evening,null),evening),['warn','Report delayed']);
+    })();
+  }
+});
+
+test('in market hours the drawn badge and the line over Run history go by the session\'s clock',
+  withPage({at:monday,day:dayRows(CT('2026-12-18T08:35:00'),monday-1000,CT('2026-12-18T15:00:00'))},async page=>{
+    // An earlier day's session whose machine is heard from, waiting for a run that was due on Friday.
+    assert.equal(page.part('state').innerHTML,'<span class="badge warn">Run overdue</span>');
+    assert.match(page.part('op-notice').innerHTML,/Run overdue/);
+    assert.equal(page.part('history-note').textContent,'Run overdue · Check the intraday session before relying on this report.');
+    assert.equal(page.part('history-note').hidden,false);
+    assert.equal(page.part('history').classList.contains('as-observed'),true);
+  }));
+
+test('with the market shut the same heard session is grey, and nothing over Run history calls it overdue',
+  withPage({at:CT('2026-12-21T19:01:00'),day:dayRows(CT('2026-12-18T08:35:00'),CT('2026-12-21T19:01:00')-1000,CT('2026-12-18T15:00:00'))},async page=>{
+    const at=CT('2026-12-21T19:01:00');
+    assert.equal(page.part('state').innerHTML,'<span class="badge muted">Previous session</span>');
+    assert.equal(page.part('history-note').textContent,'');
+    assert.equal(page.part('history').classList.contains('as-observed'),false);
+    assert.deepEqual(historyContext(reportOf(page.answers.day,at),at),{mark:false,words:''});
+  }));
+
+// Should-fix 2 of the same comment: the nine seconds, and what the page says after them.
+test('a calendar that never answers is given up after nine seconds, and for good: the page then says what it said with none',
+  withPage({market:'held'},async page=>{
+    // The rows and the run have answered. The report waits for the calendar, and the page says it is reading.
+    assert.equal(page.asked.length,3);
+    assert.equal(page.root.innerHTML,WAITING);
+    assert.equal(page.root.getAttribute('aria-busy'),'true');
+    await page.pass(8999);
+    assert.equal(page.root.innerHTML,WAITING,'not before the ninth second');
+    await page.pass(1);
+    assert.match(page.part('op-notice').innerHTML,/Reader feed over 10 min behind · Intraday · Report delayed/);
+    assert.equal(page.root.getAttribute('aria-busy'),null);
+    // It is not asked for again while the page is open. The evening notice stays until the page is loaded again.
+    await page.pass(60000);
+    assert.deepEqual(page.fetched,['/signals/src/panel/market.json']);
+    assert.match(page.part('op-notice').innerHTML,/Reader feed over 10 min behind · Intraday · Report delayed/);
+  }));
+
+// ---- The reading. The quality role's should-fix 1 on site 104 (comment 7860378490).
+
+test('the page asks for both machines\' rows and the run on show at once, each once, and draws when the last has answered',
+  withPage({night:'held',day:'held',run:'held'},async page=>{
+    assert.deepEqual(page.asked,['mac-mini','mac-mini-day','run of signalshopper']);
+    await page.answer('run of signalshopper',onShow);
+    await page.answer('mac-mini-day',oldRows);
+    assert.equal(page.root.innerHTML,WAITING,'two of three have answered');
+    await page.answer('mac-mini',nightRows(evening));
+    assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
+    assert.match(shown(page.root),/Posted Dec 18, 5:02 PM/);
+    assert.equal(page.asked.length,3);
+  }));
+
+test('no rows for the night is said first, whatever the run answered',async()=>{
+  for(const run of [onShow,ended(),new Error('timeout')]) {
+    await withPage({night:[],run},async page=>{
+      assert.deepEqual(page.message(),['No Engine records are available to this account.','Try again','/quantitative-signals/operations.html']);
+      assert.doesNotMatch(shown(page.root),/Live Operations/);
+    })();
+  }
+});
+
+test('a sign-in that ended is said, with the way back in: from the run, from the night\'s rows, and from the desk',async()=>{
+  const signInAgain=['Sign in again to view Live Operations.','Sign in','/sign-in.html?next=%2Fquantitative-signals%2Foperations.html'];
+  await withPage({run:ended()},async page=>{assert.deepEqual(page.message(),signInAgain);})();
+  await withPage({night:ended()},async page=>{assert.deepEqual(page.message(),signInAgain);})();
+  await withPage({signedIn:false},async page=>{assert.deepEqual(page.message(),signInAgain);})();
+});
+
+test('the run failing any other way leaves the report drawn with no feed; the daytime rows failing are taken as none',async()=>{
+  await withPage({run:new Error('timeout')},async page=>{
+    assert.equal(page.message(),null);
+    assert.match(shown(page.root),/<h3>Publication unverified<\/h3>/);
+    assert.doesNotMatch(shown(page.root),/Posted Dec 18/);
+  })();
+  await withPage({day:new Error('none')},async page=>{
+    assert.equal(page.message(),null);
+    assert.equal(page.part('machine').textContent,'Daytime report unavailable. Nightly status is shown separately.');
+    assert.match(shown(page.root),/Posted Dec 18, 5:02 PM/);
+  })();
+});
+
+test('the night\'s rows failing, or not answering in nine seconds, is said as unavailable and tried again',async()=>{
+  const unavailable=['The Engine report is unavailable. Retrying automatically.','Try again','/quantitative-signals/operations.html'];
+  await withPage({night:new Error('no answer')},async page=>{assert.deepEqual(page.message(),unavailable);})();
+  await withPage({night:'held'},async page=>{
+    await page.pass(8999);
+    assert.equal(page.message(),null);
+    await page.pass(1);
+    assert.deepEqual(page.message(),unavailable);
+    // Tried again by itself, half a minute after the page opened: the rows answer this time, and the report is drawn.
+    page.answers.night=nightRows(evening);
+    await page.pass(21000);
+    assert.equal(page.message(),null);
+    assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
+  })();
+});
+
+// ---- The waiting line. Still open from the first reading of site 102 (comment 7859153148, should-fix 2).
+
+test('while the first report is read the page says so; a later reading does not write over the report on show',
+  withPage({night:'held',day:'held',run:'held'},async page=>{
+    assert.equal(page.root.innerHTML,WAITING);
+    assert.equal(page.root.getAttribute('aria-busy'),'true');
+    await page.answer('mac-mini',nightRows(evening));await page.answer('mac-mini-day',oldRows);await page.answer('run of signalshopper',onShow);
+    assert.equal(page.root.getAttribute('aria-busy'),null);
+    assert.match(page.root.innerHTML,/<h1>Live Operations<\/h1>/);
+    // Half a minute on the page reads again. The questions are open, and the report stays as it was.
+    const drawn=page.root.innerHTML;
+    await page.pass(30000);
+    assert.equal(page.asked.length,6);
+    assert.equal(page.root.getAttribute('aria-busy'),'true');
+    assert.equal(page.root.innerHTML,drawn);
+    assert.doesNotMatch(shown(page.root),/Checking Engine access/);
+  }));
+
+// ---- Who the page is drawn for. Nothing here is changed; these hold it while the tests above lean on it.
+
+test('nobody signed in, or an account not on the Engine\'s list, is asked nothing and shown no report',async()=>{
+  await withPage({account:{known:true,email:'',listed:false}},async page=>{
+    assert.deepEqual(page.message(),['Sign in to view Live Operations.','Sign in','/sign-in.html?next=%2Fquantitative-signals%2Foperations.html']);
+    assert.deepEqual([page.asked,page.fetched],[[],['/signals/src/panel/market.json']]);
+  })();
+  await withPage({account:{known:true,email:'reader@example.test',listed:false}},async page=>{
+    assert.deepEqual(page.message(),['Engine access is required for Live Operations.','Try again','/quantitative-signals/operations.html']);
+    assert.deepEqual(page.asked,[]);
+  })();
+  await withPage({account:{known:false,email:'',listed:false}},async page=>{
+    assert.equal(page.message(),null);
+    await page.pass(10000);
+    assert.deepEqual(page.message(),['The account service has not answered.','Try again','/quantitative-signals/operations.html']);
+    assert.deepEqual(page.asked,[]);
+  })();
+});
