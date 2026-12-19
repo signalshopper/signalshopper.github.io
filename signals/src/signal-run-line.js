@@ -12,7 +12,10 @@
 //   provider    a provider's id in the provider list
 //   providers   address of a different provider list. Defaults to the providers.json next to this project.
 //   symbol      the symbol on show, whose link is drawn as the current one
-//   named       put the provider's name at the start of the line, for a page with more than one line
+//   named       put the provider's name at the start of the line, where the page draws more than one line
+//   picker      the page has a symbol picker of its own (the Symbols page). The line then draws no symbol links:
+//               the picker lists them. A listed symbol the run has no file for is still named, struck through,
+//               and the count is a button that fires "ss-open-picker" for the page to open its picker
 // A symbol's link fires "ss-pick" with the symbol in event.detail. A page that takes the pick calls
 // preventDefault() on it. Left alone, the link is followed: the same page with ?symbol= set.
 //
@@ -80,6 +83,7 @@ const GRACE_MS = 2 * TICK_MS;
 
 const ZONE = DUE.zone;
 const ZONE_NAME = 'Central';
+const ZONE_SHORT = 'CT'; // the same clock in the line itself, which is kept short
 
 // Newer browsers put a narrow space before "AM". A plain one reads the same and is the same everywhere.
 const plain = (text) => text.replace(/[  ]/g, ' ');
@@ -113,9 +117,35 @@ export function lasting(ms) {
   return `${Math.floor(minutes / 1440)} days`;
 }
 
-/** How long ago: "just now" under a minute, then "3 min ago". */
+/**
+ * How long ago, in as few words as say it: "just now" under a minute, "3 min ago" under an hour, then whole
+ * hours with no minutes, "19 h ago", and days from two, "3 days ago". The moment itself is beside it on the line,
+ * for a reader who wants the minute.
+ */
 export function agoWords(ms) {
-  return ms < MINUTE ? 'just now' : `${lasting(ms)} ago`;
+  if (ms < MINUTE) return 'just now';
+  const minutes = Math.floor(ms / MINUTE);
+  if (minutes < 60) return `${minutes} min ago`;
+  return minutes < 2880 ? `${Math.floor(minutes / 60)} h ago` : `${Math.floor(minutes / 1440)} days ago`;
+}
+
+/**
+ * When the run was put up, as the line draws it: "Fri, Dec 18, 5:02 PM CT". The day is always there, today too,
+ * and the Central clock is "CT" here, where a sentence spells it out (centralTime).
+ */
+export function publishedWords(ms) {
+  return `${dayOf(ms)}, ${clockOf(ms)} ${ZONE_SHORT}`;
+}
+
+/**
+ * Whether a line starts with its provider's name. A page with more than one line asks for names (`named`), to tell
+ * them apart. With one line drawn there is nothing to tell apart, and the name would say again what the page is of.
+ *   named   the page asked for names
+ *   name    the provider's name
+ *   lines   how many run lines the page is drawing, this one among them
+ */
+export function nameShown({ named = false, name = '', lines = 0 } = {}) {
+  return Boolean(named) && Boolean(name) && lines > 1;
 }
 
 /**
@@ -139,6 +169,14 @@ export function countSymbols(listed, held) {
     missing: list.length - have,
     symbols: [...list.map((symbol) => ({ symbol, held: held.includes(symbol) })), ...more.map((symbol) => ({ symbol, held: true }))],
   };
+}
+
+/**
+ * The symbols the line draws after its count: all of them, the run's own as links and a missing one struck
+ * through. On a page with a symbol picker of its own (`picker`), only the missing ones: the picker lists the rest.
+ */
+export function symbolsDrawn(symbols, picker = false) {
+  return picker ? symbols.filter((one) => !one.held) : symbols;
 }
 
 /** The warning for a run put up at `shown`, at the moment `now`. Empty when the run is not late. */
@@ -495,6 +533,10 @@ time { font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: un
 .age { font-variant-numeric: tabular-nums; }
 .new { color: var(--_buy); border: 1px solid currentColor; border-radius: 999px; padding: 0 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .count { white-space: nowrap; }
+/* On a page with a symbol picker the count opens it: a quiet button, the count's own colour. */
+.pick { font: inherit; color: var(--_muted); background: transparent; border: 0; padding: 0; cursor: pointer; text-decoration: underline dotted var(--_line); text-underline-offset: 3px; }
+.pick:hover { color: var(--_text); }
+.pick:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; border-radius: 3px; }
 .fold {
   display: none; align-items: baseline; gap: 6px; font: inherit; color: var(--_muted); background: transparent;
   border: 0; padding: 0; cursor: pointer; white-space: nowrap;
@@ -523,6 +565,8 @@ a.sym[aria-current] { font-weight: 700; text-decoration-color: currentColor; }
   .syms { flex-basis: 100%; gap: 0 4px; }
   .syms[data-folded] { display: none; }
   .sym { padding: 5px 5px; font-size: 13px; }
+  :host([picker]) .count.pick { display: inline; }
+  :host([picker]) .syms { flex-basis: auto; }
 }
 `;
 
@@ -544,7 +588,7 @@ const link = () => (desk ||= createDesk(DESK));
 const Element = globalThis.HTMLElement || class {};
 
 export class SignalRunLine extends Element {
-  static observedAttributes = ['provider', 'providers', 'symbol', 'named'];
+  static observedAttributes = ['provider', 'providers', 'symbol', 'named', 'picker'];
 
   #root = this.attachShadow({ mode: 'open' });
   #top = null;
@@ -553,6 +597,7 @@ export class SignalRunLine extends Element {
   #age = el('span', { class: 'age' });
   #new = el('span', { class: 'new', text: 'New run', hidden: '' });
   #count = el('span', { class: 'count' });
+  #pick = el('button', { class: 'count pick', type: 'button', title: 'Open the symbol list', 'aria-haspopup': 'listbox', hidden: '' });
   #fold = el('button', { class: 'fold', type: 'button', 'aria-controls': 'syms', hidden: '' });
   #syms = el('span', { class: 'syms', id: 'syms' });
   #staleWords = el('span');
@@ -568,14 +613,16 @@ export class SignalRunLine extends Element {
   #symsKey = '';
   #place = ''; // the symbol whose link the reader was on when a new run took the links down
   #queued = false;
+  #home = null; // the document or shadow root the line is in, kept for when it leaves
   #seen = () => { if (!document.hidden) this.#model?.look(); };
   // A press anywhere on the page while the links are down: the reader has gone elsewhere, and is not put back.
   #pressed = () => { this.#place = ''; };
 
   constructor() {
     super();
-    const when = el('span', { class: 'when' }, this.#name, el('span', {}, el('span', { class: 'label', text: 'Last published ' }), this.#time), this.#age);
-    this.#top = el('div', { class: 'top' }, when, this.#new, this.#count, this.#fold, this.#syms);
+    const when = el('span', { class: 'when' }, this.#name, el('span', {}, el('span', { class: 'label', text: 'Published ' }), this.#time), this.#age);
+    this.#top = el('div', { class: 'top' }, when, this.#new, this.#count, this.#pick, this.#fold, this.#syms);
+    this.#pick.addEventListener('click', () => this.dispatchEvent(new CustomEvent('ss-open-picker', { bubbles: true, composed: true })));
     this.#root.append(el('style', { text: CSS }), el('div', { class: 'line' }, this.#top, this.#stale), this.#say);
     this.#fold.addEventListener('click', () => {
       this.#open = this.#fold.getAttribute('aria-expanded') !== 'true';
@@ -595,6 +642,7 @@ export class SignalRunLine extends Element {
     if (!this.hasAttribute('aria-label')) this.setAttribute('aria-label', 'The run these signals are from');
     document.addEventListener('visibilitychange', this.#seen);
     document.addEventListener('pointerdown', this.#pressed, true);
+    this.#home = this.getRootNode();
     this.#queue();
   }
 
@@ -671,10 +719,21 @@ export class SignalRunLine extends Element {
     }
   }
 
+  // The run lines the page is drawing, this one among them when it draws. A line that has left the page is
+  // asked of the place it was in.
+  #lines() {
+    const home = this.isConnected ? this.getRootNode() : this.#home;
+    return [...(home?.querySelectorAll?.('signal-run-line[data-on]') || [])];
+  }
+
   #render() {
     const state = this.#state;
     const notice = this.#notice;
-    this.toggleAttribute('data-on', Boolean(state || notice));
+    const on = Boolean(state || notice);
+    const was = this.hasAttribute('data-on');
+    this.toggleAttribute('data-on', on);
+    // A line that comes or goes changes whether the others need their names (nameShown): they are drawn again.
+    if (on !== was) for (const other of this.#lines()) if (other !== this) other.#render();
     this.#top.hidden = !state;
     this.#stale.hidden = !notice;
     if (!notice) this.#stale.open = false;
@@ -685,7 +744,8 @@ export class SignalRunLine extends Element {
     }
     if (this.#staleWords.textContent !== (notice?.detail || '')) this.#staleWords.textContent = notice?.detail || '';
     if (!state) {
-      this.#time.textContent = this.#name.textContent = this.#age.textContent = this.#count.textContent = '';
+      this.#time.textContent = this.#name.textContent = this.#age.textContent = this.#count.textContent = this.#pick.textContent = '';
+      this.#pick.hidden = true;
       this.#time.removeAttribute('datetime');
       this.#time.removeAttribute('title');
       this.#fold.textContent = '';
@@ -701,11 +761,10 @@ export class SignalRunLine extends Element {
     // height it had until the new ones are in or the read is over, so the views under it do not jump.
     if (!state.reading) this.#top.style.minHeight = '';
     else if (!this.#top.style.minHeight) this.#top.style.minHeight = `${this.#top.getBoundingClientRect().height}px`;
-    const named = this.hasAttribute('named') && Boolean(state.name);
+    const named = nameShown({ named: this.hasAttribute('named'), name: state.name, lines: this.#lines().length });
     this.#name.hidden = !named;
     this.#name.textContent = named ? state.name : '';
-    const published = Date.parse(state.iso);
-    this.#time.textContent = dayOf(published) + ', ' + clockOf(published) + ' Central';
+    this.#time.textContent = publishedWords(Date.parse(state.iso));
     this.#time.setAttribute('datetime', state.iso);
     if (state.local) this.#time.title = `Your time: ${state.local}`;
     else this.#time.removeAttribute('title');
@@ -713,14 +772,19 @@ export class SignalRunLine extends Element {
     this.#new.hidden = !newBadge(state, notice);
 
     // The symbols. On a phone they fold under their count, and open by themselves when one is missing.
+    // With a picker on the page, only a missing symbol is named, unfolded, and the count is the picker's button.
     const some = state.symbols.length > 0;
-    const open = this.#open === null ? state.missing > 0 : this.#open;
-    this.#count.hidden = this.#syms.hidden = !some;
-    this.#count.textContent = state.count;
+    const picker = this.hasAttribute('picker');
+    const drawn = symbolsDrawn(state.symbols, picker);
+    const open = picker || (this.#open === null ? state.missing > 0 : this.#open);
+    this.#count.hidden = !some || picker;
+    this.#pick.hidden = !some || !picker;
+    this.#syms.hidden = !some || !drawn.length;
+    this.#count.textContent = this.#pick.textContent = state.count;
     // The button stays through the read of a new run's symbols, with no count on it (foldButton). It is
     // hidden only when there is nothing to fold, so the keyboard is not taken from a reader who is on it.
     const button = foldButton(state, !this.#fold.hidden);
-    this.#fold.hidden = !button.shown;
+    this.#fold.hidden = !button.shown || picker;
     this.#fold.textContent = button.words;
     // Through that read the button stays open or shut as it was, unless the reader has chosen for themselves.
     if (some || this.#open !== null) {
@@ -728,13 +792,13 @@ export class SignalRunLine extends Element {
       this.#syms.toggleAttribute('data-folded', !open);
     }
     const shown = this.getAttribute('symbol') || '';
-    const key = JSON.stringify([state.symbols, shown, some ? this.#address('') : '']);
+    const key = JSON.stringify([drawn, shown, some ? this.#address('') : '']);
     if (key !== this.#symsKey) {
       // Drawn anew only when they change, so a link the reader is on is not taken from under them each minute.
       this.#symsKey = key;
       const on = this.#root.activeElement?.dataset?.symbol;
       if (on) this.#place = on;
-      this.#syms.replaceChildren(...state.symbols.map(({ symbol, held }) => {
+      this.#syms.replaceChildren(...drawn.map(({ symbol, held }) => {
         if (!held) {
           return el('s', { class: 'sym gone', title: `${symbol} is on the provider's list. The run shown has no file for it.` },
             symbol, el('span', { class: 'sr', text: ', not in the run shown' }));

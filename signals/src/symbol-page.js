@@ -43,7 +43,7 @@ import { loadMoves, movesNext } from './feed.js';
 import { DIFFER_NAME, DIFFER_WHAT, pricesContracts } from './differ.js';
 import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, onShown } from './source.js';
 import {
-  SECTIONS, symbolList, symbolSections, panelHead, movesProvider, formatMove,
+  SECTIONS, symbolList, symbolSections, panelHead, figuresAge, movesProvider, formatMove,
   readWatch, saveWatch, toggleWatch, watchFull, readCustomProviders, WATCH_LIMIT,
 } from './watch.js';
 import { SIGN_IN_EVENT } from './desk.js';
@@ -139,6 +139,31 @@ const orderOf = ({ key }) => priority.includes(key) ? priority.indexOf(key) : pr
 
 const panelId = (section) => `${section.key}:${section.provider.id}`;
 
+// A panel's head says how old its figures are, on the visitor's clock (figuresAge in src/watch.js), and is drawn
+// again every half minute so the age keeps up while the page stays open. The exact time is the stamp's title, and
+// a press on the stamp (a tap on a phone) shows it in place of the age, and the age again on a second press. A
+// screen reader is told both.
+const AGE_EVERY_MS = 30000;
+function drawStamp(stamp) {
+  const asOf = stamp.getAttribute('data-asof');
+  const age = asOf ? figuresAge(asOf, Date.now()) : null;
+  const more = stamp.getAttribute('data-more') || '';
+  const exact = stamp.hasAttribute('data-exact');
+  stamp.hidden = !age && !more;
+  stamp.disabled = !age;
+  if (age) stamp.title = age.exact;
+  else stamp.removeAttribute('title');
+  stamp.setAttribute('aria-pressed', String(Boolean(age) && exact));
+  const words = age ? (exact ? age.exact : age.words) : '';
+  const hidden = age && !exact && age.state !== 'clock' ? make('span', { className: 'sr', textContent: `, ${age.exact}` }) : null;
+  stamp.replaceChildren(...[words, hidden, words && more ? ' · ' : '', more].filter(Boolean));
+}
+function freshenAges() {
+  for (const stamp of document.querySelectorAll('.panel-stamp[data-asof]')) drawStamp(stamp);
+}
+// In Node, where the tests draw this page, the timer does not keep the process alive.
+setInterval(freshenAges, AGE_EVERY_MS)?.unref?.();
+
 function buildPanel(section) {
   const { provider, key, tag, name } = section;
   const view = document.createElement(tag);
@@ -159,7 +184,8 @@ function buildPanel(section) {
   view.setAttribute('data-symbol-panel', '');
   const said = panelHead(section);
   const heading = make('h2', { className: 'panel-name', textContent: said.name, title: said.what });
-  const stamp = make('span', { className: 'panel-stamp' });
+  const stamp = make('button', { type: 'button', className: 'panel-stamp', hidden: true });
+  stamp.addEventListener('click', () => { stamp.toggleAttribute('data-exact'); drawStamp(stamp); });
   const head = make('div', { className: 'panel-head' }, make('div', { className: 'panel-title' }, heading, stamp));
   // A sample badge links to its source. Distinguish providers when several offer this view.
   const multiple = sections.filter((item) => item.key === key).length > 1;
@@ -192,7 +218,9 @@ function buildPanel(section) {
     if (!feed || feed.symbol !== current) return;
     const now = panelHead(section, feed);
     heading.textContent = now.name;
-    stamp.textContent = [now.asOf, now.more].filter(Boolean).join(' · ');
+    stamp.setAttribute('data-asof', feed.asOf || '');
+    stamp.setAttribute('data-more', now.more);
+    drawStamp(stamp);
     panel.setAttribute('aria-label', now.label);
     // The strip at the top reads the same feed: each time this panel's feed is read again, the strip is drawn
     // again from it, so no figure of the earlier feed stays above the panel's newer ones.
@@ -516,6 +544,8 @@ function drawRuns() {
     const line = document.createElement('signal-run-line');
     if (theme) line.setAttribute('theme', theme);
     line.setAttribute('named', '');
+    // The picker above lists every symbol, so the line draws no links of its own, and its count opens the picker.
+    line.setAttribute('picker', '');
     line.setAttribute('provider', provider.id);
     return line;
   }));
@@ -551,6 +581,7 @@ ui.watching?.addEventListener('ss-pick', (event) => {
 });
 
 // A symbol pressed on a run line shows that symbol.
+ui.runs?.addEventListener('ss-open-picker', () => ui.symbol.open?.());
 ui.runs?.addEventListener('ss-pick', (event) => {
   const { symbol } = event.detail;
   if (!symbols.includes(symbol)) return;
