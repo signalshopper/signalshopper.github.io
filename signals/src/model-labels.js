@@ -63,3 +63,12 @@ export function modelWords(code) {
   const label = isModelCode(code) ? labels.get(code) || letterOf(code) : '';
   return label ? `${label} model` : NO_LABEL;
 }
+
+/**
+ * A name as a feed gave it, and the feed's key for its model. Our own feeds give a code and the words "Our
+ * model"; those words become the code's label. Any other name is another provider's and is drawn as given.
+ */
+export function labelFor(name, code) {
+  const said = typeof name === 'string' ? name.trim() : name;
+  return said === NO_LABEL && isModelCode(code) ? modelWords(code) : said;
+}
