@@ -1,8 +1,12 @@
 // <signal-desk-notes symbol="SPY"></signal-desk-notes>
 // A subscriber desk's own notes on one symbol: written by the people on the desk, read by that desk alone.
 // Signed out, it is one line with a "Sign in" button, which leads to the site's sign-in page
-// (`signIn` of desk-config.js) and back. Signed in, it is a box to write a note in and the
+// (`signIn` of desk-config.js) and back. It has no way to end the sign-in: that is the site's, in its header,
+// since it ends it for the whole site in that browser. Signed in, it is a box to write a note in and the
 // desk's notes on the symbol, drawn by <signal-notes>. A note's writer, and the desk's lead, can take it down.
+// With nothing typed and nothing in use, the box is one quiet line, "Write a note on SPY…"; a focus opens it:
+// the headline, the note, then one row with the lean, who is writing, and "Publish to your desk", which is off
+// until there is a note. A desk with no notes on the symbol shows no list. By the title, "Private to {desk}".
 //
 // The notes live in SignalShopper's Supabase project (desk-config.js, desk/schema.sql), and the database
 // decides who sees what. This element is SignalShopper's own: it is not part of embed.js, because a
@@ -43,9 +47,8 @@ input:focus-visible, textarea:focus-visible { outline: 2px solid var(--_focus); 
 .btn.primary { background: var(--_text); color: var(--_bg); border-color: var(--_text); font-weight: 600; }
 .btn.primary:hover { opacity: 0.88; }
 .btn[disabled] { opacity: 0.6; cursor: progress; }
-button.link { font: inherit; font-size: 13px; color: var(--_focus); background: transparent; border: 0; padding: 4px 0; cursor: pointer; white-space: nowrap; }
-button.link:hover { text-decoration: underline; }
-.title-in { flex: 1 1 220px; }
+/* The form is a column, so a flex basis here would be a height. */
+.title-in { flex: none; }
 .or { color: var(--_muted); font-size: 13px; }
 .said { font-size: 13px; min-height: 0; margin: 0; }
 .said.bad { color: var(--_sell); }
@@ -53,6 +56,17 @@ button.link:hover { text-decoration: underline; }
 .confirm { margin: 10px 0 0; padding: 8px 12px; border: 1px solid var(--_line); border-radius: 8px; background: var(--_soft); font-size: 13px; }
 .confirm .row { margin-top: 6px; }
 .notes { margin-top: 12px; border-top: 1px solid var(--_line); padding-top: 10px; }
+/* The mark is shorter than the line it replaced: the desk picker keeps its place at the right end. */
+.head > select { margin-left: auto; }
+.sub.mark { font-size: 12px; border: 1px solid var(--_line); border-radius: 999px; padding: 1px 8px; }
+.send .who { color: var(--_muted); font-size: 13px; margin-right: auto; }
+.send .btn[disabled]:not([aria-busy="true"]) { cursor: not-allowed; }
+form[tabindex]:focus { outline: none; }
+/* Folded: the note's box alone, one line high. */
+form[data-quiet] > .title-in, form[data-quiet] > .send { display: none; }
+form[data-quiet] > textarea { min-height: 0; resize: none; }
+/* The lean chosen is marked by a tick and weight as well as by its shade. */
+.seg button[aria-pressed="true"]::before { content: "✓ "; }
 @media (max-width: 640px) {
   :host { padding: 12px 12px; }
   /* Under 16px, a phone zooms the page in when a field is tapped. */
@@ -82,7 +96,6 @@ export class SignalDeskNotes extends HTMLElement {
   #sub = el('span', { class: 'sub' });
   #pick = el('select', { 'aria-label': 'Desk', hidden: '' });
   #open = el('button', { type: 'button', class: 'btn', text: 'Sign in' });
-  #out = el('button', { type: 'button', class: 'link', text: 'Sign out', hidden: '' });
 
   // Signed out.
   #email = el('input', { type: 'email', name: 'email', autocomplete: 'username', required: '', spellcheck: 'false' });
@@ -103,19 +116,24 @@ export class SignalDeskNotes extends HTMLElement {
   #noDesk = el('p', { class: 'say', hidden: '' });
 
   // Signed in, on a desk.
-  #text = el('textarea', { rows: '2', maxlength: String(DESK_LIMITS.text), 'aria-label': 'Your note' });
+  #text = el('textarea', { rows: '1', maxlength: String(DESK_LIMITS.text), 'aria-label': 'Your note' });
   #title = el('input', { type: 'text', class: 'title-in', maxlength: String(DESK_LIMITS.title), placeholder: 'Headline (optional)', 'aria-label': 'Headline, optional' });
   #lean = el('div', { class: 'seg', role: 'group', 'aria-label': 'Which way the note leans' },
     el('button', { type: 'button', 'data-side': '', 'aria-pressed': 'true', text: 'No lean' }),
     el('button', { type: 'button', 'data-side': 'buy', 'aria-pressed': 'false', text: 'Buying' }),
     el('button', { type: 'button', 'data-side': 'sell', 'aria-pressed': 'false', text: 'Selling' }),
   );
-  #publish = el('button', { type: 'submit', class: 'btn primary', text: 'Publish to your desk' });
+  #publish = el('button', { type: 'submit', class: 'btn', text: 'Publish to your desk' });
+  #why = el('span', { class: 'sr', id: 'publish-why', text: 'Write a note to publish it.' });
+  #writer = el('span', { class: 'who' });
+  #sending = false;
   #writeSaid = el('div', { class: 'said', 'aria-live': 'polite' });
   #loadSaid = el('div', { class: 'said bad', role: 'status' });
-  #write = el('form', { hidden: '', novalidate: '' },
+  // It takes focus itself, so a press on a part of it that takes none (in Safari, a button) does not fold it.
+  #write = el('form', { hidden: '', novalidate: '', 'data-quiet': '', tabindex: '-1' },
+    this.#title,
     this.#text,
-    el('div', { class: 'row' }, this.#title, this.#lean, this.#publish),
+    el('div', { class: 'row send' }, this.#lean, this.#writer, this.#publish, this.#why),
     this.#writeSaid, this.#loadSaid,
   );
   #confirm = el('div', { class: 'confirm', role: 'alertdialog', 'aria-label': 'Take down a note', hidden: '' });
@@ -125,9 +143,10 @@ export class SignalDeskNotes extends HTMLElement {
   constructor() {
     super();
     this.#view.setAttribute('bare', '');
+    this.#ready();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, el('h2', { class: 'title', text: 'Your desk’s notes' }), this.#sub, el('span', { class: 'grow' }), this.#pick, this.#open, this.#out),
+      el('div', { class: 'head' }, el('h2', { class: 'title', text: 'Your desk’s notes' }), this.#sub, el('span', { class: 'grow' }), this.#pick, this.#open),
       this.#signIn, this.#noDesk, this.#write, this.#confirm, this.#notes,
     );
 
@@ -140,13 +159,20 @@ export class SignalDeskNotes extends HTMLElement {
     this.#signIn.querySelector('[data-cancel]').addEventListener('click', () => this.#ask(false));
     this.#signIn.addEventListener('submit', (event) => { event.preventDefault(); this.#enterNow(); });
     this.#google.addEventListener('click', () => this.#toGoogle());
-    this.#out.addEventListener('click', () => this.#leave());
     this.#pick.addEventListener('change', () => { this.#deskId = this.#pick.value; this.#pending = null; this.#draw(); this.#load(); });
     this.#lean.addEventListener('click', (event) => {
       const button = event.target.closest('button');
-      if (button) for (const one of this.#lean.children) one.setAttribute('aria-pressed', String(one === button));
+      if (button) this.#leanTo(button.getAttribute('data-side'));
     });
     this.#write.addEventListener('submit', (event) => { event.preventDefault(); this.#publishNow(); });
+    // The quiet line opens on a focus, and folds again when the focus leaves it with nothing typed.
+    for (const field of [this.#text, this.#title]) field.addEventListener('focus', () => this.#fold(false));
+    // While another window is in front the page keeps the focus where it was, so that is not leaving the form.
+    this.#write.addEventListener('focusout', (event) => {
+      const at = event.relatedTarget ?? this.#root.activeElement;
+      if (!this.#write.contains(at) && !this.#typed()) this.#fold(true);
+    });
+    this.#text.addEventListener('input', () => this.#ready());
     // Enter with Command or Control publishes, as it does in most places a person writes.
     this.#text.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); this.#publishNow(); }
@@ -272,11 +298,11 @@ export class SignalDeskNotes extends HTMLElement {
       if (request !== this.#request) return;
       this.#mine = new Set(mine);
       this.#view.setAttribute('seen-key', `desk:${desk.id}:${symbol}`);
-      this.#view.setAttribute('empty-text', `Your desk has written nothing on ${symbol} yet.`);
       this.#view.canRemove = (note) => desk.role === 'lead' || this.#mine.has(note.id);
       this.#view.feed = feed;
       if (!this.#view.isConnected) this.#notes.append(this.#view);
-      this.#notes.hidden = false;
+      // A desk with no notes on the symbol shows no list: the quiet line above says where to start.
+      this.#notes.hidden = !feed.notes?.length;
     } catch (error) {
       if (request !== this.#request || this.#gone(error)) return;
       this.#problem(this.#loadSaid, `Notes unavailable for ${symbol} · Reload to check`, error);
@@ -314,23 +340,10 @@ export class SignalDeskNotes extends HTMLElement {
     }
   }
 
-  async #leave() {
-    this.#request += 1;
-    this.#who = null;
-    this.#desks = [];
-    this.#deskId = '';
-    this.#pending = null;
-    this.#asking = false;
-    this.#notes.hidden = true;
-    this.#say('');
-    this.#draw();
-    try { await this.#desk.signOut(); } catch { /* the browser has forgotten the session either way */ }
-  }
-
   async #publishNow() {
     const desk = this.#at;
     const symbol = this.#symbol;
-    if (!desk || !symbol || this.#publish.disabled) return;
+    if (!desk || !symbol || this.#sending) return;
     const side = this.#lean.querySelector('[aria-pressed="true"]')?.getAttribute('data-side') || '';
     const draft = { text: this.#text.value, title: this.#title.value, side };
     const problem = draftProblem(draft);
@@ -339,20 +352,55 @@ export class SignalDeskNotes extends HTMLElement {
       this.#text.focus();
       return;
     }
+    this.#sending = true;
     this.#publish.disabled = true;
+    this.#publish.setAttribute('aria-busy', 'true');
     this.#say('');
     try {
       await this.#desk.addNote(desk.id, symbol, draft);
       this.#text.value = '';
       this.#title.value = '';
-      for (const one of this.#lean.children) one.setAttribute('aria-pressed', String(one.getAttribute('data-side') === ''));
+      this.#leanTo('');
       this.#say(`Published to ${desk.name}.`, 'good');
+      // Folded here, and not left to the focus: the button loses it on going off, before the answer or after it.
+      if (!this.#writing()) this.#fold(true);
       await this.#load();
     } catch (error) {
       if (!this.#gone(error)) this.#problem(this.#writeSaid, `Publication unconfirmed for ${symbol} · Check your desk before retrying`, error);
     } finally {
-      this.#publish.disabled = false;
+      this.#sending = false;
+      this.#publish.removeAttribute('aria-busy');
+      this.#ready();
     }
+  }
+
+  #typed() { return Boolean(this.#text.value.trim() || this.#title.value.trim()); }
+
+  // Whether the writer is at work in the form. The button that sent a note, and the form itself, which takes a press
+  // that nothing in it takes, may hold the focus with nobody writing.
+  #writing() {
+    const at = this.#root.activeElement;
+    return at !== this.#publish && at !== this.#write && this.#write.contains(at);
+  }
+
+  #leanTo(side) {
+    for (const one of this.#lean.children) one.setAttribute('aria-pressed', String(one.getAttribute('data-side') === side));
+  }
+
+  #fold(quiet) {
+    this.#write.toggleAttribute('data-quiet', quiet);
+    this.#text.setAttribute('rows', quiet ? '1' : '3');
+    if (!quiet) return;
+    this.#text.style.height = ''; // a height the writer dragged it to goes with the form
+    this.#leanTo(''); // a lean out of sight would go out with the next note
+  }
+
+  // "Publish to your desk" is on once there is a note, and says to a screen reader why it is off until then.
+  #ready() {
+    const none = !this.#text.value.trim();
+    this.#publish.disabled = none || this.#sending;
+    if (none) this.#publish.setAttribute('aria-describedby', 'publish-why');
+    else this.#publish.removeAttribute('aria-describedby');
   }
 
   async #takeDown(note) {
@@ -387,7 +435,6 @@ export class SignalDeskNotes extends HTMLElement {
     const inDesk = Boolean(this.#who && desk);
 
     this.#open.hidden = Boolean(this.#who) || this.#asking;
-    this.#out.hidden = !this.#who;
     this.#signIn.hidden = Boolean(this.#who) || !this.#asking;
     this.#noDesk.hidden = !this.#who || Boolean(desk);
     this.#write.hidden = !inDesk || !symbol;
@@ -395,7 +442,9 @@ export class SignalDeskNotes extends HTMLElement {
 
     if (!this.#who) this.#sub.textContent = this.#asking ? 'Private to your desk' : SIGNED_OUT;
     else if (!desk) this.#sub.textContent = '';
-    else this.#sub.textContent = [desk.name, `writing as ${desk.displayName}`, 'only your desk sees these'].join(' · ');
+    else this.#sub.textContent = `Private to ${desk.name}`;
+    this.#sub.classList.toggle('mark', inDesk);
+    this.#writer.textContent = inDesk ? `Writing as ${desk.displayName}` : '';
 
     if (this.#who && !desk && !this.#noDesk.textContent) {
       this.#noDesk.replaceChildren('Signed in as ', el('b', { text: this.#who.email }), '. This account is not on a desk yet. SignalShopper adds it when your desk subscribes.');
@@ -409,7 +458,7 @@ export class SignalDeskNotes extends HTMLElement {
       this.#pick.value = desk.id;
     }
 
-    this.#text.placeholder = symbol ? `Write a note on ${symbol} for your desk` : 'Write a note for your desk';
+    this.#text.placeholder = symbol ? `Write a note on ${symbol}…` : 'Write a note…';
 
     const note = inDesk ? this.#pending : null;
     this.#confirm.hidden = !note;
