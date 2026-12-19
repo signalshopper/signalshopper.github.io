@@ -289,6 +289,68 @@ export function licenceChanges(licence, form) {
   return form.kind !== 'firm' && !same(form.seats, licence.seats);
 }
 
+// ---- Labels: what a customer reads in a model's place ----
+//
+// Each of SignalShopper's models has a code, m1 to m99. A customer reads a label and the word "model", and never the
+// model's own name. That name is kept in the database. It reaches this page only when an owner has it open, and it
+// is in no file of the site, this one and its tests included. The database holds every rule below, and one more
+// that only it can hold: its own list of the words that give a model away.
+
+const MODEL_CODE = /^m[1-9]\d?$/;
+/** The most characters a label has. */
+export const LABEL_MOST = 20;
+
+/**
+ * The models as the page lists them, from what the database sent: [{ code, label, name }], by the number of the
+ * code. `label` is '' until an owner sets one. A row with no code, or a code given twice, is left out.
+ */
+export function labelRows(rows) {
+  const words = (value) => (typeof value === 'string' ? value.trim() : '');
+  const seen = new Set();
+  return (Array.isArray(rows) ? rows : [])
+    .filter((row) => typeof row?.code === 'string' && MODEL_CODE.test(row.code) && !seen.has(row.code) && Boolean(seen.add(row.code)))
+    .map((row) => ({ code: row.code, label: words(row.label), name: words(row.name) }))
+    .sort((a, b) => Number(a.code.slice(1)) - Number(b.code.slice(1)));
+}
+
+/** A model's letter, which it has until an owner sets a label: the one at its code's number in the list given. */
+export const labelLetter = (code, letters = []) => (MODEL_CODE.test(String(code)) && letters[Number(String(code).slice(1)) - 1]) || '';
+
+/** The label in use for a model: the one an owner set, else its letter. '' when it has neither. */
+export const labelNow = (row, letters = []) => row.label || labelLetter(row.code, letters);
+
+/** What a customer reads for a label: the label and the word "model". Without a label, the words handed in. */
+export const labelReads = (label, without = '') => (label ? `${label} model` : without);
+
+// The words of a model's name that would give it away in a label: each of four letters or more.
+const nameParts = (name) => String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length >= 4 && part !== 'model' && part !== 'models');
+const squeezed = (words) => String(words || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+
+/**
+ * What is wrong with a label before it is asked for, in words for the page. '' when nothing is.
+ * `rows` are the models as listed, with the names the database sent, and `letters` the list of letters.
+ */
+export function labelProblem(words, code, rows = [], letters = []) {
+  const label = String(words || '').trim();
+  if (!label) return 'Type a label.';
+  if (!/^[a-z]/i.test(label)) return 'A label starts with a letter.';
+  if (label.length > LABEL_MOST) return `A label is ${LABEL_MOST} characters at most.`;
+  if (!/^[a-z][a-z0-9 -]*$/i.test(label)) return 'A label is letters, digits, spaces and hyphens only.';
+  if (/\bmodel$/i.test(label)) return 'Leave the word “model” off the end. The page adds it.';
+  const lower = label.toLowerCase();
+  if (rows.some((row) => row.code !== code && row.label.toLowerCase() === lower)) return 'Another model has that label.';
+  if (letters.some((letter, at) => `m${at + 1}` !== code && String(letter).toLowerCase() === lower)) return 'That is another model’s letter.';
+  const within = squeezed(label);
+  const parts = lower.split(/[^a-z0-9]+/);
+  if (rows.some((row) => (squeezed(row.name) && within.includes(squeezed(row.name))) || nameParts(row.name).some((part) => parts.includes(part)))) {
+    return 'A label must not hold a model’s name.';
+  }
+  return '';
+}
+
+/** Whether a typed label differs from the one an owner set. A model on its letter has none set. */
+export const labelChanges = (row, words) => String(words || '').trim() !== row.label;
+
 // ---- When the service says no, or says nothing ----
 
 /** How long the page waits for an answer before it says none came, in milliseconds. */

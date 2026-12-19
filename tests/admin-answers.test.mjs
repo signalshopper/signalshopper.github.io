@@ -83,7 +83,7 @@ test('every question the page asks has the limit, so nothing waits for ever', ()
   const limited = [inside('async function read()', 'function take('), inside('const finding = async () => {', 'await within(finding())')];
   const bare = page.split('\n').filter((line) => /await\b.*\bdesk\??\.\w+\(/.test(line) && !/await ask\(desk\.\w+\(/.test(line) && !limited.some((part) => part.includes(line)));
   assert.deepEqual(bare, []);
-  assert.equal(page.match(/await ask\(desk\.\w+\(/g)?.length, 6); // a role, a block, each of many roles, and three for licences
+  assert.equal(page.match(/await ask\(desk\.\w+\(/g)?.length, 7); // a role, a block, each of many roles, three for licences, and a label
 });
 
 test('each kind of no is told apart by what desk.js marks on it', async () => {

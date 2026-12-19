@@ -1,0 +1,188 @@
+// The admin page's Labels tab (assets/admin-page.js, assets/admin-rules.js): what a customer reads in a model's place.
+//
+// A model's own name is kept in the database and reaches the page only for an owner, when the page is open. It is
+// in no file of the site. So every name in this file is invented, and says so. No test here lists the names it
+// would forbid: that check is run from outside this repository.
+// What a browser must show is in the pull request's pictures. These are the parts that need no browser.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const text = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const js = text('../assets/admin-page.js');
+const css = text('../assets/admin-page.css');
+const html = text('../admin/index.html');
+const load = (source) => import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+const rules = await load(text('../assets/admin-rules.js'));
+const { LABEL_MOST, labelRows, labelLetter, labelNow, labelReads, labelProblem, labelChanges } = rules;
+
+// Three invented models and three invented letters. None is a model the engine uses.
+const SENT = [
+  { code: 'm2', label: ' Harbour ', name: 'Made-up pricer two' },
+  { code: 'm1', label: null, name: 'Made-up pricer one' },
+  { code: 'm3', label: 'Quay', name: 'Invented lattice' },
+];
+const LETTERS = ['Ash', 'Birch', 'Cedar', 'Elm'];
+const rows = labelRows(SENT);
+
+test('the models are listed by the number of their code, with what the database sent and nothing else', () => {
+  assert.deepEqual(rows, [
+    { code: 'm1', label: '', name: 'Made-up pricer one' },
+    { code: 'm2', label: 'Harbour', name: 'Made-up pricer two' },
+    { code: 'm3', label: 'Quay', name: 'Invented lattice' },
+  ]);
+  assert.deepEqual(labelRows([{ code: 'm10', name: 'x' }, { code: 'm9', name: 'y' }, { code: 'm2', name: 'z' }]).map((row) => row.code), ['m2', 'm9', 'm10']);
+  // No code, a code that is none, a code given twice, and an answer that is no list.
+  assert.deepEqual(labelRows([{ label: 'A' }, { code: 'm0' }, { code: 'm100' }, { code: 'M1' }, { code: 7 }, null, 'm1']), []);
+  assert.deepEqual(labelRows([{ code: 'm1', label: 'First' }, { code: 'm1', label: 'Second' }]).map((row) => row.label), ['First']);
+  for (const none of [null, undefined, 'm1', { code: 'm1' }, 7]) assert.deepEqual(labelRows(none), []);
+  // What is no text is no label and no name.
+  assert.deepEqual(labelRows([{ code: 'm4', label: 7, name: { toString: () => 'x' } }]), [{ code: 'm4', label: '', name: '' }]);
+});
+
+test('a model reads as its label, else its letter, else the words for a model with neither', () => {
+  assert.equal(labelLetter('m1', LETTERS), 'Ash');
+  assert.equal(labelLetter('m4', LETTERS), 'Elm');
+  assert.equal(labelLetter('m5', LETTERS), '');
+  assert.equal(labelLetter('m1'), '');
+  assert.equal(labelLetter('one', LETTERS), '');
+  assert.equal(labelNow(rows[0], LETTERS), 'Ash');
+  assert.equal(labelNow(rows[1], LETTERS), 'Harbour');
+  assert.equal(labelNow({ code: 'm9', label: '' }, LETTERS), '');
+  assert.equal(labelReads('Harbour'), 'Harbour model');
+  assert.equal(labelReads(labelNow(rows[0], LETTERS), 'A made-up fallback'), 'Ash model');
+  assert.equal(labelReads('', 'A made-up fallback'), 'A made-up fallback');
+  assert.equal(labelReads(''), '');
+});
+
+test('what is wrong with a label before it is asked for, each in a sentence', () => {
+  const wrong = (words, code = 'm1') => labelProblem(words, code, rows, LETTERS);
+  assert.equal(LABEL_MOST, 20);
+  assert.equal(wrong(''), 'Type a label.');
+  assert.equal(wrong('   '), 'Type a label.');
+  assert.equal(wrong('9 lives'), 'A label starts with a letter.');
+  assert.equal(wrong('-Pier'), 'A label starts with a letter.');
+  assert.equal(wrong('A'.repeat(21)), 'A label is 20 characters at most.');
+  assert.equal(wrong('A'.repeat(20)), '');
+  assert.equal(wrong('Sea_side'), 'A label is letters, digits, spaces and hyphens only.');
+  assert.equal(wrong('Caf\u00e9'), 'A label is letters, digits, spaces and hyphens only.');
+  assert.equal(wrong('Pier <b>'), 'A label is letters, digits, spaces and hyphens only.');
+  assert.equal(wrong('Pier model'), 'Leave the word “model” off the end. The page adds it.');
+  assert.equal(wrong('Pier MODEL'), 'Leave the word “model” off the end. The page adds it.');
+  assert.equal(wrong('Remodel'), '', 'a word that only ends so is not the word');
+  assert.equal(wrong('Model pier'), '');
+  // Another model's label, whatever the capitals, and one's own.
+  assert.equal(wrong('harbour'), 'Another model has that label.');
+  assert.equal(wrong('QUAY'), 'Another model has that label.');
+  assert.equal(wrong('Harbour', 'm2'), '');
+  // Another model's letter, and one's own.
+  assert.equal(wrong('Birch'), 'That is another model’s letter.');
+  assert.equal(wrong('elm'), 'That is another model’s letter.', 'a letter no listed model has yet is still another model’s');
+  assert.equal(wrong('Ash'), '');
+  assert.equal(wrong('Birch', 'm2'), '');
+  // Typed with spaces around it, it is the label without them.
+  assert.equal(wrong('  Pier  '), '');
+  assert.equal(wrong('Pier 2-b'), '');
+});
+
+test('a label that holds a model’s name is refused by the page, from the names the database sent', () => {
+  const wrong = (words, code = 'm1') => labelProblem(words, code, rows, LETTERS);
+  const said = 'A label must not hold a model’s name.';
+  // The whole name, with other marks between its words or none, of any model, its own included.
+  assert.equal(wrong('Invented lattice'), said);
+  assert.equal(wrong('invented-lattice'), said);
+  assert.equal(wrong('InventedLattice'), said);
+  assert.equal(wrong('An inventedlattice 2'), said);
+  // One word of a name, of four letters or more.
+  assert.equal(wrong('Lattice'), said);
+  assert.equal(wrong('Blue pricer'), said);
+  assert.equal(wrong('Made-up'), said, '"made" has four letters');
+  assert.equal(wrong('Lattice', 'm3'), said, 'its own name too');
+  // A word of three letters or fewer, part of a longer word, and the word "model" are not held against it.
+  assert.equal(wrong('Two'), '');
+  assert.equal(wrong('One'), '');
+  assert.equal(wrong('Latticework'), '', 'the database, which holds the whole list, decides such a word');
+  assert.equal(labelProblem('Pier', 'm1', [{ code: 'm2', label: '', name: 'A model of models' }], LETTERS), '');
+  // With no name sent, there is nothing to hold against a label.
+  assert.equal(labelProblem('Lattice', 'm1', labelRows([{ code: 'm1' }, { code: 'm2' }]), LETTERS), '');
+});
+
+test('a label is a change when it differs from the one an owner set', () => {
+  assert.equal(labelChanges(rows[1], 'Harbour'), false);
+  assert.equal(labelChanges(rows[1], ' Harbour '), false);
+  assert.equal(labelChanges(rows[1], 'Pier'), true);
+  assert.equal(labelChanges(rows[1], 'harbour'), true, 'a change of capitals is a change');
+  // A model on its letter has no label set, so its own letter is one to set.
+  assert.equal(labelChanges(rows[0], 'Ash'), true);
+});
+
+test('the tab is drawn only when the account script, the database and the list of letters are all there', () => {
+  assert.match(js, /\{ id: 'roles', text: 'Roles' \}, \{ id: 'labels', text: 'Labels' \}, \{ id: 'history', text: 'History' \}/);
+  assert.match(js, /\(tab\.id !== 'labels' \|\| state\.hasLabels\)/);
+  const read = js.slice(js.indexOf('async function read()'), js.indexOf('function take('));
+  // Asked only of a copy of desk.js that has the question, and a database without the answer is no fault.
+  // The letters are asked for softly: without the file the page is as it was.
+  assert.ok(read.includes([
+    '  if (desk.modelLabelsForOwner) {',
+    '    try {',
+    '      labels = await desk.modelLabelsForOwner();',
+    "      lettering = await import('/signals/src/model-labels.js').catch(() => null);",
+    '    } catch (error) {',
+    '      if (error?.status !== 404) throw error;',
+    '    }',
+    '  }',
+  ].join('\n')));
+  const take = js.slice(js.indexOf('function take('), js.indexOf('async function act('));
+  assert.match(take, /state\.hasLabels = Array\.isArray\(labels\) && Array\.isArray\(lettering\?\.DEFAULT_LABELS\);/);
+  assert.match(take, /state\.labels = state\.hasLabels \? labelRows\(labels\) : \[\];/);
+  assert.match(take, /if \(!state\.hasLabels && state\.tab === 'labels'\) state\.tab = 'people';/);
+  // Whoever signs in next starts with none.
+  assert.match(js, /hasLicences: false, labels: \[\], hasLabels: false, letters: \[\], unlabelled: '' \}\);/);
+});
+
+test('a label is saved by the page’s rules first, then by one question with the limit, and a no keeps the box', () => {
+  const save = js.slice(js.indexOf('function saveLabel()'), js.indexOf('// ---- Drawing ----'));
+  const order = ['const wrong = labelProblem(label, one.code, state.labels, state.letters);', 'if (wrong) return set({ box: { ...box, wrong } });',
+    'if (!labelChanges(one, label)) return set({ box: null });', 'await ask(desk.setModelLabel(one.code, label, box.note));'];
+  const at = order.map((line) => save.indexOf(line));
+  assert.ok(at.every((place, n) => place >= 0 && (n === 0 || place > at[n - 1])), JSON.stringify(at));
+  assert.match(js, /box: said\.oops && \['lic-add', 'label'\]\.includes\(state\.box\?\.kind\) \? \{ \.\.\.state\.box, wrong: said\.text \} : null,/);
+  // The label field cannot hold more than a label may, and the keyboard goes to it when the box opens: the page
+  // keeps the keyboard where it was when it draws again, so it is first taken off the button that was pressed.
+  assert.match(js, /id: 'label-words', type: 'text', maxlength: LABEL_MOST,/);
+  assert.match(js, /\.box \[data-key="label-words"\]/);
+  assert.match(js, /function changeLabel\(one\) \{\n[^\n]*\n  document\.activeElement\?\.blur\?\.\(\);\n  set\(\{ box: \{ kind: 'label', code: one\.code, label: labelNow\(one, state\.letters\), note: '', wrong: '' \}, said: null \}\);/);
+  assert.match(js, /button\('Change', \(\) => changeLabel\(one\), \{/);
+});
+
+test('a model’s name is written into the page as text, from the database’s rows, and is in no file of the page', () => {
+  // The two places a name is drawn. Each takes it from a row the database sent.
+  assert.equal((js.match(/\b(one|model)\.name\b/g) || []).length, 3);
+  assert.match(js, /el\('span', \{ class: 'only-phone', text: 'Model’s name: ' \}\), one\.name\]/);
+  assert.match(js, /model\.name \? el\('p', \{ text: `Its name is \$\{model\.name\}\. Customers never read that\.` \}\) : null,/);
+  // Nothing is written as HTML, here or anywhere on the page.
+  for (const [name, words] of [['assets/admin-page.js', js], ['admin/index.html', html]]) {
+    assert.doesNotMatch(words, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, name);
+  }
+  // The page holds no list of letters and no words for a model without a label: both come from the views' file.
+  assert.match(js, /state\.letters = state\.hasLabels \? lettering\.DEFAULT_LABELS\.map\(String\) : \[\];/);
+  assert.match(js, /state\.unlabelled = state\.hasLabels && typeof lettering\.NO_LABEL === 'string' \? lettering\.NO_LABEL : '';/);
+  // The database's own file of labels is not named, and the page asks it nothing but the two questions.
+  assert.deepEqual([...new Set(js.match(/desk\.(modelLabel\w*|setModelLabel)\b/g))].sort(), ['desk.modelLabelsForOwner', 'desk.setModelLabel']);
+});
+
+test('on a phone a model is a card with its change beside its code, inside the phone’s one block', () => {
+  const start = css.indexOf('@media (max-width: 700px)');
+  const end = css.indexOf('@media (prefers-reduced-motion');
+  assert.ok(start > 0 && end > start);
+  const phone = css.slice(start, end);
+  const wide = css.slice(0, start);
+  assert.match(wide, /\.labels \.row \{ grid-template-columns: 64px minmax\(180px, 1\.6fr\) minmax\(160px, 1\.2fr\) 96px; \}/);
+  assert.match(phone, /\.labels \.row \{ grid-template-columns: minmax\(0, 1fr\) auto;/);
+  assert.match(phone, /\.labels \.c-act \{ grid-column: 2; grid-row: 1; \}/);
+  assert.match(phone, /\.labels \.c-name, \.labels \.c-reads \{ grid-column: 1 \/ -1; \}/);
+  // The heads are not drawn on a phone, so each stands beside what it heads, in the same words.
+  assert.match(js, /\['Code', 'Model’s name', 'Customers read', 'Change'\]/);
+  assert.match(js, /el\('span', \{ class: 'only-phone', text: 'Customers read: ' \}\)/);
+});

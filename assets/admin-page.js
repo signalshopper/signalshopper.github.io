@@ -1,4 +1,5 @@
-// The admin page (/admin/): who has an account, the roles SignalShopper's owners give, and the licences firms hold.
+// The admin page (/admin/): who has an account, the roles SignalShopper's owners give, the licences firms hold, and
+// the label a customer reads in each model's place.
 //
 // Signed in is not let in. The page shows nothing until the database has answered that this person is
 // an owner (ss_access_role), and everything it then shows or changes is asked of the database as that
@@ -19,12 +20,13 @@ import { theDesk } from '/assets/site-header.js';
 import {
   ROLES, FILTERS, roleName, today, dayAfter, dayWords, isEmail, holds, roleWords, tags, counts, shown, addresses, problem, locked, changes,
   KINDS, SIGNALS, licenceState, licenceWords, runsWords, covers, onLicence, seatWords, licencesOf, opens, licenceProblem, licenceChanges,
+  LABEL_MOST, labelRows, labelNow, labelReads, labelProblem, labelChanges,
   within, noKind, why, changeWords, gateFor,
 } from '/assets/admin-rules.js';
 
 const SIGN_IN = '/sign-in.html';
 const app = document.getElementById('app');
-const TABS = [{ id: 'people', text: 'People' }, { id: 'licences', text: 'Licences' }, { id: 'roles', text: 'Roles' }, { id: 'history', text: 'History' }];
+const TABS = [{ id: 'people', text: 'People' }, { id: 'licences', text: 'Licences' }, { id: 'roles', text: 'Roles' }, { id: 'labels', text: 'Labels' }, { id: 'history', text: 'History' }];
 const WAYS = { email: 'A password', google: 'Google' };
 
 let desk = null;
@@ -38,11 +40,15 @@ const state = {
   search: '',
   open: '', // the address whose panel is open
   form: { role: 'none', lastDay: '', note: '' },
-  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add' | 'lic-add' | 'lic-end' | 'lic-start', ... }
+  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add' | 'lic-add' | 'lic-end' | 'lic-start' | 'label', ... }
   people: [],
   history: [],
   licences: [],
   hasLicences: false, // false until the database has answered with its licences. Without them the page is about roles alone.
+  labels: [], // each model's code, the label an owner set, and its name as the database sent it. The name is in no file.
+  hasLabels: false, // false until the database has answered with its models and the views' list of letters has loaded
+  letters: [], // the letter a model has until an owner sets its label, by the number of its code
+  unlabelled: '', // what a card calls a model that has neither
   lic: '', // the id of the licence whose panel is open
   licForm: null,
   licWrong: '',
@@ -132,10 +138,23 @@ async function read() {
       if (error?.status !== 404) throw error;
     }
   }
-  return { people, history, licences };
+  // Labels come with a later copy of desk.js, a later step in the database, and the views' own list of letters
+  // (signals/src/model-labels.js). Without all three the page is as it was. A model's name comes from the database
+  // here, for an owner, and from nowhere else.
+  let labels = null;
+  let lettering = null;
+  if (desk.modelLabelsForOwner) {
+    try {
+      labels = await desk.modelLabelsForOwner();
+      lettering = await import('/signals/src/model-labels.js').catch(() => null);
+    } catch (error) {
+      if (error?.status !== 404) throw error;
+    }
+  }
+  return { people, history, licences, labels, lettering };
 }
 
-function take({ people, history, licences }) {
+function take({ people, history, licences, labels, lettering }) {
   state.people = people;
   state.history = history;
   if (state.open && !person(state.open)) state.open = '';
@@ -143,6 +162,11 @@ function take({ people, history, licences }) {
   state.licences = licences || [];
   if (!state.hasLicences && state.tab === 'licences') state.tab = 'people';
   if (state.lic && !licence(state.lic)) state.lic = '';
+  state.hasLabels = Array.isArray(labels) && Array.isArray(lettering?.DEFAULT_LABELS);
+  state.labels = state.hasLabels ? labelRows(labels) : [];
+  state.letters = state.hasLabels ? lettering.DEFAULT_LABELS.map(String) : [];
+  state.unlabelled = state.hasLabels && typeof lettering.NO_LABEL === 'string' ? lettering.NO_LABEL : '';
+  if (!state.hasLabels && state.tab === 'labels') state.tab = 'people';
 }
 
 // Does one thing, then reads the list again, so the page shows what the database holds and not what it was asked.
@@ -182,8 +206,8 @@ async function act(doing) {
   set({
     busy: false,
     said,
-    // A licence that could not be added keeps its box, with what was typed and what went wrong.
-    box: said.oops && state.box?.kind === 'lic-add' ? { ...state.box, wrong: said.text } : null,
+    // A licence that could not be added keeps its box, with what was typed and what went wrong. So does a label.
+    box: said.oops && ['lic-add', 'label'].includes(state.box?.kind) ? { ...state.box, wrong: said.text } : null,
     form: kept ? { role: kept.role || 'none', lastDay: kept.lastDay || '', note: '' } : state.form,
     // What was typed into a licence stays if it could not be saved.
     licForm: !keptLicence ? null : said.oops && state.licForm ? state.licForm : formOf(keptLicence),
@@ -302,6 +326,28 @@ function end(ended) {
   act(async () => {
     await ask(desk.endLicence({ id: one.id, ended, note: state.box?.note || '' }));
     return ended ? `${one.firm}’s licence is ended.` : `${one.firm}’s licence runs again.`;
+  });
+}
+
+// A model's label. The page's own rules are asked first, so most refusals cost no question. The database holds
+// them all again, and its own list of the words that give a model away: its no is said in its words.
+function changeLabel(one) {
+  // The keyboard leaves the button pressed, so the page puts it in the box's field: a label is typed at once.
+  document.activeElement?.blur?.();
+  set({ box: { kind: 'label', code: one.code, label: labelNow(one, state.letters), note: '', wrong: '' }, said: null });
+}
+
+function saveLabel() {
+  const box = state.box;
+  const one = state.labels.find((row) => row.code === box?.code);
+  if (box?.kind !== 'label' || !one) return undefined;
+  const label = box.label.trim();
+  const wrong = labelProblem(label, one.code, state.labels, state.letters);
+  if (wrong) return set({ box: { ...box, wrong } });
+  if (!labelChanges(one, label)) return set({ box: null });
+  return act(async () => {
+    await ask(desk.setModelLabel(one.code, label, box.note));
+    return `Customers now read “${labelReads(label)}” for ${one.code}.`;
   });
 }
 
@@ -663,6 +709,30 @@ function drawHistory() {
   ]);
 }
 
+// Each model, its name as the database sent it, and what customers read in its place. The name is drawn as text,
+// for an owner, and is kept nowhere but in this page while it is open.
+function drawLabels() {
+  return el('div', { class: 'pane' }, [
+    el('section', { class: 'card about' }, [
+      el('b', { text: 'Customers read a label, and never a model’s name.' }),
+      el('p', { text: 'A card says the label and the word “model”. A model’s name is shown on this page only, to owners.' }),
+    ]),
+    state.box?.kind === 'label' ? null : drawSaid(), // a label that was refused is said in its box, once
+    el('div', { class: 'list labels', role: 'table', 'aria-label': 'Labels' }, [
+      el('div', { class: 'row head', role: 'row' }, ['Code', 'Model’s name', 'Customers read', 'Change'].map((text) => el('div', { role: 'columnheader', text }))),
+      ...state.labels.map((one) => el('div', { class: 'row', role: 'row' }, [
+        el('div', { role: 'cell', class: 'c-code', text: one.code }),
+        el('div', { role: 'cell', class: 'c-name' }, [el('span', { class: 'only-phone', text: 'Model’s name: ' }), one.name]),
+        el('div', { role: 'cell', class: 'c-reads' }, [el('span', { class: 'only-phone', text: 'Customers read: ' }), el('b', { text: labelReads(labelNow(one, state.letters), state.unlabelled) })]),
+        el('div', { role: 'cell', class: 'c-act' }, [button('Change', () => changeLabel(one), {
+          class: 'btn', 'aria-label': `Change the label for ${one.code}`, 'data-key': `label-${one.code}`,
+        })]),
+      ])),
+      state.labels.length ? null : el('p', { class: 'none', text: 'No model is listed yet.' }),
+    ]),
+  ]);
+}
+
 function drawBox() {
   const box = state.box;
   if (!box) return null;
@@ -690,6 +760,25 @@ function drawBox() {
       drawNote(box.note, (note) => { box.note = note; }, 'box'),
       el('div', { class: 'acts' }, [
         button(state.busy ? 'Saving' : blocking ? 'Block' : 'Unblock', () => block(blocking), { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
+        button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
+      ]),
+    ]);
+  }
+  const model = box.kind === 'label' ? state.labels.find((row) => row.code === box.code) : null;
+  if (model) {
+    const typed = box.label.trim();
+    return sheet(`Change the label for ${model.code}`, [
+      model.name ? el('p', { text: `Its name is ${model.name}. Customers never read that.` }) : null,
+      el('label', { for: 'label-words', text: 'Label' }),
+      el('input', {
+        id: 'label-words', type: 'text', maxlength: LABEL_MOST, autocomplete: 'off', value: box.label, disabled: state.busy, 'data-key': 'label-words',
+        on: { input: (event) => set({ box: { ...box, label: event.target.value, wrong: '' } }) },
+      }),
+      el('p', { class: 'why', text: typed ? `Customers will read “${labelReads(typed)}”.` : '' }),
+      drawNote(box.note, (note) => { box.note = note; }, 'label'),
+      el('p', { class: 'bad', role: 'alert', text: box.wrong || '' }),
+      el('div', { class: 'acts' }, [
+        button(state.busy ? 'Saving' : 'Save the label', saveLabel, { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
         button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
       ]),
     ]);
@@ -755,11 +844,11 @@ function drawIn() {
       el('h1', { text: 'Admin' }),
       el('p', { class: 'lead', text: state.hasLicences ? 'Who has an account, the roles you give and the licences firms hold.' : 'Who has an account, and the roles you give.' }),
     ]),
-    el('div', { class: 'tabs', role: 'tablist' }, TABS.filter((tab) => tab.id !== 'licences' || state.hasLicences).map((tab) => button(tab.text, () => set({ tab: tab.id, said: null }), {
+    el('div', { class: 'tabs', role: 'tablist' }, TABS.filter((tab) => (tab.id !== 'licences' || state.hasLicences) && (tab.id !== 'labels' || state.hasLabels)).map((tab) => button(tab.text, () => set({ tab: tab.id, said: null }), {
       role: 'tab', 'aria-selected': String(state.tab === tab.id), 'data-key': `tab-${tab.id}`,
     }))),
     el('div', { class: `main${panel ? ' with-panel' : ''}` }, [
-      state.tab === 'people' ? drawPeople() : state.tab === 'licences' ? drawLicences() : state.tab === 'roles' ? drawRoles() : drawHistory(),
+      state.tab === 'people' ? drawPeople() : state.tab === 'licences' ? drawLicences() : state.tab === 'roles' ? drawRoles() : state.tab === 'labels' ? drawLabels() : drawHistory(),
       panel,
     ]),
     ...(drawBox() || []),
@@ -785,7 +874,7 @@ function render() {
     again.focus({ preventScroll: true });
     if (place) try { again.setSelectionRange(...place); } catch { /* not a field that keeps a place */ }
   } else if (state.box) {
-    app.querySelector('.box [data-key="add-words"], .box [data-key="new-firm"], .box [data-key="box-no"]')?.focus({ preventScroll: true });
+    app.querySelector('.box [data-key="add-words"], .box [data-key="new-firm"], .box [data-key="label-words"], .box [data-key="box-no"]')?.focus({ preventScroll: true });
   }
 }
 
@@ -799,7 +888,7 @@ async function enter(email) {
   turn += 1;
   const mine = turn;
   asked = email || undefined;
-  Object.assign(state, { gate: 'wait', me: (email || '').toLowerCase(), open: '', lic: '', licForm: null, box: null, said: null, busy: false, people: [], history: [], licences: [], hasLicences: false });
+  Object.assign(state, { gate: 'wait', me: (email || '').toLowerCase(), open: '', lic: '', licForm: null, box: null, said: null, busy: false, people: [], history: [], licences: [], hasLicences: false, labels: [], hasLabels: false, letters: [], unlabelled: '' });
   render();
   let reading = false; // true once the database has said this person is an owner, and the lists are being read
   const finding = async () => {

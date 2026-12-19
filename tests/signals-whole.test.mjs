@@ -42,6 +42,9 @@ const SKIP_AT_THE_TOP = new Set(['tests']);
 const MAY_BE_MISSING = [
   // The row "What is running", which the Engine page's script never loads on this site.
   'signals/src/panel/engines.mjs',
+  // The views' list of the letters a model has until an owner sets its label. The admin page reads it for its Labels
+  // tab, and draws no such tab without it. It comes with the next install of the views, and comes off this list then.
+  'signals/src/model-labels.js',
 ];
 const QUOTED = `['"]([^'"\\n]+)['"]`;
 const IN_A_SCRIPT = [
