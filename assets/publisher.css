@@ -96,6 +96,14 @@ details p { color: var(--soft); margin-top: 8px; max-width: 75ch; }
 /* The list shows every row it is given, with its prices: the card is its frame, so the view draws none of its own. */
 .preview signal-top10 { border: 0; border-radius: 0; padding: 0; background: transparent; }
 .publisher .preview h3 { font-size: 18px; color: var(--text); text-transform: none; margin-bottom: 12px; }
+/* Each sample card says beside its own heading that its numbers are invented, so a picture of one card carries the mark.
+   The heading and the mark sit on one line where there is room, and the mark goes under the heading where there is not. */
+.publisher .preview h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.preview h3 .example-label { letter-spacing: 0; }
+/* Where the row of buttons shows, the cards' own marks are in sight with it, and the one beside "Preview" steps aside. */
+@media (min-width: 901px) {
+    .preview-title .example-label { display: none; }
+}
 @media (max-width: 900px) {
     #check { padding-top: 16px; }
     .preview .card { padding: 14px; }
