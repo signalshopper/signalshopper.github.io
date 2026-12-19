@@ -78,7 +78,7 @@ const shown=el=>[el.innerHTML,el.textContent,...el.partsNow().map(shown),...el.c
 // What the page was given, and what a test may do to it. `rows` and `run` are what the desk answers, each a
 // value, an Error to refuse with, or 'held' to leave the question open until answer() or refuse() ends it.
 async function open({at=evening,account={known:true,email:'reader@example.test',listed:true},night=nightRows(at),day=oldRows,run=onShow,
-  market=calendar,signedIn=true}={}) {
+  market=calendar,marketOk=true,signedIn=true}={}) {
   let now=at,serial=0;
   const timers=[],asked=[],fetched=[],held={};
   const root=element('main');
@@ -112,6 +112,8 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
     // The message the page shows in place of a report, and the link under it.
     message(){const said=root.querySelector('[data-op-error]');return said?[said.textContent,said.parent.children[1].textContent,said.parent.children[1].href]:null;},
     part:id=>root.querySelector('#'+id),
+    // The site's header finds that somebody else is signed in, or nobody, and says so as it does on the page.
+    async becomes(now){Object.assign(account,now);for(const heard of document.listeners['signalshopper:account']||[])heard();await settle();},
     close(){Date.now=clock;delete globalThis.document;delete globalThis.location;}};
   const clock=Date.now;
   Date.now=()=>now;
@@ -119,7 +121,7 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
   const browser={document,window,location,
     fetch:address=>{fetched.push(address);
       return market==='held'?new Promise(()=>{}):market instanceof Error?Promise.reject(market):
-        Promise.resolve({ok:market!==null,json:async()=>market});},
+        Promise.resolve({ok:market!==null&&marketOk,json:async()=>market});},
     setTimeout:(run,ms)=>{timers.push({id:++serial,due:now+ms,run});return serial;},
     clearTimeout:id=>{const found=timers.findIndex(timer=>timer.id===id);if(found>=0)timers.splice(found,1);},
     setInterval:(run,every)=>{timers.push({id:++serial,due:now+every,run,every});return serial;}};
@@ -178,6 +180,27 @@ test('with no calendar the page says what it said before there was one',async()=
       assert.deepEqual(sessionBadge(reportOf(oldRows,evening,null),evening),['warn','Report delayed']);
     })();
   }
+});
+
+test('a calendar that comes with a refusal is not read: the page has none',
+  withPage({marketOk:false},async page=>{
+    // The answer holds the whole calendar and is marked as not found. Read all the same, it would turn the badge grey.
+    assert.equal(page.part('state').innerHTML,'<span class="badge warn">Report delayed</span>');
+    assert.match(page.part('op-notice').innerHTML,/Intraday · Report delayed/);
+  }));
+
+test('a reader who signs out while the page waits for the calendar is shown no report when the wait ends',async()=>{
+  const signIn=['Sign in to view Live Operations.','Sign in','/sign-in.html?next=%2Fquantitative-signals%2Foperations.html'];
+  await withPage({market:'held',account:{known:true,email:'reader@example.test',listed:true}},async page=>{
+    assert.equal(page.asked.length,3,'the rows and the run have answered, and the calendar has not');
+    assert.equal(page.root.innerHTML,WAITING);
+    await page.becomes({email:'',listed:false});
+    assert.deepEqual(page.message(),signIn);
+    await page.pass(9000);
+    assert.deepEqual(page.message(),signIn);
+    assert.doesNotMatch(shown(page.root),/<h1>Live Operations<\/h1>|Posted Dec 18/);
+    assert.equal(page.asked.length,3,'and nothing is asked for in nobody\'s name');
+  })();
 });
 
 test('in market hours the drawn badge and the line over Run history go by the session\'s clock',
