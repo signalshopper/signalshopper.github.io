@@ -1,4 +1,4 @@
-import {operatorNotice,nightIssue,statusFor,readerRecord,newest} from './operator-notice.mjs';
+import {operatorNotice,nightIssue,statusFor,readerRecord,newest,hours,intradayState} from './operator-notice.mjs';
 import {timingPanel,savedTimings,timingLine,matchTiming} from './run-timing.mjs';
 import {comparison,health} from './operations-data.mjs';
 
@@ -141,6 +141,32 @@ function details(r,match,data) {
   </div>`;
 }
 
+// The notice and the session's badge, as the Engine page's cards work them out: by the exchange's
+// calendar (`data.market`, the panel's market.json). With no calendar both are as they were.
+export function noticeOf(data,now){
+  return operatorNotice(data,now,hours(data.market,data.session,now));
+}
+export function sessionBadge(data,now){
+  return intradayState(health(data,now),hours(data.market,data.session,now));
+}
+
+// What the page shows from the moment access is known until the first report is drawn. They
+// are the words the page opens with (operations.html), so no line is new.
+// The line over Run history: that the daytime report is old, or what the session's clock says.
+// The clock is read as the notice reads it, so an earlier day's session is not called overdue
+// with the market shut.
+export function historyContext(data,now){
+  const s=data.session,when=hours(data.market,s,now),state=sessionBadge(data,now);
+  const stale=[data.heartbeat,data.historyHeartbeat].some(t=>!Number.isFinite(t)||now-t>90000||t>now+5000);
+  const quiet=when.shut && !when.going;
+  const reason=!quiet && s?.state==='waiting' && now-s.next>60000?'Run overdue':state[1];
+  const overdue=['Run delayed','Run overdue','Session unknown','Schedule unknown','Session stopped'].includes(reason);
+  return {mark:stale||overdue,words:stale?'Daytime report delayed or unavailable. Status reflects the last observation.':
+    overdue?reason+' · Check the intraday session before relying on this report.':''};
+}
+
+export const WAITING='<p role="status">Checking Engine access…</p>';
+
 export function dashboard(root,refresh) {
   const chart=timingPanel();
   let data,filter='all',limit=6;
@@ -267,8 +293,9 @@ export function dashboard(root,refresh) {
     if(data.timing?.prior)chart.expire(by('plot'),data.timing);
     if(data.timing?.priorExpired||data.timing?.priorInvalid)by('prior-link')?.remove();
     const {session:s,heartbeat,checked,snapshot}=data,now=data.local||(snapshot?checked:Date.now());
-    const state=health(data,now);
-    const box=by('op-notice'),noteHtml=operatorNotice(data,now);
+    // A saved report is read as it was captured. A live one goes by the calendar, as the Engine page's card does.
+    const state=data.local||snapshot?health(data,now):sessionBadge(data,now);
+    const box=by('op-notice'),noteHtml=noticeOf(data,now);
     if(lastNote!==noteHtml || box!==lastBox){
       const open=box.firstElementChild?.open,held=box.contains(document.activeElement);
       box.innerHTML=lastNote=noteHtml;lastBox=box;
@@ -299,12 +326,8 @@ export function dashboard(root,refresh) {
     const historyNote=by('history-note');
     if(saved)by('history').classList.add('as-observed');
     if(historyNote&&!saved) {
-      const stale=[heartbeat,data.historyHeartbeat].some(t=>!Number.isFinite(t)||now-t>90000||t>now+5000);
-      const reason=s?.state==='waiting'&&now-s.next>60000?'Run overdue':state[1];
-      const overdue=['Run delayed','Run overdue','Session unknown','Schedule unknown','Session stopped'].includes(reason);
-      const context=stale?'Daytime report delayed or unavailable. Status reflects the last observation.':
-        overdue?reason+' · Check the intraday session before relying on this report.':'';
-      by('history').classList.toggle('as-observed',stale||overdue);
+      const {mark,words:context}=historyContext(data,now);
+      by('history').classList.toggle('as-observed',mark);
       if(historyNote.textContent!==context){historyNote.textContent=context;historyNote.hidden=!context;}
     }
     const note=by('session-check');
@@ -350,5 +373,7 @@ export function dashboard(root,refresh) {
       if(expanded.includes(name))d.open=true;
       if(restore===name)(d.querySelector(focusKey)||d.querySelector('summary')).focus({preventScroll:true});
     }
-  },clear(){chart.reset();data=null;lastBox=lastNote=null;root.replaceChildren();announce();}};
+  },clear(){chart.reset();data=null;lastBox=lastNote=null;root.replaceChildren();announce();},
+  // Reading has begun and nothing is drawn yet: say so, and leave a report or a message alone.
+  waiting(){if(!data && !root.firstElementChild)root.innerHTML=WAITING;}};
 }
