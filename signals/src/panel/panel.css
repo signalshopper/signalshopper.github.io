@@ -77,11 +77,16 @@ time b { font-weight: 600; color: var(--text); }
 .day { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--muted); }
 .day.weekend { opacity: 0.45; }
 .day.today .letter, .day.today .date { color: var(--text); font-weight: 600; }
+.nofiles { display: grid; gap: 6px; }
+.nofile { display: grid; grid-template-columns: 56px 1fr; column-gap: 12px; align-items: baseline; }
+.nofile .ticker { font-size: 15px; }
+.dividends p { margin: 0; }
 .square { width: 100%; max-width: 34px; aspect-ratio: 1; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: var(--bg); }
 .square.ok { background: var(--ok); } .square.stopped { background: var(--stopped); } .square.busy { background: var(--busy); }
 .square.empty { border: 2px solid var(--line); }
 .day.today .square { outline: 2px solid var(--text); outline-offset: 2px; }
 .trouble { background: var(--stopped-bg); color: var(--stopped); border-radius: 12px; padding: 10px 16px; font-weight: 600; }
+header .trouble { flex: 1 1 100%; }
 
 .heading { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
 section { display: flex; flex-direction: column; gap: 12px; }
@@ -97,6 +102,10 @@ section { display: flex; flex-direction: column; gap: 12px; }
 .part .sign, .tile .sign { display: flex; align-items: center; gap: 10px; }
 .part .name { font-size: 16px; font-weight: 600; }
 .part .step { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+/* The light in words, and for any light but healthy the cause and whether somebody is needed. */
+.part .word { font-size: 14px; font-weight: 600; }
+.part .word.ok { font-weight: 400; color: var(--muted); }
+.part .why { font-size: 13px; line-height: 1.45; color: var(--text); }
 .part .figure { font-size: 15px; color: var(--text); }
 .part .facts { font-size: 13px; color: var(--muted); line-height: 1.5; }
 .part .when { font-size: 13px; margin-top: auto; }
@@ -228,4 +237,35 @@ footer .end { flex: 1 1 320px; text-align: right; }
   .hop .part { flex: 0 0 auto; }
   .hop .link, .hop:nth-child(3n) .link { display: flex; flex: 0 0 24px; }
   .link svg { transform: rotate(90deg); }
+  /* A check's answer may be a sentence: on a narrow screen it wraps under its name rather than run off the edge. */
+  .check { flex-wrap: wrap; }
+  .check .light { white-space: normal; }
+  /* A ledger line's two clocks take a row of their own, so the line does not push the page sideways. */
+  .event { flex-wrap: wrap; gap: 2px 12px; }
+  .event .at.wide { flex-basis: 100%; }
+  .event .text { flex: 1 1 0; }
 }
+
+/* What is running: a line a status folder, its eight figures across. Four across on a narrow window, two on a phone. */
+.engines { display: flex; flex-direction: column; gap: 10px; }
+.engine { display: grid; grid-template-columns: minmax(0, 2.4fr) repeat(7, minmax(0, 1fr)); gap: 12px 20px; padding: 14px 16px; min-height: 44px;
+          border: 2px solid var(--line); border-radius: 12px; color: var(--text); text-decoration: none; overflow-wrap: anywhere; }
+.engine:hover { border-color: var(--busy); }
+.engine:focus-visible { outline: 2px solid var(--busy); outline-offset: 2px; }
+.engine.stopped { border-color: color-mix(in srgb, var(--stopped) 45%, transparent); }
+.engine.watch { border-color: color-mix(in srgb, var(--watch) 45%, transparent); }
+.engine.busy { border-color: color-mix(in srgb, var(--busy) 55%, transparent); }
+.engine .cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.engine .cell > b, .engine time b, .engine .light { font-size: 15px; }
+.engine .eyebrow { font-size: 11px; }
+.engine time { display: flex; flex-direction: column; white-space: normal; }
+.engine .since { font-size: 13px; white-space: normal; }
+.engine .cell > time .since::before { content: ""; }
+.engine .small time { display: inline; }
+.engine .small time b { font-size: inherit; font-weight: 400; color: inherit; }
+.engine .pill { align-self: flex-start; margin-top: 4px; }
+.engine .foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 24px; align-items: baseline; justify-content: space-between; }
+.engine .why { font-size: 13px; line-height: 1.45; max-width: 110ch; }
+.engine .go { margin-left: auto; color: var(--busy); }
+@media (max-width: 1100px) { .engine { grid-template-columns: repeat(4, minmax(0, 1fr)); } .engine .cell:first-child { grid-column: 1 / -1; } }
+@media (max-width: 560px) { .engine { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

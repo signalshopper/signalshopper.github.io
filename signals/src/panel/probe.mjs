@@ -7,6 +7,12 @@
 // The site lists its providers in one file. A provider's own files sit beside that list, under
 // providers/<id>/. The status file names the engine's provider and carries a hash of each file
 // the last run wrote, so a file is the same when its hash is.
+//
+// A provider the list marks `"live"` is read by the site's pages from the site's database, and one
+// marked `"live": "only"` has no file beside the list at all. Its files are not asked for here:
+// they are not what a reader is shown, and for "only" they are not there. What the database shows
+// cannot be read from here, where nobody is signed in. The sender says it, in the ledger
+// (`engine/post.py`), and judge.mjs reads it there.
 
 export async function sha256(bytes) {
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -50,8 +56,15 @@ export async function probe(site, status, tools = {}) {
   found.sampleCount = providers.filter((provider) => provider.sample === true).length;
   if (engine === undefined) return found;
 
-  found.listed = found.providers.includes(engine);
+  const entry = providers.find((provider) => provider.id === engine);
+  found.listed = entry !== undefined;
   if (!found.listed) return found;
+  // Where the site's pages read this provider from. With "database", `committed` says whether files are kept beside the list to fall back to.
+  found.reads = entry.live === true || entry.live === "only" ? "database" : "files";
+  if (found.reads === "database") {
+    found.committed = entry.live !== "only";
+    return found;
+  }
 
   const files = status.files || [];
   const looked = await Promise.all(files.map(async (file) => {

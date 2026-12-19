@@ -52,18 +52,24 @@ export function fill(template, facts) {
   return template.replace(/\{([\w.]+)\}/g, (_, path) => show(lookup(facts, path)));
 }
 
+// What is said where no rule of a part holds. It claims nothing, and says who to tell.
+export const NOTHING = "None of its rules fits what the status file says, so this page claims nothing of it. If it stays so, tell whoever looks after the engine.";
+
 // Every rule tried, and the worst that holds. With none holding, nothing is claimed.
-export function judge(rules, facts, nothing = "No rule holds, so nothing is claimed.") {
+// `say` is the sentence for the front of the page: the rule's own `say` where it has one, a shorter way of saying its
+// `because` with no UTC in it, and else its `because`.
+export function judge(rules, facts, nothing = NOTHING) {
   const tried = rules.map((rule) => {
     const held = holds(rule.if, facts);
-    return { light: rule.light, when: rule.when, word: rule.word, held, because: held ? fill(rule.because, facts) : null, from: rule.from || null };
+    const because = held ? fill(rule.because, facts) : null;
+    return { light: rule.light, when: rule.when, word: rule.word, held, because, say: held && rule.say ? fill(rule.say, facts) : because, from: rule.from || null };
   });
   let worst = null;
   for (const rule of tried) {
     if (rule.held && (worst === null || LIGHTS.indexOf(rule.light) > LIGHTS.indexOf(worst.light))) worst = rule;
   }
-  if (worst === null) return { light: "none", word: WORDS.none, because: nothing, rules: tried };
-  return { light: worst.light, word: worst.word || WORDS[worst.light], because: worst.because, rules: tried };
+  if (worst === null) return { light: "none", word: WORDS.none, because: nothing, say: nothing, rules: tried };
+  return { light: worst.light, word: worst.word || WORDS[worst.light], because: worst.because, say: worst.say, rules: tried };
 }
 
 // Weekdays after `from`, up to and with `to`. Holidays are not known here, as in the engine.
@@ -110,6 +116,80 @@ function siteFacts(site, now) {
   return { ...site, minutesSinceProbed: minutes, probedAgo: ago(minutes), probedTime: short(site.probedAt), changedAt: short(site.changed) };
 }
 
+// The sender's lines in the ledger (`engine/post.py`), and what each says of a run.
+export const SENDER_KINDS = { "site-shown": "shown", "site-refused": "refused", "site-not-reached": "not-reached" };
+
+// What the sender said of the last run that finished, with the reader's clock applied.
+//
+// A provider the site reads from its database cannot be compared from here: nobody is signed in on this page. The sender is
+// signed in, and it writes one line in the ledger when it learns something of a run: the database shows it, the run was
+// refused, or the database could not be reached with it. So "is the run the site shows the last run the engine made" is
+// answered by setting the sender's newest line about that run beside the run. Undefined when the sender has written
+// nothing and the site does not read the provider from its database: then there is nothing to say.
+export function senderFacts(ledger, document, site, now) {
+  const provider = document && document.provider ? document.provider.id : undefined;
+  const lines = (ledger || []).filter((line) => line && line.run && line.at && SENDER_KINDS[line.kind]
+    && (provider === undefined || line.provider === provider));
+  if (!lines.length && !(site && site.reads === "database")) return undefined;
+  const since = (stamp) => Math.max(0, Math.floor((now.getTime() - Date.parse(stamp)) / 60000));
+
+  // The last run that finished: the status file's own when it finished, or the newest the ledger holds while another runs or after one stopped.
+  const finished = new Map();
+  for (const line of ledger || []) if (line && line.run && line.at && line.kind === "run-finished") finished.set(line.run, line.at);
+  if (document && document.run.state === "finished" && document.run.finished) finished.set(document.run.id, document.run.finished);
+  const lastRun = document && document.run.state === "finished" ? document.run.id : [...finished.keys()].pop();
+  const facts = { ever: lines.length > 0 };
+  if (lastRun !== undefined && finished.has(lastRun)) {
+    const at = finished.get(lastRun);
+    const about = lines.filter((line) => line.run === lastRun).pop();
+    Object.assign(facts, { lastRun, finished: at, finishedAt: short(at), minutesSinceFinished: since(at), finishedAgo: ago(since(at)),
+                           said: about ? SENDER_KINDS[about.kind] : "nothing" });
+    if (about) Object.assign(facts, { saidAt: short(about.at), saidAgo: ago(since(about.at)), saidText: about.text || "It gave no reason." });
+    // How long the sender has been silent while runs finished: from the first run that finished after its newest line.
+    // Counted from there, and not from the last run, so a run every few minutes does not start the count again.
+    if (!about) {
+      const spoke = (ledger || []).lastIndexOf(lines[lines.length - 1]); // -1 when it never wrote a line
+      const unsaid = (ledger || []).filter((line, index) => index > spoke && line && line.run && line.at && line.kind === "run-finished").map((line) => line.at);
+      if (!unsaid.length || Date.parse(unsaid[unsaid.length - 1]) < Date.parse(at)) unsaid.push(at); // the status file's run, when the ledger does not hold it
+      Object.assign(facts, { runsUnsaid: unsaid.length, minutesSilent: since(unsaid[0]), silentAgo: ago(since(unsaid[0])),
+                             unsaidBrief: unsaid.length === 1 ? "the last run" : `the last ${unsaid.length} runs`,
+                             unsaidSay: unsaid.length === 1 ? "It is the one run the sender has said nothing of."
+                               : `The sender has said nothing of the last ${unsaid.length} runs, the first of which finished ${ago(since(unsaid[0]))}.` });
+    }
+  }
+
+  // The run the sender last saw the database show, which is the last run or an older one.
+  const shown = lines.filter((line) => line.kind === "site-shown").pop();
+  if (shown) {
+    const at = finished.get(shown.run);
+    Object.assign(facts, { shownRun: shown.run, shownFinished: at, shownFinishedAt: short(at), sawAt: short(shown.at), sawAgo: ago(since(shown.at)) });
+  }
+  // `showsSay` is always there, so a rule's words never have a gap in them. `showsBrief` says the same for the front of
+  // the page, with no UTC in it. Both are what the sender last reported, and say so where that is not the last run.
+  let card;
+  if (!shown) {
+    facts.showsSay = "The sender has never said which run the site's database shows.";
+    facts.showsBrief = "The sender has never reported a run as shown on the site.";
+    card = "Not known which run it shows";
+  } else if (shown.run === facts.lastRun) {
+    facts.showsSay = "The site's database shows it.";
+    facts.showsBrief = "The site shows it.";
+    card = "Database shows the last run";
+  } else {
+    facts.showsSay = facts.shownFinished
+      ? `The site's database still shows the run that finished ${facts.shownFinishedAt}, ${ago(since(facts.shownFinished))}.`
+      : `The site's database still shows an older run, which the sender saw there ${facts.sawAt}.`;
+    facts.showsBrief = facts.shownFinished
+      ? `As far as the sender has reported, the site still shows the run that finished ${ago(since(facts.shownFinished))}.`
+      : "As far as the sender has reported, the site still shows an older run.";
+    card = "Database shows an older run";
+  }
+  // The card's line, only where the site reads the provider from its database: elsewhere the card says when the site's files changed.
+  // A run that was refused and a database that was not reached are said on the card itself, each in its own words.
+  if (site && site.reads === "database") facts.cardSay = { refused: "Last run refused", "not-reached": "Database not reached" }[facts.said] || card;
+  return facts;
+}
+
 // Tonight's fit to the market in a few words, for a run priced on it. Nothing for a run on the forecast, which has no fit.
 function fitSays(fit) {
   if (!fit) return undefined;
@@ -151,6 +231,11 @@ export function sessionFacts(session, now) {
     figuresAgeMinutes: age,
     // Always there, so a rule's words never have a gap in them where no run has finished yet.
     figuresSay: shown ? `of ${short(shown.asOf)}, ${ago(age)}` : "none yet: no run of this session has finished",
+    // The same for the front of the page, as a sentence with no UTC in it, and the session's reason with no gap where it gave none.
+    // A reason is the engine's own words, which may end with no full stop: a rule puts it last.
+    figuresBrief: shown ? `The figures on show are from ${ago(age)}.` : "No run of this session has finished, so it has no figures on show.",
+    whySay: session.why ? `It said: ${session.why}` : "It gave no reason.",
+    shutSay: session.why || "The exchanges were shut on the session's day, so no run was made.",
     runsLeft: [runs.due, runs.finished, runs.failed, runs.skipped].every((count) => typeof count === "number")
       ? runs.due - runs.finished - runs.failed - runs.skipped - (session.state === "running" ? 1 : 0) : undefined,
     notStarted: { stillGoing: kinds["still-going"] || 0, sleptPast: kinds["slept-past"] || 0, startedAfter: kinds["started-after"] || 0,
@@ -161,17 +246,20 @@ export function sessionFacts(session, now) {
 // The status file with the reader's clock applied. `document` is null when there is no status file.
 // `site` is what the probe last found at the live site, or null when it has not looked.
 // `session` is session.json, or null when the status folder holds none.
-export function factsFor(document, now, site = null, session = null) {
-  if (!document) return { stages: {}, symbols: [], site: siteFacts(site, now), session: sessionFacts(session, now) };
+// `ledger` is the ledger's lines, oldest first: the sender's lines are read out of it.
+export function factsFor(document, now, site = null, session = null, ledger = []) {
+  if (!document) return { stages: {}, symbols: [], site: siteFacts(site, now), session: sessionFacts(session, now), sender: senderFacts(ledger, null, site, now) };
   const today = marketDay(now);
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(document.updated)) / 60000));
   const run = { ...document.run, minutesSinceTouched: minutes, touchedAgo: ago(minutes), symbolCount: document.symbols.length,
-                startedAt: short(document.run.started), finishedAt: short(document.run.finished), touchedAt: short(document.updated) };
+                startedAt: short(document.run.started), finishedAt: short(document.run.finished), touchedAt: short(document.updated),
+                errorSay: document.run.error ? `It said: ${document.run.error}` : "It gave no reason." }; // always there, so a rule's words never have a gap in them
   const stages = {};
   for (const stage of document.stages) {
     stages[stage.key] = {
       ...stage,
       finishedAt: short(stage.finished),
+      errorSay: stage.error ? `It said: ${stage.error}` : "It gave no reason.",
       daysBehind: stage.newest ? tradingDaysBetween(stage.newest, today) : undefined,
       symbolsLeft: run.state === "finished" ? run.symbolCount - stage.symbols.length : undefined,
     };
@@ -185,7 +273,7 @@ export function factsFor(document, now, site = null, session = null) {
   }));
   const ages = symbols.map((entry) => entry.fitAgeDays).filter((age) => age !== undefined);
   return { run, stages, symbols, warnings: document.warnings, fits: { oldestDays: ages.length ? Math.max(...ages) : undefined },
-           site: siteFacts(site, now), session: sessionFacts(session, now) };
+           site: siteFacts(site, now), session: sessionFacts(session, now), sender: senderFacts(ledger, document, site, now) };
 }
 
 // The moment the figures in the provider folder are for, and how old that is on the reader's clock. A session says which run's
@@ -209,12 +297,12 @@ export function fillable(template, facts) {
 
 // Everything the page draws, worked out from the rules, the status files, the probe and the clock.
 export function view(rules, document, ledger, now, site = null, session = null) {
-  const facts = factsFor(document, now, site, session);
+  const facts = factsFor(document, now, site, session, ledger);
   const line = rules.line.map((part) => {
     const mine = { ...facts, stage: facts.stages[part.key] };
     const verdict = judge([...(part.reports ? rules.everyStage : []), ...part.rules], mine);
-    // The figures on a card are shown only when every one of them is there.
-    const lines = part.lines || [];
+    // The figures on a card are shown only when every one of them is there. A line given as a list is the first of its ways that can be filled.
+    const lines = (part.lines || []).map((text) => (Array.isArray(text) ? text.find((way) => fillable(way, mine)) || text[0] : text));
     const whole = (!part.reports || (mine.stage !== undefined && mine.stage.state !== "waiting")) && lines.every((text) => fillable(text, mine));
     return {
       key: part.key, short: part.short, label: part.label, what: part.what, reports: Boolean(part.reports),
@@ -235,11 +323,18 @@ export function view(rules, document, ledger, now, site = null, session = null) 
   const throughLines = (through.lines || []).filter((text) => fillable(text, facts)).map((text) => fill(text, facts));
 
   const firstStopped = line.find((part) => part.light === "stopped");
+  // The headline's words for the parts showing one light: the first of them by name, with what it says, and the names of the rest.
+  const saidBy = (light) => {
+    const [first, ...rest] = line.filter((part) => part.light === light);
+    if (!first) return undefined;
+    return `${first.label}: ${first.say}${rest.length ? ` Also ${rest.map((part) => part.label).join(", ")}: see The line.` : ""}`;
+  };
   const whole = {
     ...facts,
-    through: { light: throughVerdict.light, because: throughVerdict.because },
+    through: { light: throughVerdict.light, because: throughVerdict.because, say: throughVerdict.say },
     line: { ok: count(line, "ok"), busy: count(line, "busy"), watch: count(line, "watch"), none: count(line, "none"),
-            stopped: count(line, "stopped"), firstStopped: firstStopped ? { label: firstStopped.label, because: firstStopped.because } : undefined },
+            stopped: count(line, "stopped"), firstStopped: firstStopped ? { label: firstStopped.label, because: firstStopped.because } : undefined,
+            stoppedSay: saidBy("stopped"), noneSay: saidBy("none"), watchSay: saidBy("watch") },
   };
   const verdict = judge(rules.verdict, whole);
   const headline = rules.verdict.find((rule, index) => verdict.rules[index].held && rule.light === verdict.light);
@@ -262,7 +357,8 @@ export function view(rules, document, ledger, now, site = null, session = null) 
 
   const checks = rules.checks.map((check) => ({ label: check.label, ...judge(check.rules, whole, "No report") }));
   const activity = [...ledger].reverse().slice(0, rules.activityLines || 30);
-  return { verdict: { ...verdict, title: headline ? headline.title : WORDS[verdict.light] }, run: facts.run || null, site: facts.site || null, line, links, health, checks, activity,
+  return { verdict: { ...verdict, title: headline ? headline.title : WORDS[verdict.light] }, run: facts.run || null, site: facts.site || null,
+           sender: facts.sender || null, line, links, health, checks, activity,
            session: { label: through.label, what: through.what, ...throughVerdict, lines: throughLines, facts: facts.session || null },
            figures: figuresOnShow(document, session, now) };
 }
@@ -285,6 +381,7 @@ export function checkRules(rules) {
     ["everyStage", rules.everyStage],
     ["verdict", rules.verdict],
     ...(rules.session ? [["session", rules.session.rules]] : []),
+    ...(rules.engines ? [["what is running", rules.engines.rules]] : []), // the row at the top: engines.mjs
     ...(rules.line || []).map((part) => [`line ${part.key}`, part.rules]),
     ...(rules.health || []).map((column) => [`health ${column.key}`, column.rules || []]),
     ...(rules.checks || []).map((check) => [`check "${check.label}"`, check.rules]),

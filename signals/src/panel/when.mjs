@@ -75,7 +75,11 @@ export function runsOf(ledger) {
   const byId = new Map();
   for (const event of ledger) {
     if (!event || !event.run || !event.at) continue;
+    // The sender's lines ("site-shown", "site-refused", "site-not-reached": engine/post.py) are about a run and are not
+    // written by it. One about a run the ledger no longer holds does not make a run of its own.
+    const sender = typeof event.kind === "string" && event.kind.startsWith("site-");
     if (!byId.has(event.run)) {
+      if (sender) continue;
       byId.set(event.run, { id: event.run, started: event.at, ended: null, state: "running", symbols: [], warnings: 0, madeUp: false, events: [] });
     }
     const run = byId.get(event.run);
@@ -88,6 +92,7 @@ export function runsOf(ledger) {
     if (event.kind === "run-failed") Object.assign(run, { ended: event.at, state: "failed" });
     if (event.kind === "symbol-done" && event.symbol) run.symbols.push(event.symbol);
     if (event.kind === "warning") run.warnings += 1;
+    if (sender) run.site = event.kind.slice("site-".length); // the sender's newest word on it: "shown", "refused" or "not-reached"
   }
   return [...byId.values()].sort((a, b) => Date.parse(b.started) - Date.parse(a.started));
 }
