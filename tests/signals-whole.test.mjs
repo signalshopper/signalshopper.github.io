@@ -10,8 +10,10 @@
 // What the site's own files name elsewhere is not looked at here.
 //
 // It reads words, not a parse of each script: "import ... from", "export ... from", a bare "import '...'",
-// "import('...')" with its address written out, and "new URL('...', import.meta.url)", which is how a view names a
-// page or a file beside it. In a page: each <script src>, and the same inside each inline module. An address that
+// "import('...')" with its address written out and no ".catch(" straight after it, and "new URL('...',
+// import.meta.url)", which is how a view names a page or a file beside it. An "import('...')" with ".catch(" straight
+// after it is asked for softly: the script goes on without the file, so it is not counted. The Engine page's script
+// asks so for engines.mjs, the row "What is running", which this site's page never loads and signals/ does not hold. In a page: each <script src>, and the same inside each inline module. An address that
 // starts "./" or "../" is beside the file that names it, and one that starts "/" is from the top of the site. Any
 // other address is not a file here.
 //
@@ -38,7 +40,7 @@ const QUOTED = `['"]([^'"\\n]+)['"]`;
 const IN_A_SCRIPT = [
   new RegExp(`(?:^|[;\\n}])\\s*(?:import|export)\\b[^;'"\`]*?\\bfrom\\s*${QUOTED}`, 'g'),
   new RegExp(`(?:^|[;\\n}])\\s*import\\s*${QUOTED}`, 'g'),
-  new RegExp(`\\bimport\\s*\\(\\s*${QUOTED}\\s*\\)`, 'g'),
+  new RegExp(`\\bimport\\s*\\(\\s*${QUOTED}\\s*\\)(?!\\s*\\.catch\\s*\\()`, 'g'),
   new RegExp(`\\bnew\\s+URL\\(\\s*${QUOTED}\\s*,\\s*import\\.meta\\.url\\s*\\)`, 'g'),
 ];
 const addressesIn = (script) => IN_A_SCRIPT.flatMap((pattern) => [...script.matchAll(pattern)].map((found) => found[1]));
@@ -152,6 +154,39 @@ test('the copy of the list of models is there while a card reads it, and its abs
     'signals/src/models-page.js names "./models.js", and signals/src/models.js is not there.',
     'signals/src/models-shown.js names "./models.js", and signals/src/models.js is not there.',
   ]);
+});
+
+test('a file asked for softly is not counted, and one asked for plainly still is', () => {
+  // What counts as naming a file in a script.
+  assert.deepEqual(addressesIn([
+    "import a from './a.js';",
+    "const plain = await import('./b.js');",
+    "const kept = await import('./c.js').then((found) => found);",
+    'const soft = await import("./not-d.mjs").catch(() => null);',
+    "const also = await import('./not-e.mjs')\n  .catch(() => null);",
+    "await import(where).catch(() => null);",
+  ].join('\n')).sort(), ['./a.js', './b.js', './c.js']);
+
+  // On this site: the Engine page's script asks softly for the row it does not draw here, and the file is not held.
+  const panel = readFileSync(join(signals, 'src', 'panel', 'panel.mjs'), 'utf8');
+  assert.match(panel, /await import\("\.\/engines\.mjs"\)\.catch\(\(\) => null\)/);
+  assert.equal(existsSync(join(signals, 'src', 'panel', 'engines.mjs')), false);
+  assert.equal(named().some((one) => one.wants === 'signals/src/panel/engines.mjs'), false);
+  // The same script names the files it cannot run without, and each is there.
+  for (const wants of ['judge.mjs', 'probe.mjs', 'when.mjs', 'work.mjs', 'market.mjs']) {
+    assert.ok(named().some((one) => one.from === 'signals/src/panel/panel.mjs' && one.wants === `signals/src/panel/${wants}` && one.there), wants);
+  }
+
+  // A made site: a soft import of a file that is not there is not told, and a plain one is.
+  const made = mkdtempSync(join(tmpdir(), 'signals-soft-'));
+  try {
+    mkdirSync(join(made, 'signals', 'src'), { recursive: true });
+    writeFileSync(join(made, 'signals', 'src', 'soft.js'), 'const row = await import("./gone-soft.mjs").catch(() => null);\n');
+    writeFileSync(join(made, 'signals', 'src', 'plain.js'), "const row = await import('./gone-plain.mjs');\n");
+    assert.deepEqual(missing([], made), ['signals/src/plain.js names "./gone-plain.mjs", and signals/src/gone-plain.mjs is not there.']);
+  } finally {
+    rmSync(made, { recursive: true, force: true });
+  }
 });
 
 test('the panel of where two models differ is given the site\'s colours and font with the other views', () => {
