@@ -113,13 +113,9 @@ test('Live Operations: what is real is still said, and with no calendar the page
   assert.match(noticeOf(reportAt(oldRows,evening,null),evening),/Reader feed over 10 min behind · Intraday · Report delayed/);
   assert.equal(hours(null,null,evening).during,undefined);
 });
-test('Live Operations: both pages take the calendar from one rule, and the page hands its report the calendar',()=>{
-  const read=name=>readFileSync(new URL('../assets/'+name,import.meta.url),'utf8');
-  assert.match(read('processes.mjs'),/=hours\(calendar,s,now\)/);
-  assert.match(read('operations.mjs'),/noteHtml=noticeOf\(data,now\)/);
-  assert.doesNotMatch(read('operations.mjs'),/operatorNotice\(data,now\)/);
-  assert.match(read('operations-live.js'),/currentReport=\{\.\.\.parsed,feed,market,/);
-});
+// That the page asks for the calendar, hands it to its report and draws the notice, the badge and the line over
+// Run history by it is held in tests/operations-page.test.mjs, which runs the page. The Engine page's cards
+// are held to the same calendar in tests/processes.test.mjs.
 test('Live Operations: while the first report is read the page says so, in the words it opens with',()=>{
   assert.ok(readFileSync(new URL('../quantitative-signals/operations.html',import.meta.url),'utf8').includes(WAITING));
   const had=globalThis.document;
@@ -137,7 +133,8 @@ test('Live Operations: while the first report is read the page says so, in the w
     board.waiting();
     assert.match(root.innerHTML,/a made-up message/);
   } finally {globalThis.document=had;}
-  assert.match(readFileSync(new URL('../assets/operations-live.js',import.meta.url),'utf8'),/root\.setAttribute\('aria-busy','true'\);\n  board\.waiting\(\);/);
+  // That the page calls this when a reading begins, and that a report on show is left alone, is held where the
+  // page is run: tests/operations-page.test.mjs.
 });
 
 // The quality role's must-fix on site 102 (comment 7859153148): in market hours the badge is not
@@ -159,7 +156,7 @@ test('Live Operations: in market hours a previous session whose machine is heard
   assert.equal(historyContext(reportAt(heard,monday),monday).words,'Run overdue · Check the intraday session before relying on this report.');
   assert.match(historyContext(reportAt(oldRows,evening),evening).words,/^Daytime report delayed or unavailable\./);
 });
-test('Live Operations: a stopped session is never greyed, the close has five minutes, and the page draws this badge',()=>{
+test('Live Operations: a stopped session is never greyed, and the close has five minutes',()=>{
   const saturday=CT('2026-12-19T11:00:00');
   assert.deepEqual(intradayState(['bad','Session stopped'],hours(calendar,null,saturday)),['bad','Session stopped']);
   const broke=dayRows(CT('2026-12-15T08:35:00'),CT('2026-12-15T14:55:00'),CT('2026-12-15T15:00:00'),{state:'ended',ending:'broke',ended:iso(CT('2026-12-15T14:55:00'))});
@@ -171,9 +168,6 @@ test('Live Operations: a stopped session is never greyed, the close has five min
   assert.equal(hours(calendar,null,CT('2026-12-18T15:04:00')).shut,false);
   assert.equal(hours(calendar,null,CT('2026-12-18T15:06:00')).shut,true);
   assert.equal(hours(calendar,null,CT('2026-12-18T08:29:00')).shut,true);
-  const page=readFileSync(new URL('../assets/operations.mjs',import.meta.url),'utf8');
-  assert.match(page,/const state=data\.local\|\|snapshot\?health\(data,now\):sessionBadge\(data,now\);/);
-  assert.match(page,/=historyContext\(data,now\);/);
-  // The calendar is not waited for without end.
-  assert.match(readFileSync(new URL('../assets/operations-live.js',import.meta.url),'utf8'),/const calendar=Promise\.race\(\[/);
+  // That the page draws this badge and this line over Run history, and does not wait for the calendar without
+  // end, is held where the page is run: tests/operations-page.test.mjs.
 });

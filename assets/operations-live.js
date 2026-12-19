@@ -9,7 +9,9 @@ const board=dashboard(root,()=>update());
 let revision=0,busy=false,imported=null,currentReport=null;
 // The exchange's hours, the panel's own file. Asked for once, beside everything else: with no
 // answer the page has no calendar and says what it said before there was one. A request that
-// never answers is given up after 9 seconds, as every other read here is, and for good.
+// never answers is given up after 9 seconds, as every other read here is, and for good: it is not asked
+// for again until the page is loaded again. Until then the page says what it said with no calendar, the
+// evening's notice of a late report among it. That is the slow answer, and not a new fault.
 const calendar=Promise.race([
   fetch('/signals/src/panel/market.json').then(answer=>answer.ok?answer.json():null).catch(()=>null),
   new Promise(done=>setTimeout(()=>done(null),9000))]);
