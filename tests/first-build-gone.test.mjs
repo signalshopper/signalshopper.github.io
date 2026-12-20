@@ -25,12 +25,22 @@ test('the first build’s two folders are gone', () => {
   for (const folder of ['src', 'public']) assert.equal(existsSync(new URL(folder, root)), false, `${folder}/ is back`);
 });
 
-test('no file the site serves names an address in either folder', () => {
-  // An address from the top of the site, "/src/…" or "/public/…", or one written from the top's own files,
-  // "./src/…". The views' own folder, signals/src/, is another folder and is not counted. Two kinds of file are
-  // not read: the tests, which name these folders to hold them gone, and tailwind.config.js, the first build's
-  // own setting, whose one line names the files it read its classes from. Nothing builds with it.
-  const named = /(?:^|[^\w./-])\.?\/(?:src|public)\//;
-  const found = files().filter((path) => !path.startsWith('tests/') && path !== 'tailwind.config.js' && named.test(readFileSync(new URL(path, root), 'utf8')));
+test('no file the site serves asks for an address in either folder', () => {
+  // Each quoted address, or one in url(…), is read from where its file is served, as a browser reads it: "src/…"
+  // in a file at the top, "../src/…" in one a folder down, and "/src/…" anywhere all reach the first build's
+  // folder; "./src/…" in a file under signals/ reaches the views' own folder, signals/src/, which stays. Two kinds
+  // of file are not read: the tests, which name these folders to hold them gone, and tailwind.config.js, the first
+  // build's own setting, whose one line names the files it read its classes from. Nothing builds with it.
+  const SITE = 'https://site.invalid/';
+  const found = [];
+  for (const path of files()) {
+    if (path.startsWith('tests/') || path === 'tailwind.config.js') continue;
+    for (const [, address] of readFileSync(new URL(path, root), 'utf8').matchAll(/["'`(]([^"'`()\s<>]+)/g)) {
+      if (!/(?:^|\/)(?:src|public)\//.test(address)) continue;
+      let reached;
+      try { reached = new URL(address, SITE + path); } catch { continue; }
+      if (reached.origin === new URL(SITE).origin && /^\/(?:src|public)\//.test(reached.pathname)) found.push(`${path}: ${address}`);
+    }
+  }
   assert.deepEqual(found, []);
 });
