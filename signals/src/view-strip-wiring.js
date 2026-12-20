@@ -42,6 +42,7 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
   let lastScroll = 0;
   let marking = 0;
   let travelling = 0; // a timer, while the page is on its way to the card that was asked for
+  let sliding = null; // that card, until the page comes to rest or the focus leaves it on the way
 
   // The strip stays under what the page keeps at the top, and says how much that is.
   function place() {
@@ -66,7 +67,7 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
   // has come to rest is a move up the page the reader's own.
   function travel() {
     clearTimeout(travelling);
-    travelling = setTimeout(() => { travelling = 0; lastScroll = scrollY; }, ARRIVED_MS);
+    travelling = setTimeout(() => { travelling = 0; sliding = null; lastScroll = scrollY; }, ARRIVED_MS);
     travelling?.unref?.();
   }
 
@@ -104,6 +105,7 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
     // already (keepClear), so the margin is none, and it takes the place of one the card has of its own. It is more
     // only before the page has caught up with the strip.
     view.style.scrollMarginTop = `${Math.max(0, place() + Math.ceil(strip.getBoundingClientRect().height) + UNDER - kept())}px`;
+    sliding = view; // before the card takes the focus, so its own focus does not end its slide
     view.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
     // The focus goes with the reader, so the next Tab is inside the card and a screen reader reads on from it.
     // A card takes the focus only with a tabindex of -1, and keeps it only while the focus is in the card: a browser
@@ -123,6 +125,15 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
 
   strip.addEventListener('jump', (event) => jump(event.detail.key));
   addEventListener('scroll', () => { if (travelling) travel(); mark(); }, { passive: true });
+  // The slide a press starts ends where it is once the focus leaves the card on the way, by a Shift+Tab back up the
+  // page for one. The browser brings the control that takes the focus into view, or finds it in view already, and the
+  // slide would carry it on, up behind the strip or out of the window. Any scroll the page asks for ends a slide, a
+  // scroll of nothing too. A control in a card's own shadow root reaches the window as the card, or as an element in it.
+  addEventListener('focusin', (event) => {
+    if (!sliding || sliding.contains(event.target)) return;
+    sliding = null;
+    scrollBy(0, 0);
+  });
   addEventListener('resize', mark);
   // The strip's size changes as its tiles do, as it goes and comes, and as it turns from pictures to icons.
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => mark()).observe(strip);
