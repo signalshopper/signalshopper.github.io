@@ -302,6 +302,12 @@ export function licenceChanges(licence, form) {
 //
 // Names first, labels after, as the database holds it: a label is refused for a model whose real name is not kept,
 // so that no label is ever set unchecked against its own model's name.
+//
+// One rule, one sentence. Where a rule turns on what the database holds (the real names, the labels in use, the list
+// of words), either side may refuse: the page first, from what the database last sent, and the database again, from
+// what it holds at that moment. For each such rule the page says the database's own sentence, word for word, straight
+// apostrophe and all, so an owner reads the same words whichever side said no. A rule on the label alone, or on the
+// letters, is asked by the page first, in the page's own words.
 
 const MODEL_CODE = /^m[1-9]\d?$/;
 /** The most characters a label has. */
@@ -344,7 +350,7 @@ const holdsName = (label, name) => {
 };
 
 /** What the page says when a label is tried for a model whose real name is not kept: the database's own rule. */
-export const namesFirst = (code) => `Keep ${code}’s real name first, so that its label can be held against it.`;
+export const namesFirst = (code) => `Keep ${code}'s real name first, so that its label can be held against it.`;
 
 /**
  * What is wrong with a label before it is asked for, in words for the page. '' when nothing is.
@@ -359,12 +365,12 @@ export function labelProblem(words, code, rows = [], letters = [], listed = []) 
   if (!/^[a-z][a-z0-9 -]*$/i.test(label)) return 'A label is letters, digits, spaces and hyphens only.';
   if (/\bmodel$/i.test(label)) return 'Leave the word “model” off the end. The page adds it.';
   const lower = label.toLowerCase();
-  if (rows.some((row) => row.code !== code && row.label.toLowerCase() === lower)) return 'Another model has that label.';
+  if (rows.some((row) => row.code !== code && row.label.toLowerCase() === lower)) return 'Two models would read the same.';
   if (letters.some((letter, at) => `m${at + 1}` !== code && String(letter).toLowerCase() === lower)) return 'That is another model’s letter.';
   if (!rows.find((row) => row.code === code)?.name) return namesFirst(code);
-  if (rows.some((row) => holdsName(label, row.name))) return 'A label must not hold a model’s name.';
+  if (rows.some((row) => holdsName(label, row.name))) return 'That label gives a model\'s real name away: it holds a word of one. Choose another.';
   const within = squeezed(label);
-  if (listed.some((word) => WORD.test(word) && within.includes(word))) return 'A label must not hold a word that gives a model away.';
+  if (listed.some((word) => WORD.test(word) && within.includes(word))) return 'That label holds a word on the list of words that give a model away. Choose another.';
   return '';
 }
 
@@ -387,7 +393,7 @@ export function nameProblem(words, rows = []) {
   const name = String(words || '').trim();
   if (!name) return 'Type its real name.';
   if ([...name].length > NAME_MOST) return `A real name is ${NAME_MOST} characters at most.`;
-  if (rows.some((row) => row.label && holdsName(row.label, name))) return 'A label in use gives this name away. Change that label first.';
+  if (rows.some((row) => row.label && holdsName(row.label, name))) return 'A label in use gives this name away: it holds a word of it. Change that label first.';
   return '';
 }
 

@@ -45,7 +45,7 @@ const state = {
   search: '',
   open: '', // the address whose panel is open
   form: { role: 'none', lastDay: '', note: '' },
-  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add' | 'lic-add' | 'lic-end' | 'lic-start' | 'label' | 'name' | 'words', ... }
+  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add' | 'lic-add' | 'lic-end' | 'lic-start' | 'label' | 'name' | 'name-out' | 'words', ... }
   people: [],
   history: [],
   licences: [],
@@ -220,9 +220,10 @@ async function act(doing) {
     busy: false,
     said,
     // A licence that could not be added keeps its box, with what was typed and what went wrong. So does a label, and
-    // so does a real name. The list of words stays open, to add the next, and says in it what was done.
+    // so does a real name, or the question before one is taken out. The list of words stays open, to add the next,
+    // and says in it what was done.
     box: state.box?.kind === 'words' ? { ...state.box, word: said.oops ? state.box.word : '', wrong: '' }
-      : said.oops && ['lic-add', 'label', 'name'].includes(state.box?.kind) ? { ...state.box, wrong: said.text } : null,
+      : said.oops && ['lic-add', 'label', 'name', 'name-out'].includes(state.box?.kind) ? { ...state.box, wrong: said.text } : null,
     form: kept ? { role: kept.role || 'none', lastDay: kept.lastDay || '', note: '' } : state.form,
     // What was typed into a licence stays if it could not be saved.
     licForm: !keptLicence ? null : said.oops && state.licForm ? state.licForm : formOf(keptLicence),
@@ -375,10 +376,18 @@ function changeName(one) {
   set({ box: { kind: 'name', code: one.code, name: one.name, wrong: '' }, said: null });
 }
 
+// Taking a name out is asked first: once it is out, no label is held against it.
+function askNameOut() {
+  const box = state.box;
+  if (box?.kind !== 'name') return undefined;
+  document.activeElement?.blur?.();
+  return set({ box: { kind: 'name-out', code: box.code, wrong: '' } });
+}
+
 function saveName(out) {
   const box = state.box;
   const one = state.labels.find((row) => row.code === box?.code);
-  if (box?.kind !== 'name' || !one) return undefined;
+  if (box?.kind !== (out ? 'name-out' : 'name') || !one) return undefined;
   const name = out ? '' : box.name.trim();
   const wrong = out ? '' : nameProblem(name, state.labels);
   if (wrong) return set({ box: { ...box, wrong } });
@@ -782,7 +791,7 @@ function drawLabels() {
       el('b', { text: 'Customers read a label, and never a model’s name.' }),
       el('p', { text: 'A card says the label and the word “model”. A model’s name is shown on this page only, to owners.' }),
     ]),
-    ['label', 'name', 'words'].includes(state.box?.kind) ? null : drawSaid(), // what was refused is said in its box, once
+    ['label', 'name', 'name-out', 'words'].includes(state.box?.kind) ? null : drawSaid(), // what was refused is said in its box, once
     el('div', { class: 'tools' }, [
       button('', openWords, { class: 'btn', 'data-key': 'words' }, ['Words that give a model away', el('b', { text: String(state.words.length) })]),
     ]),
@@ -790,7 +799,8 @@ function drawLabels() {
       el('div', { class: 'row head', role: 'row' }, ['Code', 'Model’s name', 'Customers read', 'Change'].map((text) => el('div', { role: 'columnheader', text }))),
       ...state.labels.map((one) => el('div', { class: 'row', role: 'row' }, [
         el('div', { role: 'cell', class: 'c-code', text: one.code }),
-        el('div', { role: 'cell', class: 'c-name' }, [el('span', { class: 'only-phone', text: 'Model’s name: ' }), one.name]),
+        // A model with no real name kept has an empty cell, which a phone does not draw (assets/admin-page.css).
+        el('div', { role: 'cell', class: one.name ? 'c-name' : 'c-name no-name' }, one.name ? [el('span', { class: 'only-phone', text: 'Model’s name: ' }), one.name] : []),
         el('div', { role: 'cell', class: 'c-reads' }, [el('span', { class: 'only-phone', text: 'Customers read: ' }), el('b', { text: labelReads(labelNow(one, state.letters), state.unlabelled) })]),
         el('div', { role: 'cell', class: 'c-act' }, [
           button('Name', () => changeName(one), { class: 'btn', 'aria-label': `Change the real name of ${one.code}`, 'data-key': `name-${one.code}` }),
@@ -868,13 +878,24 @@ function drawBox() {
       el('p', { text: 'Customers never read it. Every label is held against the names kept here.' }),
       el('label', { for: 'name-words', text: 'Real name' }),
       el('input', {
-        id: 'name-words', type: 'text', maxlength: NAME_MOST, autocomplete: 'off', spellcheck: 'false', value: box.name, disabled: state.busy, 'data-key': 'name-words',
+        id: 'name-words', type: 'text', maxlength: NAME_MOST, autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: box.name, disabled: state.busy, 'data-key': 'name-words',
         on: { input: (event) => set({ box: { ...box, name: event.target.value, wrong: '' } }) },
       }),
       el('p', { class: 'bad', role: 'alert', text: box.wrong || '' }),
       el('div', { class: 'acts' }, [
         button(state.busy ? 'Saving' : 'Save the name', () => saveName(false), { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
-        named.name ? button('Take it out', () => saveName(true), { class: 'btn', disabled: state.busy, 'data-key': 'name-out' }) : null,
+        named.name ? button('Take it out', askNameOut, { class: 'btn', disabled: state.busy, 'data-key': 'name-out' }) : null,
+        button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
+      ]),
+    ]);
+  }
+  const outOf = box.kind === 'name-out' ? state.labels.find((row) => row.code === box.code && row.name) : null;
+  if (outOf) {
+    return sheet(`Take ${outOf.code}’s real name out?`, [
+      el('p', { text: `Once it is out, no label is held against it, and ${outOf.code} takes no new label until a real name is kept again.` }),
+      el('p', { class: 'bad', role: 'alert', text: box.wrong || '' }),
+      el('div', { class: 'acts' }, [
+        button(state.busy ? 'Saving' : 'Take it out', () => saveName(true), { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
         button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
       ]),
     ]);
@@ -889,7 +910,7 @@ function drawBox() {
       el('label', { for: 'list-word', text: 'A word to add' }),
       el('div', { class: 'until' }, [
         el('input', {
-          id: 'list-word', type: 'text', maxlength: WORD_MOST, autocomplete: 'off', spellcheck: 'false', value: box.word, disabled: state.busy, 'data-key': 'list-word',
+          id: 'list-word', type: 'text', maxlength: WORD_MOST, autocomplete: 'off', autocorrect: 'off', autocapitalize: 'off', spellcheck: 'false', value: box.word, disabled: state.busy, 'data-key': 'list-word',
           on: { input: (event) => set({ box: { ...box, word: event.target.value, wrong: '' } }), keydown: (event) => { if (event.key === 'Enter') addWord(); } },
         }),
         button(state.busy ? 'Saving' : 'Add the word', addWord, { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
