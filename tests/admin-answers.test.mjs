@@ -58,10 +58,16 @@ test('an answer that comes after the limit changes nothing and upsets nothing', 
   let unhandled = 0;
   const count = () => { unhandled += 1; };
   process.on('unhandledRejection', count);
-  const lateNo = new Promise((_, refuse) => { setTimeout(() => refuse(new Error('too late')), 40); });
-  const lateYes = new Promise((done) => { setTimeout(() => done('owner'), 40); });
+  // Each answer is given only once its question has been given up, so it comes after the limit however busy the
+  // machine is. Answers on clocks of their own could come first on a busy machine.
+  let no;
+  const lateNo = new Promise((_, refuse) => { no = refuse; });
   assert.equal((await within(lateNo, 10).then(() => null, (thrown) => thrown)).slow, true);
+  no(new Error('too late'));
+  let yes;
+  const lateYes = new Promise((done) => { yes = done; });
   assert.equal((await within(lateYes, 10).then(() => null, (thrown) => thrown)).slow, true);
+  yes('owner');
   await wait(80);
   process.off('unhandledRejection', count);
   assert.equal(unhandled, 0);
