@@ -6,14 +6,19 @@
 //                          still there.
 // Where the feed holds more than one contract, three pickers (calls or puts, the expiry, the strike) choose
 // among them. Choosing one fires "ss-pick", so a page can show the same contract on its heat map.
-// The line above the chart reads the newest point, how often the model has been above the market, and the
-// widest gap. Pointing, tapping or the arrow keys read one point.
+// Top to bottom the card is: its heading, the pickers, one line of numbers, the chart. The line reads the newest
+// point: the day, each price beside its line's key, and the gap. Pointing, tapping or the arrow keys read one
+// point in the same line. Under the chart are the shading's key and "More about this contract", closed: how often
+// the model has been above the market, the widest gap, and the gap against the first point. The one sentence that
+// reads the numbers (readContracts) is kept for a screen reader, out of sight, as on the Symbols page: everything
+// it says is in the line and under "More". The model line ("Priced by") is not this card's to place: the one call
+// of drawModelLine puts it where src/model-line.js puts every card's.
 // A feed that says its newest point is on the heat map ("newest": "grid") is a file of past days, the same at
 // every run of one day: the view reads the provider's grid feed for the symbol as well and puts each
 // contract's cell at the end of its history (contractsWithGrid). The grid is the one the heat map on the
 // same page has just read, so it is asked for once. A provider with no grid feed, or one that cannot be read,
 // leaves the history at its last day, and the line over the view says so.
-// A feed that says whose price the model's is ("modelName") has its line named so under the chart, and one that
+// A feed that says whose price the model's is ("modelName") has its line named so in the line of numbers, and one that
 // says how the price was worked out ("method") has that written under it: a provider whose heat map is of one
 // model and whose history is of another is read rightly that way.
 
@@ -26,19 +31,25 @@ import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js';
 import { kindName, kindWhat } from './kinds.js';
 import { readContracts, contractPrice as price, contractName, contractWhen } from './readings.js';
+import { plainText } from './emphasis.js';
 import { svg, px, ticks, stamper } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
-.picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 8px; font-size: 13px; }
+.picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 2px 0 10px; font-size: 13px; }
 .picks label { display: inline-flex; align-items: center; gap: 6px; color: var(--_muted); }
 .picks select {
   font: inherit; font-size: 13px; color: var(--_text); background: var(--_bg);
   border: 1px solid var(--_line); border-radius: 8px; padding: 3px 6px; max-width: 100%;
 }
-.read { font-size: 13px; min-height: 20px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+/* The line of numbers: the first thing read after the pickers, so a size up from the card's other words. */
+.read { font-size: 15px; min-height: 22px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .name { font-weight: 600; }
+.read .part { display: inline-block; margin-right: 18px; }
+.read .part:last-child { margin-right: 0; }
+.read .pair { white-space: nowrap; }
+.read .when { color: var(--_muted); }
 .why { color: var(--_muted); }
 .buy { color: var(--_buy); }
 .sell { color: var(--_sell); }
@@ -59,6 +70,10 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; background: rgba(var(--_buy-rgb), 0.4); }
 .swatch.below { background: rgba(var(--_sell-rgb), 0.4); }
 .foot { margin-top: 8px; }
+.more { margin: 8px 0 0; font-size: 13px; color: var(--_muted); }
+.more summary { cursor: pointer; color: var(--_text); width: fit-content; }
+.more summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; border-radius: 4px; }
+.more p { margin: 6px 0 0; }
 .method { color: var(--_muted); font-size: 12px; margin: 8px 0 0; }
 @media (max-width: 640px) {
   :host { padding: 12px 12px; }
@@ -81,6 +96,7 @@ export class SignalContracts extends HTMLElement {
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #foot = el('div', { class: 'foot' });
+  #more = el('details', { class: 'more' });
   #method = el('p', { class: 'method' });
   #body = el('div');
   #feed = null;
@@ -111,6 +127,8 @@ export class SignalContracts extends HTMLElement {
       el('div', { class: 'head' }, el('h2', { class: 'title', text: kindName('contracts') }), el('span', { class: 'what', text: kindWhat('contracts') }), this.#note),
       this.#body,
     );
+    // The sentence is read aloud and not shown: its numbers are in the line over the chart and under "More".
+    this.#says.classList.add('sr');
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
     this.#chart.addEventListener('pointerdown', (event) => this.#point(event));
     // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
@@ -259,8 +277,11 @@ export class SignalContracts extends HTMLElement {
     this.#intraday = contractIntraday(this.#points);
     this.#method.hidden = !feed.method;
     this.#method.replaceChildren(...(feed.method ? marked(`How the model's price is worked out: ${feed.method}`) : []));
+    // The sentence is for a screen reader, where it always was. In sight are the pickers, the line of numbers
+    // and the chart; the rest is under "More about this contract".
     say(this.#says, readContracts(feed, this.#contract));
-    this.#body.replaceChildren(this.#says, this.#picks, this.#read, this.#chart, this.#foot, this.#method);
+    this.#body.replaceChildren(this.#says, this.#picks, this.#read, this.#chart, this.#foot, this.#more, this.#method);
+    this.#fillMore();
     this.#draw();
   }
 
@@ -318,18 +339,53 @@ export class SignalContracts extends HTMLElement {
     return [el('b', { class: tone(point.money), text: `model ${size}${side} the market` }), el('span', { class: 'why', text: ` (${formatGap(point.money)}${each})` })];
   }
 
-  // What the line above the chart says when nothing is pointed at.
+  // One point in the line of numbers: the day, each price beside its line's key, then the gap. The marks
+  // between the parts are for a screen reader, which hears "Dec 2: Market $1.77, Model $0.96, model 46% below…".
+  #pointWords(point) {
+    const heard = (text) => el('span', { class: 'sr', text });
+    return [
+      el('span', { class: 'part when' }, this.#when(point), heard(': ')),
+      el('span', { class: 'part pair' }, el('span', { class: 'key' }), 'Market ', el('b', { text: price(point.market) }), heard(', ')),
+      el('span', { class: 'part pair' }, el('span', { class: 'key model' }), `${contractModelName(this.#feed)} `, el('b', { text: price(point.model) }), heard(', ')),
+      el('span', { class: 'part' }, ...this.#gapWords(point)),
+    ];
+  }
+
+  // What the line above the chart says when nothing is pointed at: the contract's name, then the newest point.
+  // The name is in sight where the pickers are hidden, as a feed of one contract has them. Where the pickers
+  // show, they say it to the eye, and the name is kept for a screen reader: the line is a live region, so after
+  // a pick, which can move the other two pickers, the reader hears which contract the numbers are for.
   #summary() {
     const sum = contractSummary(this.#points);
-    const dot = () => el('span', { class: 'why', text: ' · ' });
-    const words = [el('span', { class: 'name', text: this.#name(this.#contract) })];
     const newest = sum.latest || this.#points[this.#points.length - 1];
-    words.push(dot(), `${this.#when(newest)}: market ${price(newest.market)}, model ${price(newest.model)}`, dot(), ...this.#gapWords(newest));
-    if (sum.both > 1) {
-      const each = this.#feed.contractSize ? ' a contract' : '';
-      words.push(el('br'), el('span', { class: 'why', text: `Model above the market at ${sum.above} of ${sum.both} points, below at ${sum.below}. Widest gap ${formatGap(sum.widest.money)}${each}, ${this.#when(sum.widest)}.` }));
-    }
-    return words;
+    const name = el('span', { class: this.#picks.hidden ? 'part name' : 'name sr' }, this.#name(this.#contract), el('span', { class: 'sr', text: ', ' }));
+    return [name, ...this.#pointWords(newest)];
+  }
+
+  // How often the model has been above the market, and the widest gap. Said under "More about this contract",
+  // and to a screen reader in the chart's own words.
+  #counts() {
+    const sum = contractSummary(this.#points);
+    if (sum.both < 2) return '';
+    const each = this.#feed.contractSize ? ' a contract' : '';
+    return `Model above the market at ${sum.above} of ${sum.both} points, below at ${sum.below}. Widest gap ${formatGap(sum.widest.money)}${each}, ${this.#when(sum.widest)}.`;
+  }
+
+  // Under "More about this contract": the counts, then what the sentence says after its newest point, which is
+  // the gap against the first point. A contract with no point that has both prices gets the sentence whole.
+  #fillMore() {
+    const whole = plainText(readContracts(this.#feed, this.#contract));
+    const cut = whole.lastIndexOf('; ');
+    const sum = contractSummary(this.#points);
+    // The sentence's "it is the only point with both prices" speaks of the day named in its first half, which
+    // is not beside it here: the day is named in its place.
+    const rest = cut < 0 ? whole
+      : sum.both === 1 ? `${this.#when(sum.latest)} is the only point with both prices.`
+        : whole.slice(cut + 2).replace(/^./, (letter) => letter.toUpperCase());
+    this.#more.replaceChildren(
+      el('summary', { text: 'More about this contract' }),
+      ...[this.#counts(), rest].filter(Boolean).map((text) => el('p', { text })),
+    );
   }
 
   #draw() {
@@ -406,9 +462,8 @@ export class SignalContracts extends HTMLElement {
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
     const source = [this.#providerName, this.#feed.asOf ? `as of ${formatAsOf(this.#feed.asOf)}` : ''].filter(Boolean).join(' · ');
+    // The two lines' keys are in the line of numbers, beside their prices. Here is the shading's key.
     this.#foot.replaceChildren(
-      el('span', {}, el('span', { class: 'key' }), 'Market'),
-      el('span', {}, el('span', { class: 'key model' }), contractModelName(this.#feed)),
       el('span', {}, el('span', { class: 'swatch' }), 'Model above market'),
       el('span', {}, el('span', { class: 'swatch below' }), 'Model below market'),
       el('span', { class: 'grow' }),
@@ -424,7 +479,7 @@ export class SignalContracts extends HTMLElement {
     const each = this.#feed.contractSize ? ' a contract' : '';
     return `History of the ${this.#name(this.#contract)}: ${points.length} ${points.length === 1 ? 'point' : 'points'} from ${this.#when(points[0], true)} to ${this.#when(points[points.length - 1], true)}. `
       + (sum.latest ? `At the newest the market's price is ${price(sum.latest.market)} and the model's ${price(sum.latest.model)}, a gap of ${formatGap(sum.latest.money)}${each}. ` : '')
-      + (sum.both > 1 ? `The model was above the market at ${sum.above} of ${sum.both} points.` : '')
+      + (sum.both > 1 ? `The model was above the market at ${sum.above} of ${sum.both} points, below at ${sum.below}. The widest gap is ${formatGap(sum.widest.money)}${each}, ${this.#when(sum.widest, true)}.` : '')
       + (this.#feed.modelName ? ` The model's price is named ${contractModelName(this.#feed)}.` : '');
   }
 
@@ -445,10 +500,7 @@ export class SignalContracts extends HTMLElement {
     for (const kind of ['market', 'model']) {
       if (point[kind] !== null) this.#cursor.append(svg('circle', { class: `dot ${kind}`, cx: px(x(index)), cy: px(y(point[kind])), r: 4 }));
     }
-    this.#read.replaceChildren(
-      el('span', { class: 'name', text: this.#when(point) }),
-      el('span', { class: 'why', text: ' · ' }), `market ${price(point.market)}, model ${price(point.model)}`,
-      el('span', { class: 'why', text: ' · ' }), ...this.#gapWords(point));
+    this.#read.replaceChildren(...this.#pointWords(point));
   }
 
   #point(event) {

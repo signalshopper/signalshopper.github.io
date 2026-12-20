@@ -25,11 +25,18 @@
 // loaded, and asks for nothing. With one model on the page it says plainly that it has nothing to show, and while
 // another heat map is not in yet it says that. The reader can hide it as any other view.
 //
+// Over the panels is the view strip of the Providers page (src/signal-view-strip.js): one tile for each card now
+// on the page, in the page's order, a panel a card, and a desk's own notes for a reader who is signed in. A press
+// brings that card up under the strip, which stays at the top of the window while the page scrolls and marks the
+// tile of the card in view. Two cards of one name, as two providers' heat maps, each say on their tile whose
+// they are.
+//
 // The host page gives: #symbol (a <signal-picker>, or a <select>, which is swapped for one: signal-picker.js),
 // #watch (a button), #move, #show, #panels, #empty, #page-error,
 // and may give #sample, a <signal-watchlist id="watching">, a <signal-desk-notes id="desk">, #runs:
 // a place for the run line of each provider whose feeds are held in the database (signal-run-line.js),
 // and #locked, a place for the cards of providers a visitor cannot read. Without one they sit over the panels.
+// It may give the view strip a place too, an element whose id is "view-strip". Without one it sits over the panels.
 // On <body>: data-theme ("light" or "dark", for a page with one fixed look) and data-live (the Live Signals
 // page's address, to link each panel to its provider there).
 
@@ -37,6 +44,8 @@ import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
 import './signal-differ.js';
+import './signal-view-strip.js';
+import { wireStrip } from './view-strip-wiring.js';
 import { symbolPicker } from './signal-picker.js';
 import { keepItems } from './styles.js';
 import { loadMoves, movesNext } from './feed.js';
@@ -73,6 +82,48 @@ const theme = document.body.dataset.theme || '';
 const live = document.body.dataset.live || '';
 // The page's own picker stands where the host page put its symbol list, whichever way it wrote it.
 ui.symbol = symbolPicker(ui.symbol, { theme });
+
+// ---------- the view strip ----------
+
+// One tile for each card the page shows, side by side over the panels, and a press jumps to that card
+// (src/signal-view-strip.js). A host page may give it a place. One written before it was added does not: it then
+// sits just over the panels, under the run lines and a locked provider's card, so nothing the page had at its top
+// moves and the tiles are next to the cards they lead to.
+ui.strip = $('view-strip') || Object.assign(document.createElement('signal-view-strip'), { id: 'view-strip' });
+if (!ui.strip.isConnected) ui.panels.before(ui.strip);
+
+// The bar the symbol's picker is in: the block of the page that holds it. Its own lists open downwards, the
+// picker's and a host page's Views, and the tiles are under it. So the bar stands over the strip, and its lists
+// open over the tiles and not behind them.
+const bar = (() => {
+  let at = ui.symbol;
+  while (at.parentElement && at.parentElement !== document.body) at = at.parentElement;
+  return at;
+})();
+bar.style.zIndex = '21'; // the strip's own is 20 (src/signal-view-strip.js)
+// A host page may keep that bar at the top of the window while the page scrolls, as the front end's own page does
+// on a screen with room. The strip then stays under the bar, and a card is brought up under the two.
+const barKept = () => (getComputedStyle(bar).position === 'sticky' ? bar.getBoundingClientRect().height : 0);
+
+// The cards the strip may have a tile for, in the page's order: each panel on show, by its own id, with the
+// heading the page wrote over it, its kind's drawing and whose it is. A desk's notes have a tile for a reader who
+// is signed in: signed out, the bar is one more way to sign in, under the panels. On a site with no desks it is
+// not drawn at all.
+function stripCards() {
+  const cards = [...ui.panels.children].map((panel) => {
+    const section = sections.find((one) => panelId(one) === panel.dataset.id);
+    const said = { name: panel.querySelector('.panel-name')?.textContent || '', icon: panel.dataset.key, by: section ? providerLabel(section.provider) : '' };
+    return [panel.dataset.id, panel, said];
+  });
+  const desk = ['desk', reader.signedIn && ui.desk && !ui.desk.hasAttribute('off') ? ui.desk : null];
+  // A host page's desk notes are under the panels, or over them.
+  if (ui.desk?.compareDocumentPosition?.(ui.panels) & 4) cards.unshift(desk);
+  else cards.push(desk);
+  return cards;
+}
+const { draw: drawStrip, jump: jumpTo } = wireStrip(ui.strip, { cards: stripCards, above: barKept });
+// A desk's notes say when the reader signs in to them or out.
+ui.desk?.addEventListener('ss-desk', drawStrip);
 
 let providers = [];
 let reader = openTo([]); // which providers the one looking can read: all of them once signed in
@@ -230,6 +281,9 @@ function buildPanel(section) {
       drawDiffer();
     }
   });
+  // A panel that has read its feed may be headed anew ("Dealer gamma profile"), is another height, and may have
+  // brought the panel of where two models differ. The strip's tiles follow, after the head is written.
+  view.addEventListener('ss-loaded', drawStrip);
   return panel;
 }
 
@@ -338,6 +392,7 @@ function drawPanels() {
   else if (!wanted.length) ui.empty.textContent = `All ${current} views are hidden. Open Views to show a chart.`;
   // A locked provider's card already says what there is of the symbol, so "no view" is not said beside it.
   ui.empty.hidden = wanted.length > 0 || (!sections.length && ui.locked.childElementCount > 0);
+  drawStrip();
 }
 
 // One small card for each provider that has views of the symbol and is for signed-in people, when nobody is.
@@ -373,9 +428,8 @@ function buildChip(key, name) {
   jump.addEventListener('click', () => {
     ui.picker.open = false;
     if (hidden.has(key)) setShown(key, true);
-    const panel = ui.panels.querySelector(`[data-key="${key}"]`);
-    panel.focus({ preventScroll: true });
-    panel.scrollIntoView({ block: 'start' });
+    // As a press on its tile: under the strip that stays at the top of the window, not behind it.
+    jumpTo(ui.panels.querySelector(`[data-key="${key}"]`).dataset.id);
   });
   return make('div', { className: 'view-option' }, chip, jump);
 }
@@ -527,6 +581,7 @@ function choose(symbol, asked = '') {
   if (ui.desk) {
     ui.desk.hidden = false;
     ui.desk.setAttribute('symbol', symbol);
+    drawStrip();
   }
   document.title = document.title.replace(/^(?:.* · )?/, `${symbol} · `);
   const url = new URL(location.href);

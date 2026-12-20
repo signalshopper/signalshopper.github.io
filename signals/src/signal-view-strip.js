@@ -1,9 +1,12 @@
 // <signal-view-strip></signal-view-strip>
-// The view strip of the Providers page: one tile for each card the page shows, side by side in the page's order.
+// The view strip of the Providers page and of the Symbols page: one tile for each card the page shows, side by
+// side in the page's order.
 // A press on a tile jumps to that card. It stays at the top of the window while the page scrolls under it, and
 // marks the tile of the card in view. More tiles than fit slide sideways.
 //
-//   strip.tiles = [{ key, name }, ...]          what it lists (stripTiles, src/view-strip.js)
+//   strip.tiles = [{ key, name }, ...]          what it lists (stripTiles, src/view-strip.js). A tile may also say
+//                                               `icon`, which drawing it has where its key is not a kind of view,
+//                                               and `by`, whose card it is, where two tiles have one name
 //   strip.current = 'zones';                    the key of the card in view: its tile is marked
 //   strip.addEventListener('jump', ...)         the reader pressed a tile: event.detail.key says which
 //
@@ -75,6 +78,9 @@ ${drawingCss('.pre svg, .ico svg')}
   font-size: 12px; font-weight: 600; line-height: 1.3; min-height: 2.6em; overflow: hidden;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
 }
+/* Whose card it is, where two tiles have one name: a quiet second line, in the room of the name's own second. */
+.by { display: block; margin-top: -5px; font-size: 11px; line-height: 1.3; color: var(--_muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tile.told .name { min-height: 0; -webkit-line-clamp: 1; line-clamp: 1; }
 /* The arrows: a pointer's way along the tiles. Each fades the tiles under it into the page. */
 .go {
   position: absolute; top: 0; bottom: 0; width: 40px; margin: 0; padding: 0; border: 0; cursor: pointer;
@@ -91,6 +97,7 @@ ${drawingCss('.pre svg, .ico svg')}
   .pre { display: none; }
   .ico { display: grid; }
   .name { min-height: 0; white-space: nowrap; display: block; }
+  .by { margin-top: 0; max-width: 11em; }
 }
 @media (prefers-reduced-motion: reduce) { .rail { scroll-behavior: auto; } }
 `;
@@ -100,7 +107,7 @@ export class SignalViewStrip extends HTMLElement {
   #rail = el('div', { class: 'rail' });
   #back = el('button', { type: 'button', class: 'go back', tabindex: '-1', 'aria-hidden': 'true', hidden: '' }, drawing('0 0 10 10', [{ d: 'M6.5 1.5 3 5l3.5 3.5' }]));
   #on = el('button', { type: 'button', class: 'go on', tabindex: '-1', 'aria-hidden': 'true', hidden: '' }, drawing('0 0 10 10', [{ d: 'M3.5 1.5 7 5 3.5 8.5' }]));
-  #tiles = []; // the tiles on show, in order: { key, node, name }
+  #tiles = []; // the tiles on show, in order: { key, icon, node, name, by }
   #current = '';
   #sized = null;
   #seen = null;
@@ -138,20 +145,28 @@ export class SignalViewStrip extends HTMLElement {
   }
 
   /** The tiles listed, in the page's order: { key, name }. With none, the strip takes no room. */
-  get tiles() { return this.#tiles.map(({ key, name }) => ({ key, name: name.textContent })); }
+  get tiles() {
+    return this.#tiles.map(({ key, icon, name, by }) => ({ key, name: name.textContent, ...(icon !== key ? { icon } : {}), ...(by.textContent ? { by: by.textContent } : {}) }));
+  }
   set tiles(list) {
-    const tiles = (Array.isArray(list) ? list : []).filter((tile) => tile && typeof tile.key === 'string' && tile.key && typeof tile.name === 'string' && tile.name);
+    const tiles = (Array.isArray(list) ? list : [])
+      .filter((tile) => tile && typeof tile.key === 'string' && tile.key && typeof tile.name === 'string' && tile.name)
+      .map(({ key, name, icon, by }) => ({ key, name, icon: typeof icon === 'string' && icon ? icon : key, by: typeof by === 'string' ? by : '' }));
     this.hidden = !tiles.length;
     // The same cards with another heading: the words change and the tiles stay, so a focus on one is not lost.
-    if (tiles.length === this.#tiles.length && tiles.every((tile, at) => tile.key === this.#tiles[at].key)) {
-      tiles.forEach((tile, at) => { if (this.#tiles[at].name.textContent !== tile.name) this.#tiles[at].name.textContent = tile.name; });
+    if (tiles.length === this.#tiles.length && tiles.every((tile, at) => tile.key === this.#tiles[at].key && tile.icon === this.#tiles[at].icon)) {
+      tiles.forEach((tile, at) => this.#say(this.#tiles[at], tile));
       return;
     }
-    this.#tiles = tiles.map(({ key, name: words }) => {
-      const name = el('span', { class: 'name', text: words });
-      const node = el('button', { type: 'button', class: 'tile' }, el('span', { class: 'pre' }, previewNode(key)), el('span', { class: 'ico' }, iconNode(key)), name);
+    this.#tiles = tiles.map((tile) => {
+      const { key, icon } = tile;
+      const name = el('span', { class: 'name' });
+      const by = el('span', { class: 'by', hidden: '' });
+      const node = el('button', { type: 'button', class: 'tile' }, el('span', { class: 'pre' }, previewNode(icon)), el('span', { class: 'ico' }, iconNode(icon)), name, by);
       node.addEventListener('click', () => this.dispatchEvent(new CustomEvent('jump', { detail: { key }, bubbles: true, composed: true })));
-      return { key, node, name };
+      const made = { key, icon, node, name, by };
+      this.#say(made, tile);
+      return made;
     });
     this.#rail.replaceChildren(...this.#tiles.map((tile) => tile.node));
     this.#mark();
@@ -172,6 +187,17 @@ export class SignalViewStrip extends HTMLElement {
     const { scrollLeft: from, clientWidth: room } = this.#rail;
     if (left < from + 44) this.#rail.scrollTo({ left: left - 44, behavior: 'smooth' });
     else if (left + wide > from + room - 44) this.#rail.scrollTo({ left: left + wide - room + 44, behavior: 'smooth' });
+  }
+
+  // A tile's words: its card's name and, where two tiles have one name, whose card it is. A screen reader hears
+  // the two apart, as it hears them of the card itself.
+  #say(made, { name, by }) {
+    if (made.name.textContent !== name) made.name.textContent = name;
+    if (made.by.textContent !== by) made.by.textContent = by;
+    made.by.hidden = !by;
+    made.node.classList.toggle('told', Boolean(by));
+    if (by) made.node.setAttribute('aria-label', `${name}, ${by}`);
+    else made.node.removeAttribute('aria-label');
   }
 
   #mark() {

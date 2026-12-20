@@ -1,6 +1,6 @@
 // Feed formats, validation and loading for Signal Shopper.
 // No dependencies: this file runs in the browser and in Node (for the tests and tools/validate.mjs).
-import { labelFor } from './model-labels.js';
+import { labelFor, isOurModel } from './model-labels.js';
 
 export const RANKED_FORMAT = 'signalshopper.ranked/1';
 export const GRID_FORMAT = 'signalshopper.grid/1';
@@ -26,6 +26,10 @@ const isStr = (v) => typeof v === 'string' && v.trim().length > 0;
 const isTime = (v) => isStr(v) && !Number.isNaN(Date.parse(v));
 
 export const VALUE_FORMATS = ['percent', 'number'];
+// A health measure can also be a check: in range or out of range on each day, with no number a reader sees.
+export const MEASURE_FORMATS = [...VALUE_FORMATS, 'check'];
+/** Whether a health measure is a check: each value is 1 (in range) or 0 (out of range). */
+export const isCheck = (measure) => measure?.valueFormat === 'check';
 
 // How a feed says what its values are: a name ("gap", "net gamma"), a format and, for plain numbers, a unit.
 function checkValueFields(feed, errors) {
@@ -66,7 +70,8 @@ function checkPricedBy(feed, errors, at = '') {
  * What a feed says of the model that made its numbers, read from the feed's own "pricedBy" and from nowhere
  * else: { name, on, id, about }, each text and empty when the feed does not give it. Null when the feed
  * names no model. A page draws it with src/model-line.js. A feed of ours gives a code as its "id" and the
- * words "Our model" as its name, and the name here is then that model's label (src/model-labels.js).
+ * words "Our model" as its name, and the name here is then that model's label (src/model-labels.js). A label is
+ * plain words and never a link: for such a feed "about" is empty here, whatever the feed gave.
  */
 export function pricedBy(feed) {
   const by = feed?.pricedBy;
@@ -75,7 +80,7 @@ export function pricedBy(feed) {
     name: labelFor(by.name, by.id),
     on: isStr(by.on) ? by.on.trim() : '',
     id: typeof by.id === 'string' && MODEL_ID.test(by.id) ? by.id : '',
-    about: isHttps(by.about) ? by.about : '',
+    about: !isOurModel(by.name, by.id) && isHttps(by.about) ? by.about : '',
   };
 }
 
@@ -853,12 +858,17 @@ export function validateHealth(feed) {
     else keys.add(measure.key);
     if (!isStr(measure.label)) errors.push(`${at}.label is missing.`);
     if (measure.meaning !== undefined && !isStr(measure.meaning)) errors.push(`${at}.meaning must be text.`);
-    if (measure.valueFormat !== undefined && !VALUE_FORMATS.includes(measure.valueFormat)) errors.push(`${at}.valueFormat must be "percent" or "number".`);
-    if (measure.valueUnit !== undefined && !isStr(measure.valueUnit)) errors.push(`${at}.valueUnit must be text.`);
-    for (const key of ['healthyBelow', 'healthyAbove']) {
+    if (measure.valueFormat !== undefined && !MEASURE_FORMATS.includes(measure.valueFormat)) errors.push(`${at}.valueFormat must be "percent", "number" or "check".`);
+    const check = isCheck(measure);
+    if (check && measure.valueUnit !== undefined) errors.push(`${at}: a check gives no "valueUnit". It is drawn as words.`);
+    else if (measure.valueUnit !== undefined && !isStr(measure.valueUnit)) errors.push(`${at}.valueUnit must be text.`);
+    if (check && (measure.healthyBelow !== undefined || measure.healthyAbove !== undefined)) {
+      errors.push(`${at}: a check gives no "healthyBelow" and no "healthyAbove". Each of its values already says in range or out of range.`);
+    }
+    for (const key of check ? [] : ['healthyBelow', 'healthyAbove']) {
       if (measure[key] !== undefined && !isNum(measure[key])) errors.push(`${at}.${key} must be a number.`);
     }
-    if (isNum(measure.healthyBelow) && isNum(measure.healthyAbove) && measure.healthyAbove >= measure.healthyBelow) {
+    if (!check && isNum(measure.healthyBelow) && isNum(measure.healthyAbove) && measure.healthyAbove >= measure.healthyBelow) {
       errors.push(`${at}: "healthyAbove" must be lower than "healthyBelow", so that there is a healthy range between them.`);
     }
     const points = measure.points;
@@ -871,6 +881,9 @@ export function validateHealth(feed) {
         return errors.push(`${here} must give a "date" such as "2026-12-01" and a "value" that is a number.`);
       }
       if (point.date <= before) return errors.push(`${here}.date must be later than the one before it.`);
+      if (check && point.value !== 0 && point.value !== 1) {
+        return errors.push(`${here}.value must be 1 (in range) or 0 (out of range), since the measure's "valueFormat" is "check".`);
+      }
       before = point.date;
       return false;
     });
@@ -878,8 +891,9 @@ export function validateHealth(feed) {
   return errors;
 }
 
-/** Whether a value is inside a measure's healthy range. Null when the measure gives no range. */
+/** Whether a value is inside a measure's healthy range. Null when the measure gives no range. A check's value says so itself. */
 export function measureHealthy(measure, value) {
+  if (isCheck(measure)) return isNum(value) ? value === 1 : null;
   const below = isNum(measure.healthyBelow);
   const above = isNum(measure.healthyAbove);
   if (!isNum(value) || (!below && !above)) return null;
@@ -1308,9 +1322,28 @@ export function contractsWithGrid(feed, grid) {
   return { ...rest, ...(isTime(grid.asOf) ? { asOf: grid.asOf } : {}), contracts };
 }
 
-/** The name a contracts feed gives its model's line, or "Model" when it gives none. Our own is the model's label. */
+/**
+ * The name a contracts feed gives its model's line, or "Model" when it gives none. Our own is the model's label,
+ * and only where the feed's own model line reads the label too: the words in "modelName" and in "pricedBy", and a code.
+ */
 export function contractModelName(feed) {
-  return isStr(feed?.modelName) ? labelFor(feed.modelName, feed.pricedBy?.id) : 'Model';
+  return lineName(feed?.modelName, feed?.pricedBy);
+}
+
+/**
+ * The name a zones feed gives its model's lines, in "model".name, or "Model" when it gives none. Our own is the
+ * model's label by the same rule as the contract history's: only where the feed's own model line reads the label
+ * too, with the words in "model".name and in "pricedBy", and a code.
+ */
+export function zonesModelName(feed) {
+  return lineName(feed?.model?.name, feed?.pricedBy);
+}
+
+// A name a feed gives its model's line: the label for our own words with a code in "pricedBy", the words as given
+// for another provider's, and "Model" for none.
+function lineName(name, by) {
+  if (!isStr(name)) return 'Model';
+  return labelFor(name, isOurModel(by?.name, by?.id) ? by.id : '');
 }
 
 /** One text for a contract's type, strike and expiry, to tell contracts apart: "call|595|2026-12-11". */
