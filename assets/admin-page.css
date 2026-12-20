@@ -92,11 +92,13 @@ button.link { font-weight: 500; color: var(--blue); }
 .part .until { align-self: stretch; }
 .lose { margin: 0; padding-left: 1.1em; overflow-wrap: anywhere; }
 .hist .row .name { font-weight: 500; color: var(--blue); }
-/* Labels: each model's code, its name for owners, what customers read, and the way to change it. */
+/* Labels: each model's code, its name for owners, what customers read, and the ways to change them. */
 .about b { display: block; }
 .about p { color: var(--muted); }
-.labels .row { grid-template-columns: 64px minmax(180px, 1.6fr) minmax(160px, 1.2fr) 96px; }
+.labels .row { grid-template-columns: 64px minmax(180px, 1.6fr) minmax(160px, 1.2fr) 140px; }
 .labels .c-code { color: var(--muted); }
+.labels .c-act { display: flex; gap: 6px; }
+.tools .btn b { color: var(--muted); font-weight: 600; margin-left: 8px; }
 .box > input[type="text"] { width: 100%; }
 .hist .by { color: var(--muted); }
 .none { padding: 16px; color: var(--muted); }

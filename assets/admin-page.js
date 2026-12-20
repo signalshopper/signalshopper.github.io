@@ -1,5 +1,6 @@
 // The admin page (/admin/): who has an account, the roles SignalShopper's owners give, the licences firms hold, and
-// the label a customer reads in each model's place.
+// the label a customer reads in each model's place, with each model's real name and the words that give a model
+// away, which only owners read.
 //
 // Signed in is not let in. The page shows nothing until the database has answered that this person is
 // an owner (ss_access_role), and everything it then shows or changes is asked of the database as that
@@ -20,7 +21,8 @@ import { theDesk } from '/assets/site-header.js';
 import {
   ROLES, FILTERS, roleName, today, dayAfter, dayWords, isEmail, holds, roleWords, tags, counts, shown, addresses, problem, locked, changes,
   KINDS, SIGNALS, licenceState, licenceWords, runsWords, covers, onLicence, seatWords, licencesOf, opens, licenceProblem, licenceChanges,
-  LABEL_MOST, labelRows, labelNow, labelReads, labelProblem, labelChanges,
+  LABEL_MOST, labelRows, labelNow, labelReads, labelProblem, labelChanges, namesFirst,
+  NAME_MOST, nameProblem, nameChanges, WORD_MOST, listedWords, wordKept, wordProblem,
   within, noKind, why, changeWords, gateFor,
 } from '/assets/admin-rules.js';
 
@@ -28,6 +30,9 @@ const SIGN_IN = '/sign-in.html';
 const app = document.getElementById('app');
 const TABS = [{ id: 'people', text: 'People' }, { id: 'licences', text: 'Licences' }, { id: 'roles', text: 'Roles' }, { id: 'labels', text: 'Labels' }, { id: 'history', text: 'History' }];
 const WAYS = { email: 'A password', google: 'Google' };
+// The account script's questions the Labels tab needs: the models, the words that give a model away, and a change to
+// a label, a real name or a word. The tab is drawn only when it can ask all five, so it never shows a box it cannot save.
+const LABEL_ASKS = ['modelLabelsForOwner', 'modelGiveaways', 'setModelLabel', 'setModelName', 'setModelGiveaway'];
 
 let desk = null;
 let asked; // the email the database was last asked about. Not set until the page knows who is signed in.
@@ -40,13 +45,14 @@ const state = {
   search: '',
   open: '', // the address whose panel is open
   form: { role: 'none', lastDay: '', note: '' },
-  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add' | 'lic-add' | 'lic-end' | 'lic-start' | 'label', ... }
+  box: null, // { kind: 'owner' | 'block' | 'unblock' | 'add' | 'lic-add' | 'lic-end' | 'lic-start' | 'label' | 'name' | 'words', ... }
   people: [],
   history: [],
   licences: [],
   hasLicences: false, // false until the database has answered with its licences. Without them the page is about roles alone.
   labels: [], // each model's code, the label an owner set, and its name as the database sent it. The name is in no file.
-  hasLabels: false, // false until the database has answered with its models and the views' list of letters has loaded
+  words: [], // the words that give a model away, as the database sent them to this owner. None is in any file.
+  hasLabels: false, // false until the database has answered with its models and its words, and the views' list of letters has loaded
   letters: [], // the letter a model has until an owner sets its label, by the number of its code
   unlabelled: '', // what a card calls a model that has neither
   lic: '', // the id of the licence whose panel is open
@@ -140,26 +146,27 @@ async function read() {
   }
   // Labels come with a later copy of desk.js, a later step in the database, and the views' own list of letters
   // (signals/src/model-labels.js). Without all three the page is as it was. A model's name comes from the database
-  // here, for an owner, and from nowhere else.
+  // here, for an owner, and from nowhere else, and so do the words that give a model away.
   let labels = null;
+  let words = null;
   let lettering = null;
-  if (desk.modelLabelsForOwner) {
-    // The list of letters first: without it no tab is drawn, so the names are not asked for.
+  if (LABEL_ASKS.every((name) => desk[name])) {
+    // The list of letters first: without it no tab is drawn, so the names and the words are not asked for.
     lettering = await import('/signals/src/model-labels.js').catch(() => null);
     if (Array.isArray(lettering?.DEFAULT_LABELS)) {
       try {
-        labels = await desk.modelLabelsForOwner();
+        [labels, words] = await Promise.all([desk.modelLabelsForOwner(), desk.modelGiveaways()]);
       } catch (error) {
-        // A no to this one question leaves the tab out and the rest of the page as it was: a fault in the labels'
+        // A no to either question leaves the tab out and the rest of the page as it was: a fault in the labels'
         // step must not shut an owner out of People and Roles. Signed out is for the whole page to tell.
         if (noKind(error) === 'out') throw error;
       }
     }
   }
-  return { people, history, licences, labels, lettering };
+  return { people, history, licences, labels, words, lettering };
 }
 
-function take({ people, history, licences, labels, lettering }) {
+function take({ people, history, licences, labels, words, lettering }) {
   state.people = people;
   state.history = history;
   if (state.open && !person(state.open)) state.open = '';
@@ -167,8 +174,9 @@ function take({ people, history, licences, labels, lettering }) {
   state.licences = licences || [];
   if (!state.hasLicences && state.tab === 'licences') state.tab = 'people';
   if (state.lic && !licence(state.lic)) state.lic = '';
-  state.hasLabels = Array.isArray(labels) && Array.isArray(lettering?.DEFAULT_LABELS);
+  state.hasLabels = Array.isArray(labels) && Array.isArray(words) && Array.isArray(lettering?.DEFAULT_LABELS);
   state.labels = state.hasLabels ? labelRows(labels) : [];
+  state.words = state.hasLabels ? listedWords(words) : [];
   state.letters = state.hasLabels ? lettering.DEFAULT_LABELS.map(String) : [];
   state.unlabelled = state.hasLabels && typeof lettering.NO_LABEL === 'string' ? lettering.NO_LABEL : '';
   if (!state.hasLabels && state.tab === 'labels') state.tab = 'people';
@@ -211,8 +219,10 @@ async function act(doing) {
   set({
     busy: false,
     said,
-    // A licence that could not be added keeps its box, with what was typed and what went wrong. So does a label.
-    box: said.oops && ['lic-add', 'label'].includes(state.box?.kind) ? { ...state.box, wrong: said.text } : null,
+    // A licence that could not be added keeps its box, with what was typed and what went wrong. So does a label, and
+    // so does a real name. The list of words stays open, to add the next, and says in it what was done.
+    box: state.box?.kind === 'words' ? { ...state.box, word: said.oops ? state.box.word : '', wrong: '' }
+      : said.oops && ['lic-add', 'label', 'name'].includes(state.box?.kind) ? { ...state.box, wrong: said.text } : null,
     form: kept ? { role: kept.role || 'none', lastDay: kept.lastDay || '', note: '' } : state.form,
     // What was typed into a licence stays if it could not be saved.
     licForm: !keptLicence ? null : said.oops && state.licForm ? state.licForm : formOf(keptLicence),
@@ -232,7 +242,7 @@ const leave = () => location.replace(signInAddress());
 function signedOut() {
   turn += 1;
   asked = undefined;
-  set({ gate: 'out', busy: false, box: null, said: null, people: [], history: [], licences: [], hasLicences: false, labels: [], hasLabels: false, letters: [], unlabelled: '', open: '', lic: '', licForm: null });
+  set({ gate: 'out', busy: false, box: null, said: null, people: [], history: [], licences: [], hasLicences: false, labels: [], words: [], hasLabels: false, letters: [], unlabelled: '', open: '', lic: '', licForm: null });
 }
 
 function save() {
@@ -336,7 +346,7 @@ function end(ended) {
 
 // A model's label. The page's own rules are asked first, so most refusals cost no question. The database then
 // checks the label by rules of its own, and its no is said in its words. The page holds no list of the words that
-// give a model away: for that it has only the names the database sent.
+// give a model away in any file: for that it has only the names and the words the database sent to this owner.
 function changeLabel(one) {
   // The keyboard leaves the button pressed, so the page puts it in the box's field: a label is typed at once.
   document.activeElement?.blur?.();
@@ -348,12 +358,61 @@ function saveLabel() {
   const one = state.labels.find((row) => row.code === box?.code);
   if (box?.kind !== 'label' || !one) return undefined;
   const label = box.label.trim();
-  const wrong = labelProblem(label, one.code, state.labels, state.letters);
+  const wrong = labelProblem(label, one.code, state.labels, state.letters, state.words);
   if (wrong) return set({ box: { ...box, wrong } });
   if (!labelChanges(one, label)) return set({ box: null });
   return act(async () => {
     await ask(desk.setModelLabel(one.code, label, box.note));
     return `Customers now read “${labelReads(label)}” for ${one.code}.`;
+  });
+}
+
+// A model's real name, kept so that every label is held against it. Customers never read it. The page's own rules are
+// asked first, and the database then checks it by its own. The name goes to its one question and nowhere else: not
+// into the page's address, not into what the browser keeps, not into a message.
+function changeName(one) {
+  document.activeElement?.blur?.();
+  set({ box: { kind: 'name', code: one.code, name: one.name, wrong: '' }, said: null });
+}
+
+function saveName(out) {
+  const box = state.box;
+  const one = state.labels.find((row) => row.code === box?.code);
+  if (box?.kind !== 'name' || !one) return undefined;
+  const name = out ? '' : box.name.trim();
+  const wrong = out ? '' : nameProblem(name, state.labels);
+  if (wrong) return set({ box: { ...box, wrong } });
+  if (!nameChanges(one, name)) return set({ box: null });
+  return act(async () => {
+    await ask(desk.setModelName(one.code, name));
+    return name ? `${one.code}’s real name is kept.` : `${one.code}’s real name is taken out.`;
+  });
+}
+
+// The words that give a model away, added one at a time and taken off the same way. Like a real name, a word goes to
+// its one question and nowhere else.
+function openWords() {
+  document.activeElement?.blur?.();
+  set({ box: { kind: 'words', word: '', wrong: '' }, said: null });
+}
+
+function addWord() {
+  const box = state.box;
+  if (box?.kind !== 'words') return undefined;
+  const wrong = wordProblem(box.word, state.words, state.labels);
+  if (wrong) return set({ box: { ...box, wrong }, said: null });
+  const word = wordKept(box.word);
+  return act(async () => {
+    await ask(desk.setModelGiveaway(word, true));
+    return 'The word is on the list.';
+  });
+}
+
+function takeOff(word) {
+  if (state.box?.kind !== 'words' || !state.words.includes(word)) return undefined;
+  return act(async () => {
+    await ask(desk.setModelGiveaway(word, false));
+    return 'The word is off the list.';
   });
 }
 
@@ -723,16 +782,20 @@ function drawLabels() {
       el('b', { text: 'Customers read a label, and never a model’s name.' }),
       el('p', { text: 'A card says the label and the word “model”. A model’s name is shown on this page only, to owners.' }),
     ]),
-    state.box?.kind === 'label' ? null : drawSaid(), // a label that was refused is said in its box, once
+    ['label', 'name', 'words'].includes(state.box?.kind) ? null : drawSaid(), // what was refused is said in its box, once
+    el('div', { class: 'tools' }, [
+      button('', openWords, { class: 'btn', 'data-key': 'words' }, ['Words that give a model away', el('b', { text: String(state.words.length) })]),
+    ]),
     el('div', { class: 'list labels', role: 'table', 'aria-label': 'Labels' }, [
       el('div', { class: 'row head', role: 'row' }, ['Code', 'Model’s name', 'Customers read', 'Change'].map((text) => el('div', { role: 'columnheader', text }))),
       ...state.labels.map((one) => el('div', { class: 'row', role: 'row' }, [
         el('div', { role: 'cell', class: 'c-code', text: one.code }),
         el('div', { role: 'cell', class: 'c-name' }, [el('span', { class: 'only-phone', text: 'Model’s name: ' }), one.name]),
         el('div', { role: 'cell', class: 'c-reads' }, [el('span', { class: 'only-phone', text: 'Customers read: ' }), el('b', { text: labelReads(labelNow(one, state.letters), state.unlabelled) })]),
-        el('div', { role: 'cell', class: 'c-act' }, [button('Change', () => changeLabel(one), {
-          class: 'btn', 'aria-label': `Change the label for ${one.code}`, 'data-key': `label-${one.code}`,
-        })]),
+        el('div', { role: 'cell', class: 'c-act' }, [
+          button('Name', () => changeName(one), { class: 'btn', 'aria-label': `Change the real name of ${one.code}`, 'data-key': `name-${one.code}` }),
+          button('Label', () => changeLabel(one), { class: 'btn', 'aria-label': `Change the label for ${one.code}`, 'data-key': `label-${one.code}` }),
+        ]),
       ])),
       state.labels.length ? null : el('p', { class: 'none', text: 'No model is listed yet.' }),
     ]),
@@ -771,6 +834,16 @@ function drawBox() {
     ]);
   }
   const model = box.kind === 'label' ? state.labels.find((row) => row.code === box.code) : null;
+  if (model && !model.name) {
+    // Names first: a label is held against its own model's real name, so none is typed until that name is kept.
+    return sheet(`Change the label for ${model.code}`, [
+      el('p', { text: namesFirst(model.code) }),
+      el('div', { class: 'acts' }, [
+        button('Keep its real name', () => changeName(model), { class: 'btn first', 'data-key': 'box-yes' }),
+        button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
+      ]),
+    ]);
+  }
   if (model) {
     const typed = box.label.trim();
     return sheet(`Change the label for ${model.code}`, [
@@ -787,6 +860,43 @@ function drawBox() {
         button(state.busy ? 'Saving' : 'Save the label', saveLabel, { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
         button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
       ]),
+    ]);
+  }
+  const named = box.kind === 'name' ? state.labels.find((row) => row.code === box.code) : null;
+  if (named) {
+    return sheet(`The real name of ${named.code}`, [
+      el('p', { text: 'Customers never read it. Every label is held against the names kept here.' }),
+      el('label', { for: 'name-words', text: 'Real name' }),
+      el('input', {
+        id: 'name-words', type: 'text', maxlength: NAME_MOST, autocomplete: 'off', spellcheck: 'false', value: box.name, disabled: state.busy, 'data-key': 'name-words',
+        on: { input: (event) => set({ box: { ...box, name: event.target.value, wrong: '' } }) },
+      }),
+      el('p', { class: 'bad', role: 'alert', text: box.wrong || '' }),
+      el('div', { class: 'acts' }, [
+        button(state.busy ? 'Saving' : 'Save the name', () => saveName(false), { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
+        named.name ? button('Take it out', () => saveName(true), { class: 'btn', disabled: state.busy, 'data-key': 'name-out' }) : null,
+        button('Cancel', close, { class: 'btn', 'data-key': 'box-no' }),
+      ]),
+    ]);
+  }
+  if (box.kind === 'words' && state.hasLabels) {
+    return sheet('Words that give a model away', [
+      el('p', { text: 'A label that holds one of these is refused. List each word that would give a model away and is in no real name, such as an author’s name or a short form. Customers never read them.' }),
+      state.words.length ? el('ul', { class: 'on-list' }, state.words.map((word) => el('li', {}, [
+        el('span', { text: word }),
+        button('Take off', () => takeOff(word), { disabled: state.busy, 'aria-label': `Take ${word} off the list`, 'data-key': `word-${word}` }),
+      ]))) : el('p', { class: 'none-yet', text: 'No word is listed yet.' }),
+      el('label', { for: 'list-word', text: 'A word to add' }),
+      el('div', { class: 'until' }, [
+        el('input', {
+          id: 'list-word', type: 'text', maxlength: WORD_MOST, autocomplete: 'off', spellcheck: 'false', value: box.word, disabled: state.busy, 'data-key': 'list-word',
+          on: { input: (event) => set({ box: { ...box, word: event.target.value, wrong: '' } }), keydown: (event) => { if (event.key === 'Enter') addWord(); } },
+        }),
+        button(state.busy ? 'Saving' : 'Add the word', addWord, { class: 'btn first', disabled: state.busy, 'data-key': 'box-yes' }),
+      ]),
+      el('p', { class: 'bad', role: 'alert', text: box.wrong || '' }),
+      drawSaid(),
+      el('div', { class: 'acts' }, [button('Close', close, { class: 'btn', 'data-key': 'box-no' })]),
     ]);
   }
   const held = licence(state.lic);
@@ -880,7 +990,7 @@ function render() {
     again.focus({ preventScroll: true });
     if (place) try { again.setSelectionRange(...place); } catch { /* not a field that keeps a place */ }
   } else if (state.box) {
-    app.querySelector('.box [data-key="add-words"], .box [data-key="new-firm"], .box [data-key="label-words"], .box [data-key="box-no"]')?.focus({ preventScroll: true });
+    app.querySelector('.box [data-key="add-words"], .box [data-key="new-firm"], .box [data-key="label-words"], .box [data-key="name-words"], .box [data-key="list-word"], .box [data-key="box-no"]')?.focus({ preventScroll: true });
   }
 }
 
@@ -894,7 +1004,7 @@ async function enter(email) {
   turn += 1;
   const mine = turn;
   asked = email || undefined;
-  Object.assign(state, { gate: 'wait', me: (email || '').toLowerCase(), open: '', lic: '', licForm: null, box: null, said: null, busy: false, people: [], history: [], licences: [], hasLicences: false, labels: [], hasLabels: false, letters: [], unlabelled: '' });
+  Object.assign(state, { gate: 'wait', me: (email || '').toLowerCase(), open: '', lic: '', licForm: null, box: null, said: null, busy: false, people: [], history: [], licences: [], hasLicences: false, labels: [], words: [], hasLabels: false, letters: [], unlabelled: '' });
   render();
   let reading = false; // true once the database has said this person is an owner, and the lists are being read
   const finding = async () => {

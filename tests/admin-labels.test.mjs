@@ -2,7 +2,8 @@
 //
 // A model's own name is kept in the database and reaches the page only for an owner, when the page is open. It is
 // in no file of the site. So every name in this file is invented, and says so. No test here lists the names it
-// would forbid: that check is run from outside this repository.
+// would forbid: that check is run from outside this repository. The same is true of the list of words that give a
+// model away: every word of it here is invented, and is no word at all.
 // What a browser must show is in the pull request's pictures. These are the parts that need no browser.
 
 import { test } from 'node:test';
@@ -15,7 +16,8 @@ const css = text('../assets/admin-page.css');
 const html = text('../admin/index.html');
 const load = (source) => import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
 const rules = await load(text('../assets/admin-rules.js'));
-const { LABEL_MOST, labelRows, labelLetter, labelNow, labelReads, labelProblem, labelChanges } = rules;
+const { LABEL_MOST, labelRows, labelLetter, labelNow, labelReads, labelProblem, labelChanges, namesFirst } = rules;
+const { NAME_MOST, nameProblem, nameChanges, WORD_MOST, listedWords, wordKept, wordProblem } = rules;
 
 // Three invented models and four invented letters. None is a model the engine uses, and "zorbil" is no word at all.
 // Each row is in the shape the database answers an owner (ss_model_labels_all), every column of it, with the label
@@ -69,9 +71,11 @@ test('every code the database lists, m1 to m99, is listed, and a model with noth
   assert.equal(labelReads(labelNow(listed[0], LETTERS), 'A made-up fallback'), 'Ash model');
   assert.equal(labelReads(labelNow(listed[98], LETTERS), 'A made-up fallback'), 'A made-up fallback');
   // A row with no label and no name refuses nothing by itself: the page's rules read past it.
-  assert.equal(labelProblem('Wharf', 'm9', listed, LETTERS), '');
-  assert.equal(labelProblem('Harbour', 'm9', listed, LETTERS), 'Another model has that label.');
-  assert.equal(labelProblem('Seven', 'm9', listed, LETTERS), 'A label must not hold a model’s name.');
+  assert.equal(labelProblem('Wharf', 'm7', listed, LETTERS), '');
+  assert.equal(labelProblem('Harbour', 'm7', listed, LETTERS), 'Another model has that label.');
+  assert.equal(labelProblem('Seven', 'm7', listed, LETTERS), 'A label must not hold a model’s name.');
+  // But a model with no real name kept takes no label: names first.
+  assert.equal(labelProblem('Wharf', 'm9', listed, LETTERS), 'Keep m9’s real name first, so that its label can be held against it.');
 });
 
 test('a model reads as its label, else its letter, else the words for a model with neither', () => {
@@ -142,9 +146,9 @@ test('a label that holds a model’s name is refused by the page, from the names
   assert.equal(wrong('Two'), '');
   assert.equal(wrong('One'), '');
   assert.equal(wrong('Zorb'), '', 'a part of a name’s word is not the word');
-  assert.equal(labelProblem('Pier', 'm1', [{ code: 'm2', label: '', name: 'A model of models' }], LETTERS), '');
-  // With no name sent, there is nothing to hold against a label.
-  assert.equal(labelProblem('Zorbil', 'm1', labelRows([{ code: 'm1' }, { code: 'm2' }]), LETTERS), '');
+  assert.equal(labelProblem('Pier', 'm1', [{ code: 'm1', label: '', name: 'Made-up pricer one' }, { code: 'm2', label: '', name: 'A model of models' }], LETTERS), '');
+  // With no name sent, there is nothing to hold a label against, so it is not taken: names first.
+  assert.equal(labelProblem('Zorbil', 'm1', labelRows([{ code: 'm1' }, { code: 'm2' }]), LETTERS), namesFirst('m1'));
 });
 
 test('a label is a change when it differs from the one an owner set', () => {
@@ -156,21 +160,117 @@ test('a label is a change when it differs from the one an owner set', () => {
   assert.equal(labelChanges(rows[0], 'Ash'), true);
 });
 
-test('the tab is drawn only when the account script, the database and the list of letters are all there', () => {
+test('a model with no real name kept takes no label: the page asks in the database’s own order', () => {
+  // Invented rows: m1 has a name and no label, m2 neither, m3 a name and a label.
+  const some = labelRows([
+    { code: 'm1', label: null, real_name: 'Made-up pricer one' },
+    { code: 'm2', label: null, real_name: null },
+    { code: 'm3', label: 'Quay', real_name: 'Invented zorbil' },
+  ]);
+  const said = namesFirst('m2');
+  assert.equal(said, 'Keep m2’s real name first, so that its label can be held against it.');
+  assert.equal(labelProblem('Pier', 'm2', some, LETTERS), said);
+  assert.equal(labelProblem('Pier', 'm1', some, LETTERS), '');
+  // A code the page does not list has no name kept either.
+  assert.equal(labelProblem('Pier', 'm40', some, LETTERS), namesFirst('m40'));
+  // The rules the database asks before its own names-first rule are asked first here too, and the ones it asks after, after.
+  assert.equal(labelProblem('', 'm2', some, LETTERS), 'Type a label.');
+  assert.equal(labelProblem('Pier model', 'm2', some, LETTERS), 'Leave the word “model” off the end. The page adds it.');
+  assert.equal(labelProblem('quay', 'm2', some, LETTERS), 'Another model has that label.');
+  assert.equal(labelProblem('Ash', 'm2', some, LETTERS), 'That is another model’s letter.');
+  assert.equal(labelProblem('Zorbil', 'm2', some, LETTERS), said, 'names first, before the names are read');
+  assert.equal(labelProblem('Zorvane', 'm2', some, LETTERS, ['zorvane']), said, 'and before the list of words');
+  // The label box offers the name's box in its place, and no field, for a model with no name kept.
+  const box = js.slice(js.indexOf("const model = box.kind === 'label'"), js.indexOf("const named = box.kind === 'name'"));
+  assert.match(box, /if \(model && !model\.name\) \{\n[^\n]*\n    return sheet\(`Change the label for \$\{model\.code\}`, \[\n      el\('p', \{ text: namesFirst\(model\.code\) \}\),\n      el\('div', \{ class: 'acts' \}, \[\n        button\('Keep its real name', \(\) => changeName\(model\), \{ class: 'btn first', 'data-key': 'box-yes' \}\),\n        button\('Cancel', close, \{ class: 'btn', 'data-key': 'box-no' \}\),\n      \]\),\n    \]\);\n  \}\n  if \(model\) \{/);
+  assert.equal(box.slice(0, box.indexOf('if (model) {')).includes('label-words'), false);
+});
+
+test('a label that holds a word of the list is refused by the page, from the words the database sent', () => {
+  // "zorvane" is an invented word, as in the database's own text. A label is held against it once only its letters
+  // and digits are left, so a digit or a letter joined on, or a space or a hyphen put inside it, hides nothing.
+  const listed = ['zorvane'];
+  const wrong = (words, code = 'm1') => labelProblem(words, code, rows, LETTERS, listed);
+  const said = 'A label must not hold a word that gives a model away.';
+  for (const words of ['Zorvane', 'Zorvane2', 'Zorvanes', 'Zorv ane', 'Big ZOR-VANE x']) assert.equal(wrong(words), said, words);
+  assert.equal(wrong('Zorvan'), '', 'a part of a word of the list is not the word');
+  assert.equal(wrong('Pier'), '');
+  // A name's rule is asked first, as the database asks it.
+  assert.equal(labelProblem('Zorbil zorvane', 'm1', rows, LETTERS, listed), 'A label must not hold a model’s name.');
+  // With no list, or one the database could not have sent, nothing is held against a label.
+  assert.equal(labelProblem('Zorvane', 'm1', rows, LETTERS), '');
+  assert.equal(labelProblem('Pier', 'm1', rows, LETTERS, ['', 'ie', 'Pier', 'pi er']), '');
+  // The page passes the list it was sent, and the names, to the rule.
+  assert.match(js, /const wrong = labelProblem\(label, one\.code, state\.labels, state\.letters, state\.words\);/);
+});
+
+test('a real name is refused by the page when it is empty, too long, or given away by a label in use', () => {
+  assert.equal(NAME_MOST, 200);
+  assert.equal(nameProblem(''), 'Type its real name.');
+  assert.equal(nameProblem('   '), 'Type its real name.');
+  assert.equal(nameProblem('Invented pricer nine'), '');
+  assert.equal(nameProblem(` ${'n'.repeat(200)} `), '', 'the spaces round it are not counted');
+  assert.equal(nameProblem('n'.repeat(201)), 'A real name is 200 characters at most.');
+  // Counted as the database counts: one character a letter, however it is written.
+  assert.equal(nameProblem('\u{1F642}'.repeat(200)), '');
+  assert.equal(nameProblem('\u{1F642}'.repeat(201)), 'A real name is 200 characters at most.');
+  // A label in use that holds the name, or a word of it of four letters or more: that label is changed first.
+  const said = 'A label in use gives this name away. Change that label first.';
+  assert.equal(nameProblem('Harbour pricer', rows), said, 'm2’s label holds a word of it');
+  assert.equal(nameProblem('The quay works', rows), said, 'm3’s label is a word of it');
+  assert.equal(nameProblem('QUAY', rows), said);
+  assert.equal(nameProblem('Pier pricer', rows), '');
+  assert.equal(nameProblem('Qua', rows), said, 'the whole name, inside m3’s label');
+  assert.equal(nameProblem('Qua bay', rows), '', 'a word of three letters is not held against a label by itself');
+  // A model on its letter has no label in use, so its letter gives nothing away here.
+  assert.equal(nameProblem('Ashwood pricer', rows), '');
+  assert.equal(nameChanges(rows[0], 'Made-up pricer one'), false);
+  assert.equal(nameChanges(rows[0], ' Made-up pricer one '), false);
+  assert.equal(nameChanges(rows[0], 'Made-up pricer uno'), true);
+  assert.equal(nameChanges({ code: 'm9', label: '', name: '' }, 'Invented pricer nine'), true);
+});
+
+test('the list of words is kept as the database sent it, one word at a time, and a word is refused before it is asked for', () => {
+  // The database answers an owner with each word and who listed it when (ss_model_giveaways_list). Invented here.
+  const when = { set_by: 'an invented owner', set_at: '2026-12-20T00:00:00Z' };
+  assert.deepEqual(listedWords([{ word: 'zorvane', ...when }, { word: 'blenquist', ...when }, { word: ' Qwomb ', ...when }]), ['blenquist', 'qwomb', 'zorvane']);
+  // What is not a word of the list, or is one twice, is left out, and an answer that is no list is none.
+  assert.deepEqual(listedWords([{ word: 'zorvane' }, { word: 'ZORVANE' }, { word: 'zo' }, { word: 'two words' }, { word: 'zor-vane' }, { word: 7 }, null, 'zorvane']), ['zorvane']);
+  for (const none of [null, undefined, 'zorvane', { word: 'zorvane' }, 7]) assert.deepEqual(listedWords(none), []);
+  assert.equal(WORD_MOST, 40);
+  assert.equal(wordKept('  Zorvane '), 'zorvane');
+  const listed = ['blenquist', 'zorvane'];
+  const wrong = (words) => wordProblem(words, listed, rows);
+  const shape = 'A word for the list is letters and digits only, 3 to 40 of them. Type one word at a time.';
+  assert.equal(wrong('Qwomb'), '');
+  assert.equal(wrong('  qwomb2  '), '');
+  assert.equal(wrong('q'.repeat(40)), '');
+  for (const words of ['', 'qw', 'q'.repeat(41), 'two words', 'zor-vane', 'Caf\u00e9', 'qwomb!', 'qwo\u212Ab']) assert.equal(wrong(words), shape, words);
+  assert.equal(wrong('ZORVANE'), 'That word is on the list already.');
+  // A word that a label in use holds, once only the label's letters and digits are left, waits until that label is changed.
+  assert.equal(wrong('harb'), 'A label in use holds that word. Change that label first.');
+  assert.equal(wrong('BOUR'), 'A label in use holds that word. Change that label first.');
+  assert.equal(wrong('qua'), 'A label in use holds that word. Change that label first.');
+  // A model's letter is no label in use.
+  assert.equal(wrong('ash'), '');
+});
+
+test('the tab is drawn only when the account script has all five questions, the database answers both, and the letters load', () => {
   assert.match(js, /\{ id: 'roles', text: 'Roles' \}, \{ id: 'labels', text: 'Labels' \}, \{ id: 'history', text: 'History' \}/);
   assert.match(js, /\(tab\.id !== 'labels' \|\| state\.hasLabels\)/);
+  assert.match(js, /const LABEL_ASKS = \['modelLabelsForOwner', 'modelGiveaways', 'setModelLabel', 'setModelName', 'setModelGiveaway'\];/);
   const read = js.slice(js.indexOf('async function read()'), js.indexOf('function take('));
-  // Asked only of a copy of desk.js that has the question. The letters are asked for softly and first: without
-  // the file the page is as it was, and the names are not asked for. A no to the names' question, of any kind but
-  // signed out, leaves the tab out and the rest of the page as it was.
+  // Asked only of a copy of desk.js that has all five questions. The letters are asked for softly and first: without
+  // the file the page is as it was, and nothing more is asked. The models and the words are asked together, and a no
+  // to either, of any kind but signed out, leaves the tab out and the rest of the page as it was.
   const lines = read.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('//'));
-  const from = lines.indexOf('if (desk.modelLabelsForOwner) {');
+  const from = lines.indexOf('if (LABEL_ASKS.every((name) => desk[name])) {');
   assert.deepEqual(lines.slice(from, from + 10), [
-    'if (desk.modelLabelsForOwner) {',
+    'if (LABEL_ASKS.every((name) => desk[name])) {',
     "lettering = await import('/signals/src/model-labels.js').catch(() => null);",
     'if (Array.isArray(lettering?.DEFAULT_LABELS)) {',
     'try {',
-    'labels = await desk.modelLabelsForOwner();',
+    '[labels, words] = await Promise.all([desk.modelLabelsForOwner(), desk.modelGiveaways()]);',
     '} catch (error) {',
     "if (noKind(error) === 'out') throw error;",
     '}',
@@ -178,36 +278,85 @@ test('the tab is drawn only when the account script, the database and the list o
     '}',
   ]);
   assert.equal((js.match(/desk\.modelLabelsForOwner\(\)/g) || []).length, 1);
+  assert.equal((js.match(/desk\.modelGiveaways\(\)/g) || []).length, 1);
   const take = js.slice(js.indexOf('function take('), js.indexOf('async function act('));
-  assert.match(take, /state\.hasLabels = Array\.isArray\(labels\) && Array\.isArray\(lettering\?\.DEFAULT_LABELS\);/);
+  assert.match(take, /state\.hasLabels = Array\.isArray\(labels\) && Array\.isArray\(words\) && Array\.isArray\(lettering\?\.DEFAULT_LABELS\);/);
   assert.match(take, /state\.labels = state\.hasLabels \? labelRows\(labels\) : \[\];/);
+  assert.match(take, /state\.words = state\.hasLabels \? listedWords\(words\) : \[\];/);
   assert.match(take, /if \(!state\.hasLabels && state\.tab === 'labels'\) state\.tab = 'people';/);
   // Whoever signs in next starts with none, and a sign-out leaves none in the page.
-  assert.match(js, /hasLicences: false, labels: \[\], hasLabels: false, letters: \[\], unlabelled: '' \}\);/);
+  assert.match(js, /hasLicences: false, labels: \[\], words: \[\], hasLabels: false, letters: \[\], unlabelled: '' \}\);/);
   const out = js.slice(js.indexOf('function signedOut()'), js.indexOf('function save()'));
-  assert.match(out, /set\(\{ gate: 'out', [^\n]*labels: \[\], hasLabels: false, letters: \[\], unlabelled: '', /);
+  assert.match(out, /set\(\{ gate: 'out', [^\n]*labels: \[\], words: \[\], hasLabels: false, letters: \[\], unlabelled: '', /);
 });
 
 test('a label is saved by the page’s rules first, then by one question with the limit, and a no keeps the box', () => {
-  const save = js.slice(js.indexOf('function saveLabel()'), js.indexOf('// ---- Drawing ----'));
-  const order = ['const wrong = labelProblem(label, one.code, state.labels, state.letters);', 'if (wrong) return set({ box: { ...box, wrong } });',
+  const save = js.slice(js.indexOf('function saveLabel()'), js.indexOf('function changeName('));
+  const order = ['const wrong = labelProblem(label, one.code, state.labels, state.letters, state.words);', 'if (wrong) return set({ box: { ...box, wrong } });',
     'if (!labelChanges(one, label)) return set({ box: null });', 'await ask(desk.setModelLabel(one.code, label, box.note));'];
   const at = order.map((line) => save.indexOf(line));
   assert.ok(at.every((place, n) => place >= 0 && (n === 0 || place > at[n - 1])), JSON.stringify(at));
-  assert.match(js, /box: said\.oops && \['lic-add', 'label'\]\.includes\(state\.box\?\.kind\) \? \{ \.\.\.state\.box, wrong: said\.text \} : null,/);
+  assert.match(js, /\n {6}: said\.oops && \['lic-add', 'label', 'name'\]\.includes\(state\.box\?\.kind\) \? \{ \.\.\.state\.box, wrong: said\.text \} : null,/);
   // The label field cannot hold more than a label may, and the keyboard goes to it when the box opens: the page
   // keeps the keyboard where it was when it draws again, so it is first taken off the button that was pressed.
   assert.match(js, /id: 'label-words', type: 'text', maxlength: LABEL_MOST,/);
   assert.match(js, /\.box \[data-key="label-words"\]/);
   assert.match(js, /function changeLabel\(one\) \{\n[^\n]*\n  document\.activeElement\?\.blur\?\.\(\);\n  set\(\{ box: \{ kind: 'label', code: one\.code, label: labelNow\(one, state\.letters\), note: '', wrong: '' \}, said: null \}\);/);
-  assert.match(js, /button\('Change', \(\) => changeLabel\(one\), \{/);
+  assert.match(js, /button\('Label', \(\) => changeLabel\(one\), \{ class: 'btn', 'aria-label': `Change the label for \$\{one\.code\}`, 'data-key': `label-\$\{one\.code\}` \}\),/);
 });
 
-test('a model’s name is written into the page as text, in two places, from the database’s rows, and nothing is written as HTML', () => {
-  // The two places a name is drawn. Each takes it from a row the database sent.
-  assert.equal((js.match(/\b(one|model)\.name\b/g) || []).length, 3);
+test('a real name is saved by the page’s rules first, then by its one question with the limit, and a no keeps the box', () => {
+  const save = js.slice(js.indexOf('function saveName(out)'), js.indexOf('function openWords('));
+  const order = ["const name = out ? '' : box.name.trim();", "const wrong = out ? '' : nameProblem(name, state.labels);", 'if (wrong) return set({ box: { ...box, wrong } });',
+    'if (!nameChanges(one, name)) return set({ box: null });', 'await ask(desk.setModelName(one.code, name));'];
+  const at = order.map((line) => save.indexOf(line));
+  assert.ok(at.every((place, n) => place >= 0 && (n === 0 || place > at[n - 1])), JSON.stringify(at));
+  // What the page says afterwards names the model's code, and never its name.
+  assert.match(save, /return name \? `\$\{one\.code\}’s real name is kept\.` : `\$\{one\.code\}’s real name is taken out\.`;/);
+  // The box opens from each model's row, with the name kept in its field, and the keyboard goes to that field.
+  assert.match(js, /function changeName\(one\) \{\n  document\.activeElement\?\.blur\?\.\(\);\n  set\(\{ box: \{ kind: 'name', code: one\.code, name: one\.name, wrong: '' \}, said: null \}\);/);
+  assert.match(js, /button\('Name', \(\) => changeName\(one\), \{ class: 'btn', 'aria-label': `Change the real name of \$\{one\.code\}`, 'data-key': `name-\$\{one\.code\}` \}\),/);
+  assert.match(js, /\.box \[data-key="name-words"\]/);
+  // A name can be taken out only when one is kept.
+  assert.match(js, /named\.name \? button\('Take it out', \(\) => saveName\(true\), \{ class: 'btn', disabled: state\.busy, 'data-key': 'name-out' \}\) : null,/);
+});
+
+test('a word is put on the list or taken off by one question with the limit, and the list stays open', () => {
+  const add = js.slice(js.indexOf('function addWord()'), js.indexOf('function takeOff('));
+  const order = ['const wrong = wordProblem(box.word, state.words, state.labels);', 'if (wrong) return set({ box: { ...box, wrong }, said: null });',
+    'const word = wordKept(box.word);', 'await ask(desk.setModelGiveaway(word, true));'];
+  const at = order.map((line) => add.indexOf(line));
+  assert.ok(at.every((place, n) => place >= 0 && (n === 0 || place > at[n - 1])), JSON.stringify(at));
+  const off = js.slice(js.indexOf('function takeOff('), js.indexOf('// ---- Drawing ----'));
+  assert.match(off, /if \(state\.box\?\.kind !== 'words' \|\| !state\.words\.includes\(word\)\) return undefined;\n  return act\(async \(\) => \{\n    await ask\(desk\.setModelGiveaway\(word, false\)\);/);
+  assert.equal((js.match(/desk\.setModelGiveaway\(/g) || []).length, 2);
+  // What the page says afterwards does not repeat the word.
+  assert.match(add, /return 'The word is on the list\.';/);
+  assert.match(off, /return 'The word is off the list\.';/);
+  // After a change the list stays open, empty for the next word, or with the word that was refused, and says in it what was done.
+  assert.match(js, /box: state\.box\?\.kind === 'words' \? \{ \.\.\.state\.box, word: said\.oops \? state\.box\.word : '', wrong: '' \}\n/);
+  assert.match(js, /\['label', 'name', 'words'\]\.includes\(state\.box\?\.kind\) \? null : drawSaid\(\),/);
+  const box = js.slice(js.indexOf("if (box.kind === 'words' && state.hasLabels) {"), js.indexOf('const held = licence(state.lic);'));
+  assert.match(box, /\n {6}drawSaid\(\),\n/);
+  assert.match(box, /button\('Take off', \(\) => takeOff\(word\), \{ disabled: state\.busy, 'aria-label': `Take \$\{word\} off the list`, 'data-key': `word-\$\{word\}` \}\),/);
+  assert.match(box, /keydown: \(event\) => \{ if \(event\.key === 'Enter'\) addWord\(\); \}/);
+  assert.match(js, /button\('', openWords, \{ class: 'btn', 'data-key': 'words' \}, \['Words that give a model away', el\('b', \{ text: String\(state\.words\.length\) \}\)\]\),/);
+});
+
+test('a model’s name and a word of the list go to their one question, and into the page as text only', () => {
+  // The places a name is drawn, each from a row the database sent: the list, the label's box and the name's own field.
   assert.match(js, /el\('span', \{ class: 'only-phone', text: 'Model’s name: ' \}\), one\.name\]/);
   assert.match(js, /model\.name \? el\('p', \{ text: `Its name is \$\{model\.name\}\. Customers never read that\.` \}\) : null,/);
+  assert.match(js, /id: 'name-words', type: 'text', maxlength: NAME_MOST, autocomplete: 'off', spellcheck: 'false', value: box\.name,/);
+  assert.match(js, /id: 'list-word', type: 'text', maxlength: WORD_MOST, autocomplete: 'off', spellcheck: 'false', value: box\.word,/);
+  // Each is sent by one question only, and the page says neither back: the words after a change name the code alone.
+  assert.equal((js.match(/desk\.setModelName\(/g) || []).length, 1);
+  assert.deepEqual([...new Set(js.match(/desk\.(model\w*|setModel\w*)\b/g))].sort(),
+    ['desk.modelGiveaways', 'desk.modelLabelsForOwner', 'desk.setModelGiveaway', 'desk.setModelLabel', 'desk.setModelName']);
+  // Nothing on the page is kept by the browser or written to a log, and the address is never changed but to sign in.
+  assert.doesNotMatch(js, /localStorage|sessionStorage|indexedDB|document\.cookie|console\.|pushState|replaceState|location\.(hash|search|href)\s*=/);
+  assert.deepEqual(js.match(/location\.\w+\(/g), ['location.replace(']);
+  assert.match(js, /const leave = \(\) => location\.replace\(signInAddress\(\)\);/);
   // Nothing is written as HTML, here or anywhere on the page.
   for (const [name, words] of [['assets/admin-page.js', js], ['admin/index.html', html]]) {
     assert.doesNotMatch(words, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/, name);
@@ -215,17 +364,16 @@ test('a model’s name is written into the page as text, in two places, from the
   // The page holds no list of letters and no words for a model without a label: both come from the views' file.
   assert.match(js, /state\.letters = state\.hasLabels \? lettering\.DEFAULT_LABELS\.map\(String\) : \[\];/);
   assert.match(js, /state\.unlabelled = state\.hasLabels && typeof lettering\.NO_LABEL === 'string' \? lettering\.NO_LABEL : '';/);
-  // The database's own file of labels is not named, and the page asks it nothing but the two questions.
-  assert.deepEqual([...new Set(js.match(/desk\.(modelLabel\w*|setModelLabel)\b/g))].sort(), ['desk.modelLabelsForOwner', 'desk.setModelLabel']);
 });
 
-test('on a phone a model is a card with its change beside its code, inside the phone’s one block', () => {
+test('on a phone a model is a card with its two changes beside its code, inside the phone’s one block', () => {
   const start = css.indexOf('@media (max-width: 700px)');
   const end = css.indexOf('@media (prefers-reduced-motion');
   assert.ok(start > 0 && end > start);
   const phone = css.slice(start, end);
   const wide = css.slice(0, start);
-  assert.match(wide, /\.labels \.row \{ grid-template-columns: 64px minmax\(180px, 1\.6fr\) minmax\(160px, 1\.2fr\) 96px; \}/);
+  assert.match(wide, /\.labels \.row \{ grid-template-columns: 64px minmax\(180px, 1\.6fr\) minmax\(160px, 1\.2fr\) 140px; \}/);
+  assert.match(wide, /\.labels \.c-act \{ display: flex; gap: 6px; \}/);
   assert.match(phone, /\.labels \.row \{ grid-template-columns: minmax\(0, 1fr\) auto;/);
   assert.match(phone, /\.labels \.c-act \{ grid-column: 2; grid-row: 1; \}/);
   assert.match(phone, /\.labels \.c-name, \.labels \.c-reads \{ grid-column: 1 \/ -1; \}/);

@@ -296,8 +296,12 @@ export function licenceChanges(licence, form) {
 // is in no file of the site, this one and its tests included.
 //
 // No list of the words that give a model away is here, and none can be: every file of the site is public. What
-// this page has for that rule is the names the database sent to this owner, and no more. When a label is set, the
-// database checks it again by rules of its own, which are not word for word these, and its no is shown as it is.
+// this page has for that rule is what the database sent to this owner, while the page is open: the real names kept,
+// and the list of words an owner typed in. When a label is set, the database checks it again by rules of its own,
+// which are not word for word these, and its no is shown as it is.
+//
+// Names first, labels after, as the database holds it: a label is refused for a model whose real name is not kept,
+// so that no label is ever set unchecked against its own model's name.
 
 const MODEL_CODE = /^m[1-9]\d?$/;
 /** The most characters a label has. */
@@ -333,12 +337,21 @@ export const labelReads = (label, without = '') => (label ? `${label} model` : w
 // anywhere in a label, once only its letters and digits are left: with a letter or a digit joined on, or split by a space.
 const nameParts = (name) => String(name || '').toLowerCase().split(/[^a-z0-9]+/).filter((part) => part.length >= 4 && part !== 'model' && part !== 'models');
 const squeezed = (words) => String(words || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+// Whether a label holds a model's name: the whole of it, or one of those words.
+const holdsName = (label, name) => {
+  const within = squeezed(label);
+  return Boolean(squeezed(name) && within.includes(squeezed(name))) || nameParts(name).some((part) => within.includes(part));
+};
+
+/** What the page says when a label is tried for a model whose real name is not kept: the database's own rule. */
+export const namesFirst = (code) => `Keep ${code}’s real name first, so that its label can be held against it.`;
 
 /**
  * What is wrong with a label before it is asked for, in words for the page. '' when nothing is.
- * `rows` are the models as listed, with the names the database sent, and `letters` the list of letters.
+ * `rows` are the models as listed, with the names the database sent, `letters` the list of letters, and `listed`
+ * the words that give a model away, as listedWords gives them. The rules are asked in the database's own order.
  */
-export function labelProblem(words, code, rows = [], letters = []) {
+export function labelProblem(words, code, rows = [], letters = [], listed = []) {
   const label = String(words || '').trim();
   if (!label) return 'Type a label.';
   if (!/^[a-z]/i.test(label)) return 'A label starts with a letter.';
@@ -348,15 +361,71 @@ export function labelProblem(words, code, rows = [], letters = []) {
   const lower = label.toLowerCase();
   if (rows.some((row) => row.code !== code && row.label.toLowerCase() === lower)) return 'Another model has that label.';
   if (letters.some((letter, at) => `m${at + 1}` !== code && String(letter).toLowerCase() === lower)) return 'That is another model’s letter.';
+  if (!rows.find((row) => row.code === code)?.name) return namesFirst(code);
+  if (rows.some((row) => holdsName(label, row.name))) return 'A label must not hold a model’s name.';
   const within = squeezed(label);
-  if (rows.some((row) => (squeezed(row.name) && within.includes(squeezed(row.name))) || nameParts(row.name).some((part) => within.includes(part)))) {
-    return 'A label must not hold a model’s name.';
-  }
+  if (listed.some((word) => WORD.test(word) && within.includes(word))) return 'A label must not hold a word that gives a model away.';
   return '';
 }
 
 /** Whether a typed label differs from the one an owner set. A model on its letter has none set. */
 export const labelChanges = (row, words) => String(words || '').trim() !== row.label;
+
+// ---- A model's real name ----
+//
+// An owner keeps each model's real name, so that every label is held against it. Customers never read it. It goes
+// from this page to its one question to the database, and nowhere else.
+
+/** The most characters a real name has, as the database keeps it. */
+export const NAME_MOST = 200;
+
+/**
+ * What is wrong with a real name before it is asked for, in words for the page. '' when nothing is. `rows` are the
+ * models as listed: a label in use that gives the name away is refused here, and by the database, until it is changed.
+ */
+export function nameProblem(words, rows = []) {
+  const name = String(words || '').trim();
+  if (!name) return 'Type its real name.';
+  if ([...name].length > NAME_MOST) return `A real name is ${NAME_MOST} characters at most.`;
+  if (rows.some((row) => row.label && holdsName(row.label, name))) return 'A label in use gives this name away. Change that label first.';
+  return '';
+}
+
+/** Whether a typed real name differs from the one kept. */
+export const nameChanges = (row, words) => String(words || '').trim() !== row.name;
+
+// ---- The words that give a model away ----
+//
+// A label can give a model away with a word that is in no real name: an author's name, a short form. An owner lists
+// such words, one at a time. The list is kept in the database, and reaches this page only when an owner has it open.
+// A label that holds one of them, once only its letters and digits are left, is refused.
+
+const WORD = /^[a-z0-9]{3,40}$/;
+/** The most characters a word of the list has. */
+export const WORD_MOST = 40;
+
+/**
+ * The words as the page lists them, from what the database sent (ss_model_giveaways_list): word, set_by and set_at.
+ * The page keeps the word and nothing else, in small letters, by the alphabet. One that is not a word of the list,
+ * or is given twice, is left out.
+ */
+export function listedWords(rows) {
+  const words = (Array.isArray(rows) ? rows : []).map((row) => (typeof row?.word === 'string' ? row.word.trim().toLowerCase() : ''));
+  return [...new Set(words.filter((word) => WORD.test(word)))].sort();
+}
+
+/** A typed word as the list keeps it: in small letters, without the spaces round it. */
+export const wordKept = (words) => String(words || '').trim().toLowerCase();
+
+/** What is wrong with a word for the list before it is asked for, in words for the page. '' when nothing is. */
+export function wordProblem(words, listed = [], rows = []) {
+  const typed = String(words || '').trim();
+  if (!/^[a-z0-9]{3,40}$/i.test(typed)) return 'A word for the list is letters and digits only, 3 to 40 of them. Type one word at a time.';
+  const word = typed.toLowerCase();
+  if (listed.includes(word)) return 'That word is on the list already.';
+  if (rows.some((row) => row.label && squeezed(row.label).includes(word))) return 'A label in use holds that word. Change that label first.';
+  return '';
+}
 
 // ---- When the service says no, or says nothing ----
 
