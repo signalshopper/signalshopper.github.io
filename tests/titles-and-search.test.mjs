@@ -54,26 +54,60 @@ const OUT_OF_SEARCH = [
   'quantitative-signals/api-documentation.html',
 ];
 
-/** A page's head: its titles, its descriptions and its robots lines, whichever order a tag's attributes come in. */
-function head(path) {
-  const html = read(path);
+/**
+ * A page's head, read as a search engine reads it: its titles, its descriptions, and its lines for a robot, for
+ * every engine (name="robots") or for one (name="googlebot", say). A tag's attributes may come in any order, in
+ * double quotes, single quotes or none, and a name in any case. "noindex" anywhere in the head, in any case, is
+ * noted too, since an engine may read it from a line this reading does not know.
+ */
+function headOf(html) {
   const inside = html.slice(html.search(/<head[\s>]/i), html.search(/<\/head>/i));
   const metas = [...inside.matchAll(/<meta\b([^>]*)>/gi)].map(([, rest]) =>
-    Object.fromEntries([...rest.matchAll(/([\w:-]+)\s*=\s*"([^"]*)"/g)].map(([, key, value]) => [key.toLowerCase(), value])));
+    Object.fromEntries([...rest.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)]
+      .map(([, key, double, single, bare]) => [key.toLowerCase(), double ?? single ?? bare])));
+  const named = (meta) => (meta.name || '').toLowerCase();
   return {
     titles: [...inside.matchAll(/<title[^>]*>([^<]*)<\/title>/gi)].map((match) => match[1]),
-    descriptions: metas.filter((meta) => meta.name === 'description').map((meta) => meta.content),
-    robots: metas.filter((meta) => meta.name === 'robots').map((meta) => meta.content),
+    descriptions: metas.filter((meta) => named(meta) === 'description').map((meta) => meta.content),
+    robots: metas.filter((meta) => named(meta) === 'robots' || /bot/.test(named(meta))).map((meta) => meta.content),
+    noindex: /noindex/i.test(inside),
   };
 }
+const head = (path) => headOf(read(path));
+
+/** A page for search has no line for a robot, and no "noindex" anywhere in its head. */
+const forSearch = (page) => page.robots.length === 0 && !page.noindex;
 
 test('each page has its title and its description, word for word, once', () => {
   for (const [path, words] of Object.entries(WORDS)) {
     const page = head(path);
     assert.deepEqual(page.titles, [words.title], `${path}: its title`);
     assert.deepEqual(page.descriptions, words.description === null ? [] : [words.description], `${path}: its description`);
-    assert.deepEqual(page.robots, [], `${path} is for search, so it has no robots line`);
+    assert.deepEqual(page.robots, [], `${path} is for search, so it has no line for a robot`);
+    assert.equal(page.noindex, false, `${path} is for search, so "noindex" is nowhere in its head`);
   }
+});
+
+test('a line that keeps a page out of search is seen, in any quotes or case, for every engine or for one', () => {
+  const page = (line) => headOf(`<html><head><meta charset="UTF-8"><title>A page</title>${line}</head><body></body></html>`);
+  for (const line of [
+    '<meta name="robots" content="noindex">',
+    "<meta name='robots' content='noindex'>",
+    '<meta name="googlebot" content="noindex">',
+    '<META NAME="Robots" CONTENT="NoIndex">',
+    '<meta content="nofollow, noindex" name="bingbot">',
+    '<meta name=robots content=noindex>',
+    '<meta name="robots" content="none">',
+    "<meta name='googlebot' content='none'>",
+  ]) assert.equal(forSearch(page(line)), false, line);
+  for (const line of [
+    '',
+    '<meta name="description" content="A page.">',
+    '<meta name="msapplication-config" content="none">',
+  ]) assert.equal(forSearch(page(line)), true, line);
+  // A line is read as it is written, in whichever quotes, so a page out of search is held to its one line.
+  assert.deepEqual(page("<meta name='robots' content='noindex'>").robots, ['noindex']);
+  assert.deepEqual(page('<meta name="robots" content="noindex"><meta name="googlebot" content="noindex">').robots, ['noindex', 'noindex']);
 });
 
 test('the titles put the page first and the name last, and no two are the same', () => {
