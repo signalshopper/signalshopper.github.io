@@ -6,8 +6,6 @@
 
 User-agent: *
 Disallow: /tests/
-Disallow: /src/
-Disallow: /public/
 Disallow: /README.md
 Disallow: /package.json
 Disallow: /postcss.config.js

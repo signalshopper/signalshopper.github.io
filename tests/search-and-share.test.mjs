@@ -2,14 +2,15 @@
 //   node --test tests/
 //
 // Every page of the site is on one of the four lists below, so a new page cannot be forgotten:
-//   LISTED       a page for everybody. It is in sitemap.xml, and it has one title, one description and one
-//                canonical address, which is the address the sitemap gives.
-//   HELD_BACK    a page for everybody that is left out of sitemap.xml until a change open today mends its words.
-//                It goes back to LISTED in the change after that mend. Until then it is read as before: nothing
-//                shuts it, and nothing in its head keeps it from a search engine.
-//   KEPT_OUT     a page for signed-in people, or the door to them. Its head says "noindex".
-//   NOT_DECIDED  a page that may be indexed today as before, and is not in the sitemap. Whether it should be
-//                found by a search is the owner's to say. This file changes nothing about it, and holds it so.
+//   LISTED         a page for everybody. It is in sitemap.xml, and it has one title, one description and one
+//                  canonical address, which is the address the sitemap gives.
+//   HELD_BACK      a page for everybody that is left out of sitemap.xml until a change of its own gives it its head
+//                  and moves it to LISTED. Until then it is read as before: nothing shuts it, and nothing in its
+//                  head keeps it from a search engine.
+//   KEPT_OUT       a page for signed-in people, or the door to them. Its head says "noindex".
+//   OUT_OF_SEARCH  a page for everybody that the owner keeps out of search, by the answer of 20 December 2026: the
+//                  notes' three pages and the old API page. Its head says "noindex", and nothing offers it to a
+//                  search engine.
 // Two shorter lists say what waits. A page comes off one of them in the change that gives it what it waits for:
 // the test fails if a page on the list has the thing already.
 
@@ -37,12 +38,12 @@ const LISTED = {
 };
 
 /**
- * Pages for everybody left out of the sitemap until a change open today mends their words, and the address each
- * goes back to. Their heads are those changes' too, so they have no canonical address, preview or icon lines yet.
+ * Pages for everybody left out of the sitemap until a change of their own gives each its head, and the address each
+ * goes back to. So they have no canonical address, preview or icon lines yet.
  */
 const HELD_BACK = {
-  'quantitative-signals/store.html': '/quantitative-signals/store.html', // another open change edits this page
-  'signals/docs/index.html': '/signals/docs/', // signals/ comes whole by an install, so it is mended where the views are kept
+  'quantitative-signals/store.html': '/quantitative-signals/store.html',
+  'signals/docs/index.html': '/signals/docs/', // signals/ comes whole by an install, so its head is added where the views are kept
 };
 
 const KEPT_OUT = [
@@ -55,26 +56,24 @@ const KEPT_OUT = [
   'quantitative-signals/panel.html',
 ];
 
-const NOT_DECIDED = [
+/** The notes' three pages and the old API page, kept out of search by the owner's answer of 20 December 2026. */
+const OUT_OF_SEARCH = [
   'quantitative-signals/api-documentation.html',
   'qualitative-signals/index.html',
   'qualitative-signals/wordmap.html',
   'qualitative-signals/messages/FW__Premarket_Trading_Notes__Thursday,_January_23.html',
-  'signals/docs/models.html',
 ];
 
-/** Listed pages with no description yet. The words are the owner's to choose. */
+/** Listed pages with no description yet: the agreement page, whose line waits for the lawyer, by the owner's answer. */
 const WORDS_WAIT = [
-  'quantitative-signals/live.html',
-  'quantitative-signals/symbol.html',
   'quantitative-signals/signals-agreement.html',
 ];
 
-/** A page another open change takes out of the site. It may be here or gone. */
-const MAY_BE_GONE = ['signals/docs/models.html'];
+/** Pages whose icon lines are not this file's to hold: the two held back, and the forwarded message, which is not built on the site's header. */
+const ICONS_LEFT = [...Object.keys(HELD_BACK), ...OUT_OF_SEARCH.filter((path) => /\/messages\//.test(path))];
 
-/** Pages whose icon lines are not this file's to hold: the two held back, and two that are not built on the site's header. */
-const ICONS_LEFT = [...Object.keys(HELD_BACK), ...NOT_DECIDED.filter((path) => /\/messages\/|^signals\//.test(path))];
+/** The first build's two folders. They left the site with site 125, and their 13 addresses answer 404. */
+const FIRST_BUILD = ['/src/', '/public/'];
 
 /** The preview tags of a listed page, each once. og:description is there when the page has a description. */
 const PREVIEW_TAGS = ['og:description', 'og:image', 'og:image:height', 'og:image:width', 'og:site_name', 'og:title', 'og:type', 'og:url', 'twitter:card'];
@@ -162,13 +161,12 @@ function ico(file) {
 }
 
 test('every page is on one list, and on one only', () => {
-  const lists = [...Object.keys(LISTED), ...Object.keys(HELD_BACK), ...KEPT_OUT, ...NOT_DECIDED];
+  const lists = [...Object.keys(LISTED), ...Object.keys(HELD_BACK), ...KEPT_OUT, ...OUT_OF_SEARCH];
   assert.equal(new Set(lists).size, lists.length, 'a page is on two lists');
   const found = pages();
   for (const path of found) assert.ok(lists.includes(path), `${path} is on no list`);
-  for (const path of lists) assert.ok(found.includes(path) || MAY_BE_GONE.includes(path), `${path} is on a list and is not a page of the site`);
+  for (const path of lists) assert.ok(found.includes(path), `${path} is on a list and is not a page of the site`);
   for (const path of WORDS_WAIT) assert.ok(path in LISTED, `${path} waits and is not listed`);
-  for (const path of MAY_BE_GONE) assert.ok(NOT_DECIDED.includes(path), `${path} may be gone, so it is not to be counted on`);
 });
 
 test('each listed page has one title, one description and one canonical address, and may be indexed', () => {
@@ -198,11 +196,15 @@ test('a page held back is out of the sitemap until it is mended, and is read as 
   }
 });
 
-test('a page not decided is left as it is: no robots line, and nothing that keeps it from a search engine', () => {
-  for (const path of NOT_DECIDED.filter(there)) {
+test('a page the owner keeps out of search says noindex, once, and nothing offers it to a search engine', () => {
+  const map = read('sitemap.xml');
+  for (const path of OUT_OF_SEARCH) {
     const page = head(path);
-    assert.deepEqual(page.robots, [], `${path} is not decided, so it has no robots line`);
-    assert.deepEqual(shutOut(page), [], `${path} is not decided, so nothing in its head keeps it from a search engine`);
+    assert.deepEqual(page.robots, ['noindex'], `${path} is kept out of search, so its head says noindex, once`);
+    assert.deepEqual(page.canonicals, [], `${path} is kept out of search, so it names no address to be known by`);
+    for (const address of ['/' + path, '/' + path.replace(/(^|\/)index\.html$/, '$1')]) {
+      assert.ok(!map.includes(`<loc>${SITE}${address}</loc>`), `${path} is kept out of search, and the sitemap lists it`);
+    }
   }
 });
 
@@ -272,12 +274,29 @@ test('robots.txt lets a reader fetch every page and what a page loads, and keeps
   for (const path of [...files('assets/'), ...files('signals/'), 'favicon.ico', 'sitemap.xml', 'site.webmanifest']) {
     if (path !== 'assets/favicon-base64.txt') assert.equal(shut('/' + path), false, `${path} is shut, and a page may load it`);
   }
-  for (const path of [...files('tests/'), ...files('src/'), ...files('public/'), 'README.md', 'package.json', 'qualitative-signals/generate_wordmap.py']) {
+  for (const path of [...files('tests/'), 'README.md', 'package.json', 'qualitative-signals/generate_wordmap.py']) {
     assert.equal(shut('/' + path), true, `${path} is not a page, and robots.txt does not keep a reader from it`);
   }
   // Each rule still names something that is there.
   const all = files('').filter((path) => !path.startsWith('.'));
   for (const rule of rules) assert.ok(all.some((path) => fits(rule, '/' + path)), `${rule} names nothing that is there`);
+});
+
+test('robots.txt, the sitemap and the canonical addresses name only what the site has, and nothing of the first build', () => {
+  const map = read('sitemap.xml');
+  const addresses = [
+    ...[...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => match[1]),
+    ...pages().flatMap((path) => [...head(path).canonicals, ...head(path).property('og:url')]),
+  ];
+  assert.ok(addresses.length > 0);
+  for (const address of addresses) {
+    assert.ok(address.startsWith(SITE + '/'), `${address} is not an address of the site`);
+    const path = address.slice(SITE.length + 1);
+    assert.ok(there(path === '' || path.endsWith('/') ? path + 'index.html' : path), `${address} is not a page of the site`);
+  }
+  for (const named of [...addresses.map((address) => address.slice(SITE.length)), ...robots().rules]) {
+    for (const folder of FIRST_BUILD) assert.ok(!named.startsWith(folder), `${named} names ${folder}, which left the site`);
+  }
 });
 
 test('a link preview repeats the page’s own title and description, and shows the share picture', () => {
@@ -298,7 +317,7 @@ test('a link preview repeats the page’s own title and description, and shows t
     assert.equal(one(page.property('og:image:height'), path), String(picture.height));
     assert.equal(one(page.named('twitter:card'), `${path}, twitter:card`), 'summary_large_image');
   }
-  for (const path of [...KEPT_OUT, ...NOT_DECIDED.filter(there)]) {
+  for (const path of [...KEPT_OUT, ...OUT_OF_SEARCH]) {
     assert.doesNotMatch(read(path), /(property|name)="(og|twitter):/i, `${path} is not listed, so it has no preview tags`);
   }
 });
