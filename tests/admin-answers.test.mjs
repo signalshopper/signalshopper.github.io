@@ -45,6 +45,10 @@ test('a question that never answers is given up at the limit, and is marked slow
   assert.equal(error?.slow, true);
   assert.equal(noKind(error), 'slow');
   assert.ok(Date.now() - started < 1000);
+  // The limit also beats a clock four times as long, made in the same moment. Node runs the timers that are due in the
+  // order of their times, so a busy machine cannot put the clock first.
+  const clock = wait(40).then(() => 'clock');
+  assert.equal(await Promise.race([within(new Promise(() => {}), 10).then(() => 'answer', (thrown) => (thrown.slow ? 'limit' : 'other')), clock]), 'limit');
 });
 
 test('an answer in time is passed on, and so is a no', async () => {
