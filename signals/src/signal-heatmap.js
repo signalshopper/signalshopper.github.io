@@ -47,9 +47,9 @@ ${BASE_CSS}
 .read { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :host([data-symbol-panel]) .head { flex-wrap: wrap; margin-bottom: 6px; }
 :host([data-symbol-panel]) .read { white-space: normal; min-width: min(100%, 195px); flex-basis: 0; order: 0; min-height: 0; }
-:host([data-symbol-panel]) .cell.peak { box-shadow: inset 0 0 0 2px var(--_text); }
-:host([data-symbol-panel]) .read .d-tone { font-weight: 600; }
-/* On the Symbols page a bar split at zero shows what the sentence says, which is kept for a screen reader. Each part
+:host(:not([compact])) .cell.peak { box-shadow: inset 0 0 0 2px var(--_text); }
+:host(:not([compact])) .read .d-tone { font-weight: 600; }
+/* On every card but a small one a bar split at zero shows what the sentence says, which is kept for a screen reader. Each part
    of the bar sits beside the words for its side, so its colour is not the only sign of which side it is. */
 .split { display: grid; grid-template-columns: auto minmax(48px, 1fr) auto; align-items: center; gap: 2px 8px; margin: 0 0 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .split[hidden] { display: none; }
@@ -580,7 +580,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#notice.textContent = feed.notice || '';
     this.#notice.hidden = !feed.notice;
     say(this.#says, readGrid(feed, { named: !this.hasAttribute('headed') }));
-    this.#drawSplit(this.hasAttribute('data-symbol-panel') && !this.hasAttribute('compact') ? gridSplit(feed) : null, this.#says.textContent);
+    this.#drawSplit(this.hasAttribute('compact') ? null : gridSplit(feed), this.#says.textContent);
     const shown = this.#shown();
     const all = this.getAttribute('panel') === 'all';
     const compact = this.hasAttribute('compact');
@@ -700,7 +700,7 @@ export class SignalHeatmap extends HTMLElement {
     putFocusBack(this.#root, held);
   }
 
-  // On the Symbols page: the cells each side of zero as one bar, its two counts at its ends, in place of the sentence.
+  // On every card but a small one: the cells each side of zero as one bar, its two counts at its ends, in place of the sentence.
   // The sentence stays, out of sight, for a screen reader, and is the bar's title. The largest gap it named is on the
   // line above the map, and its cell is ringed. With no bar the sentence is on show.
   #drawSplit(split, sentence = '') {
@@ -728,7 +728,7 @@ export class SignalHeatmap extends HTMLElement {
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
   #readLargest(shown, measure) {
     const first = this.#first(shown, measure);
-    this.#peak = first && this.hasAttribute('data-symbol-panel')
+    this.#peak = first && !this.hasAttribute('compact')
       ? this.#cells.get(`${first.panel.key}:${first.top.r}:${first.top.c}`) : null;
     this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
     this.#show(this.#selectedDetail());
@@ -1271,7 +1271,7 @@ export class SignalHeatmap extends HTMLElement {
     if (read) {
       // The legend explains the colours. Keep the headline numeric until a cell is chosen.
       let summary = read;
-      if (!detail && this.hasAttribute('data-symbol-panel') && read.value) {
+      if (!detail && !this.hasAttribute('compact') && read.value) {
         const gamma = this.#feed.valueName?.toLowerCase() === 'dealer gamma';
         const label = gamma ? read.value.replace(/^dealer gamma /i, '').replace(/^([+-]?)([0-9,.]+) \$M$/, '$1$$$2M') : read.value;
         summary = { ...read, label, value: '', prices: '' };

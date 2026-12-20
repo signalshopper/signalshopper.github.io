@@ -194,9 +194,21 @@ export function senderFacts(ledger, document, site, now) {
 function fitSays(fit) {
   if (!fit) return undefined;
   if (fit.failed) return "not published";
-  // A fit published with rho on its floor says so in the cell: the owner's decision of 6 December 2026 (card 001, question 7).
-  return `${show(fit.calledOut)} called out, ${show(fit.calledOutAwayFromAnEnd)} away from an end${fit.rhoOnItsFloor ? ", rho on its floor" : ""}`;
+  // A fit published with a setting held at the end of its range says so in the cell: the owner's decision of 6 December 2026
+  // (card 001, question 7). Which setting, and at what value, is the model's own and is not said here.
+  return `${show(fit.calledOut)} called out, ${show(fit.calledOutAwayFromAnEnd)} away from an end${fit.held === true ? ", a setting held" : ""}`;
 }
+
+// A symbol's fit as the rules read it. The run says a setting was held with `held: true`, and only that says it.
+// The fit's other entries stay as the run wrote them: the rules name none of the model's own settings, so none is drawn.
+function fitOf(fit) {
+  if (!fit || typeof fit !== "object") return fit;
+  const { held, ...rest } = fit;
+  return held === true ? { ...rest, held: true } : rest;
+}
+
+// The model's range check: 1 for in range and 0 for out, as the run wrote it. Anything else is no report, and no number is read as one.
+const rangeOf = (range) => (range === 1 || range === 0 ? range : undefined);
 
 // "in 12 min", "now", or "7 min ago": a moment against the reader's clock.
 export function fromNow(minutes) {
@@ -269,7 +281,9 @@ export function factsFor(document, now, site = null, session = null, ledger = []
     ...entry,
     done: "contracts" in entry,
     fitAgeDays: entry.lastFit && asOf ? tradingDaysBetween(entry.lastFit, asOf) : undefined,
-    fitSays: fitSays(entry.fit),
+    range: rangeOf(entry.range),
+    fit: fitOf(entry.fit),
+    fitSays: fitSays(fitOf(entry.fit)),
   }));
   const ages = symbols.map((entry) => entry.fitAgeDays).filter((age) => age !== undefined);
   return { run, stages, symbols, warnings: document.warnings, fits: { oldestDays: ages.length ? Math.max(...ages) : undefined },
@@ -366,6 +380,7 @@ export function view(rules, document, ledger, now, site = null, session = null) 
 export function format(value, how) {
   if (how === "percent") return `${(value * 100).toFixed(1)}%`;
   if (how === "number3") return value.toFixed(3);
+  if (how === "check") return value === 1 ? "In range" : "Out of range"; // a check, and never a number: `rangeOf`
   return show(value);
 }
 

@@ -77,7 +77,7 @@
      "because": "The run read its data from {run.settings.data}."}
    ]},
   {"key": "calibrate", "short": "Calibrate", "label": "Nightly calibration", "reports": true,
-   "what": "Realized volatility, three hidden market states, the 30-day volatility forecast, the Hurst exponent, and rho for each expiry.",
+   "what": "Realized volatility, the state of the market, the 30-day volatility forecast, and the model's settings for each expiry.",
    "lines": ["{stage.symbols.length} of {run.symbolCount} symbols", "{stage.counts.fits} fits, {stage.seconds} s"],
    "rules": [
     {"light": "stopped", "word": "Nothing calibrated", "when": "It finished and calibrated nothing.",
@@ -89,7 +89,7 @@
      "from": "It is the engine's own pace: a run fits the forecast again every 40 trading days (`REFIT_EVERY` in `engine/run.py`), so an older fit means a refit was missed. The pace itself was not measured."}
    ]},
   {"key": "price", "short": "Price", "label": "Pricing engine", "reports": true,
-   "what": "Prices every strike of every expiry with the rough Bergomi model and sets each price beside the market's.",
+   "what": "Prices every strike of every expiry with the run's model and sets each price beside the market's.",
    "lines": ["{stage.counts.contracts} contracts priced", "{stage.counts.expiriesRefused} of today's expiries refused", "{stage.counts.recordExpiriesRefused} expiries refused in the record"],
    "rules": [
     {"light": "stopped", "word": "Nothing priced", "when": "It finished and priced nothing today.",
@@ -218,29 +218,29 @@
  ],
 
  "health": [
-  {"key": "hurst", "label": "Hurst exponent", "note": "healthy below 0.10", "fact": "symbol.hurst", "format": "number3",
-   "from": "A placeholder, set when the health feed was first written, on 3 December 2026. Nothing was measured to choose it. Since then, on the one year of real data held, history's exponent was 0.015 to 0.068 for the three symbols on 3 December 2026 (punch-list card 001, question 6).",
+  {"key": "range", "label": "Model range check", "note": "in range or out, no figure", "fact": "symbol.range", "format": "check",
+   "from": "The run checks one of the model's settings against its limit, and says only whether it is inside. The limit is a placeholder, set when the health feed was first written, on 3 December 2026. Nothing was measured to choose it. Since then, on the one year of real data held, the three symbols were inside it on 3 December 2026 (punch-list card 001, question 6).",
    "rules": [
-    {"light": "watch", "when": "0.10 or above.", "if": {"fact": "symbol.hurst", "atLeast": 0.1}, "because": "Outside its limit of 0.10."},
-    {"light": "ok", "when": "Below 0.10.", "if": {"fact": "symbol.hurst", "below": 0.1}, "because": "Inside its limit."}
+    {"light": "watch", "when": "Out of range.", "if": {"fact": "symbol.range", "is": 0}, "because": "Outside its limit. The run does not say by how much."},
+    {"light": "ok", "when": "In range.", "if": {"fact": "symbol.range", "is": 1}, "because": "Inside its limit."}
    ]},
   {"key": "forecastError", "label": "Forecast error", "note": "healthy below 40%", "fact": "symbol.forecastError", "format": "percent",
-   "from": "Set by the owner on 7 December 2026, from the three years of real data held (punch-list card 4, steps 13 and 15). Over 14 fits each of SPY, AAPL and TSLA, the engine's forecast missed by 40% on average and was under 40% in 29 fits of 42, and the forecast of \"Volatility is rough\" was under 40% in 33. Until then the limit was 30%, a placeholder that nothing was measured to choose. So the light says whether a fit is inside what these forecasts have been seen to reach. It is no verdict on the forecast: read the three columns beside it.",
+   "from": "Set by the owner on 7 December 2026, from the three years of real data held (punch-list card 4, steps 13 and 15). Over 14 fits each of SPY, AAPL and TSLA, the engine's forecast missed by 40% on average and was under 40% in 29 fits of 42, and the second forecast was under 40% in 33. Until then the limit was 30%, a placeholder that nothing was measured to choose. So the light says whether a fit is inside what these forecasts have been seen to reach. It is no verdict on the forecast: read the three columns beside it.",
    "rules": [
     {"light": "watch", "when": "40% or above.", "if": {"fact": "symbol.forecastError", "atLeast": 0.4}, "because": "Outside its limit of 40%."},
     {"light": "ok", "when": "Below 40%.", "if": {"fact": "symbol.forecastError", "below": 0.4}, "because": "Inside its limit."}
    ]},
   {"key": "flatGuessError", "label": "Flat guess error", "note": "same held-back days, no limit set", "fact": "symbol.flatGuessError", "format": "percent", "rules": []},
-  {"key": "roughForecastError", "label": "Rough forecast error", "note": "same held-back days, no limit set", "fact": "symbol.roughForecastError", "format": "percent", "rules": []},
+  {"key": "secondForecastError", "label": "Second forecast error", "note": "same held-back days, no limit set", "fact": "symbol.secondForecastError", "format": "percent", "rules": []},
   {"key": "impliedError", "label": "Implied volatility error", "note": "same held-back days, no limit set", "fact": "symbol.impliedError", "format": "percent", "rules": []},
-  {"key": "engineForecastError", "label": "Engine forecast error", "note": "only under --forecast rough", "fact": "symbol.engineForecastError", "format": "percent", "missing": "not asked for", "rules": []},
+  {"key": "engineForecastError", "label": "Engine forecast error", "note": "only on the second forecast", "fact": "symbol.engineForecastError", "format": "percent", "missing": "not asked for", "rules": []},
   {"key": "fit", "label": "Fit to the market", "note": "only under --price-on fit", "fact": "symbol.fitSays", "format": "text", "missing": "not asked for",
    "rules": [
     {"light": "watch", "when": "Tonight's fit was not published.", "if": {"fact": "symbol.fit.failed", "missing": false}, "because": "{symbol.fit.failed}"},
-    {"light": "ok", "when": "Tonight's fit was published.", "if": {"all": [{"fact": "symbol.fit", "missing": false}, {"fact": "symbol.fit.failed", "missing": true}, {"fact": "symbol.fit.rhoOnItsFloor", "missing": true}]},
-     "because": "Fitted to tonight's smile: Hurst exponent {symbol.fit.hurst}, eta {symbol.fit.eta}, rho {symbol.fit.rho}. {symbol.fit.judged} contracts judged on {symbol.fit.expiries} expiries, {symbol.fit.expiriesLeftOut} left out."},
-    {"light": "ok", "when": "Tonight's fit was published with rho on its floor.", "if": {"all": [{"fact": "symbol.fit.rhoOnItsFloor", "missing": false}, {"fact": "symbol.fit.failed", "missing": true}]},
-     "because": "{symbol.fit.rhoOnItsFloor} Hurst exponent {symbol.fit.hurst}, eta {symbol.fit.eta}, rho {symbol.fit.rho}. {symbol.fit.judged} contracts judged on {symbol.fit.expiries} expiries, {symbol.fit.expiriesLeftOut} left out."}
+    {"light": "ok", "when": "Tonight's fit was published.", "if": {"all": [{"fact": "symbol.fit", "missing": false}, {"fact": "symbol.fit.failed", "missing": true}, {"fact": "symbol.fit.held", "missing": true}]},
+     "because": "Fitted to tonight's smile. {symbol.fit.judged} contracts judged on {symbol.fit.expiries} expiries, {symbol.fit.expiriesLeftOut} left out."},
+    {"light": "ok", "when": "Tonight's fit was published with a setting held at the end of its range.", "if": {"all": [{"fact": "symbol.fit.held", "missing": false}, {"fact": "symbol.fit.failed", "missing": true}]},
+     "because": "Published with one setting held at the end of its range. {symbol.fit.judged} contracts judged on {symbol.fit.expiries} expiries, {symbol.fit.expiriesLeftOut} left out."}
    ]},
   {"key": "averageGap", "label": "Average price gap", "note": "no limit set", "fact": "symbol.averageGap", "format": "percent", "rules": []},
   {"key": "contracts", "label": "Priced today", "note": "contracts", "fact": "symbol.contracts", "format": "count",
@@ -261,7 +261,7 @@
   {"key": "lastFit", "label": "Last fit", "note": "refit every 40 days", "fact": "symbol.lastFit", "format": "text", "rules": []},
   {"key": "chainMinutesBehind", "label": "Chain behind the run", "note": "minutes, healthy up to 15", "fact": "symbol.chainMinutesBehind", "format": "count",
    "missing": "not said",
-   "from": "A run carries one moment, its newest chain's among the symbols. Fifteen minutes is the pull's own line between one moment and another: a quote that much older than a chain's newest is left out of it (engine/data/thetadata.py). Nothing was measured to choose it.",
+   "from": "A run carries one moment, its newest chain's among the symbols. Fifteen minutes is the pull's own line between one moment and another: a quote that much older than a chain's newest is left out of it. Nothing was measured to choose it.",
    "rules": [
     {"light": "watch", "when": "More than 15 minutes.", "if": {"fact": "symbol.chainMinutesBehind", "above": 15},
      "because": "Priced on a chain {symbol.chainMinutesBehind} minutes older than the run's moment. Its figures are that much older than the run says."},

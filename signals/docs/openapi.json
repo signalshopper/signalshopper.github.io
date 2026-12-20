@@ -706,7 +706,7 @@
      "about": {
       "type": "string",
       "pattern": "^https://",
-      "description": "The address of your own page about the model. The name becomes a link to it, opened in a new tab."
+      "description": "The address of your own page about the model. A card's opened chip links to it, in a new tab."
      }
     }
    }

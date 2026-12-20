@@ -173,7 +173,7 @@
    "id": "demo-symbol-health",
    "name": "Demo model health (made-up numbers)",
    "kind": "Model health",
-   "description": "Check whether the model is within its usual range for this symbol. Compare the daily pricing error and the Hurst exponent, a measure of how rough volatility has been, with the provider's limits. Invented numbers.",
+   "description": "Check whether the model is within its usual range for this symbol. Compare the daily pricing error with the provider's limit, and see whether the model's range check passed. Invented numbers.",
    "sample": true,
    "health": "providers/demo-symbol-health/health-{symbol}.json",
    "ranked": "providers/demo-symbol-health/ranked-{side}.json",

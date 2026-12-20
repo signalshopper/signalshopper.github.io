@@ -374,371 +374,370 @@
    ]
   },
   {
-   "key": "hurst",
-   "label": "Hurst exponent",
-   "meaning": "How rough the symbol's volatility has been, from 0 (jagged) to 0.5 (a random walk). This model is built for rough volatility, so it reads best when the value stays low.",
-   "valueFormat": "number",
-   "healthyBelow": 0.1,
+   "key": "range",
+   "label": "Model range check",
+   "meaning": "Whether the symbol has lately behaved in the way this model is built for.",
+   "valueFormat": "check",
    "points": [
     {
      "date": "2026-07-30",
-     "value": 0.0713
+     "value": 1
     },
     {
      "date": "2026-07-31",
-     "value": 0.0749
+     "value": 1
     },
     {
      "date": "2026-08-03",
-     "value": 0.0778
+     "value": 1
     },
     {
      "date": "2026-08-04",
-     "value": 0.0794
+     "value": 1
     },
     {
      "date": "2026-08-05",
-     "value": 0.089
+     "value": 1
     },
     {
      "date": "2026-08-06",
-     "value": 0.0936
+     "value": 1
     },
     {
      "date": "2026-08-07",
-     "value": 0.0913
+     "value": 1
     },
     {
      "date": "2026-08-10",
-     "value": 0.0886
+     "value": 1
     },
     {
      "date": "2026-08-11",
-     "value": 0.0876
+     "value": 1
     },
     {
      "date": "2026-08-12",
-     "value": 0.0907
+     "value": 1
     },
     {
      "date": "2026-08-13",
-     "value": 0.0894
+     "value": 1
     },
     {
      "date": "2026-08-14",
-     "value": 0.0892
+     "value": 1
     },
     {
      "date": "2026-08-17",
-     "value": 0.0788
+     "value": 1
     },
     {
      "date": "2026-08-18",
-     "value": 0.0785
+     "value": 1
     },
     {
      "date": "2026-08-19",
-     "value": 0.0774
+     "value": 1
     },
     {
      "date": "2026-08-20",
-     "value": 0.0703
+     "value": 1
     },
     {
      "date": "2026-08-21",
-     "value": 0.0725
+     "value": 1
     },
     {
      "date": "2026-08-24",
-     "value": 0.0742
+     "value": 1
     },
     {
      "date": "2026-08-25",
-     "value": 0.0749
+     "value": 1
     },
     {
      "date": "2026-08-26",
-     "value": 0.0769
+     "value": 1
     },
     {
      "date": "2026-08-27",
-     "value": 0.078
+     "value": 1
     },
     {
      "date": "2026-08-28",
-     "value": 0.0754
+     "value": 1
     },
     {
      "date": "2026-08-31",
-     "value": 0.0834
+     "value": 1
     },
     {
      "date": "2026-09-01",
-     "value": 0.0891
+     "value": 1
     },
     {
      "date": "2026-09-02",
-     "value": 0.0907
+     "value": 1
     },
     {
      "date": "2026-09-03",
-     "value": 0.0876
+     "value": 1
     },
     {
      "date": "2026-09-04",
-     "value": 0.085
+     "value": 1
     },
     {
      "date": "2026-09-07",
-     "value": 0.0823
+     "value": 1
     },
     {
      "date": "2026-09-08",
-     "value": 0.0851
+     "value": 1
     },
     {
      "date": "2026-09-09",
-     "value": 0.0828
+     "value": 1
     },
     {
      "date": "2026-09-10",
-     "value": 0.0883
+     "value": 1
     },
     {
      "date": "2026-09-11",
-     "value": 0.0891
+     "value": 1
     },
     {
      "date": "2026-09-14",
-     "value": 0.0933
+     "value": 1
     },
     {
      "date": "2026-09-15",
-     "value": 0.1017
+     "value": 0
     },
     {
      "date": "2026-09-16",
-     "value": 0.1046
+     "value": 0
     },
     {
      "date": "2026-09-17",
-     "value": 0.1039
+     "value": 0
     },
     {
      "date": "2026-09-18",
-     "value": 0.103
+     "value": 0
     },
     {
      "date": "2026-09-21",
-     "value": 0.1018
+     "value": 0
     },
     {
      "date": "2026-09-22",
-     "value": 0.1052
+     "value": 0
     },
     {
      "date": "2026-09-23",
-     "value": 0.1006
+     "value": 0
     },
     {
      "date": "2026-09-24",
-     "value": 0.0992
+     "value": 1
     },
     {
      "date": "2026-09-25",
-     "value": 0.1012
+     "value": 0
     },
     {
      "date": "2026-09-28",
-     "value": 0.0975
+     "value": 1
     },
     {
      "date": "2026-09-29",
-     "value": 0.0945
+     "value": 1
     },
     {
      "date": "2026-09-30",
-     "value": 0.0884
+     "value": 1
     },
     {
      "date": "2026-10-01",
-     "value": 0.0931
+     "value": 1
     },
     {
      "date": "2026-10-02",
-     "value": 0.1021
+     "value": 0
     },
     {
      "date": "2026-10-05",
-     "value": 0.1047
+     "value": 0
     },
     {
      "date": "2026-10-06",
-     "value": 0.101
+     "value": 0
     },
     {
      "date": "2026-10-07",
-     "value": 0.0978
+     "value": 1
     },
     {
      "date": "2026-10-08",
-     "value": 0.0936
+     "value": 1
     },
     {
      "date": "2026-10-09",
-     "value": 0.0869
+     "value": 1
     },
     {
      "date": "2026-10-12",
-     "value": 0.0839
+     "value": 1
     },
     {
      "date": "2026-10-13",
-     "value": 0.0855
+     "value": 1
     },
     {
      "date": "2026-10-14",
-     "value": 0.0846
+     "value": 1
     },
     {
      "date": "2026-10-15",
-     "value": 0.0895
+     "value": 1
     },
     {
      "date": "2026-10-16",
-     "value": 0.0906
+     "value": 1
     },
     {
      "date": "2026-10-19",
-     "value": 0.0898
+     "value": 1
     },
     {
      "date": "2026-10-20",
-     "value": 0.0884
+     "value": 1
     },
     {
      "date": "2026-10-21",
-     "value": 0.0869
+     "value": 1
     },
     {
      "date": "2026-10-22",
-     "value": 0.0864
+     "value": 1
     },
     {
      "date": "2026-10-23",
-     "value": 0.0863
+     "value": 1
     },
     {
      "date": "2026-10-26",
-     "value": 0.0844
+     "value": 1
     },
     {
      "date": "2026-10-27",
-     "value": 0.084
+     "value": 1
     },
     {
      "date": "2026-10-28",
-     "value": 0.0883
+     "value": 1
     },
     {
      "date": "2026-10-29",
-     "value": 0.0903
+     "value": 1
     },
     {
      "date": "2026-10-30",
-     "value": 0.0879
+     "value": 1
     },
     {
      "date": "2026-11-02",
-     "value": 0.0844
+     "value": 1
     },
     {
      "date": "2026-11-03",
-     "value": 0.0851
+     "value": 1
     },
     {
      "date": "2026-11-04",
-     "value": 0.0804
+     "value": 1
     },
     {
      "date": "2026-11-05",
-     "value": 0.0907
+     "value": 1
     },
     {
      "date": "2026-11-06",
-     "value": 0.0918
+     "value": 1
     },
     {
      "date": "2026-11-09",
-     "value": 0.0915
+     "value": 1
     },
     {
      "date": "2026-11-10",
-     "value": 0.0861
+     "value": 1
     },
     {
      "date": "2026-11-11",
-     "value": 0.0815
+     "value": 1
     },
     {
      "date": "2026-11-12",
-     "value": 0.0779
+     "value": 1
     },
     {
      "date": "2026-11-13",
-     "value": 0.0888
+     "value": 1
     },
     {
      "date": "2026-11-16",
-     "value": 0.089
+     "value": 1
     },
     {
      "date": "2026-11-17",
-     "value": 0.0914
+     "value": 1
     },
     {
      "date": "2026-11-18",
-     "value": 0.0931
+     "value": 1
     },
     {
      "date": "2026-11-19",
-     "value": 0.0919
+     "value": 1
     },
     {
      "date": "2026-11-20",
-     "value": 0.0947
+     "value": 1
     },
     {
      "date": "2026-11-23",
-     "value": 0.0904
+     "value": 1
     },
     {
      "date": "2026-11-24",
-     "value": 0.0931
+     "value": 1
     },
     {
      "date": "2026-11-25",
-     "value": 0.0958
+     "value": 1
     },
     {
      "date": "2026-11-26",
-     "value": 0.0951
+     "value": 1
     },
     {
      "date": "2026-11-27",
-     "value": 0.0958
+     "value": 1
     },
     {
      "date": "2026-11-30",
-     "value": 0.0951
+     "value": 1
     },
     {
      "date": "2026-12-01",
-     "value": 0.0981
+     "value": 1
     },
     {
      "date": "2026-12-02",
-     "value": 0.1023
+     "value": 0
     }
    ]
   }

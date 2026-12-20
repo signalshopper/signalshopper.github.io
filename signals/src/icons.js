@@ -1,4 +1,5 @@
-// The one set of drawings the Providers page uses: a small icon and a larger preview of each kind of view.
+// The one set of drawings the Providers page and the Symbols page use: a small icon and a larger preview of each
+// kind of view.
 //
 // The provider picker shows the small icon beside each provider (src/signal-provider-picker.js). The view strip
 // shows the preview on each tile, and the small icon where there is little room (src/signal-view-strip.js). The
@@ -22,12 +23,14 @@ export const ICON_BOX = '0 0 24 24';
 export const PREVIEW_BOX = '0 0 96 48';
 
 /**
- * The small icons. One for each kind of view, by its key (src/kinds.js), and for a desk's own notes:
+ * The small icons. One for each kind of view, by its key (src/kinds.js), for a desk's own notes, and for the
+ * Symbols page's own card of where two models differ:
  *   ranked     the bars of a list, longest first        grid       a table's cells, some filled
  *   contracts  two lines that run together              profile    a curve that dips under a zero line and rises over it
  *   zones      a cone that opens to the right           moves      a price, then the band it is expected in
  *   trades     steps that climb                         health     a pulse
  *   notes      a heading and lines of writing           desk       a pencil
+ *   differ     one line that parts in two, and the gap between the two measured
  * and five that are no view: `spread` (a jumpy line over a calm one) and `flow` (bars each way from a line), two
  * kinds of signal a provider can say it publishes, `feed` (a plug) for a feed the reader added, `add` for the
  * row that adds one, and `other` for a kind with no drawing of its own.
@@ -59,6 +62,10 @@ export const ICONS = {
     { d: 'M5 11h14M5 15h12M5 19h7' },
   ],
   desk: [{ d: 'M5 19l1.5-5L16 4.5l3.5 3.5L10 17.5Z' }],
+  differ: [
+    { d: 'M3 12h5c4 0 4-5.5 8-5.5h5M8 12c4 0 4 5.5 8 5.5h5' },
+    { d: 'M18 9.5v5', faint: true },
+  ],
   spread: [{ d: 'M3 9l3-4 3 6 3-6 3 6 3-6 3 4M3 18l3-1.5 3 2 3-2 3 2 3-2 3 1.5' }],
   flow: [
     { d: 'M3 12h18', faint: true },
@@ -70,12 +77,14 @@ export const ICONS = {
 };
 
 /**
- * The previews: each kind of view, and a desk's own notes, drawn larger, by the same keys as the icons. A preview
- * is a small picture of its card, in the card's own colours. A path's `tone` says which:
+ * The previews: each kind of view, a desk's own notes and the card of where two models differ, drawn larger, by
+ * the same keys as the icons. A preview is a small picture of its card, in the card's own colours. A path's
+ * `tone` says which:
  *   ink    the page's text colour, for the main line: white on a dark page, near-black on a light one
  *   up     the cards' green      down   the cards' red      mut    the page's quiet grey
  * and a path with no tone is the accent colour. Green and red mean above and below, buying and selling, on these
- * pages, so a preview has them only where its card does, and never one without the other.
+ * pages, so a preview has them only where its card does, and never one without the other. The card of where two
+ * models differ says how far apart two prices are and never which is right, and has neither: nor has its preview.
  */
 export const PREVIEWS = {
   ranked: [
@@ -148,6 +157,14 @@ export const PREVIEWS = {
     { d: 'M10 23h28M10 32h20', tone: 'mut' },
     { d: 'M58 40l4-13 18-18 9 9-18 18Z', soft: true },
     { d: 'M76 13l9 9' },
+  ],
+  differ: [
+    { d: 'M30 24c14 0 18-12 30-12h30v24H60c-12 0-16-12-30-12Z', wash: true, bare: true },
+    { d: 'M78 12v24', faint: true, tone: 'mut' },
+    { d: 'M30 24c14 0 18 12 30 12h30' },
+    { d: 'M6 24h24c14 0 18-12 30-12h30', tone: 'ink' },
+    { d: 'M75.4 36a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0Z', full: true, bare: true },
+    { d: 'M75.4 12a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0-5.2 0Z', full: true, bare: true, tone: 'ink' },
   ],
 };
 

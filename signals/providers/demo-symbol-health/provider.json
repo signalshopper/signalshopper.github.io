@@ -2,7 +2,7 @@
  "format": "signalshopper.provider/1",
  "name": "Demo model health (made-up numbers)",
  "kind": "Model health",
- "description": "Check whether the model is within its usual range for this symbol. Compare the daily pricing error and the Hurst exponent, a measure of how rough volatility has been, with the provider's limits. Invented numbers.",
+ "description": "Check whether the model is within its usual range for this symbol. Compare the daily pricing error with the provider's limit, and see whether the model's range check passed. Invented numbers.",
  "health": "health-{symbol}.json",
  "ranked": "ranked-{side}.json",
  "symbols": [
