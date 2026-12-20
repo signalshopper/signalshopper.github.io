@@ -65,7 +65,8 @@ function light(kind, words, plainly = false) {
 //   late()                 true when the site has not heard from the machine lately: the headline then says so
 //   timingFocus(), paintTiming(focus)   the site's chart of run times, drawn into the #plot this page leaves for it
 //   announce()             asked after each drawing, for the site's own status line
-// They were written into the site's copy of this file by hand on 14 December 2026, and are kept here so that the
+//   modelWords(code)       the site's label for a model's code, where an owner set one: the row "What is running" writes it
+// All but the last were written into the site's copy of this file by hand on 14 December 2026, and are kept here so that the
 // site's copy is this file again, unchanged. `late` is what says the page is the site's: its words for the headline
 // and for a reading that failed are the site's own, as they were on its page, and the machine's page keeps its own.
 const outside = globalThis.signalshopperPanel || null;
@@ -263,7 +264,9 @@ function running() {
   const said = (words) => `<b>${esc(words)}</b>`;
   const cell = (label, value, ...notes) => `<span class="cell"><span class="eyebrow">${esc(label)}</span>${value}${
     notes.filter(Boolean).map((note) => `<span class="muted small">${note}</span>`).join("")}</span>`;
-  const lines = engines.rowOf(kept.rules, folders, new Date()).map((line) => {
+  // A model is written as the label for its code, and never by a name. The site's page knows the labels an owner set.
+  const words = outside && typeof outside.modelWords === "function" ? outside.modelWords : null;
+  const lines = engines.rowOf(kept.rules, words ? folders.map((one) => (one ? { ...one, modelWords: words } : one)) : folders, new Date()).map((line) => {
     const to = line.here ? "#where" : line.href; // a folder handed in with nowhere to open is a line that goes nowhere
     const why = line.light === "ok" ? "" : `<span class="why">${esc(line.say || line.because)}</span>`;
     return `<a class="engine ${line.light}"${to ? ` href="${esc(to)}"` : ""}${line.here ? ' aria-current="true"' : ""}>

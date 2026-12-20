@@ -15,7 +15,7 @@
 import { mark } from './emphasis.js';
 import {
   profileValueAt, zonesLast, evenLevel, tradeReturn, tradesRunning, tradesSummary, healthNow, measureHealthy, measureLatest,
-  formatMeasure, movesDays, movesRecord, movesVerdict, movesNext, ONE_SIGMA_SHARE, noteTime, agoText, notesSummary,
+  formatMeasure, isCheck, movesDays, movesRecord, movesVerdict, movesNext, ONE_SIGMA_SHARE, noteTime, agoText, notesSummary,
   contractPoints, contractSummary, contractDefault, contractIntraday, CONTRACT_TYPES, itemEdge,
   formatValue, formatPercent, formatGap, shortDate, longDate,
 } from './feed.js';
@@ -58,8 +58,16 @@ export const gainText = (value) => `${value > 0 ? '+' : ''}${Math.round(value * 
 /** "1 trade", "80 trades". */
 export const plural = (count, word) => `${count.toLocaleString('en-US')} ${word}${count === 1 ? '' : 's'}`;
 
-/** A health measure's value in the measure's own format. */
-export const measureText = (measure, value) => formatMeasure(value, measure.valueFormat, measure.valueUnit);
+// A check's two states, as a reader sees them. The only place the words are written.
+const CHECK_WORDS = { 1: 'In range', 0: 'Out of range' };
+
+/** A health measure's value in the measure's own format. A check is words and never a number. */
+export const measureText = (measure, value) => (isCheck(measure)
+  ? CHECK_WORDS[value] ?? '–'
+  : formatMeasure(value, measure.valueFormat, measure.valueUnit));
+
+/** The same inside a sentence: "6.2%", "in range". */
+export const measureWords = (measure, value) => (isCheck(measure) ? measureText(measure, value).toLowerCase() : measureText(measure, value));
 
 /** The provider's healthy range for a measure, in words: "below 18.0%". Empty when it gives none. */
 export function rangeText(measure) {
@@ -239,7 +247,7 @@ export function readHealth(feed, { named = true } = {}) {
   const dates = new Set(judged.map((measure) => measureLatest(measure).date));
   const oneDay = dates.size === 1;
   const listed = (out.length ? out : judged);
-  const each = listed.slice(0, 3).map((measure) => `${measure.label} ${measureText(measure, measureLatest(measure).value)}${oneDay ? '' : ` on ${shortDate(measureLatest(measure).date)}`}, healthy ${rangeText(measure)}`);
+  const each = listed.slice(0, 3).map((measure) => `${measure.label} ${measureWords(measure, measureLatest(measure).value)}${oneDay ? '' : ` on ${shortDate(measureLatest(measure).date)}`}${rangeText(measure) ? `, healthy ${rangeText(measure)}` : ''}`);
   if (listed.length > 3) each.push(`and ${listed.length - 3} more`);
   const when = oneDay ? `On ${shortDate([...dates][0])}` : 'At their newest readings';
   const count = judged.length;

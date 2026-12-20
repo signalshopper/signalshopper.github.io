@@ -10,7 +10,7 @@
 //
 // Every person, token, key, address and answer below is invented. Addresses use the reserved ".invalid" ending.
 // Nothing here reaches a network: every request is answered by a stub.
-import { test, after } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, writeFileSync, cpSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -23,14 +23,24 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
 // The site's package.json does not mark .js files as modules. The account's modules are copied as they are, at
 // the start of each run, into a folder that does, and imported from there. A change to them is a change here.
+//
+// The copy is taken away as soon as they are in, pass or fail: nothing they load reads a file later. (A top-level
+// after() took it away before. Node 20.0.0 never runs one, so every run there left a copy in the temporary folder.)
 const copy = mkdtempSync(join(tmpdir(), 'private-app-our-side-'));
-after(() => rmSync(copy, { recursive: true, force: true }));
-cpSync(new URL('signals/src/', root), copy, { recursive: true });
-writeFileSync(join(copy, 'package.json'), '{"type":"module"}');
 globalThis.Element ??= class {}; // signal-run-line.js defines an element. There is no page here, and it is not drawn.
-const deskModule = await import(pathToFileURL(join(copy, 'desk.js')));
-const { createRuns } = await import(pathToFileURL(join(copy, 'runs.js')));
-const { createRunLine, NEW_MS } = await import(pathToFileURL(join(copy, 'signal-run-line.js')));
+const [deskModule, { createRuns }, { createRunLine, NEW_MS }] = await (async () => {
+  try {
+    cpSync(new URL('signals/src/', root), copy, { recursive: true });
+    writeFileSync(join(copy, 'package.json'), '{"type":"module"}');
+    return [
+      await import(pathToFileURL(join(copy, 'desk.js'))),
+      await import(pathToFileURL(join(copy, 'runs.js'))),
+      await import(pathToFileURL(join(copy, 'signal-run-line.js'))),
+    ];
+  } finally {
+    rmSync(copy, { recursive: true, force: true });
+  }
+})();
 
 // ---------- invented people ----------
 const at = (name) => [name, 'example.invalid'].join('@'); // no real address is written in this file

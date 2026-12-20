@@ -45,6 +45,10 @@ test('a question that never answers is given up at the limit, and is marked slow
   assert.equal(error?.slow, true);
   assert.equal(noKind(error), 'slow');
   assert.ok(Date.now() - started < 1000);
+  // The limit also beats a clock four times as long, made in the same moment. Node runs the timers that are due in the
+  // order of their times, so a busy machine cannot put the clock first.
+  const clock = wait(40).then(() => 'clock');
+  assert.equal(await Promise.race([within(new Promise(() => {}), 10).then(() => 'answer', (thrown) => (thrown.slow ? 'limit' : 'other')), clock]), 'limit');
 });
 
 test('an answer in time is passed on, and so is a no', async () => {
@@ -58,12 +62,16 @@ test('an answer that comes after the limit changes nothing and upsets nothing', 
   let unhandled = 0;
   const count = () => { unhandled += 1; };
   process.on('unhandledRejection', count);
-  // Each late answer starts its 40 milliseconds in the same breath as its limit of 10 starts. Made beforehand, the
-  // second would be part spent while the first is waited for, and on a slow computer it answered in time.
-  const lateNo = () => new Promise((_, refuse) => { setTimeout(() => refuse(new Error('too late')), 40); });
-  const lateYes = () => new Promise((done) => { setTimeout(() => done('owner'), 40); });
-  assert.equal((await within(lateNo(), 10).then(() => null, (thrown) => thrown))?.slow, true);
-  assert.equal((await within(lateYes(), 10).then(() => null, (thrown) => thrown))?.slow, true);
+  // Each answer is given only once its question has been given up, so it comes after the limit however busy the
+  // machine is. Answers on clocks of their own could come first on a busy machine.
+  let no;
+  const lateNo = new Promise((_, refuse) => { no = refuse; });
+  assert.equal((await within(lateNo, 10).then(() => null, (thrown) => thrown)).slow, true);
+  no(new Error('too late'));
+  let yes;
+  const lateYes = new Promise((done) => { yes = done; });
+  assert.equal((await within(lateYes, 10).then(() => null, (thrown) => thrown)).slow, true);
+  yes('owner');
   await wait(80);
   process.off('unhandledRejection', count);
   assert.equal(unhandled, 0);

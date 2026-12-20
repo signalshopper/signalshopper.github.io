@@ -3,8 +3,8 @@
 // Each trade's return is its profit divided by what it cost to enter, and the chart is those returns
 // added up as the trades close (the "normalized profit" of the old THF view), green while the total is
 // above zero and red while it is below. Under it: the totals by kind of trade and by side, and every trade.
-// A trade can carry a note, a few words of the provider's on that one trade: the engine's "rho out of bounds at
-// close: the chain gave -1.037, priced at -0.98". It is written where the trade is read: on a line of its own under
+// A trade can carry a note, a few words of the provider's on that one trade: "thin market at close: one quote,
+// four contracts", say. It is written where the trade is read: on a line of its own under
 // the trade in the list of every trade, at the end of the trade's reading over the chart, and in the CSV file. The
 // list's name says how many trades carry one. A note every trade carries, word for word, is said once over the list
 // and left off its rows, as the top 10 does. A feed where no trade has a note is drawn as it was before the view drew notes.
@@ -17,10 +17,12 @@ import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js';
 import { kindName, kindWhat } from './kinds.js';
 import { readTrades, sumText, gainText, priceText, plural } from './readings.js';
+import { FIGURES_CSS, tradesFigures, drawFigures } from './figures.js';
 import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, csvCell } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
+${FIGURES_CSS}
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .buy { color: var(--_buy); }
@@ -100,6 +102,7 @@ export class SignalTrades extends HTMLElement {
   #note = el('span', { class: 'sub' });
   #modes = el('div', { class: 'seg', role: 'group', 'aria-label': 'How to add the trades up' });
   #says = el('p', { class: 'says' });
+  #figures = el('div', { class: 'figures', 'aria-hidden': 'true', hidden: '' }); // the sentence, drawn as labelled figures
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -231,7 +234,9 @@ export class SignalTrades extends HTMLElement {
       const noted = tradeNotes(feed.trades).count;
       this.#every.replaceChildren(el('summary', { text: `Every trade (${feed.trades.length.toLocaleString('en-US')})${noted ? ` · ${noted.toLocaleString('en-US')} with a note` : ''}` }));
       say(this.#says, readTrades(feed, { named: !this.hasAttribute('headed') }));
-      this.#body.replaceChildren(this.#says, this.#read, this.#chart, this.#table, this.#every, this.#foot);
+      // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
+      drawFigures(this.#figures, this.hasAttribute('compact') ? null : tradesFigures(feed), this.#says);
+      this.#body.replaceChildren(this.#says, this.#figures, this.#read, this.#chart, this.#table, this.#every, this.#foot);
       this.#draw();
       this.#fillSummary();
       if (wasOpen) this.#fillEvery();

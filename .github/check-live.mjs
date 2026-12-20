@@ -15,12 +15,13 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-/** The files of a commit that the site serves, from `git ls-tree -r -z`: not those that begin with a dot or an underscore. */
+/** The files of a commit that the site serves, from `git ls-tree -r -z`: not CNAME or the site's own tests, which
+ *  _config.yml leaves out, and not those that begin with a dot or an underscore. */
 export function served(listing) {
   return listing.split('\0').filter(Boolean).map((row) => {
     const [about, path] = row.split('\t');
     return { path, hash: about.split(' ')[2] };
-  }).filter(({ path }) => path !== 'CNAME' && !path.split('/').some((part) => /^[._]/.test(part)));
+  }).filter(({ path }) => path !== 'CNAME' && !path.startsWith('tests/') && !path.split('/').some((part) => /^[._]/.test(part)));
 }
 
 /** The name git gives a file's bytes. */

@@ -16,7 +16,7 @@
 // values wraps first, by as much as is wanted and at most down to the width of the bars, and after that each
 // contract's note wraps under its contract.
 // A note that every entry of a list carries, word for word, is said once, in a line of its own under the list's
-// name, and left off the rows: the engine's "rho sat on its floor in tonight's fit" was the same words on twenty
+// name, and left off the rows: one sentence on how tonight's fit went was the same words on twenty
 // rows. A list where an entry has no note, or another one, keeps each note on its row.
 
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
@@ -25,9 +25,11 @@ import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, heldFocus, putFocusBack, say } from './styles.js';
 import { topName, kindWhat } from './kinds.js';
 import { readRanked } from './readings.js';
+import { FIGURES_CSS, rankedFigures, drawFigures } from './figures.js';
 
 const CSS = `
 ${BASE_CSS}
+${FIGURES_CSS}
 .head > .seg button:focus-visible { outline-offset: -2px; }
 table:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
 .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 10px 28px; }
@@ -308,7 +310,11 @@ export class SignalTop10 extends HTMLElement {
     // The sentence reads the lists that loaded. A list that failed says so in its own place.
     const says = el('p', { class: 'says' });
     say(says, readRanked(this.#feeds.map((entry) => entry.feed)));
-    this.#body.replaceChildren(says, el('div', { class: 'lists' }, ...lists));
+    // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader. A list that
+    // failed has no feed here: the figures are of the lists that loaded, as the sentence is.
+    const figures = el('div', { class: 'figures', 'aria-hidden': 'true', hidden: '' });
+    drawFigures(figures, this.hasAttribute('compact') ? null : rankedFigures(this.#feeds.map((entry) => entry.feed)), says);
+    this.#body.replaceChildren(says, figures, el('div', { class: 'lists' }, ...lists));
     putFocusBack(this.#root, held);
     // The switch carries the feeds' own names for the two sides once they are known.
     for (const [key, button] of this.#buttons) {

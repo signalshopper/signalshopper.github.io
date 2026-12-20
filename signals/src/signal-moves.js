@@ -11,10 +11,12 @@ import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js';
 import { kindName, kindWhat } from './kinds.js';
 import { readMoves, amount, share } from './readings.js';
+import { FIGURES_CSS, movesFigures, drawFigures } from './figures.js';
 import { svg, px, ticks, monthText, stamper } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
+${FIGURES_CSS}
 .read { font-size: 13px; min-height: 20px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .big { font-size: 17px; font-weight: 650; }
@@ -75,6 +77,7 @@ export class SignalMoves extends HTMLElement {
   #title = el('h2', { class: 'title', text: kindName('moves') });
   #note = el('span', { class: 'sub' });
   #says = el('p', { class: 'says' });
+  #figures = el('div', { class: 'figures', 'aria-hidden': 'true', hidden: '' }); // the sentence, drawn as labelled figures
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -185,7 +188,13 @@ export class SignalMoves extends HTMLElement {
       this.#next = movesNext(feed);
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readMoves(feed, { named: !this.hasAttribute('headed') }));
-      this.#body.replaceChildren(this.#says, this.#read, this.#chart, this.#table, this.#meaning, this.#foot);
+      // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
+      drawFigures(this.#figures, this.hasAttribute('compact') ? null : movesFigures(feed), this.#says);
+      // The parts are put in only when they are not already there: taking out a part that holds the keyboard, the
+      // (i) or the chart, drops the keyboard's place, even when the part is put straight back.
+      const parts = [this.#says, this.#figures, this.#read, this.#chart, this.#table, this.#meaning, this.#foot];
+      const body = this.#body.children;
+      if (body.length !== parts.length || parts.some((part, at) => body[at] !== part)) this.#body.replaceChildren(...parts);
       this.#draw();
       refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'moves', feeds: [feed] } }));
