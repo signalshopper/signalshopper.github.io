@@ -28,8 +28,9 @@ test('a file is named as git names it', () => {
 });
 
 test('the files the site does not serve are left out', () => {
-  const rows = ['index.html', 'CNAME', '.gitignore', '.github/workflows/a.yml', '_notes/a.html', 'a/_b.js', 'a/c.js'];
-  assert.deepEqual(served(rows.map((path) => `100644 blob abc\t${path}\0`).join('')).map((file) => file.path), ['index.html', 'a/c.js']);
+  const rows = ['index.html', 'CNAME', '.gitignore', '.github/workflows/a.yml', '_notes/a.html', 'a/_b.js', 'tests/a.test.mjs', 'a/tests/b.js', 'a/c.js'];
+  // tests/ is left out at the top only, as _config.yml has it: a folder of that name further down is served.
+  assert.deepEqual(served(rows.map((path) => `100644 blob abc\t${path}\0`).join('')).map((file) => file.path), ['index.html', 'a/tests/b.js', 'a/c.js']);
 });
 
 test('a site that serves what was published passes at the first reading', async () => {

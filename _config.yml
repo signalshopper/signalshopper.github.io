@@ -1,0 +1,15 @@
+# What GitHub Pages leaves out when it publishes this repository. A list here replaces the build's own,
+# so the build's own comes first, as Jekyll 3.10.0 in the github-pages gem (232) has it: Jekyll's seven,
+# none of which this repository holds, and CNAME, which GitHub Pages adds. The one addition is tests:
+# the site's own tests, which no page loads. Names that begin with a dot or an underscore stay out too.
+# tests/published-files.test.mjs holds this list, and the live check's (.github/check-live.mjs), to it.
+exclude:
+  - Gemfile
+  - Gemfile.lock
+  - node_modules
+  - vendor/bundle/
+  - vendor/cache/
+  - vendor/gems/
+  - vendor/ruby/
+  - CNAME
+  - tests
