@@ -38,9 +38,9 @@ export function triage(r) {
   if(r.state==='skipped')return {kind:'review',head:'No run for this slot',tip:'Check the session log for the skip reason.',audit};
   if(r.state==='unknown')return {kind:'review',head:'Completion unconfirmed',tip:'Check for a later report before relying on this result.',audit};
   if(n&&!s)return {kind:'review',head:'Impact unknown',tip:'Share the run ID with Operations for review.',audit};
-  if(s?.currentCorrelation) {
+  if(s?.currentPricing) {
     const affected=[...new Map(s.affected.map(a=>[a.symbol+'|'+a.expiry,a])).values()];
-    const extra=n-s.currentCorrelation;
+    const extra=n-s.currentPricing;
     const unknown=s.other?' · '+s.other+' unclassified':'';
     const scopes=affected.map(item=>{
       const stamp=new Date(item.expiry+'T00:00:00Z');
@@ -84,7 +84,7 @@ export function groups(s) {
   if(!s)return '';
   const affected=s.affected.map(item=>esc(item.symbol)+' · '+esc(item.expiry)).join(', ');
   const items=[
-    [s.currentCorrelation,'Current pricing',affected+' went unpriced because an estimated input was outside model limits.',
+    [s.currentPricing,'Current pricing',affected+' went unpriced because an estimated input was outside model limits.',
       'Check bid and ask quotes, timestamps and the model’s inputs. Keep model limits in place.'],
     [s.dailyPrior,'Daily history','Daily bars end before the run date. The prior close can be normal during trading.',
       'Compare with the last completed session. If a close is still missing after the evening refresh, check the daily source.'],
@@ -101,7 +101,7 @@ export function groups(s) {
     <ul class="causes">${items.filter(([n])=>n).map(([n,name,impact,check])=>
     `<li><strong><span>${n}</span> ${name}</strong><div>${impact}</div><div><b>Operator</b> ${check}</div></li>`).join('')}</ul>`;
 }
-function details(r,match,data) {
+export function details(r,match,data) {
   const checked=matchTiming(data.timing,r);
   const timing=checked?timingLine(checked)+(checked.exact?'':' · Compute from whole-second clocks')+
     (Number.isFinite(checked.posted)?' · Posted '+precise(checked.posted)+' CT · '+seconds(checked.toPost)+' from due':''):
@@ -115,12 +115,12 @@ function details(r,match,data) {
   const title=[stop?.[0],r.warnings?warningCount(r.warnings):''].filter(Boolean).join(' · ');
   const problem=[stop?.[1],feed,r.warnings&&!s?'The report omits the cause and impact of these warnings.':''].filter(Boolean).join(' ');
   const operator=[stop?.[2],r.warnings&&!s?'Find this run in the engine log by ID and time. Identify each warning and check the affected outputs.':''].filter(Boolean).join(' ');
-  const verify=[stop?.[3],s?.currentCorrelation?'Only a validated price for the same symbol and expiration on a newer published grid confirms recovery. Check for a repeat refusal. This row stays in history.':r.warnings?'Confirm the same checks pass for these symbols on a later run. This row keeps its original warnings.':''].filter(Boolean).join(' ');
+  const verify=[stop?.[3],s?.currentPricing?'Only a validated price for the same symbol and expiration on a newer published grid confirms recovery. Check for a repeat refusal. This row stays in history.':r.warnings?'Confirm the same checks pass for these symbols on a later run. This row keeps its original warnings.':''].filter(Boolean).join(' ');
   const warned=r.warningSymbols?.length?'Symbols with warnings · '+esc(r.warningSymbols.join(', '))+(r.unnamed?' · '+warningCount(r.unnamed)+' without a symbol':''):'';
   const saved=data.local||data.snapshot;
   const href=(data.snapshot?'https://signalshopper.com':'')+'/quantitative-signals/panel.html?machine=mac-mini-day';
   const user=match==='Not current'?'Read the latest published run for current coverage.':triage(r).kind==='recency'?'Compare the prior daily bar with the last completed session.':triage(r).kind==='background'?'Review these checks when comparing historical results or daily coverage.':stop?'Check the feed timestamp before using the last published result.':
-    s?.currentCorrelation?'A blank price is unavailable. Never count it as zero. Use a priced expiration or wait.':
+    s?.currentPricing?'A blank price is unavailable. Never count it as zero. Use a priced expiration or wait.':
     'Check the feed time and symbol coverage in Providers. Copy the run ID and share it with Operations for review.';
   return `<div class="more remedy">
     <h3 class="${r.state==='failed'?'bad':'muted'}">${title}</h3>
