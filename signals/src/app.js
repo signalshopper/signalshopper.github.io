@@ -12,7 +12,7 @@ import { readCustomProviders, readWatch, CUSTOM_KEY } from './watch.js';
 import { symbolPicker } from './signal-picker.js';
 import { providerPicker } from './signal-provider-picker.js';
 import { providerRows } from './provider-picker.js';
-import { stripTiles, tileInView } from './view-strip.js';
+import { wireStrip } from './view-strip-wiring.js';
 import { KINDS, kindName, kindWords } from './kinds.js';
 
 const ADD = '__add';
@@ -274,56 +274,11 @@ function stripViews() {
 }
 if (!ui.strip.isConnected) cards()[0][1].before(ui.strip);
 
-const UNDER = 12; // how far under the strip a card is brought, in pixels
-// What the host page keeps clear at the top of the window of its own accord. The browser adds it to a card's margin.
-const kept = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-let askedCard = ''; // the card a tile was last pressed for, until the reader scrolls back up the page
-let lastScroll = 0;
-let marking = 0;
+// The strip's tiles are the cards now shown, each named as it heads itself. Which card is in view as the page
+// scrolls, and a card brought up under the strip on a press, are the same on the Symbols page, and written once
+// (src/view-strip-wiring.js).
+const { draw: drawStrip } = wireStrip(ui.strip, { cards: stripViews });
 
-// Which card is in view, said to the strip: once a frame at most, however often the page scrolls.
-function markStrip() {
-  if (marking) return;
-  marking = requestAnimationFrame(() => {
-    marking = 0;
-    if (ui.strip.hidden) return;
-    if (scrollY < lastScroll - 1) askedCard = '';
-    lastScroll = scrollY;
-    const line = ui.strip.getBoundingClientRect().bottom + UNDER + 1;
-    const boxes = stripViews().filter(([, view]) => view && !view.hidden).map(([key, view]) => {
-      const { top, bottom } = view.getBoundingClientRect();
-      return { key, top, bottom };
-    });
-    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
-    ui.strip.current = tileInView(boxes, line, { atEnd, asked: askedCard });
-  });
-}
-
-// The strip's tiles are the cards now shown, each named as it heads itself.
-function drawStrip() {
-  ui.strip.tiles = stripTiles(stripViews());
-  markStrip();
-}
-
-// A reader who asked their system for less motion is taken to a card at once, not slid to it.
-const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-function jumpTo(key) {
-  const view = stripViews().find(([one]) => one === key)?.[1];
-  if (!view || view.hidden) return;
-  askedCard = key;
-  // Under the strip, not behind it.
-  view.style.scrollMarginTop = `${Math.max(0, Math.ceil(ui.strip.getBoundingClientRect().height) + UNDER - kept())}px`;
-  view.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
-  // The focus goes with the reader, so the next Tab is inside the card and a screen reader reads on from it.
-  if (!view.hasAttribute('tabindex')) view.setAttribute('tabindex', '-1');
-  view.focus({ preventScroll: true });
-  markStrip();
-}
-
-ui.strip.addEventListener('jump', (event) => jumpTo(event.detail.key));
-addEventListener('scroll', markStrip, { passive: true });
-addEventListener('resize', markStrip);
 // A card that has read its feed may head itself anew ("Dealer gamma profile"), and is another height. A desk's
 // notes say when the reader signs in to them or out.
 for (const [, view] of cards()) view.addEventListener('ss-loaded', drawStrip);

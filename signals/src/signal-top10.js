@@ -16,7 +16,7 @@
 // values wraps first, by as much as is wanted and at most down to the width of the bars, and after that each
 // contract's note wraps under its contract.
 // A note that every entry of a list carries, word for word, is said once, in a line of its own under the list's
-// name, and left off the rows: the engine's "rho sat on its floor in tonight's fit" was the same words on twenty
+// name, and left off the rows: one sentence on how tonight's fit went was the same words on twenty
 // rows. A list where an entry has no note, or another one, keeps each note on its row.
 
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';

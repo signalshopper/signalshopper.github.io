@@ -3,8 +3,8 @@
 // Each trade's return is its profit divided by what it cost to enter, and the chart is those returns
 // added up as the trades close (the "normalized profit" of the old THF view), green while the total is
 // above zero and red while it is below. Under it: the totals by kind of trade and by side, and every trade.
-// A trade can carry a note, a few words of the provider's on that one trade: the engine's "rho out of bounds at
-// close: the chain gave -1.037, priced at -0.98". It is written where the trade is read: on a line of its own under
+// A trade can carry a note, a few words of the provider's on that one trade: "thin market at close: one quote,
+// four contracts", say. It is written where the trade is read: on a line of its own under
 // the trade in the list of every trade, at the end of the trade's reading over the chart, and in the CSV file. The
 // list's name says how many trades carry one. A note every trade carries, word for word, is said once over the list
 // and left off its rows, as the top 10 does. A feed where no trade has a note is drawn as it was before the view drew notes.

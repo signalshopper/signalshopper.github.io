@@ -62,14 +62,26 @@ export const BASE_CSS = `
 .says { font-size: 13px; margin: 0 0 6px; }
 :host([compact]) .what { display: none; }
 :host([compact]) .says { font-size: 12px; line-height: 1.4; margin-bottom: 4px; }
-/* The model line, under the head (src/model-line.js): which model made the card's numbers. It wraps inside the
-   card, a long name too. A small card has no source line and so has none of this; nor has a card with no feed in. */
-.priced { color: var(--_muted); font-size: 13px; margin: -2px 0 6px; overflow-wrap: anywhere; }
-/* A model's name that is a link is in the link colour, as every link on a card is: an underline in the text's own
-   colour is a sentence's subject and action, and the two are not to be taken for each other. */
+/* The model line, at the foot of a card (src/model-line.js): which model made the card's numbers, as one chip. The
+   chip is the label and the name. Where there is more to say, what the model was priced on and a link, the chip is
+   a <summary> and a press opens it. It wraps inside the card, a long name too. A small card has no source line and
+   so has none of this; nor has a card with no feed in. */
+.priced { color: var(--_muted); font-size: 13px; margin: 8px 0 0; overflow-wrap: anywhere; }
+.priced .by { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; max-width: 100%; border: 1px solid var(--_line); border-radius: 8px; padding: 3px 9px; background: var(--_soft); }
+.priced .by .k { font-size: 12px; }
+.priced .by b { color: var(--_text); font-weight: 600; }
+.priced summary.by { cursor: pointer; list-style: none; }
+.priced summary.by::-webkit-details-marker { display: none; }
+/* The mark that says the chip opens: a small arrow, down when shut and up when open. */
+.priced summary.by::after { content: ""; align-self: center; width: 6px; height: 6px; margin: 0 1px 3px 2px; border-right: 1.5px solid var(--_text); border-bottom: 1.5px solid var(--_text); transform: rotate(45deg); }
+.priced[open] summary.by::after { margin-bottom: -3px; transform: rotate(225deg); }
+.priced summary.by:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
+.priced .rest { margin: 6px 0 0; }
+/* A link under the chip is in the link colour, as every link on a card is: an underline in the text's own colour is
+   a sentence's subject and action, and the two are not to be taken for each other. */
 .priced a { color: var(--_focus); text-decoration: underline; text-underline-offset: 2px; }
 .priced a:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
-:host([compact]) .priced, .priced:has(~ div > .state:only-child, ~ div > .error:only-child) { display: none; }
+:host([compact]) .priced, div:has(> .state:only-child, > .error:only-child) ~ .priced { display: none; }
 .grow { flex: 1; }
 .seg { display: inline-flex; border: 1px solid var(--_line); border-radius: 8px; overflow: hidden; }
 .seg button {

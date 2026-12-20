@@ -113,7 +113,7 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
 .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; }
 .swatch.line { height: 0; border-radius: 0; border-top: 2px solid var(--_model); vertical-align: 3px; }
 .foot { margin-top: 8px; }
-/* On the Symbols page a strip for the expiry the sentence reads shows what the sentence says, which is kept for a
+/* On every card but a small one a strip for the expiry the sentence reads shows what the sentence says, which is kept for a
    screen reader. Each mark has a shape of its own, on the strip and in the key, and words in the key. */
 .strip { margin: 0 0 10px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .strip[hidden] { display: none; }
@@ -260,7 +260,7 @@ export class SignalZones extends HTMLElement {
   #note = el('span', { class: 'sub' });
   #opts = el('div', { class: 'opts' });
   #says = el('p', { class: 'says' });
-  #strip = el('div', { class: 'strip', 'aria-hidden': 'true', hidden: '' }); // on the Symbols page, the sentence shown
+  #strip = el('div', { class: 'strip', 'aria-hidden': 'true', hidden: '' }); // on every card but a small one, the sentence shown
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
@@ -377,7 +377,7 @@ export class SignalZones extends HTMLElement {
       if (!feed.expiries.some((expiry) => expiry.date === this.#chosen)) this.#chosen = '';
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readZones(feed, { named: !this.hasAttribute('headed') }));
-      this.#drawStrip(this.hasAttribute('data-symbol-panel') && !this.hasAttribute('compact') ? zonesStrip(feed) : null, this.#says.textContent);
+      this.#drawStrip(this.hasAttribute('compact') ? null : zonesStrip(feed), this.#says.textContent);
       this.#body.replaceChildren(this.#says, this.#strip, this.#opts, this.#read, this.#chart, this.#table, this.#foot);
       this.#draw();
       if (this.#sheet) this.#sheetFill();
@@ -768,7 +768,7 @@ export class SignalZones extends HTMLElement {
     ].filter(Boolean);
   }
 
-  // On the Symbols page: the expiry the sentence reads as one strip, in place of the sentence. The market's outer range
+  // On every card but a small one: the expiry the sentence reads as one strip, in place of the sentence. The market's outer range
   // is a bar with its two ends, and a mark each stands for the model's and the market's even odds and the last price,
   // named in a key under it; a verdict of four words at most is over it. The sentence stays, out of sight, for a screen
   // reader, is the strip's title, and is said in full in the Explain sheet. With no strip the sentence is on show.
