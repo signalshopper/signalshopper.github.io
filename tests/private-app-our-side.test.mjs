@@ -411,7 +411,7 @@ for (const [name, person] of Object.entries(PEOPLE)) {
       assert.equal(page.status, 'Opening your simulated workspace…');
     } else {
       assert.equal(frame, null, 'refused: nothing is loaded');
-      assert.equal(page.status, 'Sign in with a verified Signal Shopper account to use this simulated workspace.');
+      assert.equal(page.status, 'Sign in with a verified SignalShopper account to use this simulated workspace.');
       assert.equal(page.signin.hidden, false);
       assert.doesNotMatch(page.status, /refused|invented-token/, 'the Worker\'s own words are not shown');
     }
