@@ -314,18 +314,84 @@ export function readContracts(feed, contract = contractDefault(feed)) {
   return `${start}; the gap is ${now > before ? 'wider' : 'narrower'} than at ${then} (${formatGap(first.money)}${each}).`;
 }
 
-/**
- * A heat map: how many cells carry a value, how many sit each side of zero, and the largest one with its cell.
- * It reads every panel of the feed, whichever the reader has on show.
- */
-export function readGrid(feed, { named = true } = {}) {
-  // Row by row in each panel, as the card looks for its "Largest", so the two name the same cell when sizes tie.
+// Every cell with a value, row by row in each panel, as the card looks for its "Largest", so the two name the same
+// cell when sizes tie.
+function gridCells(feed) {
   const cells = [];
   for (const panel of feed.panels) {
     panel.values.forEach((line, r) => line.forEach((value, c) => {
       if (typeof value === 'number' && Number.isFinite(value)) cells.push({ panel, r, c, value });
     }));
   }
+  return cells;
+}
+
+/**
+ * What the heat map's bar on the Symbols page shows in place of its sentence: the cells each side of zero, and the
+ * words at its ends. Null under two cells, where the sentence is short and stays on show.
+ */
+export function gridSplit(feed) {
+  const cells = gridCells(feed);
+  if (cells.length < 2) return null;
+  const count = (n) => n.toLocaleString('en-US');
+  const above = cells.filter((cell) => cell.value > 0).length;
+  const below = cells.filter((cell) => cell.value < 0).length;
+  const zero = cells.length - above - below;
+  return { below, zero, above, total: cells.length,
+    words: { below: `${count(below)} below zero`, zero: zero ? `${count(zero)} at zero` : '', above: `${count(above)} above zero` } };
+}
+
+/**
+ * What the zones strip on the Symbols page shows in place of its sentence, for the expiry the sentence reads: the
+ * market's outer range with its two ends, a mark each for the model's and the market's even odds and for the last
+ * price, and a verdict of four words at most. A place on the strip is a share of its width, 0 to 1. Null where the
+ * expiry has under two levels, so has no range: the sentence then stays on show.
+ *
+ * The verdict sets the model against the market, in the sentence's own rounding. With no model it says where the
+ * last price is against the range, and with no last price either there is none.
+ */
+export function zonesStrip(feed) {
+  const date = zonesDefaultDate(feed);
+  const levels = feed.expiries.find((expiry) => expiry.date === date).levels;
+  if (levels.length < 2) return null;
+  const even = evenLevel(levels);
+  const model = (feed.model?.expiries.find((expiry) => expiry.date === date)?.levels || []).find((level) => level.above === even.above);
+  const last = zonesLast(feed);
+  const top = levels[0];
+  const bottom = levels[levels.length - 1];
+  const line = (who) => (even.above === 0.5 ? `${who} even odds` : `${who} ${chanceText(even.above)} line`);
+  const prices = [bottom.price, top.price, even.price, ...(model ? [model.price] : []), ...(last === null ? [] : [last])];
+  const low = Math.min(...prices);
+  const high = Math.max(...prices);
+  const room = (high - low) * 0.04 || 1;
+  const at = (price) => (price - (low - room)) / (high - low + 2 * room);
+  const marks = [];
+  if (model) marks.push({ key: 'model', words: line('Model'), price: priceText(model.price), at: at(model.price) });
+  marks.push({ key: 'market', words: line('Market'), price: priceText(even.price), at: at(even.price) });
+  if (last !== null) marks.push({ key: 'last', words: 'Last price', price: priceText(last), at: at(last) });
+  let verdict = null;
+  if (model) {
+    const gap = (model.price - even.price) / even.price;
+    const said = gapText(gap).replace(/^[+-]/, '');
+    verdict = said === '0.0%' ? 'Model and market agree' : `Model ${said} ${gap > 0 ? 'above' : 'below'} market`;
+  } else if (last !== null) {
+    verdict = `Last price ${last > top.price ? 'above' : last < bottom.price ? 'below' : 'inside'} range`;
+  }
+  return {
+    date,
+    range: { words: `Market's ${chanceText(bottom.above - top.above)} range`, low: priceText(bottom.price), high: priceText(top.price),
+      from: at(bottom.price), to: at(top.price) },
+    marks,
+    verdict,
+  };
+}
+
+/**
+ * A heat map: how many cells carry a value, how many sit each side of zero, and the largest one with its cell.
+ * It reads every panel of the feed, whichever the reader has on show.
+ */
+export function readGrid(feed, { named = true } = {}) {
+  const cells = gridCells(feed);
   const title = `The heat map${about(feed, named)}`;
   if (!cells.length) return `${title} has no values.`;
   const name = feed.valueName || 'gap';

@@ -1,6 +1,6 @@
 // The engine machine's control panel, on the site, for the people let in.
 //
-// The page is the engine's own (src/panel/, copied by tools/take_panel.py). There it reads its files from the
+// The page is the engine's own (src/panel/, a copy made by a tool). There it reads its files from the
 // server beside it. Here it is handed them: the machine sends them to the site's Supabase project
 // (engine/relay.py), and this reads them as the signed-in person. The database decides who reads
 // (panel/schema.sql): a person not let in is answered with nothing, and is told so.

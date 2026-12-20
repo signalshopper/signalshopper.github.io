@@ -427,7 +427,6 @@ export function createDesk({ url, key, limit = 0, fetch = globalThis.fetch?.bind
      * on the Engine page: [{ machine, name, body, sent_at }]. One request, however many machines there are. The
      * machine whose panel is open (`shown`) is left out: the page holds its files already (`panelFiles`), so no
      * file is asked for twice. The database answers with nothing for a person not let in (panel/schema.sql).
-     * Carried over from workspace 119.
      */
     async panelRow(shown) {
       const { answer: rows } = await asMe(`/rest/v1/ss_panel_files?select=machine,name,body,sent_at&name=in.(status,session,machine)&machine=neq.${encodeURIComponent(shown)}`);

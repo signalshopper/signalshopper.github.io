@@ -1,5 +1,6 @@
 // Feed formats, validation and loading for Signal Shopper.
 // No dependencies: this file runs in the browser and in Node (for the tests and tools/validate.mjs).
+import { labelFor } from './model-labels.js';
 
 export const RANKED_FORMAT = 'signalshopper.ranked/1';
 export const GRID_FORMAT = 'signalshopper.grid/1';
@@ -39,8 +40,8 @@ function checkValueFields(feed, errors) {
 
 // Which model made a feed's numbers, and what it was priced on: "pricedBy", optional on every kind of feed.
 // A feed without it is the feed it was. "name" is what a reader sees; "on" is a clause that reads after the name
-// and a comma; "id" is the model's key in SignalShopper's registry of models; "about" is a page about a model
-// that is not in that registry. Each kind's checker calls this one check.
+// and a comma; "id" is a short key for the model, which no card draws; "about" is the provider's own page about
+// the model. Each kind's checker calls this one check.
 // A provider's entry and its own description take the same object, for what its heat maps and top lists are
 // priced by: it is read where there is no feed to read, and a card's line never comes from it.
 const MODEL_ID = /^[a-z0-9-]+$/;
@@ -64,13 +65,14 @@ function checkPricedBy(feed, errors, at = '') {
 /**
  * What a feed says of the model that made its numbers, read from the feed's own "pricedBy" and from nowhere
  * else: { name, on, id, about }, each text and empty when the feed does not give it. Null when the feed
- * names no model. A page draws it with src/model-line.js.
+ * names no model. A page draws it with src/model-line.js. A feed of ours gives a code as its "id" and the
+ * words "Our model" as its name, and the name here is then that model's label (src/model-labels.js).
  */
 export function pricedBy(feed) {
   const by = feed?.pricedBy;
   if (!isObj(by) || !isStr(by.name)) return null;
   return {
-    name: by.name.trim(),
+    name: labelFor(by.name, by.id),
     on: isStr(by.on) ? by.on.trim() : '',
     id: typeof by.id === 'string' && MODEL_ID.test(by.id) ? by.id : '',
     about: isHttps(by.about) ? by.about : '',
@@ -1306,9 +1308,9 @@ export function contractsWithGrid(feed, grid) {
   return { ...rest, ...(isTime(grid.asOf) ? { asOf: grid.asOf } : {}), contracts };
 }
 
-/** The name a contracts feed gives its model's line, or "Model" when it gives none. */
+/** The name a contracts feed gives its model's line, or "Model" when it gives none. Our own is the model's label. */
 export function contractModelName(feed) {
-  return isStr(feed?.modelName) ? feed.modelName.trim() : 'Model';
+  return isStr(feed?.modelName) ? labelFor(feed.modelName, feed.pricedBy?.id) : 'Model';
 }
 
 /** One text for a contract's type, strike and expiry, to tell contracts apart: "call|595|2026-12-11". */
