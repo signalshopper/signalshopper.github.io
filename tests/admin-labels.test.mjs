@@ -51,6 +51,29 @@ test('the models are listed by the number of their code, with what the database 
   assert.deepEqual(labelRows([{ code: 'm4', label: 7, real_name: { toString: () => 'x' } }]), [{ code: 'm4', label: '', name: '' }]);
 });
 
+test('every code the database lists, m1 to m99, is listed, and a model with nothing kept has no label and no name', () => {
+  // The database answers an owner with every code, m1 to m99, by its number, from the first day: a letter for the
+  // first ones (invented here), and null for the label, the real name and who set each where nothing is kept.
+  const none = { label: null, label_set_by: null, label_set_at: null, real_name: null, name_set_by: null, name_set_at: null };
+  const every = Array.from({ length: 99 }, (_, at) => ({ code: `m${at + 1}`, letter: LETTERS[at] ?? null, ...none }));
+  every[1] = { ...every[1], label: 'Harbour', real_name: 'Made-up pricer two', ...by('an invented owner') };
+  every[6] = { ...every[6], real_name: 'Invented pricer seven', name_set_by: 'an invented owner', name_set_at: '2026-12-20T00:00:00Z' };
+  const listed = labelRows(every);
+  assert.deepEqual(listed.map((row) => row.code), Array.from({ length: 99 }, (_, at) => `m${at + 1}`));
+  assert.deepEqual(listed.filter((row) => row.label || row.name), [
+    { code: 'm2', label: 'Harbour', name: 'Made-up pricer two' },
+    { code: 'm7', label: '', name: 'Invented pricer seven' },
+  ]);
+  assert.deepEqual(listed[98], { code: 'm99', label: '', name: '' });
+  // With nothing kept, a model reads as its letter, and past the letters as the words handed in.
+  assert.equal(labelReads(labelNow(listed[0], LETTERS), 'A made-up fallback'), 'Ash model');
+  assert.equal(labelReads(labelNow(listed[98], LETTERS), 'A made-up fallback'), 'A made-up fallback');
+  // A row with no label and no name refuses nothing by itself: the page's rules read past it.
+  assert.equal(labelProblem('Wharf', 'm9', listed, LETTERS), '');
+  assert.equal(labelProblem('Harbour', 'm9', listed, LETTERS), 'Another model has that label.');
+  assert.equal(labelProblem('Seven', 'm9', listed, LETTERS), 'A label must not hold a model’s name.');
+});
+
 test('a model reads as its label, else its letter, else the words for a model with neither', () => {
   assert.equal(labelLetter('m1', LETTERS), 'Ash');
   assert.equal(labelLetter('m4', LETTERS), 'Elm');

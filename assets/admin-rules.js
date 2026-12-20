@@ -305,10 +305,11 @@ export const LABEL_MOST = 20;
 
 /**
  * The models as the page lists them, from what the database sent: [{ code, label, name }], by the number of the
- * code. The database answers an owner with its own columns (ss_model_labels_all): code, letter, label,
- * label_set_by, label_set_at, real_name, name_set_by and name_set_at, with label null while none is set. The page
- * keeps the code, the label and the real name, which it calls `name`, and nothing else. `label` is '' until an
- * owner sets one. A row with no code, or a code given twice, is left out.
+ * code. The database answers an owner with every code, m1 to m99, from the first day (ss_model_labels_all), in its
+ * own columns: code, letter, label, label_set_by, label_set_at, real_name, name_set_by and name_set_at, each null
+ * where nothing is kept. The page keeps the code, the label and the real name, which it calls `name`, and nothing
+ * else. `label` is '' until an owner sets one, and `name` until one is kept. A row with no code, or a code given
+ * twice, is left out.
  */
 export function labelRows(rows) {
   const words = (value) => (typeof value === 'string' ? value.trim() : '');
