@@ -1,5 +1,6 @@
 // What a page does with its view strip (src/signal-view-strip.js): it gives the strip the cards now shown, says
-// which card is in view as the page scrolls, and brings a card up under the strip when its tile is pressed.
+// which card is in view as the page scrolls, brings a card up under the strip when its tile is pressed, and keeps
+// what the browser brings into view of its own accord under the strip, not behind it.
 //
 // The Providers page (src/app.js) and the Symbols page (src/symbol-page.js) do exactly this, so it is written
 // once, here. What is worked out is in src/view-strip.js, as plain functions. This is the part that reads the
@@ -25,12 +26,14 @@ const ARRIVED_MS = 150;
  *
  *   draw()      the strip's tiles are the cards now shown, each named as it heads itself. Call it when a card
  *               comes, goes or heads itself anew.
- *   mark()      says to the strip which card is in view: once a frame at most, however often the page scrolls
+ *   mark()      says to the strip which card is in view, and keeps the page clear under it: once a frame at
+ *               most, however often the page scrolls
  *   jump(key)   brings that card up under the strip and moves the focus to it. Answers whether there was such a
  *               card to go to. A press on a tile does this by itself.
  */
 export function wireStrip(strip, { cards, above = () => 0 }) {
-  // What the host page keeps clear at the top of the window of its own accord. The browser adds it to a card's margin.
+  // What the page keeps clear at the top of the window: the host page's own (the site's 18 pixels), or, while the
+  // strip is on show, the strip and the space under it (keepClear). The browser adds it to a card's margin.
   const kept = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
   // A reader who asked their system for less motion is taken to a card at once, not slid to it.
   const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -48,6 +51,17 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
     return over;
   }
 
+  // While the strip is on show, the page keeps the strip and the space under it clear at the top of the window. So
+  // what the browser brings into view of its own accord is under the strip and not behind it: a control the reader
+  // tabs to, back up the page as well as down it, or a place on the page a link goes to. It is where a press brings
+  // a card. With no strip on show, the page keeps what it kept before.
+  const root = document.documentElement;
+  const own = root.style.scrollPaddingTop;
+  function keepClear() {
+    const clear = strip.hidden ? own : `${place() + Math.ceil(strip.getBoundingClientRect().height) + UNDER}px`;
+    if (root.style.scrollPaddingTop !== clear) root.style.scrollPaddingTop = clear;
+  }
+
   // The page moves by itself on its way to a card that was asked for, up the page as well as down. Only once it
   // has come to rest is a move up the page the reader's own.
   function travel() {
@@ -60,8 +74,8 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
     if (marking) return;
     marking = requestAnimationFrame(() => {
       marking = 0;
+      keepClear(); // and the strip in its place
       if (strip.hidden) return;
-      place();
       if (!travelling && scrollY < lastScroll - 1) asked = '';
       lastScroll = scrollY;
       // A card is brought to a whole number of pixels under the strip (jump), and the strip can be a fraction of
@@ -86,7 +100,9 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
     if (!view) return false;
     asked = key;
     travel();
-    // Under the strip, not behind it, and under what the page keeps over the strip.
+    // Under the strip, not behind it, and under what the page keeps over the strip. The page keeps that much clear
+    // already (keepClear), so the margin is none, and it takes the place of one the card has of its own. It is more
+    // only before the page has caught up with the strip.
     view.style.scrollMarginTop = `${Math.max(0, place() + Math.ceil(strip.getBoundingClientRect().height) + UNDER - kept())}px`;
     view.scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
     // The focus goes with the reader, so the next Tab is inside the card and a screen reader reads on from it.
@@ -99,5 +115,7 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
   strip.addEventListener('jump', (event) => jump(event.detail.key));
   addEventListener('scroll', () => { if (travelling) travel(); mark(); }, { passive: true });
   addEventListener('resize', mark);
+  // The strip's size changes as its tiles do, as it goes and comes, and as it turns from pictures to icons.
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => mark()).observe(strip);
   return { draw, mark, jump };
 }

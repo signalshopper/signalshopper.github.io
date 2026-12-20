@@ -13,6 +13,7 @@ import { symbolPicker } from './signal-picker.js';
 import { providerPicker } from './signal-provider-picker.js';
 import { providerRows } from './provider-picker.js';
 import { wireStrip } from './view-strip-wiring.js';
+import { drawPlug } from './plug-window.js';
 import { KINDS, kindName, kindWords } from './kinds.js';
 
 const ADD = '__add';
@@ -543,6 +544,8 @@ ui.addDialog.addEventListener('cancel', () => { if (current) ui.provider.value =
 ui.plugOpen.textContent = PLUG_NAME;
 ui.plugOpen.title = 'This provider\'s feed addresses, and the code that shows its views on another page';
 if ($('plug-title')) $('plug-title').textContent = PLUG_NAME;
+// Who the window is for comes first, and its addresses and snippet are behind folds (src/plug-window.js).
+drawPlug({ dialog: ui.plug, about: ui.about, addresses: ui.addresses, snippet: ui.snippet, actions: ui.copy.parentElement, remove: ui.remove });
 ui.plugOpen.addEventListener('click', () => ui.plug.showModal());
 ui.plug.querySelector('[data-close]').addEventListener('click', () => ui.plug.close());
 // A click on the dimmed area around a dialog closes it.
