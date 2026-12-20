@@ -157,7 +157,7 @@
       <tr><td>Model health</td><td data-what="health">How well the model is holding up on one symbol</td><td>How many measures are inside your healthy range at their newest reading, with each value and range.</td></tr>
       <tr><td>Expected move</td><td data-what="moves">One standard deviation of the session's close-to-close move</td><td>The coming session's move and its range, and how often past closes stayed inside the expected move, against 68%.</td></tr>
       <tr><td>Symbol notes</td><td data-what="notes">What the provider has written about one symbol, newest first</td><td>How many notes there are, how long ago the newest was written, and how many are from the last 30 days.</td></tr>
-      <tr><td>Contract history</td><td data-what="contracts">The market's price and the model's price for one contract, over time</td><td>At the newest point with both prices, your price against the market's, and that gap against the first such point.</td></tr>
+      <tr><td>Contract history</td><td data-what="contracts">The market's price and the model's price for one contract, over time</td><td>At the newest point with both prices, your price against the market's, and that gap against the first such point. This card shows it as one line of numbers over its chart, with the gap against the first point under "More about this contract", and keeps the sentence for a screen reader.</td></tr>
     </tbody>
   </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
