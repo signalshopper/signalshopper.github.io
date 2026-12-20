@@ -80,15 +80,15 @@ const stops={
     'Check the daytime report time and look for a finish or stop event in the engine log.',
     'Refresh status and match the result to this run. Escalate a missing report to Operations.']
 };
-function groups(s) {
+export function groups(s) {
   if(!s)return '';
   const affected=s.affected.map(item=>esc(item.symbol)+' · '+esc(item.expiry)).join(', ');
   const items=[
-    [s.currentCorrelation,'Current pricing',affected+' went unpriced because estimated correlation was outside model limits.',
-      'Check bid and ask quotes, timestamps and correlation inputs. Keep model limits in place.'],
+    [s.currentCorrelation,'Current pricing',affected+' went unpriced because an estimated input was outside model limits.',
+      'Check bid and ask quotes, timestamps and the model’s inputs. Keep model limits in place.'],
     [s.dailyPrior,'Daily history','Daily bars end before the run date. The prior close can be normal during trading.',
       'Compare with the last completed session. If a close is still missing after the evening refresh, check the daily source.'],
-    [s.recordBound,'Historical pricing','The model used a correlation limit for past prices.',
+    [s.recordBound,'Historical pricing','The model held an input at its limit for past prices.',
       'Check historical inputs on the next rebuild. Ask Quant to review recurring adjustments.'],
     [s.weeklyPair,'Missing snapshots','Historical trades omit weeks without both option snapshots.',
       'Check snapshots two weeks and one day before expiry. Restore missing snapshots where authorized. Verify pairs on the next rebuild.'],
@@ -261,7 +261,7 @@ export function dashboard(root,refresh) {
       <details class="explain"><summary>What’s being tested? ${icon('down')}</summary>
         <p>SignalShopper’s scheduled engine runs test collection and computation. A completed run does not certify fresh inputs or prove delivery.</p>
         ${latest?.symbols?.length?`<p>Latest run · ${latest.symbols.length} ${latest.symbols.length===1?'symbol':'symbols'}<br>${esc(latest.symbols.join(' · '))}</p>`:''}
-        ${snapshot?'<p>Separate offline tests cover the Rough Bergomi and Rough Heston fits. They have no verified live trial in this report.</p>':''}</details></section>
+        ${snapshot?'<p>Separate offline tests cover the fits of two of our models. They have no verified live trial in this report.</p>':''}</details></section>
       <section class="panel publication">
       <div class="row"><h2>${icon('send')} Reader feed</h2>${badge(!observed||observed.simulated?'warn':'muted',!observed?'Unverified':observed.simulated?'Simulated':observed.approx?'Estimate':'Last posting')}</div>
       <h3>${observed?'Posted '+last:'Publication unverified'}</h3>

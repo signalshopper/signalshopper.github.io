@@ -5,6 +5,7 @@
 
 import { validateProvider, formatAsOf, contractsNewestOnGrid } from './feed.js';
 import { KINDS, kindWhat, profileName } from './kinds.js';
+import { SHORT_DAYS, moment, tradingDay, wallClock } from './run-due.js';
 
 export const WATCH_KEY = 'signalshopper.watch';
 /** How many symbols the watch list holds. */
@@ -166,6 +167,75 @@ export function panelHead(section, feed = null) {
     more: key === 'contracts' && feed && contractsNewestOnGrid(feed) ? 'Through the last completed day' : '',
     label: `${name}, ${provider.name}`,
   };
+}
+
+// How old a panel's figures are, on the visitor's clock. The market's hours are on the exchange's clock in Chicago.
+const AGE_MINUTE = 60000;
+const MARKET_ZONE = 'America/Chicago';
+const MARKET_OPEN = 8 * 60 + 30; // 8:30 AM Central
+const MARKET_CLOSE = 15 * 60; // 3:00 PM Central, and noon on the exchange's short days
+const SHORT_CLOSE = 12 * 60;
+/** Figures this far in the visitor's future mean the visitor's clock is behind: no age is drawn. */
+export const AGE_CLOCK_SLACK_MS = 2 * AGE_MINUTE;
+/** Figures from this long before the close, or after it, are of the close. */
+const NEAR_CLOSE_MS = 15 * AGE_MINUTE;
+const two = (n) => String(n).padStart(2, '0');
+const dayAt = (ms) => { const t = wallClock(ms, MARKET_ZONE); return `${t.year}-${two(t.month)}-${two(t.date)}`; };
+const dayBefore = (day) => new Date(Date.parse(`${day}T12:00:00Z`) - 86400000).toISOString().slice(0, 10);
+// Newer browsers put a narrow space before "PM". A plain one reads the same.
+const plainSpaces = (text) => text.replace(/[\u202f\u00a0]/g, ' ');
+
+/** Whether the market is open at `now`, and if not, its last close: { open } or { open: false, day, close }. */
+function marketAt(now) {
+  for (let back = 0, day = dayAt(now); back < 14; back += 1, day = dayBefore(day)) {
+    if (!tradingDay(day)) continue;
+    const close = moment(day, SHORT_DAYS.includes(day) ? SHORT_CLOSE : MARKET_CLOSE, MARKET_ZONE);
+    if (back === 0 && moment(day, MARKET_OPEN, MARKET_ZONE) <= now && now < close) return { open: true };
+    if (close <= now) return { open: false, day, close };
+  }
+  return { open: false, day: null, close: null };
+}
+
+/** "just now", "12 min ago", "2 h ago" to two days, then "3 days ago". */
+function agoOf(ms) {
+  const minutes = Math.floor(Math.max(0, ms) / AGE_MINUTE);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return `${Math.floor(minutes / 1440)} days ago`;
+}
+
+/**
+ * How old a panel's figures are, from the feed's `asOf` and the visitor's clock (`now`):
+ * `{ state, words, exact }`, or null when `asOf` is not a time.
+ *   exact   the figures' time in the visitor's own zone, named: "Dec 16, 2026, 3:00 PM CST"
+ *   state   'age'    "As of 12 min ago": the figures' age, "just now" under a minute
+ *           'close'  "As of Friday's close · 18 h ago": the market is shut and the figures are of its last close
+ *                    ("today's close" on the same day on the exchange's clock), so their age is no cause for alarm
+ *           'day'    "As of Dec 2": a week old or more, said as their day
+ *           'clock'  the figures are more than two minutes in the visitor's future, so the visitor's clock is
+ *                    behind: the exact time is said and no age, never a negative or a wrong one
+ * Its words say "As of", the moment the figures are of, so they do not read as the run line's "Last published",
+ * the later moment the run was put up.
+ */
+export function figuresAge(asOf, now) {
+  const at = Date.parse(asOf);
+  if (Number.isNaN(at) || !Number.isFinite(now)) return null;
+  const exact = plainSpaces(formatAsOf(asOf));
+  const age = now - at;
+  if (age < -AGE_CLOCK_SLACK_MS) return { state: 'clock', words: exact, exact };
+  const market = marketAt(now);
+  if (!market.open && market.close !== null && at >= market.close - NEAR_CLOSE_MS) {
+    const whose = market.day === dayAt(now) ? 'today'
+      : new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${market.day}T12:00:00Z`));
+    return { state: 'close', words: `As of ${whose}'s close · ${agoOf(age)}`, exact };
+  }
+  if (age >= 7 * 24 * 60 * AGE_MINUTE) {
+    const day = new Date(at);
+    const sameYear = day.getFullYear() === new Date(now).getFullYear();
+    return { state: 'day', words: `As of ${day.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })}`, exact };
+  }
+  return { state: 'age', words: `As of ${agoOf(age)}`, exact };
 }
 
 /**

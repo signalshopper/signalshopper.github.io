@@ -60,7 +60,7 @@ async function openLab() {
     });
     if (attempt !== version) return;
     if (response.status === 401 || response.status === 403)
-      return unavailable('Sign in with a verified Signal Shopper account to use this simulated workspace.',true);
+      return unavailable('Sign in with a verified SignalShopper account to use this simulated workspace.',true);
     if (!response.ok) throw Error();
     const data = await response.json();
     if (attempt !== version) return;

@@ -4,15 +4,16 @@
 // and the line turning red where it leaves that range. The charts share one time axis, so pointing at a
 // day reads every measure on that day. A feed can also carry single readings of its own moment ("facts": how
 // tonight's fit went, say), listed under the charts, and a notice, a sentence a reader should know before
-// trusting the measures, shown over them.
+// trusting the measures, shown over them. A measure can be a check, in range or out of range on each day: it is
+// drawn as a strip of days in the two colours and as words, with no number and no scale.
 //   compact   a small version for a card: no frame, no title, shorter charts, no table and no facts
 
-import { loadHealth, measureHealthy, measureLatest, healthNow, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
+import { loadHealth, measureHealthy, measureLatest, healthNow, isCheck, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
 import { kindName, kindWhat } from './kinds.js';
-import { readHealth, measureText as valueText, rangeText } from './readings.js';
+import { readHealth, measureText as valueText, measureWords, rangeText } from './readings.js';
 import { svg, px, day, ticks, monthsBetween, monthText, stamper } from './chart.js';
 
 const CSS = `
@@ -44,6 +45,8 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 .end.ok { fill: var(--_buy); }
 .end.out { fill: var(--_sell); }
 .end.plain { fill: var(--_text); }
+.strip.ok { fill: var(--_buy); }
+.strip.out { fill: var(--_sell); }
 .guide { stroke: var(--_focus); stroke-width: 1; }
 .dot { fill: var(--_bg); stroke: var(--_text); stroke-width: 1.5; }
 .tablewrap { margin-top: 12px; overflow-x: auto; }
@@ -51,6 +54,7 @@ table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabula
 caption { text-align: left; color: var(--_muted); font-size: 12px; padding-bottom: 4px; }
 th, td { text-align: right; padding: 3px 0 3px 16px; border-top: 1px solid var(--_line); white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+.tablewrap th:last-child, .tablewrap td:last-child { white-space: normal; }
 thead th { border-top: 0; color: var(--_muted); font-weight: 500; font-size: 12px; }
 td.buy { color: var(--_buy); }
 td.sell { color: var(--_sell); }
@@ -230,7 +234,7 @@ export class SignalHealth extends HTMLElement {
     }
     const out = feed.measures.filter((measure) => measureHealthy(measure, measureLatest(measure).value) === false);
     return [el('b', { class: 'sell', text: `${out.length} of ${judged} outside the healthy range` }),
-      ` · ${out.map((measure) => `${measure.label} ${valueText(measure, measureLatest(measure).value)}, healthy ${rangeText(measure)}`).join(' · ')}`];
+      ` · ${out.map((measure) => `${measure.label} ${measureWords(measure, measureLatest(measure).value)}${rangeText(measure) ? `, healthy ${rangeText(measure)}` : ''}`).join(' · ')}`];
   }
 
   #draw() {
@@ -252,7 +256,8 @@ export class SignalHealth extends HTMLElement {
     const blocks = feed.measures.map((measure, m) => {
       const lastOne = m === feed.measures.length - 1;
       const bottom = lastOne ? 20 : 6;
-      const height = (compact ? 54 : 104) + top + bottom;
+      const check = isCheck(measure);
+      const height = (check ? (compact ? 14 : 22) : compact ? 54 : 104) + top + bottom;
       const floor = height - bottom;
       const below = measure.healthyBelow;
       const above = measure.healthyAbove;
@@ -261,7 +266,8 @@ export class SignalHealth extends HTMLElement {
       const high = Math.max(...values);
       const low = Math.min(...values);
       const pad = (high - low || Math.abs(high) || 1) * 0.1;
-      const y = (value) => top + ((high + pad - value) / (high - low + pad * 2)) * (floor - top);
+      // A check has no scale: every day sits on one line, half way down.
+      const y = check ? () => (top + floor) / 2 : (value) => top + ((high + pad - value) / (high - low + pad * 2)) * (floor - top);
       scales.push({ y, top, floor, values: new Map(measure.points.map((point) => [point.date, point.value])) });
 
       const latest = measureLatest(measure);
@@ -270,7 +276,7 @@ export class SignalHealth extends HTMLElement {
       const axis = svg('g', { class: 'axis' });
       // The provider's limits are named on the axis, and a round value that would sit on top of one is left out.
       const limits = [below, above].filter((limit) => limit !== undefined);
-      for (const tick of ticks(low, high, compact ? 2 : 3)) {
+      for (const tick of check ? [] : ticks(low, high, compact ? 2 : 3)) {
         axis.append(svg('line', { x1: left, x2: width - right, y1: px(y(tick)), y2: px(y(tick)) }));
         if (limits.some((limit) => Math.abs(y(limit) - y(tick)) < 13)) continue;
         axis.append(svg('text', { x: left - 6, y: px(y(tick)) + 4, 'text-anchor': 'end' }, valueText({ valueFormat: measure.valueFormat }, tick)));
@@ -287,7 +293,15 @@ export class SignalHealth extends HTMLElement {
       // The healthy range, shaded, with the provider's limits drawn across it.
       const marks = svg('g');
       const d = measure.points.map((point, i) => `${i ? 'L' : 'M'}${px(x(point.date))} ${px(y(point.value))}`).join(' ');
-      if (ranged) {
+      if (check) {
+        // Each day colours the strip from half way to the day before it to half way to the day after.
+        const at = measure.points.map((point) => x(point.date));
+        measure.points.forEach((point, i) => {
+          const from = i ? (at[i - 1] + at[i]) / 2 : at[i];
+          const to = i < at.length - 1 ? (at[i] + at[i + 1]) / 2 : at[i];
+          marks.append(svg('rect', { class: `strip ${point.value === 1 ? 'ok' : 'out'}`, x: px(from), y: px(y() - 3), width: px(Math.max(2, to - from)), height: 6 }));
+        });
+      } else if (ranged) {
         const bandTop = below === undefined ? top : y(below);
         const bandFloor = above === undefined ? floor : y(above);
         marks.append(svg('rect', { class: 'band', x: left, y: px(bandTop), width: px(width - left - right), height: px(Math.max(0, bandFloor - bandTop)) }));
@@ -312,7 +326,7 @@ export class SignalHealth extends HTMLElement {
       chart.append(axis, marks, cursor);
       return el('div', { class: 'measure' },
         el('div', { class: 'name' }, el('h3', { text: measure.label }), el('b', { class: tone(state), text: valueText(measure, latest.value) }),
-          state === null ? null : el('span', { class: `chip ${tone(state)}`, text: state ? 'Healthy' : 'Outside its range' }),
+          state === null || check ? null : el('span', { class: `chip ${tone(state)}`, text: state ? 'Healthy' : 'Outside its range' }),
           ranged ? el('span', { class: 'why', text: `healthy ${rangeText(measure)}` }) : null),
         measure.meaning ? el('p', { class: 'meaning', text: measure.meaning }) : null,
         chart);
@@ -376,6 +390,11 @@ export class SignalHealth extends HTMLElement {
     const state = measureHealthy(measure, latest.value);
     const values = measure.points.map((point) => point.value);
     const range = rangeText(measure);
+    if (isCheck(measure)) {
+      const inside = values.filter((value) => value === 1).length;
+      return `${measure.label} for ${this.#feed.symbol}: ${measureWords(measure, latest.value)} on ${longDate(latest.date)}. `
+        + `${valueText(measure, 1)} on ${inside} of ${values.length} readings since ${longDate(measure.points[0].date)}.`;
+    }
     return `${measure.label} for ${this.#feed.symbol}: ${valueText(measure, latest.value)} on ${longDate(latest.date)}`
       + `${state === null ? '' : state ? `, inside its healthy range (${range})` : `, outside its healthy range (${range})`}. `
       + `Between ${valueText(measure, Math.min(...values))} and ${valueText(measure, Math.max(...values))} since ${longDate(measure.points[0].date)}.`;

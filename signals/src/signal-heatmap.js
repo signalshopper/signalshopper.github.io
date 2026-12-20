@@ -37,7 +37,7 @@ import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, heldFocus, putFocusBack, say } from './styles.js';
 import { kindName, kindWords, kindWhat } from './kinds.js';
-import { readGrid, gridCellName } from './readings.js';
+import { readGrid, gridCellName, gridSplit } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -47,8 +47,18 @@ ${BASE_CSS}
 .read { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 :host([data-symbol-panel]) .head { flex-wrap: wrap; margin-bottom: 6px; }
 :host([data-symbol-panel]) .read { white-space: normal; min-width: min(100%, 195px); flex-basis: 0; order: 0; min-height: 0; }
-:host([data-symbol-panel]) .cell.peak { box-shadow: inset 0 0 0 2px var(--_text); }
-:host([data-symbol-panel]) .read .d-tone { font-weight: 600; }
+:host(:not([compact])) .cell.peak { box-shadow: inset 0 0 0 2px var(--_text); }
+:host(:not([compact])) .read .d-tone { font-weight: 600; }
+/* On every card but a small one a bar split at zero shows what the sentence says, which is kept for a screen reader. Each part
+   of the bar sits beside the words for its side, so its colour is not the only sign of which side it is. */
+.split { display: grid; grid-template-columns: auto minmax(48px, 1fr) auto; align-items: center; gap: 2px 8px; margin: 0 0 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.split[hidden] { display: none; }
+.split .bar { display: flex; gap: 1px; height: 8px; border-radius: 4px; overflow: hidden; }
+.split .bar i { display: block; min-width: 3px; }
+.split .bar .below { background: var(--_sell); }
+.split .bar .zero { background: var(--_muted); }
+.split .bar .above { background: var(--_buy); }
+.split .mid { grid-column: 2; text-align: center; color: var(--_muted); font-size: 11.5px; }
 .read.idle { color: var(--_muted); }
 .d-lead { color: var(--_muted); }
 .d-name { font-weight: 600; }
@@ -320,6 +330,7 @@ export class SignalHeatmap extends HTMLElement {
   #symbol = el('span', { class: 'sub' });
   #read = el('span', { class: 'read idle', 'aria-live': 'polite', text: prompt() });
   #says = el('p', { class: 'says', hidden: '' });
+  #split = el('div', { class: 'split', 'aria-hidden': 'true', hidden: '' }); // on the Symbols page, the sentence shown
   #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the map
   #body = el('div', { class: 'body' });
   #tops = el('div', { class: 'tops' });
@@ -364,6 +375,7 @@ export class SignalHeatmap extends HTMLElement {
         this.#opts,
         this.#seg),
       this.#says,
+      this.#split,
       this.#notice,
       this.#body,
       this.#tops,
@@ -455,6 +467,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#notice.hidden = true;
       this.#show(null);
       say(this.#says, ''); // nothing to read until a feed is in; a load that fails leaves it so
+      this.#drawSplit(null);
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
     }
     try {
@@ -567,6 +580,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#notice.textContent = feed.notice || '';
     this.#notice.hidden = !feed.notice;
     say(this.#says, readGrid(feed, { named: !this.hasAttribute('headed') }));
+    this.#drawSplit(this.hasAttribute('compact') ? null : gridSplit(feed), this.#says.textContent);
     const shown = this.#shown();
     const all = this.getAttribute('panel') === 'all';
     const compact = this.hasAttribute('compact');
@@ -686,10 +700,35 @@ export class SignalHeatmap extends HTMLElement {
     putFocusBack(this.#root, held);
   }
 
+  // On every card but a small one: the cells each side of zero as one bar, its two counts at its ends, in place of the sentence.
+  // The sentence stays, out of sight, for a screen reader, and is the bar's title. The largest gap it named is on the
+  // line above the map, and its cell is ringed. With no bar the sentence is on show.
+  #drawSplit(split, sentence = '') {
+    this.#says.className = split ? 'says sr' : 'says';
+    this.#split.hidden = !split;
+    if (!split) {
+      this.#split.replaceChildren();
+      this.#split.removeAttribute('title');
+      return;
+    }
+    this.#split.setAttribute('title', sentence);
+    const part = (key, count) => {
+      if (!count) return null;
+      const one = el('i', { class: key });
+      one.style.flexGrow = String(count);
+      return one;
+    };
+    this.#split.replaceChildren(
+      el('span', { class: 'end below', text: split.words.below }),
+      el('span', { class: 'bar' }, part('below', split.below), part('zero', split.zero), part('above', split.above)),
+      el('span', { class: 'end above', text: split.words.above }),
+      ...(split.zero ? [el('span', { class: 'mid', text: split.words.zero })] : []));
+  }
+
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
   #readLargest(shown, measure) {
     const first = this.#first(shown, measure);
-    this.#peak = first && this.hasAttribute('data-symbol-panel')
+    this.#peak = first && !this.hasAttribute('compact')
       ? this.#cells.get(`${first.panel.key}:${first.top.r}:${first.top.c}`) : null;
     this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
     this.#show(this.#selectedDetail());
@@ -1232,7 +1271,7 @@ export class SignalHeatmap extends HTMLElement {
     if (read) {
       // The legend explains the colours. Keep the headline numeric until a cell is chosen.
       let summary = read;
-      if (!detail && this.hasAttribute('data-symbol-panel') && read.value) {
+      if (!detail && !this.hasAttribute('compact') && read.value) {
         const gamma = this.#feed.valueName?.toLowerCase() === 'dealer gamma';
         const label = gamma ? read.value.replace(/^dealer gamma /i, '').replace(/^([+-]?)([0-9,.]+) \$M$/, '$1$$$2M') : read.value;
         summary = { ...read, label, value: '', prices: '' };

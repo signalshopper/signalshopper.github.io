@@ -3,12 +3,17 @@
 import './embed.js';
 import './signal-desk-notes.js';
 import './signal-run-line.js';
+import './signal-view-strip.js';
 import { SIGN_IN_EVENT } from './desk.js';
 import { openTo, providerLabel, openingProvider, pageNote, pricedWords, lockedWords, lockedPanel, sourcesBlock, drawNote, PLUG_NAME, providerGaps, gapDrawer, pageRuns, needsLicence, licenceAsks, licencePanel } from './page-states.js';
 import { loadManifest, loadRanked, FEED_KEYS, SYMBOL_KEYS, SYMBOL_FEEDS, fillTemplate, resolveTemplate, FeedError } from './feed.js';
 import { DEFAULT_PROVIDERS_URL, listedProviders, hearRuns, onShown, forgetAccess } from './source.js';
 import { readCustomProviders, readWatch, CUSTOM_KEY } from './watch.js';
 import { symbolPicker } from './signal-picker.js';
+import { providerPicker } from './signal-provider-picker.js';
+import { providerRows } from './provider-picker.js';
+import { wireStrip } from './view-strip-wiring.js';
+import { drawPlug, showSnippet } from './plug-window.js';
 import { KINDS, kindName, kindWords } from './kinds.js';
 
 const ADD = '__add';
@@ -26,8 +31,10 @@ const ui = {
 };
 
 // The symbol list is the pages' own picker (src/signal-picker.js). A host page written with a <select> there has
-// it swapped for one. The provider list stays a <select>: its names are long and it ends in "Add your own feed…".
+// it swapped for one. So has the provider list (src/signal-provider-picker.js): each provider is a row with the
+// icon of the kind of signal it publishes, and the list ends in "Add your own feed…".
 ui.symbol = symbolPicker(ui.symbol);
+ui.provider = providerPicker(ui.provider);
 
 // The one line under the pickers, and the one panel of a provider the visitor cannot read (src/page-states.js).
 // A host page may give each a place. One written before they were added does not: they then sit under the bar.
@@ -69,16 +76,8 @@ const customOnly = () => providers.filter((p) => p.custom);
 // ---------- picker ----------
 
 function fillProviderPicker(selectedId) {
-  ui.provider.replaceChildren();
-  // Providers are grouped by the kind of signal they publish.
-  const groups = new Map();
-  for (const p of providers) {
-    const kind = p.custom ? 'Your feeds' : p.kind || 'Other signals';
-    if (!groups.has(kind)) groups.set(kind, Object.assign(document.createElement('optgroup'), { label: kind }));
-    groups.get(kind).append(new Option(providerLabel(p), p.id));
-  }
-  ui.provider.append(...groups.values());
-  ui.provider.append(new Option('Add your own feed…', ADD));
+  // Providers of one kind of signal sit together, each with that kind's icon and the kind written under its name.
+  ui.provider.rows = [...providerRows(providers, providerLabel), { id: ADD, name: 'Add your own feed…', icon: 'add', apart: true }];
   ui.provider.value = selectedId;
 }
 
@@ -125,8 +124,11 @@ function choose(id, symbol) {
   ui.locked.replaceChildren();
 
   // The run line, for a provider whose feeds are held in the database: which run is shown, and how old it
-  // is. It draws nothing for any other provider. A host page may leave it out.
+  // is. It draws nothing for any other provider. A host page may leave it out. The page's own symbol picker
+  // lists the run's symbols, so the line draws no row of them and its count opens that picker, as on the
+  // Symbols page. A provider with no symbols has no picker, and the line is then left as it draws itself.
   if (ui.runLine) {
+    ui.runLine.toggleAttribute('picker', symbols.length > 0);
     if ((provider.live === true || provider.live === 'only') && !provider.custom) {
       ui.runLine.setAttribute('provider', provider.id);
       ui.runLine.setAttribute('symbol', symbols.length ? ui.symbol.value : '');
@@ -175,6 +177,7 @@ function choose(id, symbol) {
       point(ui.contracts, provider, provider.contracts);
     }
   }
+  drawStrip();
   describe();
   remember();
   linkSymbol();
@@ -192,6 +195,7 @@ function showLocked(provider) {
     hearRuns(view, null);
   }
   if (ui.desk) ui.desk.hidden = true;
+  ui.strip.tiles = [];
   roomy();
   const sample = reader.open.find((one) => one.sample);
   const there = new URL(location.href);
@@ -232,6 +236,7 @@ function showLicence(provider) {
     view.removeAttribute('provider');
   }
   if (ui.desk) ui.desk.hidden = true;
+  ui.strip.tiles = [];
   roomy();
   ui.locked.replaceChildren(licencePanel(provider));
   ui.locked.hidden = false;
@@ -249,6 +254,36 @@ ui.whyFoot = $('page-why-foot') || Object.assign(document.createElement('div'), 
 if (!ui.whyFoot.isConnected) allViews().reduce((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? b : a)).after(ui.whyFoot);
 for (const box of [ui.why, ui.whyFoot]) box.classList.add('why-list');
 const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body.dataset.engine || 'panel.html' });
+
+// ---------- the view strip ----------
+
+// One tile for each card the page shows, side by side over the cards, and a press jumps to that card
+// (src/signal-view-strip.js). It stays at the top of the window while the page scrolls under it. A host page may
+// give it a place. One written before it was added does not: it then sits over the first card.
+ui.strip = $('view-strip') || Object.assign(document.createElement('signal-view-strip'), { id: 'view-strip' });
+
+// Every card by its key, in the order they sit on the page. A desk's own notes are a card too.
+function cards() {
+  const all = [...CHARTS.map(({ key }) => [key, ui[key]]), ['desk', ui.desk], ['ranked', ui.top10], ['grid', ui.heatmap], ['contracts', ui.contracts]].filter(([, view]) => view);
+  return all.sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+}
+// The cards the strip may have a tile for. A desk's notes have one for a reader who is signed in: signed out, the
+// bar is one more way to sign in, under the cards. On a site with no desks it is not drawn at all.
+function stripViews() {
+  const desk = ['desk', reader.signedIn && !ui.desk?.hasAttribute('off') ? ui.desk : null];
+  return cards().map((card) => (card[0] === 'desk' ? desk : card));
+}
+if (!ui.strip.isConnected) cards()[0][1].before(ui.strip);
+
+// The strip's tiles are the cards now shown, each named as it heads itself. Which card is in view as the page
+// scrolls, and a card brought up under the strip on a press, are the same on the Symbols page, and written once
+// (src/view-strip-wiring.js).
+const { draw: drawStrip } = wireStrip(ui.strip, { cards: stripViews });
+
+// A card that has read its feed may head itself anew ("Dealer gamma profile"), and is another height. A desk's
+// notes say when the reader signs in to them or out.
+for (const [, view] of cards()) view.addEventListener('ss-loaded', drawStrip);
+ui.desk?.addEventListener('ss-desk', drawStrip);
 
 // What is missing for the provider on show, and why, one line a gap (src/page-states.js). A locked provider's
 // panel says its own.
@@ -348,6 +383,9 @@ function describe() {
   }
   ui.snippet.textContent = [`<script type="module" src="${script}"></script>`, ...tags].join('\n');
   ui.copied.textContent = '';
+  // Pasted on another website, the snippet of a provider held in the database alone draws only boxes that ask the
+  // reader to sign in: its fold is left out of the window (src/plug-window.js).
+  showSnippet(ui.plug, p.live !== 'only');
 }
 
 // The way to the symbol page, where every provider's view of the symbol on show is on one page. A host page
@@ -509,6 +547,8 @@ ui.addDialog.addEventListener('cancel', () => { if (current) ui.provider.value =
 ui.plugOpen.textContent = PLUG_NAME;
 ui.plugOpen.title = 'This provider\'s feed addresses, and the code that shows its views on another page';
 if ($('plug-title')) $('plug-title').textContent = PLUG_NAME;
+// Who the window is for comes first, and its addresses and snippet are behind folds (src/plug-window.js).
+drawPlug({ dialog: ui.plug, about: ui.about, addresses: ui.addresses, snippet: ui.snippet, actions: ui.copy.parentElement, remove: ui.remove });
 ui.plugOpen.addEventListener('click', () => ui.plug.showModal());
 ui.plug.querySelector('[data-close]').addEventListener('click', () => ui.plug.close());
 // A click on the dimmed area around a dialog closes it.
@@ -527,6 +567,9 @@ ui.notes?.addEventListener('ss-pick', (event) => {
   ui.symbol.value = symbol;
   showSymbol(symbol);
 });
+
+// The run line's count opens the page's symbol picker, which lists the symbols it counts.
+ui.runLine?.addEventListener('ss-open-picker', () => ui.symbol.open?.());
 
 // A symbol pressed on the run line shows that symbol on every view.
 ui.runLine?.addEventListener('ss-pick', (event) => {

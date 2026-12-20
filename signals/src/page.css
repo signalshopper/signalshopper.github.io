@@ -81,6 +81,10 @@ signal-profile, signal-zones, signal-trades, signal-health, signal-moves, signal
 signal-run-line { --ss-bg: var(--card); flex: none; padding: 5px 16px; }
 /* The symbol page's run lines sit in the page's own column, one a provider. Their holder takes no room of its own. */
 .runs { display: contents; }
+/* On the site each block of the page takes its column (--width, set by the site's own style sheet); a run line is
+   not the page's child, as its holder takes no room, so it is given the column here. Without, it took the whole
+   window, wider than the blocks above and below it. Where --width is not set it is as wide as the page. */
+.runs > signal-run-line { width: var(--width, auto); max-width: 100%; margin-inline: auto; box-sizing: border-box; }
 footer { color: var(--muted); font-size: 12px; }
 
 /* On a screen with room, the whole page is one view: the heat map takes the height that is left.
@@ -145,6 +149,11 @@ signal-heatmap[empty], body.has-chart signal-heatmap[empty] { flex: none; min-he
 .panel-name { font-size: 15px; font-weight: 600; color: var(--text); margin: 0; }
 .panel-by, .panel-stamp { min-width: 0; overflow-wrap: anywhere; }
 .panel-stamp { font-variant-numeric: tabular-nums; }
+/* The stamp is a button: a press shows the exact time in place of the age. It looks like the words it is. */
+button.panel-stamp { font: inherit; color: inherit; background: none; border: 0; border-radius: 3px; padding: 0; text-align: left; cursor: pointer; text-decoration: underline dotted var(--line); text-underline-offset: 3px; }
+button.panel-stamp:hover { background: none; color: var(--text); }
+button.panel-stamp[disabled] { cursor: default; opacity: 1; text-decoration: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A link keeps a link's colour, so it is not taken for the underlined words of a sentence. */
 .panel-link { flex: 0 1 auto; padding-top: 5px; }
 /* A link is in the link colour. The underline under a sentence's subject and action (`u`, above) is in the
@@ -210,3 +219,29 @@ pre {
 .err:empty { display: none; }
 .err ul { margin: 4px 0 0; padding-left: 18px; }
 .actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
+/* The "Feeds & embed" window (src/plug-window.js): who it is for first, in two boxes side by side that stack on a
+   phone; then the addresses and the snippet, each behind a fold. */
+.plug-lead { margin: 6px 0 12px; font-size: 14px; }
+.plug-uses { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 10px; }
+.plug-use { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--soft); }
+/* A box's picture, drawn as the pages' other small drawings are (src/icons.js), in the cards' own green and red
+   where the page names them. A label stands under each end: the first third and the last half of the picture. */
+.plug-figure { max-width: 250px; margin: 0 0 8px; }
+.plug-scene {
+  display: block; width: 100%; height: auto; color: var(--text);
+  --_ink: var(--text); --_mut: var(--muted);
+  --_up: var(--ss-buy, var(--green, #2f7d1c)); --_down: var(--ss-sell, var(--red, #b8322f));
+}
+@media (prefers-color-scheme: dark) {
+  .plug-scene { --_up: var(--ss-buy, var(--green, #8fd070)); --_down: var(--ss-sell, var(--red, #f08a86)); }
+}
+.plug-labels { display: grid; grid-template-columns: 32% 16% 52%; margin-top: 2px; font-size: 12px; color: var(--muted); text-align: center; }
+.plug-labels span:last-child { grid-column: 3; }
+.plug-use h3 { margin: 0 0 4px; }
+.plug-use h3 span { color: var(--muted); font-weight: 400; }
+.plug-use p { margin: 0; font-size: 13px; }
+.plug-use .plug-example { margin-top: 6px; color: var(--muted); }
+.plug-fold { border-top: 1px solid var(--line); padding: 8px 0 2px; }
+.plug-fold > summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 2px 0; }
+.plug-remove { margin-top: 12px; }
+@media (max-width: 560px) { .plug-uses { grid-template-columns: 1fr; } }

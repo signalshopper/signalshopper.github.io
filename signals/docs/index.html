@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#111827">
-<title>SignalShopper - Provider API</title>
+<title>Provider API: the feed format | SignalShopper</title>
+<meta name="description" content="How a pricing engine, or any other signal source, feeds SignalShopper’s pages: a few small JSON calls your own server answers, with schemas and an example server.">
 <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
 <link rel="icon" type="image/png" href="/assets/favicon.png">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -64,6 +65,7 @@
   #check-out .ok::before { content: "Passed  "; color: var(--green); font-weight: 600; }
   #check-out .bad::before { content: "Failed  "; color: var(--red); font-weight: 600; }
   #check-out ul { margin: 4px 0 0; color: var(--muted); }
+  .check-sum { overflow-wrap: anywhere; }
   @media (max-width: 860px) {
     .page { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; }
     .side { position: static; max-height: none; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
@@ -106,7 +108,6 @@
   <h2>Rules</h2>
   <a href="#values">Values and signs</a>
   <a href="#priced-by">Which model made it</a>
-  <a href="models.html">The models page</a>
   <a href="#server">What your server must do</a>
   <a href="#errors">Errors</a>
   <a href="#refresh">Freshness</a>
@@ -158,7 +159,7 @@
       <tr><td>Model health</td><td data-what="health">How well the model is holding up on one symbol</td><td>How many measures are inside your healthy range at their newest reading, with each value and range.</td></tr>
       <tr><td>Expected move</td><td data-what="moves">One standard deviation of the session's close-to-close move</td><td>The coming session's move and its range, and how often past closes stayed inside the expected move, against 68%.</td></tr>
       <tr><td>Symbol notes</td><td data-what="notes">What the provider has written about one symbol, newest first</td><td>How many notes there are, how long ago the newest was written, and how many are from the last 30 days.</td></tr>
-      <tr><td>Contract history</td><td data-what="contracts">The market's price and the model's price for one contract, over time</td><td>At the newest point with both prices, your price against the market's, and that gap against the first such point.</td></tr>
+      <tr><td>Contract history</td><td data-what="contracts">The market's price and the model's price for one contract, over time</td><td>At the newest point with both prices, your price against the market's, and that gap against the first such point. This card shows it as one line of numbers over its chart, with the gap against the first point under "More about this contract", and keeps the sentence for a screen reader.</td></tr>
     </tbody>
   </table></div>
   <p>The addresses are yours to choose. The page only needs to know where <code>{side}</code> and <code>{symbol}</code> go, and your provider description tells it. Static files work as well as a live server: the sample providers on this site are plain <code>.json</code> files.</p>
@@ -467,7 +468,7 @@
       <tr><td><code>trades[].return</code></td><td>this, or the prices</td><td>The return as a fraction: <code>0.45</code> is 45%. Give it when the prices alone do not tell the story (costs, a spread, a stock position). It is used as given when present.</td></tr>
       <tr><td><code>trades[].contract</code></td><td>no</td><td>What was traded, as the reader should see it.</td></tr>
       <tr><td><code>trades[].type</code></td><td>no</td><td>The kind of trade, such as <code>call</code> or <code>put</code>. The totals under the chart are split by it.</td></tr>
-      <tr><td><code>trades[].note</code></td><td>no</td><td>A few words on that one trade, for example <code>rho out of bounds at close: the chain gave -1.037, priced at -0.98</code>. Shown beside the trade: on a line of its own under it in the list of trades, at the end of its reading over the chart, and in a Note column of the CSV file. When every trade carries the same note, word for word, the list says it once ("Every trade: …") and leaves it off its rows.</td></tr>
+      <tr><td><code>trades[].note</code></td><td>no</td><td>A few words on that one trade, for example <code>thin market at close: one quote, four contracts</code>. Shown beside the trade: on a line of its own under it in the list of trades, at the end of its reading over the chart, and in a Note column of the CSV file. When every trade carries the same note, word for word, the list says it once ("Every trade: …") and leaves it off its rows.</td></tr>
       <tr><td><code>trades[].modelEntry</code>, <code>modelExit</code></td><td>no</td><td>Your own price for the contract at each end, shown in the list of trades.</td></tr>
       <tr><td><code>trades[].underlyingEntry</code>, <code>underlyingExit</code></td><td>no</td><td>The price of the symbol itself at each end.</td></tr>
       <tr><td><code>method</code></td><td>no</td><td>How the trades were chosen, in a sentence or two. Shown under the chart. Say here whether the trades were really made or worked out afterwards.</td></tr>
@@ -494,11 +495,11 @@
         { "date": "2026-12-02", "value": 0.101 },
         { "date": "2026-12-03", "value": 0.087 }
       ] },
-    { "key": "hurst", "label": "Hurst exponent", "healthyBelow": 0.1,
+    { "key": "range", "label": "Model range check", "valueFormat": "check",
       "points": [
-        { "date": "2026-12-01", "value": 0.071 },
-        { "date": "2026-12-02", "value": 0.069 },
-        { "date": "2026-12-03", "value": 0.074 }
+        { "date": "2026-12-01", "value": 1 },
+        { "date": "2026-12-02", "value": 1 },
+        { "date": "2026-12-03", "value": 0 }
       ] }
   ]
 }</code></pre>
@@ -514,7 +515,7 @@
       <tr><td><code>measures[].healthyBelow</code></td><td>no</td><td>The measure is healthy while it stays under this value.</td></tr>
       <tr><td><code>measures[].healthyAbove</code></td><td>no</td><td>The measure is healthy while it stays over this value. Give both for a healthy range between the two. Give neither and the line is drawn plain, with no judgement.</td></tr>
       <tr><td><code>measures[].meaning</code></td><td>no</td><td>A sentence on what it measures, shown under the label.</td></tr>
-      <tr><td><code>measures[].valueFormat</code>, <code>valueUnit</code></td><td>no</td><td><code>percent</code> for a fraction to show as a percentage (<code>0.124</code> is 12.4%), or <code>number</code>, the default, with an optional unit after it.</td></tr>
+      <tr><td><code>measures[].valueFormat</code>, <code>valueUnit</code></td><td>no</td><td><code>percent</code> for a fraction to show as a percentage (<code>0.124</code> is 12.4%), or <code>number</code>, the default, with an optional unit after it. <code>check</code> is for a measure that is only in range or out of range: each value is <code>1</code> for in range or <code>0</code> for out of range, the card writes "In range" or "Out of range" and draws no number, and the measure gives no limit and no unit.</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
       <tr><td><code>facts</code></td><td>no</td><td>Single readings as of the feed's own moment, which are not measures over time: how one night's fit of your model went, say. Give a <code>title</code>, up to 80 characters, and one to twelve <code>items</code>, each a <code>label</code> and a <code>value</code> that is a number, with the optional <code>meaning</code>, <code>valueFormat</code> and <code>valueUnit</code> of a measure. <code>facts.meaning</code> is a sentence on what they are readings of. They are listed under the charts and are not judged: a reading with a healthy range is a measure.</td></tr>
       <tr><td><code>notice</code></td><td>no</td><td>A sentence or two a reader should know before trusting these measures, up to 600 characters: that tonight's fit failed, say. It is shown over the charts. Leave it out when there is nothing to say.</td></tr>
@@ -666,7 +667,7 @@
 
 <section id="priced-by">
   <h2>Which model made it</h2>
-  <p>Any feed, of any kind, can say which model made its numbers and what the model was priced on, in one optional object: <code>pricedBy</code>. Its card then shows one more line under its heading, such as "Priced by: Demo model (made-up), fitted to this symbol's own option prices". A feed without it is read as before, and its card shows no line.</p>
+  <p>Any feed, of any kind, can say which model made its numbers and what the model was priced on, in one optional object: <code>pricedBy</code>. Its card then shows a chip under its chart with the model's name, such as "Priced by Demo model (made-up)". A press on the chip shows what the model was priced on, "fitted to this symbol's own option prices". A feed without it is read as before, and its card shows no chip.</p>
 <pre><code>"pricedBy": {
   "id": "demo-model",
   "name": "Demo model (made-up)",
@@ -677,8 +678,8 @@
     <tbody>
       <tr><td><code>pricedBy.name</code></td><td>yes, when <code>pricedBy</code> is given</td><td>The model's name as a reader sees it. Up to 80 characters.</td></tr>
       <tr><td><code>pricedBy.on</code></td><td>no</td><td>What the model was priced on, as a clause that reads after the name and a comma. Up to 160 characters.</td></tr>
-      <tr><td><code>pricedBy.id</code></td><td>no</td><td>The model's key in SignalShopper's own registry of models: lower-case letters, digits and hyphens. The name becomes a link to that model's entry on the <a href="models.html">models page</a> when the site holds the key. A key it does not hold draws the name as plain words.</td></tr>
-      <tr><td><code>pricedBy.about</code></td><td>no</td><td>The address of your own page about the model, starting <code>https://</code>. The name becomes a link to it, opened in a new tab.</td></tr>
+      <tr><td><code>pricedBy.id</code></td><td>no</td><td>A short key for the model: lower-case letters, digits and hyphens. No card draws it.</td></tr>
+      <tr><td><code>pricedBy.about</code></td><td>no</td><td>The address of your own page about the model, starting <code>https://</code>. A card's opened chip links to it, in a new tab.</td></tr>
     </tbody>
   </table></div>
   <ul>
@@ -751,7 +752,6 @@ Access-Control-Allow-Origin: *
   </form>
   <ul id="check-out" aria-live="polite"></ul>
   <p style="color: var(--muted); font-size: 14px;">To try it now, paste the address of a sample: <a href="../providers/demo-dealer-gamma/provider.json" id="sample-link">providers/demo-dealer-gamma/provider.json</a>.</p>
-  <p>From a terminal, the same rules are in <code>tools/validate.mjs</code> of the front end's source: <code>node tools/validate.mjs your-file.json</code>.</p>
 </section>
 
 <section id="listed">

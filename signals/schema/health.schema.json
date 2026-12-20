@@ -46,12 +46,12 @@
     "id": {
      "type": "string",
      "pattern": "^[a-z0-9-]+$",
-     "description": "The model's key in SignalShopper's registry of models. With it the name becomes a link to the models page, when the site's copy of the registry holds that key."
+     "description": "A short key for the model. No card draws it."
     },
     "about": {
      "type": "string",
      "pattern": "^https://",
-     "description": "The address of a page about the model, for a model that is not in SignalShopper's registry. The name becomes a link to it, opened in a new tab."
+     "description": "The address of your own page about the model. A card's opened chip links to it, in a new tab."
     }
    }
   },
@@ -156,9 +156,10 @@
      "valueFormat": {
       "enum": [
        "percent",
-       "number"
+       "number",
+       "check"
       ],
-      "description": "\"percent\" for a fraction to show as a percentage (0.124 is 12.4%); \"number\", the default, to show the number itself."
+      "description": "\"percent\" for a fraction to show as a percentage (0.124 is 12.4%); \"number\", the default, to show the number itself. \"check\" for a measure that is only in range or out of range: each value is 1 for in range or 0 for out of range, the card writes the words and draws no number, and the measure gives no limit and no unit."
      },
      "valueUnit": {
       "type": "string",

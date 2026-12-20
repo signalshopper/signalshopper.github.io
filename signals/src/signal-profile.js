@@ -18,10 +18,12 @@ import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js
 import { plainText, mark } from './emphasis.js';
 import { kindName, kindWords, kindWhat, profileName } from './kinds.js';
 import { readProfile, levelText } from './readings.js';
+import { FIGURES_CSS, profileFigures, drawFigures } from './figures.js';
 import { labelSpot } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
+${FIGURES_CSS}
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .buy { color: var(--_buy); }
@@ -126,6 +128,7 @@ export class SignalProfile extends HTMLElement {
   #title = el('h2', { class: 'title', text: kindName('profile') });
   #note = el('span', { class: 'sub' });
   #says = el('p', { class: 'says' });
+  #figures = el('div', { class: 'figures', 'aria-hidden': 'true', hidden: '' }); // the sentence, drawn as labelled figures
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #facts = el('div', { class: 'facts' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
@@ -233,7 +236,9 @@ export class SignalProfile extends HTMLElement {
       this.#title.textContent = profileName(feed.valueName);
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readProfile(feed, { named: !this.hasAttribute('headed') }));
-      this.#body.replaceChildren(this.#says, this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
+      // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
+      drawFigures(this.#figures, this.hasAttribute('compact') ? null : profileFigures(feed), this.#says);
+      this.#body.replaceChildren(this.#says, this.#figures, this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
       this.#draw();
       refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'profile', feeds: [feed] } }));
