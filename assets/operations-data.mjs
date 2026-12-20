@@ -17,7 +17,7 @@ export function sessionOf(s) {
 // Ledger warnings may contain only a run ID, time and symbol. Never borrow
 // categories from the latest status, the number of warnings or a different run.
 const symbolName = x => typeof x==='string' && /^[A-Z][A-Z0-9.-]{0,15}$/.test(x);
-const categories = ['currentCorrelation','dailyPrior','weeklyPair','shortHistory','recordBound','other'];
+const categories = ['currentPricing','dailyPrior','weeklyPair','shortHistory','recordBound','other'];
 function validExpiry(value) {
   if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
   const at=Date.parse(value);
@@ -36,7 +36,7 @@ function warningEvidence(run,start,end) {
      events.some(e=>!(stamp(e.at)>=start && stamp(e.at)<=end))||
      (terminal.warnings!==undefined && terminal.warnings!==events.length)||
      !categories.every(k=>count(s[k]))||categories.reduce((n,k)=>n+s[k],0)!==events.length||
-     !Array.isArray(s.affected)||s.affected.length!==s.currentCorrelation) return result;
+     !Array.isArray(s.affected)||s.affected.length!==s.currentPricing) return result;
   const affected=[];
   const remaining=new Map();
   for(const {symbol} of named)remaining.set(symbol,(remaining.get(symbol)||0)+1);
