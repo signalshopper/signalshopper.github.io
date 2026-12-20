@@ -36,7 +36,10 @@
                 <button type="submit" id="check-go">Check feed</button>
                 <a href="/signals/providers/demo-made-up/provider.json" id="sample-link">Try a sample</a>
             </form>
+            <p class="check-hint">Paste the address of your provider file. Your browser reads it, then every file it points to. Nothing is sent to us.</p>
             <ul id="check-out" aria-live="polite"></ul>
+            <!-- Shown by the checker, under its summary, after a provider's files all pass. -->
+            <p class="check-next" id="check-next" hidden>Next: <a href="/quantitative-signals/live.html">add your feed on the Providers page</a> to see it drawn.</p>
         </section>
 
         <section id="preview">
@@ -55,27 +58,27 @@
             </div>
             <div class="preview">
                 <div class="card wide" id="demo-profile-card" hidden>
-                    <h3>Dealer gamma</h3>
+                    <h3>Dealer gamma <span class="example-label">Sample data · Invented numbers</span></h3>
                     <signal-profile id="demo-profile" theme="dark" compact></signal-profile>
                 </div>
                 <div class="card wide" id="demo-zones-card" hidden>
-                    <h3>Probability zones</h3>
+                    <h3>Probability zones <span class="example-label">Sample data · Invented numbers</span></h3>
                     <signal-zones id="demo-zones" theme="dark" compact></signal-zones>
                 </div>
                 <div class="card wide" id="demo-trades-card" hidden>
-                    <h3>Historical trade performance</h3>
+                    <h3>Historical trade performance <span class="example-label">Sample data · Invented numbers</span></h3>
                     <signal-trades id="demo-trades" theme="dark" compact></signal-trades>
                 </div>
                 <div class="card wide" id="demo-health-card" hidden>
-                    <h3>Model health</h3>
+                    <h3>Model health <span class="example-label">Sample data · Invented numbers</span></h3>
                     <signal-health id="demo-health" theme="dark" compact></signal-health>
                 </div>
-                <div class="card">
-                    <h3>Ranked list</h3>
-                    <signal-top10 id="demo-top10" provider="demo-made-up" side="buy" limit="5" theme="dark" compact></signal-top10>
+                <div class="card" id="demo-top10-card">
+                    <h3>Ranked list <span class="example-label">Sample data · Invented numbers</span></h3>
+                    <signal-top10 id="demo-top10" provider="demo-made-up" side="buy" theme="dark" headed></signal-top10>
                 </div>
                 <div class="card" id="demo-heatmap-card">
-                    <h3>Heat map</h3>
+                    <h3>Heat map <span class="example-label">Sample data · Invented numbers</span></h3>
                     <signal-heatmap id="demo-heatmap" provider="demo-made-up" symbol="QQQ" theme="dark" compact></signal-heatmap>
                 </div>
             </div>
@@ -222,8 +225,9 @@
     <script type="module" src="/signals/src/embed.js"></script>
     <script type="module">
         import { mountChecker } from '/signals/src/checker.js';
+        import { listPlace, TWO_TO_A_ROW } from '/assets/host-preview.mjs';
         const $ = (id) => document.getElementById(id);
-        mountChecker({ form: $('check-form'), input: $('check-url'), button: $('check-go'), out: $('check-out'), samples: [$('sample-link')] });
+        mountChecker({ form: $('check-form'), input: $('check-url'), button: $('check-go'), out: $('check-out'), samples: [$('sample-link')], next: $('check-next') });
 
         // The example switch points both views at another demo provider.
         const buttons = [...document.querySelectorAll('.kinds button')];
@@ -233,6 +237,20 @@
         buttons.forEach((button, i) => picker.add(new Option(button.textContent, String(i))));
         picker.addEventListener('change', () => buttons[picker.selectedIndex].click());
         document.querySelector('.preview-title').append(picker);
+
+        // A sample with no heat map leaves the list alone in its row. On a wide screen it then goes across the row, both sides next to each other.
+        const roomy = matchMedia(TWO_TO_A_ROW);
+        // The side the reader last chose with the list's own switch. It comes back when the list is one list again.
+        let chosen = 'buy';
+        function placeList() {
+            const list = $('demo-top10');
+            const now = list.getAttribute('side');
+            if (now === 'buy' || now === 'sell') chosen = now;
+            const place = listPlace({ alone: $('demo-heatmap-card').hidden, roomy: roomy.matches, side: chosen });
+            $('demo-top10-card').classList.toggle('wide', place.across);
+            if (list.getAttribute('side') !== place.side) list.setAttribute('side', place.side);
+        }
+        roomy.addEventListener('change', placeList);
 
         for (const button of buttons) {
             button.addEventListener('click', () => {
@@ -253,6 +271,7 @@
                     $('demo-profile').setAttribute('provider', button.dataset.provider);
                 }
                 $('demo-profile-card').hidden = !profile;
+                placeList();
             });
         }
 
