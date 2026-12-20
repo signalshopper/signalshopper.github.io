@@ -21,9 +21,11 @@ import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js
 import { plainText } from './emphasis.js';
 import { kindName, kindWhat } from './kinds.js';
 import { readNotes, whenText } from './readings.js';
+import { FIGURES_CSS, notesFigures, drawFigures } from './figures.js';
 
 const CSS = `
 ${BASE_CSS}
+${FIGURES_CSS}
 .read { font-size: 13px; min-height: 20px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .buy { color: var(--_buy); }
@@ -109,6 +111,7 @@ export class SignalNotes extends HTMLElement {
   #title = el('h2', { class: 'title', text: kindName('notes') });
   #note = el('span', { class: 'sub' });
   #says = el('p', { class: 'says' });
+  #figures = el('div', { class: 'figures', 'aria-hidden': 'true', hidden: '' }); // the sentence, drawn as labelled figures
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #list = el('div', { class: 'notes' });
   #body = el('div');
@@ -244,7 +247,7 @@ export class SignalNotes extends HTMLElement {
     this.#feed = feed;
     drawModelLine(this.#note, feed);
     this.#note.textContent = [feed.symbol, name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-    this.#body.replaceChildren(this.#says, this.#read, this.#list);
+    this.#body.replaceChildren(this.#says, this.#figures, this.#read, this.#list);
     this.#draw();
     if (key && feed.notes.length && !this.hasAttribute('compact')) writeSeen(key, Math.max(noteTime(feed.notes[0]), this.#seen ?? 0));
     refreshIssue(this.#body);
@@ -372,6 +375,8 @@ export class SignalNotes extends HTMLElement {
     // an empty list already says so in the line below.
     const said = !this.#given && notes.length > 0;
     say(this.#says, said ? readNotes(feed, now, { named: !this.hasAttribute('headed') }) : '');
+    // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
+    drawFigures(this.#figures, said && !this.hasAttribute('compact') ? notesFigures(feed, now) : null, this.#says);
     if (!notes.length) {
       this.#read.replaceChildren();
       this.#read.hidden = true;
