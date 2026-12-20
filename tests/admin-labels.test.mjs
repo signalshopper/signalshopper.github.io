@@ -18,10 +18,13 @@ const rules = await load(text('../assets/admin-rules.js'));
 const { LABEL_MOST, labelRows, labelLetter, labelNow, labelReads, labelProblem, labelChanges } = rules;
 
 // Three invented models and four invented letters. None is a model the engine uses, and "zorbil" is no word at all.
+// Each row is in the shape the database answers an owner (ss_model_labels_all), every column of it, with the label
+// null while none is set and the model's name in the column real_name. Who and when are invented too.
+const by = (what) => ({ label_set_by: what, label_set_at: '2026-12-20T00:00:00Z', name_set_by: what, name_set_at: '2026-12-20T00:00:00Z' });
 const SENT = [
-  { code: 'm2', label: ' Harbour ', name: 'Made-up pricer two' },
-  { code: 'm1', label: null, name: 'Made-up pricer one' },
-  { code: 'm3', label: 'Quay', name: 'Invented zorbil' },
+  { code: 'm2', letter: 'Birch', label: ' Harbour ', real_name: 'Made-up pricer two', ...by('an invented owner') },
+  { code: 'm1', letter: 'Ash', label: null, real_name: 'Made-up pricer one', ...by('an invented owner') },
+  { code: 'm3', letter: 'Cedar', label: 'Quay', real_name: 'Invented zorbil', ...by('an invented owner') },
 ];
 const LETTERS = ['Ash', 'Birch', 'Cedar', 'Elm'];
 const rows = labelRows(SENT);
@@ -32,13 +35,20 @@ test('the models are listed by the number of their code, with what the database 
     { code: 'm2', label: 'Harbour', name: 'Made-up pricer two' },
     { code: 'm3', label: 'Quay', name: 'Invented zorbil' },
   ]);
-  assert.deepEqual(labelRows([{ code: 'm10', name: 'x' }, { code: 'm9', name: 'y' }, { code: 'm2', name: 'z' }]).map((row) => row.code), ['m2', 'm9', 'm10']);
+  assert.deepEqual(labelRows([{ code: 'm10', real_name: 'x' }, { code: 'm9', real_name: 'y' }, { code: 'm2', real_name: 'z' }]).map((row) => row.code), ['m2', 'm9', 'm10']);
+  // The name is read from the database's own column, real_name, and from no other: a row that has its name under
+  // another key draws no name, so a change on either side shows here and not as a blank cell on the page.
+  assert.deepEqual(labelRows([{ code: 'm1', label: null, name: 'Made-up pricer one' }]), [{ code: 'm1', label: '', name: '' }]);
+  assert.deepEqual(labelRows([{ code: 'm1', label: null, real_name: ' Made-up pricer one ' }]), [{ code: 'm1', label: '', name: 'Made-up pricer one' }]);
+  // A model listed with a real name and no label yet, as the database lists it before its first label is set.
+  assert.deepEqual(labelRows([{ code: 'm5', letter: 'Foxtrot', label: null, real_name: 'Invented pricer five', ...by('an invented owner') }]),
+    [{ code: 'm5', label: '', name: 'Invented pricer five' }]);
   // No code, a code that is none, a code given twice, and an answer that is no list.
   assert.deepEqual(labelRows([{ label: 'A' }, { code: 'm0' }, { code: 'm100' }, { code: 'M1' }, { code: 7 }, null, 'm1']), []);
   assert.deepEqual(labelRows([{ code: 'm1', label: 'First' }, { code: 'm1', label: 'Second' }]).map((row) => row.label), ['First']);
   for (const none of [null, undefined, 'm1', { code: 'm1' }, 7]) assert.deepEqual(labelRows(none), []);
   // What is no text is no label and no name.
-  assert.deepEqual(labelRows([{ code: 'm4', label: 7, name: { toString: () => 'x' } }]), [{ code: 'm4', label: '', name: '' }]);
+  assert.deepEqual(labelRows([{ code: 'm4', label: 7, real_name: { toString: () => 'x' } }]), [{ code: 'm4', label: '', name: '' }]);
 });
 
 test('a model reads as its label, else its letter, else the words for a model with neither', () => {

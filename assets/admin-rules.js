@@ -305,14 +305,17 @@ export const LABEL_MOST = 20;
 
 /**
  * The models as the page lists them, from what the database sent: [{ code, label, name }], by the number of the
- * code. `label` is '' until an owner sets one. A row with no code, or a code given twice, is left out.
+ * code. The database answers an owner with its own columns (ss_model_labels_all): code, letter, label,
+ * label_set_by, label_set_at, real_name, name_set_by and name_set_at, with label null while none is set. The page
+ * keeps the code, the label and the real name, which it calls `name`, and nothing else. `label` is '' until an
+ * owner sets one. A row with no code, or a code given twice, is left out.
  */
 export function labelRows(rows) {
   const words = (value) => (typeof value === 'string' ? value.trim() : '');
   const seen = new Set();
   return (Array.isArray(rows) ? rows : [])
     .filter((row) => typeof row?.code === 'string' && MODEL_CODE.test(row.code) && !seen.has(row.code) && Boolean(seen.add(row.code)))
-    .map((row) => ({ code: row.code, label: words(row.label), name: words(row.name) }))
+    .map((row) => ({ code: row.code, label: words(row.label), name: words(row.real_name) }))
     .sort((a, b) => Number(a.code.slice(1)) - Number(b.code.slice(1)));
 }
 
