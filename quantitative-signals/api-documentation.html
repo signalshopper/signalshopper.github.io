@@ -192,7 +192,7 @@
             
             <h4>Example Response:</h4>
             <p>The answer is the file itself, as it was published, in JSON. Its format is the one in the <a href="/signals/docs/" style="color: #3B82F6;">Provider API</a>.</p>
-            <p>Each request gets the latest file the provider has published. Only GET is answered.</p>
+            <p>Each request gets the latest file the provider has published. Only GET is answered, and OPTIONS, the check a browser makes by itself before it sends a key.</p>
 
             <h3>Samples</h3>
             <p>The sample providers on this site need no key. Their files are open on the site, and they are not counted.</p>
@@ -208,13 +208,13 @@
             <p>A day starts at midnight UTC. Every request that reaches your account counts towards the day, a refused one too.</p>
             <p>The count for a minute is close to 60, not exact.</p>
             <p>No limit is set yet for a page's key.</p>
-            <p>Over a limit, you'll receive a 429 Too Many Requests response. Its <code>Retry-After</code> header says how many seconds to wait: 60 after the minute's limit, and the time until midnight UTC after the day's.</p>
+            <p>Over a limit, you'll receive a 429 Too Many Requests response. Its <code>Retry-After</code> header says how many seconds to wait: 60 after the minute's limit, and the time until midnight UTC after the day's. In the first minute after midnight UTC, it says 60 after the day's limit too.</p>
         </div>
 
         <div class="api-section">
             <h2>What is counted</h2>
             <p>Each request made with one of your keys is counted for your account: each file sent, and each refusal, by its reason.</p>
-            <p>A request refused before a key of yours is found is not counted: one with no key, with two keys, with a key in the address, with a key we don't know, or over the minute's limit.</p>
+            <p>A request refused before a key of yours is found is not counted: one with no key, with two keys, with a key in the address, with a key we don't know, over the minute's limit, with a method other than GET, or to an address that is not a file this API offers.</p>
             <p>Nothing about a visitor to a web page is kept: no computer's address, no cookie, no browser.</p>
         </div>
 
@@ -268,7 +268,7 @@
                 </tr>
                 <tr>
                     <td>405</td>
-                    <td><code>get-only</code><br>Only GET is answered.</td>
+                    <td><code>get-only</code><br>Only GET is answered, and a browser's own OPTIONS check.</td>
                 </tr>
                 <tr>
                     <td>429</td>
@@ -276,7 +276,7 @@
                 </tr>
                 <tr>
                     <td>429</td>
-                    <td><code>over-the-day</code><br>Over the day's limit. Wait until midnight UTC.</td>
+                    <td><code>over-the-day</code><br>Over the day's limit. Wait as long as <code>Retry-After</code> says: most often until midnight UTC.</td>
                 </tr>
                 <tr>
                     <td>503</td>
