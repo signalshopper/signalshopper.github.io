@@ -12,7 +12,7 @@
 // Nothing here reaches a network: every request is answered by a stub.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, mkdtempSync, writeFileSync, cpSync, rmSync } from 'node:fs';
+import { readFileSync, mkdtempSync, writeFileSync, cpSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -41,6 +41,16 @@ const [deskModule, { createRuns }, { createRunLine, NEW_MS }] = await (async () 
     rmSync(copy, { recursive: true, force: true });
   }
 })();
+
+// What holds that. With the taking away left out, every other test here still passes, and each run leaves a copy.
+test('the copy of the modules is gone from the temporary folder once they are in', () => {
+  assert.ok(copy.startsWith(join(tmpdir(), 'private-app-our-side-')), 'the copy had a folder of its own in the temporary folder');
+  assert.equal(existsSync(copy), false, 'the copy is still there');
+  assert.equal(typeof deskModule, 'object');
+  assert.equal(typeof createRuns, 'function');
+  assert.equal(typeof createRunLine, 'function');
+  assert.equal(typeof NEW_MS, 'number');
+});
 
 // ---------- invented people ----------
 const at = (name) => [name, 'example.invalid'].join('@'); // no real address is written in this file
