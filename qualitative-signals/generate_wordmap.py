@@ -193,7 +193,7 @@ def create_wordmap_html(most_common):
         <img src="wordmap.png" alt="Word Map of Qualitative Signals" />
     </div>
     
-    <h2>Top 98 Most Common Terms</h2>
+    <h2>Top {len(most_common)} Most Common Terms</h2>
     <div class="word-list">
         {"".join(f'<div class="word-item"><span>{word}</span><span class="word-count">{count}</span></div>' for word, count in most_common)}
     </div>

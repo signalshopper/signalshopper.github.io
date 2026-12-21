@@ -3,7 +3,9 @@
 //
 // The list under the picture lost two of its 100 entries, and for a while its heading still said 100. The owner
 // gave the heading's words for the page, "Top 98 Most Common Terms", on 20 December 2026. These tests hold the
-// heading against the list, whatever the number is, and hold the owner's words in the script that writes the page.
+// heading against the list, whatever the number is, and hold the owner's words in the script that writes the page,
+// with the number of the terms it lists: the script takes 100, and wrote "Top 98" above them until 21 December 2026
+// (plan item word-map-script-says-98-and-takes-100).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -47,8 +49,13 @@ test('each term is listed once, and the list runs from the most common down', ()
   }
 });
 
-test('the script that writes the page writes the owner’s heading', () => {
+test('the script that writes the page writes the owner’s heading, with the number of terms it lists', () => {
   const script = read('qualitative-signals/generate_wordmap.py');
   const written = [...script.matchAll(/<h2>([^<]*)<\/h2>/g)].map((heading) => heading[1]);
-  assert.deepEqual(written, ['Top 98 Most Common Terms']);
+  // The number is that of the very list the script writes under it, and nothing written by hand.
+  assert.deepEqual(written, ['Top {len(most_common)} Most Common Terms']);
+  const page = script.slice(script.indexOf('def create_wordmap_html(most_common):'));
+  assert.match(page, /html_content = f"""/, 'the page is written as an f-string, so the number is filled in');
+  assert.match(page, /for word, count in most_common\)\}/, 'the list is written from the same terms');
+  assert.doesNotMatch(script, /<h2>Top \d+ /, 'no number is written by hand above the list');
 });
