@@ -261,6 +261,9 @@ const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body
 // (src/signal-view-strip.js). It stays at the top of the window while the page scrolls under it. A host page may
 // give it a place. One written before it was added does not: it then sits over the first card.
 ui.strip = $('view-strip') || Object.assign(document.createElement('signal-view-strip'), { id: 'view-strip' });
+// The Heat map's preview on its tile is drawn in the look the page gave its Heat map. A page with one fixed look
+// says so on the map, and the strip is told the same, unless the page has told it already.
+if (ui.heatmap?.hasAttribute('theme') && !ui.strip.hasAttribute('theme')) ui.strip.setAttribute('theme', ui.heatmap.getAttribute('theme'));
 
 // Every card by its key, in the order they sit on the page. A desk's own notes are a card too.
 function cards() {

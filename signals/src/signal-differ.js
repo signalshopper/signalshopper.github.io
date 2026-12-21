@@ -6,8 +6,8 @@
 // while one is, the panel says that instead.
 //   symbol   the symbol on show
 //   theme    "light" or "dark", for a page with one fixed look
-// It says how far apart, never which is right. It has no colour of its own: the site's green and red mean
-// buy and sell everywhere else, so nothing here is green or red.
+// It says how far apart, never which is right. It has no colour of its own: elsewhere the cards' green and red,
+// and the Heat map's blue and vermilion, mean buy and sell, so nothing here takes either pair.
 
 import { BASE_CSS, el } from './styles.js';
 import { differWords } from './differ.js';
