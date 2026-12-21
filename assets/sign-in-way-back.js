@@ -17,6 +17,8 @@ export function sitePath(value, here = location) {
   try {
     const url = new URL(value, here.origin);
     if (url.origin !== here.origin || url.pathname === here.pathname) return '';
+    // A path that begins with two slashes is this site's here, but a browser sent to it goes to another host.
+    if (url.pathname.startsWith('//')) return '';
     return url.pathname + url.search + url.hash;
   } catch {
     return '';
