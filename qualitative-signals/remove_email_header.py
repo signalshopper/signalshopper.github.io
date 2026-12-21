@@ -9,11 +9,14 @@ messages_dir = 'messages'
 # Get all HTML files in the messages directory
 html_files = glob.glob(os.path.join(messages_dir, '*.html'))
 
-# Patterns to match and remove
+# Patterns to match and remove: a "From:" line with any sender's name and address,
+# in the three shapes the saved emails use. No sender is named here.
+SENDER = r'[^<>&]*'
+ADDRESS = r'[^<>&"\s]+@[^<>&"\s]+'
 patterns = [
-    r'<p><strong>From:</strong>\s*TS\s*Douglas\s*&lt;toddsdouglas@outlook\.com&gt;</p>',
-    r'<div\s+style="[^"]*"><b>From:</b>\s*TS\s*Douglas\s*&lt;<a\s+href="mailto:toddsdouglas@outlook\.com">toddsdouglas@outlook\.com</a>&gt;</div>',
-    r'<p\s+class="MsoNormal"><b><span[^>]*>From:</span></b><span[^>]*>\s*TS\s*Douglas\s*&lt;<a\s+href="mailto:toddsdouglas@outlook\.com">toddsdouglas@outlook\.com</a>&gt;'
+    r'<p><strong>From:</strong>\s*' + SENDER + r'&lt;' + ADDRESS + r'&gt;</p>',
+    r'<div\s+style="[^"]*"><b>From:</b>\s*' + SENDER + r'&lt;<a\s+href="mailto:' + ADDRESS + r'">' + ADDRESS + r'</a>&gt;</div>',
+    r'<p\s+class="MsoNormal"><b><span[^>]*>From:</span></b><span[^>]*>\s*' + SENDER + r'&lt;<a\s+href="mailto:' + ADDRESS + r'">' + ADDRESS + r'</a>&gt;'
 ]
 
 # Compile the patterns for better performance

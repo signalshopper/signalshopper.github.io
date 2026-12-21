@@ -10,9 +10,9 @@ from wordcloud import WordCloud
 import matplotlib.pyplot as plt
 from collections import Counter
 
-# Directory containing the HTML files
-messages_dir = "/Users/robertdouglas/_SYNC/github/signalshopper/signalshopper.github.io/qualitative-signals/messages"
-output_dir = "/Users/robertdouglas/_SYNC/github/signalshopper/signalshopper.github.io/qualitative-signals"
+# The folders, found from where this file is, so no machine's own path is written here
+output_dir = os.path.dirname(os.path.abspath(__file__))
+messages_dir = os.path.join(output_dir, "messages")
 
 # Common words to exclude (stopwords)
 stopwords = set([
@@ -193,7 +193,7 @@ def create_wordmap_html(most_common):
         <img src="wordmap.png" alt="Word Map of Qualitative Signals" />
     </div>
     
-    <h2>Top 100 Most Common Terms</h2>
+    <h2>Top 98 Most Common Terms</h2>
     <div class="word-list">
         {"".join(f'<div class="word-item"><span>{word}</span><span class="word-count">{count}</span></div>' for word, count in most_common)}
     </div>
