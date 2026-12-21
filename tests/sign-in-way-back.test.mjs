@@ -65,3 +65,33 @@ test('every ordinary way back is as before', () => {
   assert.equal(wayBack({}, here), AFTER);
   assert.equal(sitePath('/a//b', here), '/a//b', 'two slashes later in a path are still a path here');
 });
+
+test('?next= passed twice, as sign-in.js passes it: a path naming this site\'s own host before two more slashes stays on the site', () => {
+  // sign-in.js reads ?next= with URLSearchParams, passes it through sitePath, then hands it to wayBack, which passes it
+  // through sitePath again. A path such as /.//signalshopper.com//elsewhere.invalid is cleaned, by the first pass, to
+  // //signalshopper.com//elsewhere.invalid, which names this site. The second pass reads that as this site with the
+  // path //elsewhere.invalid, and a browser told to go there goes to another host. Each pass must refuse it.
+  const page = read('assets/sign-in.js');
+  assert.ok(page.includes("const asked = sitePath(new URLSearchParams(location.search).get('next'));"), 'sign-in.js passes ?next= through sitePath');
+  assert.ok(page.includes('const next = wayBack({ asked, '), 'and then through wayBack');
+  const host = new URL(SITE).host;
+  const FORMS = [
+    ['one dot', `/.//${host}//elsewhere.invalid/page`],
+    ['two dots', `/..//${host}//elsewhere.invalid/page`],
+    ['an encoded dot', `/%2e//${host}//elsewhere.invalid/page`],
+    ['with a query and a hash', `/.//${host}//elsewhere.invalid/page?a=1#top`],
+    ['the host in capitals', `/.//${host.toUpperCase()}//elsewhere.invalid/page`],
+    ['already cleaned', `//${host}//elsewhere.invalid/page`],
+  ];
+  for (const [name, path] of FORMS) {
+    for (const written of [path, encodeURIComponent(path)]) {
+      const signIn = new URL(`/sign-in.html?next=${written}`, SITE);
+      const asked = sitePath(new URLSearchParams(signIn.search).get('next'), here);
+      const next = wayBack({ asked }, here);
+      assert.equal(lands(next).host, 'signalshopper.com', `${name}, ${written === path ? 'as written' : 'encoded'}: ${next}`);
+      assert.equal(next, AFTER, `${name}: My Signals, as for any address not on the site`);
+    }
+  }
+  // A path that names this site's host further on, not after two slashes, is a path here and is followed.
+  assert.equal(wayBack({ asked: sitePath(`/a/${host}/b`, here) }, here), `/a/${host}/b`);
+});
