@@ -175,7 +175,7 @@ test('the API page gives the gate\'s request, its two headers, and each refusal 
   assert.match(api, /<pre>Authorization: Bearer YOUR_PROGRAM_KEY<\/pre>/);
   assert.match(api, /<pre>SignalShopper-Page-Key: YOUR_PAGE_KEY<\/pre>/);
   const table = api.slice(api.indexOf('<h2>Error Codes</h2>'), api.indexOf('<h2>Need Help?</h2>'));
-  const rows = [...table.matchAll(/<td>(\d{3})<\/td>\s*<td><code>([a-z-]+)<\/code><\/td>/g)].map(([, status, reason]) => `${status} ${reason}`);
+  const rows = [...table.matchAll(/<td>(\d{3})<\/td>\s*<td><code>([a-z-]+)<\/code><br>/g)].map(([, status, reason]) => `${status} ${reason}`);
   assert.deepEqual(rows, ['400 key-in-address', '400 two-keys', '401 no-key', '401 wrong-key', '401 ended', '403 from-a-page', '403 address',
     '403 not-covered', '404 no-such-request', '404 no-file', '405 get-only', '429 over-the-limit', '429 over-the-day', '503 not-answered']);
   // The gate never answers the old draft's calls, nor 500.

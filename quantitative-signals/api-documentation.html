@@ -224,78 +224,63 @@
             <table>
                 <tr>
                     <th>Status Code</th>
-                    <th>Reason</th>
-                    <th>Description</th>
+                    <th>Reason and description</th>
                 </tr>
                 <tr>
                     <td>400</td>
-                    <td><code>key-in-address</code></td>
-                    <td>A key was put in the address. It was not used. Send it in a header.</td>
+                    <td><code>key-in-address</code><br>A key was put in the address. It was not used. Send it in a header.</td>
                 </tr>
                 <tr>
                     <td>400</td>
-                    <td><code>two-keys</code></td>
-                    <td>Both key headers were sent. Send one key.</td>
+                    <td><code>two-keys</code><br>Both key headers were sent. Send one key.</td>
                 </tr>
                 <tr>
                     <td>401</td>
-                    <td><code>no-key</code></td>
-                    <td>No key was sent.</td>
+                    <td><code>no-key</code><br>No key was sent.</td>
                 </tr>
                 <tr>
                     <td>401</td>
-                    <td><code>wrong-key</code></td>
-                    <td>The key is not one we know.</td>
+                    <td><code>wrong-key</code><br>The key is not one we know.</td>
                 </tr>
                 <tr>
                     <td>401</td>
-                    <td><code>ended</code></td>
-                    <td>The key was ended or replaced. Use your account's new key.</td>
+                    <td><code>ended</code><br>The key was ended or replaced. Use your account's new key.</td>
                 </tr>
                 <tr>
                     <td>403</td>
-                    <td><code>from-a-page</code></td>
-                    <td>A program's key was sent from a web page. Replace that key, and use a page key on web pages.</td>
+                    <td><code>from-a-page</code><br>A program's key was sent from a web page. Replace that key, and use a page key on web pages.</td>
                 </tr>
                 <tr>
                     <td>403</td>
-                    <td><code>address</code></td>
-                    <td>A page's key was sent from a web address it does not list.</td>
+                    <td><code>address</code><br>A page's key was sent from a web address it does not list.</td>
                 </tr>
                 <tr>
                     <td>403</td>
-                    <td><code>not-covered</code></td>
-                    <td>Your account does not cover this file.</td>
+                    <td><code>not-covered</code><br>Your account does not cover this file.</td>
                 </tr>
                 <tr>
                     <td>404</td>
-                    <td><code>no-such-request</code></td>
-                    <td>The address is not <code>/v1/{provider}/{file}</code>, or that provider is not offered.</td>
+                    <td><code>no-such-request</code><br>The address is not <code>/v1/{provider}/{file}</code>, or that provider is not offered.</td>
                 </tr>
                 <tr>
                     <td>404</td>
-                    <td><code>no-file</code></td>
-                    <td>The provider's latest files have none of that name.</td>
+                    <td><code>no-file</code><br>The provider's latest files have none of that name.</td>
                 </tr>
                 <tr>
                     <td>405</td>
-                    <td><code>get-only</code></td>
-                    <td>Only GET is answered.</td>
+                    <td><code>get-only</code><br>Only GET is answered.</td>
                 </tr>
                 <tr>
                     <td>429</td>
-                    <td><code>over-the-limit</code></td>
-                    <td>Over the minute's limit. Wait 60 seconds.</td>
+                    <td><code>over-the-limit</code><br>Over the minute's limit. Wait 60 seconds.</td>
                 </tr>
                 <tr>
                     <td>429</td>
-                    <td><code>over-the-day</code></td>
-                    <td>Over the day's limit. Wait until midnight UTC.</td>
+                    <td><code>over-the-day</code><br>Over the day's limit. Wait until midnight UTC.</td>
                 </tr>
                 <tr>
                     <td>503</td>
-                    <td><code>not-answered</code></td>
-                    <td>No answer could be had just now. Try again later.</td>
+                    <td><code>not-answered</code><br>No answer could be had just now. Try again later.</td>
                 </tr>
             </table>
         </div>
