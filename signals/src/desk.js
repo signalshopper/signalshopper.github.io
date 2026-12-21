@@ -106,6 +106,36 @@ function refusal(status, body) {
   return said || `The notes service answered ${status}.`;
 }
 
+// ---------- the account's own keys: the rows of keys/schema.sql, as the page reads them ----------
+
+/** One row of ss_keys_mine. The database gives no key and no hash, and a page's key's addresses are not read here. */
+const keyFromRow = (row) => ({
+  id: row.id, kind: row.kind, firstLetters: row.first_letters, madeAt: row.made_at,
+  usedAt: row.used_at ?? null, endedAt: row.ended_at ?? null, endedHow: row.ended_how ?? null,
+});
+
+/** One row of ss_key_counts_mine. Each column named refused_<reason> is kept under its reason, one added later too. */
+function countFromRow(row) {
+  const refused = {};
+  for (const [name, value] of Object.entries(row || {})) if (name.startsWith('refused_')) refused[name.slice('refused_'.length)] = Number(value) || 0;
+  return {
+    day: row.day, keyId: row.key_id, kind: row.kind, firstLetters: row.first_letters, provider: row.provider ?? null,
+    file: row.file ?? null, requests: Number(row.requests) || 0, bytes: Number(row.bytes) || 0, refused,
+  };
+}
+
+/**
+ * The one row ss_key_make and ss_key_replace give back, holding the key itself. A key that did not come back
+ * whole may still have been made, and cannot be shown again: that is said as an answer cut off.
+ */
+function madeKey(rows) {
+  const row = Array.isArray(rows) ? rows[0] : null;
+  if (!row || !/^ss(prog|page)_[0-9a-f]{64}$/.test(String(row.key || ''))) {
+    throw Object.assign(new Error('The answer was cut off. Check the connection and try again.'), { unread: true });
+  }
+  return { id: row.id, kind: row.kind, key: row.key, firstLetters: row.first_letters, madeAt: row.made_at };
+}
+
 // Keep the panel heartbeat and current files independent of optional daily
 // summaries. Only join dated rows from this single signed-in response.
 function panelSnapshot(rows, machine, now) {
@@ -174,6 +204,7 @@ function panelSnapshot(rows, machine, now) {
  * WHAT IS ON AN ERROR, for a page that has words of its own:
  *   status      what the service answered: 403. Not there when no whole answer came
  *   said        the service's own words, or '' when it sent none. `message` may be this file's
+ *   code        the database's own code for a refusal ('42501', 'P0002'), or '' when it gave none
  *   signedOut   the sign-in is over, and is forgotten in this browser
  *   unreached   the request got no answer: no connection
  *   timedOut    the request was given up after `limit`
@@ -244,6 +275,7 @@ export function createDesk({ url, key, limit = 0, fetch = globalThis.fetch?.bind
       const error = new Error(refusal(response.status, answer));
       error.status = response.status;
       error.said = serviceWords(answer);
+      error.code = typeof answer?.code === 'string' ? answer.code : '';
       throw error;
     }
     return answer;
@@ -703,6 +735,71 @@ export function createDesk({ url, key, limit = 0, fetch = globalThis.fetch?.bind
       });
       if (reader !== load()?.user.id) throw new Error('The signed-in account changed.');
       return answer;
+    },
+
+    // ---------- the account's own keys (keys/schema.sql) ----------
+    // A key comes back whole once, from makeKey or replaceKey, and nothing here keeps it: not this browser's
+    // storage, not this object. The database keeps no key whole either, so it is never shown again.
+
+    /** Whether the signed-in account may make a key: it has a role or a licence today. False when nobody is signed in. */
+    async mayMakeKey() {
+      if (!(await session())) return false;
+      const { answer } = await asMe('/rest/v1/rpc/ss_key_may_make', { method: 'POST', body: {} });
+      return answer === true;
+    },
+
+    /**
+     * The signed-in account's keys, alive first, then the latest ended:
+     * [{ id, kind, firstLetters, madeAt, usedAt, endedAt, endedHow }]. Never a key and never its hash.
+     */
+    async myKeys() {
+      const { answer: rows } = await asMe('/rest/v1/rpc/ss_keys_mine', { method: 'POST', body: {} });
+      return (Array.isArray(rows) ? rows : []).map(keyFromRow);
+    },
+
+    /**
+     * What the signed-in account's keys were asked for in its last `days` days (UTC), today among them, as the
+     * database adds it up by day, key, provider and file: [{ day, keyId, kind, firstLetters, provider, file,
+     * requests, bytes, refused: { ended, from_a_page, address, not_covered, no_file } }]. `requests` holds the
+     * refused ones too. Every refusal the database gives a column is kept, one it adds later too.
+     */
+    async myKeyCounts(days = 30) {
+      const { answer: rows } = await asMe('/rest/v1/rpc/ss_key_counts_mine', { method: 'POST', body: { p_days: days } });
+      return (Array.isArray(rows) ? rows : []).map(countFromRow);
+    },
+
+    /**
+     * How many requests a day the database says it holds a key of a kind ('program') to: a whole number, or null
+     * when it says none. It asks ss_key_day_limit, which keys/day_limit.sql makes; that file is not applied to the
+     * real database yet (plan item keys-day-limit). So null is also the answer of a database that has no such
+     * function, of one that cannot be reached, and when nobody is signed in: a day's limit is said only on the
+     * database's own word, and no answer is no number.
+     */
+    async keyDayLimit(kind) {
+      try {
+        const { answer } = await asMe('/rest/v1/rpc/ss_key_day_limit', { method: 'POST', body: { p_kind: kind } });
+        return Number.isSafeInteger(answer) && answer >= 1 ? answer : null;
+      } catch {
+        return null;
+      }
+    },
+
+    /** Make a key of a kind ('program'). The answer holds the key itself, this once: { id, kind, key, firstLetters, madeAt }. */
+    async makeKey(kind) {
+      const { answer: rows } = await asMe('/rest/v1/rpc/ss_key_make', { method: 'POST', body: { p_kind: kind } });
+      return madeKey(rows);
+    },
+
+    /** End the account's alive key of a kind and make a new one in the same moment. The same answer as makeKey. */
+    async replaceKey(kind) {
+      const { answer: rows } = await asMe('/rest/v1/rpc/ss_key_replace', { method: 'POST', body: { p_kind: kind } });
+      return madeKey(rows);
+    },
+
+    /** End one of the account's keys: it is refused from the next request. Gives back when it ended. */
+    async endKey(id) {
+      const { answer } = await asMe('/rest/v1/rpc/ss_key_end', { method: 'POST', body: { p_id: id } });
+      return String(answer || '');
     },
 
     /** Whether the signed-in person is let in to keep deliveries (deliveries/schema.sql). False when nobody is signed in. */

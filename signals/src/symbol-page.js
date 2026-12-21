@@ -90,6 +90,9 @@ ui.symbol = symbolPicker(ui.symbol, { theme });
 // sits just over the panels, under the run lines and a locked provider's card, so nothing the page had at its top
 // moves and the tiles are next to the cards they lead to.
 ui.strip = $('view-strip') || Object.assign(document.createElement('signal-view-strip'), { id: 'view-strip' });
+// The Heat map's preview on its tile is drawn in the page's one fixed look, as the map is, unless the page has
+// told the strip already.
+if (theme && !ui.strip.hasAttribute('theme')) ui.strip.setAttribute('theme', theme);
 if (!ui.strip.isConnected) ui.panels.before(ui.strip);
 
 // The bar the symbol's picker is in: the block of the page that holds it. Its own lists open downwards, the

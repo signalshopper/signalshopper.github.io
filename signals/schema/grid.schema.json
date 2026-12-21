@@ -162,7 +162,7 @@
      },
      "values": {
       "$ref": "#/$defs/matrix",
-      "description": "The value per cell: positive is drawn green, negative red, null is left empty. A fraction unless valueFormat is \"number\"."
+      "description": "The value per cell: positive is drawn blue, negative orange, exactly zero with fine lines, null is left empty. A fraction unless valueFormat is \"number\"."
      },
      "market": {
       "$ref": "#/$defs/matrix",

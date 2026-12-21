@@ -1,6 +1,6 @@
 // <signal-heatmap provider="acme" symbol="SPY" panel="all"></signal-heatmap>
 // Shows a provider's grid feed as a heat map: rows by columns (strike by expiry for options),
-// green where the value is positive and red where it is negative.
+// blue where the value is positive and vermilion where it is negative.
 //   panel="all"    every panel on screen. Two panels with numeric rows (calls and puts) are drawn as one map:
 //                  calls, the strikes, puts, so a strike is one row across both. On a screen too narrow for
 //                  that, one panel sits over the other.
@@ -41,6 +41,31 @@ import { readGrid, gridCellName, gridSplit } from './readings.js';
 
 const CSS = `
 ${BASE_CSS}
+/* The map's two sides have a pair of their own: blue above zero and vermilion below. A reader who cannot tell red from
+   green still tells the two apart, and the two differ in lightness too. Each stands at 4.5:1 or more on the card, and
+   so does a cell's number on the strongest colour. A host page sets the pair with --ss-heat-up, --ss-heat-down and
+   their -rgb forms. The cards' green and red (--ss-buy, --ss-sell) do not reach it, and a feed's warning keeps the
+   cards' red. */
+:host {
+  --_up: var(--ss-heat-up, #17518f);
+  --_down: var(--ss-heat-down, #c2410c);
+  --_up-rgb: var(--ss-heat-up-rgb, 42, 133, 200);
+  --_down-rgb: var(--ss-heat-down-rgb, 232, 105, 42);
+}
+@media (prefers-color-scheme: dark) {
+  :host(:not([theme="light"])) {
+    --_up: var(--ss-heat-up, #3fa0e0);
+    --_down: var(--ss-heat-down, #ffab80);
+    --_up-rgb: var(--ss-heat-up-rgb, 37, 112, 159);
+    --_down-rgb: var(--ss-heat-down-rgb, 194, 83, 28);
+  }
+}
+:host([theme="dark"]) {
+  --_up: var(--ss-heat-up, #3fa0e0);
+  --_down: var(--ss-heat-down, #ffab80);
+  --_up-rgb: var(--ss-heat-up-rgb, 37, 112, 159);
+  --_down-rgb: var(--ss-heat-down-rgb, 194, 83, 28);
+}
 .head > .seg button:focus-visible { outline-offset: -2px; }
 .head { flex-wrap: nowrap; min-height: 22px; }
 .head .title, .head .sub { flex: none; }
@@ -55,15 +80,15 @@ ${BASE_CSS}
 .split[hidden] { display: none; }
 .split .bar { display: flex; gap: 1px; height: 8px; border-radius: 4px; overflow: hidden; }
 .split .bar i { display: block; min-width: 3px; }
-.split .bar .below { background: var(--_sell); }
+.split .bar .below { background: var(--_down); }
 .split .bar .zero { background: var(--_muted); }
-.split .bar .above { background: var(--_buy); }
+.split .bar .above { background: var(--_up); }
 .split .mid { grid-column: 2; text-align: center; color: var(--_muted); font-size: 11.5px; }
 .read.idle { color: var(--_muted); }
 .d-lead { color: var(--_muted); }
 .d-name { font-weight: 600; }
-.d-tone.buy { color: var(--_buy); }
-.d-tone.sell { color: var(--_sell); }
+.d-tone.buy { color: var(--_up); }
+.d-tone.sell { color: var(--_down); }
 .d-part + .d-part::before { content: " · "; color: var(--_muted); font-weight: 400; }
 .opts { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .chip {
@@ -109,6 +134,11 @@ ${BASE_CSS}
 .cell.top { box-shadow: inset 0 0 0 1px var(--_text); }
 .cell.none { background: transparent; cursor: default; }
 .cell.none::after { content: ""; width: 3px; height: 3px; border-radius: 50%; background: var(--_muted); opacity: 0.55; }
+/* A cell at exactly zero is on neither side: no tint, and fine lines of the quiet ink across the card, so it never
+   looks like either side's colour, even where its number is hidden. The host page's soft colour does not reach it.
+   Where its number shows, the number stands on the card's own colour, clear of the lines. */
+.cell.zero { background: repeating-linear-gradient(135deg, var(--_muted) 0 1px, transparent 1px 6px); }
+.cell.zero .num { background: var(--_bg); padding: 1px 3px; margin-right: -3px; border-radius: 2px; }
 .cell[aria-pressed="true"] { outline: 2px solid var(--_text); outline-offset: 0; }
 .cell.hot { outline: 2px solid var(--_focus); outline-offset: 0; }
 /* The last price: a dashed line across the strikes, with the price at its right end. */
@@ -154,8 +184,8 @@ ${BASE_CSS}
   font: inherit; font-size: 11px; font-weight: 700; color: var(--_text); background: transparent; cursor: pointer;
   border: 0; border-radius: 3px; box-shadow: inset 0 0 0 1px var(--_text); min-width: 18px; height: 18px; padding: 0 4px;
 }
-.tops .buy { color: var(--_buy); }
-.tops .sell { color: var(--_sell); }
+.tops .buy { color: var(--_up); }
+.tops .sell { color: var(--_down); }
 .tops .used { font-weight: 600; }
 
 /* The table view: every cell on a line, in a frame that scrolls under headings that stay put. */
@@ -173,12 +203,12 @@ ${BASE_CSS}
 .sheet tbody tr { cursor: pointer; }
 .sheet tbody tr:hover, .sheet tbody tr.on { background: var(--_soft); }
 .sheet tbody tr.on td:first-child { box-shadow: inset 2px 0 0 var(--_text); }
-.sheet .buy { color: var(--_buy); }
-.sheet .sell { color: var(--_sell); }
+.sheet .buy { color: var(--_up); }
+.sheet .sell { color: var(--_down); }
 .sheet .used { font-weight: 600; }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: 12px; color: var(--_muted); }
-.swatch.buy { background: var(--_buy); }
-.swatch.sell { background: var(--_sell); }
+.swatch.buy { background: var(--_up); }
+.swatch.sell { background: var(--_down); }
 
 .float {
   position: fixed; top: 0; left: 0; right: 0; z-index: 1000;
@@ -192,6 +222,24 @@ ${BASE_CSS}
 .float .d-name { display: block; font-size: 14px; }
 .float .d-name + .d-part::before { content: none; }
 .float button { flex: none; font: inherit; font-size: 20px; line-height: 1; color: var(--_muted); background: transparent; border: 0; padding: 2px 8px; cursor: pointer; }
+/* On the symbol page, where a pointer can hover, the map holds still under it: the details of the cell under the
+   pointer, or in focus from the keys, are in a small panel beside it, which the pointer never lands on. Its widest
+   is the window less the scroll bar: a fixed panel's 100%, where 100vw would count the bar. */
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none;
+  max-width: min(300px, calc(100% - 16px)); padding: 6px 9px;
+  background: var(--_bg); color: var(--_text);
+  border: 1px solid var(--_line); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  font-size: 12.5px; line-height: 1.4;
+}
+.tip .d-name { display: block; }
+/* Each part kept whole: a line of the panel ends between two parts, and the dot there is not drawn. */
+.tip .d-part:not(.d-name) { display: inline-block; }
+.tip .d-part + .d-part::before { content: none; }
+.tip .d-part:not(.d-name):not(:last-child)::after { content: "\\00a0·\\00a0"; color: var(--_muted); font-weight: 400; }
+/* A part that ends a line keeps its dot's room, so nothing moves up into it, but the dot is not drawn. */
+.tip .d-part.d-end::after { visibility: hidden; }
+.tip .d-tone { font-weight: 600; }
 /* The pinned bar is for screens that scroll under a finger: narrow ones, and phones held sideways. */
 @media (max-width: 700px), (hover: none) and (pointer: coarse) {
   :host([float]) .float.on { display: flex; }
@@ -258,6 +306,35 @@ const prompt = () => (canHover() ? 'Hover or select a cell for the detail' : 'Ta
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v);
 // An option under a dollar is quoted to more than two places: $0.0052, not $0.01.
 const price = (v) => (v < 1 ? `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : formatMoney(v));
+// A cell's details part by part, as the card writes them: in the line over the map, the pinned bar and the small panel.
+const detailParts = (d) => [
+  el('span', { class: 'd-part d-name', text: d.name }),
+  el('span', { class: `d-part d-tone ${d.tone}`, text: d.label }),
+  d.value ? el('span', { class: 'd-part', text: d.value }) : null,
+  d.money ? el('span', { class: 'd-part', text: d.money }) : null,
+  d.prices ? el('span', { class: 'd-part', text: d.prices }) : null,
+  d.age ? el('span', { class: d.old ? 'd-part d-old' : 'd-part', text: d.age }) : null,
+].filter(Boolean);
+// The parts of the small panel that end a line, marked so that no line of it ends with a dot. The mark hides the dot
+// and keeps its room, so the panel lays out the same with it and without it.
+const markLineEnds = (box) => {
+  const parts = [...box.children];
+  for (const [i, part] of parts.entries()) {
+    const next = parts[i + 1];
+    const here = part.getBoundingClientRect();
+    part.classList.toggle('d-end', Boolean(next) && next.getBoundingClientRect().top >= here.top + here.height / 2);
+  }
+};
+const TIP_GAP = 14; // the small panel's distance from the pointer
+const TIP_EDGE = 8; // and the least from the window's edge
+// Focus a reader moved with the keys, not with a click: the one the browser rings.
+const fromKeys = (node) => {
+  try {
+    return node.matches(':focus-visible');
+  } catch {
+    return true;
+  }
+};
 // An age short enough for a cell: "8m", "3h", "2d".
 const shortAge = (ms) => {
   const minutes = Math.floor(ms / 60000);
@@ -337,6 +414,23 @@ export class SignalHeatmap extends HTMLElement {
   #foot = el('div', { class: 'foot' });
   #floatText = el('div', { class: 'f-text' });
   #float = el('div', { class: 'float', role: 'status' });
+  // The small panel at the pointer. Its words are the cell's own name for a screen reader, so it is not read twice.
+  #tip = el('div', { class: 'tip', 'aria-hidden': 'true', hidden: '' });
+  #tipKey = ''; // "panel:r:c" of the cell the small panel is for
+  #tipPoint = [0, 0]; // the point it was put beside: the pointer, or the middle of the cell in focus
+  #pointer = ''; // what last came over, pressed or moved on the map: "mouse", "pen" or "touch"
+  #putBack = new WeakMap(); // frame -> [left, top], where a redraw put it back as the reader had it
+  // A scroll moves the cells from under the panel, and takes it away. A browser also tells of a frame that a redraw
+  // put back where the reader had it, but nothing moved from under the pointer then: that one leaves the panel up.
+  #scrolled = (event) => {
+    const frame = event?.target;
+    const back = frame ? this.#putBack.get(frame) : undefined;
+    if (back) {
+      this.#putBack.delete(frame);
+      if (frame.scrollLeft === back[0] && frame.scrollTop === back[1]) return;
+    }
+    this.#tipOff();
+  };
   #info = new WeakMap(); // cell -> { panel, label, column, r, c, value, detail }
   #cells = new Map(); // "panel:r:c" -> the cell on screen
   #topRows = new Map(); // "panel:r:c" -> its row in the top list
@@ -381,16 +475,22 @@ export class SignalHeatmap extends HTMLElement {
       this.#tops,
       this.#foot,
       this.#float,
+      this.#tip,
     );
+    // A map that scrolls in its own frame: a scroll does not come out of the card, so it is heard here.
+    this.#root.addEventListener('scroll', this.#scrolled, true);
   }
 
   connectedCallback() {
     this.#watch?.observe(this.#body);
+    document.addEventListener('scroll', this.#scrolled, { capture: true, passive: true });
     this.#schedule();
   }
 
   disconnectedCallback() {
     this.#watch?.disconnect();
+    document.removeEventListener('scroll', this.#scrolled, { capture: true });
+    this.#tipOff();
     clearTimeout(this.#timer);
   }
 
@@ -674,12 +774,25 @@ export class SignalHeatmap extends HTMLElement {
       }
     }
     const panels = el('div', { class: 'panels' }, ...blocks);
-    panels.addEventListener('mouseleave', () => this.#show(this.#selectedDetail()));
-    panels.addEventListener('pointermove', (event) => this.#slide(event));
+    // A browser sends a finger's tap the mouse's events too: when the finger next taps off the map, the map hears the
+    // mouse leave. That leave, after a finger, keeps the line as the finger left it, as on a phone.
+    panels.addEventListener('mouseleave', () => {
+      this.#tipOff();
+      this.#show(this.#selectedDetail(), this.#pointer === 'touch');
+    });
+    const came = (event) => { if (event.pointerType) this.#pointer = event.pointerType; };
+    panels.addEventListener('pointerover', came);
+    panels.addEventListener('pointerdown', came);
+    panels.addEventListener('pointermove', (event) => {
+      came(event);
+      this.#slide(event);
+      this.#follow(event);
+    });
     panels.addEventListener('pointerup', (event) => this.#slideEnd(event));
     panels.addEventListener('pointercancel', () => this.#cool());
     this.#body.replaceChildren(panels);
     this.#roomy();
+    this.#tipAgain();
 
     this.#readLargest(shown, measure);
     this.#topLists(shown, tops, measure);
@@ -687,7 +800,9 @@ export class SignalHeatmap extends HTMLElement {
     if (offsets.size) {
       for (const grid of panels.querySelectorAll('.wrap > .grid')) {
         const offset = offsets.get(grid.dataset.panels);
-        if (offset) grid.parentElement.scrollTo(...offset);
+        if (!offset) continue;
+        this.#putBack.set(grid.parentElement, offset);
+        grid.parentElement.scrollTo(...offset);
       }
     }
     // Putting focus back is not a choice of the reader's: the cell's focus handler must not show or pin its detail.
@@ -961,7 +1076,9 @@ export class SignalHeatmap extends HTMLElement {
       cell.classList.add('none');
     } else if (size) {
       const strength = FAINTEST + (STRONGEST - FAINTEST) * Math.min(1, Math.abs(size) / ctx.scale.full);
-      cell.style.background = `rgba(var(${size > 0 ? '--_buy-rgb' : '--_sell-rgb'}), ${strength.toFixed(2)})`;
+      cell.style.background = `rgba(var(${size > 0 ? '--_up-rgb' : '--_down-rgb'}), ${strength.toFixed(2)})`;
+    } else if (size === 0) {
+      cell.classList.add('zero');
     }
     const key = `${panel.key}:${r}:${c}`;
     const rank = ctx.ranks.get(key);
@@ -980,10 +1097,20 @@ export class SignalHeatmap extends HTMLElement {
     cell.setAttribute('aria-pressed', String(Boolean(selected && selected.key === panel.key && selected.r === r && selected.c === c)));
     this.#info.set(cell, { panel, label, column: feed.columns[c], r, c, value, detail });
     if (r >= 0) this.#cells.set(key, cell);
-    cell.addEventListener('mouseenter', () => this.#show(detail));
-    cell.addEventListener('focus', () => { if (!this.#restoring) this.#show(detail); });
-    cell.addEventListener('click', () => {
-      if (value !== null && performance.now() - this.#slidAt > 400) this.#select(panel, r, c);
+    // After a finger, the mouse's events a browser sends for its tap write the cell in the line, as on a phone.
+    cell.addEventListener('mouseenter', () => this.#show(detail, this.#pointer === 'touch'));
+    cell.addEventListener('focus', () => {
+      if (this.#restoring) return;
+      this.#show(detail);
+      // Focus from the keys puts the small panel beside the cell. A click's focus leaves it at the pointer.
+      if (this.#still() && fromKeys(cell)) {
+        const box = cell.getBoundingClientRect();
+        this.#tipAt(detail, box.left + box.width / 2, box.top + box.height / 2, key);
+      }
+    });
+    cell.addEventListener('blur', () => { if (this.#tipKey === key) this.#tipOff(); });
+    cell.addEventListener('click', (event) => {
+      if (value !== null && performance.now() - this.#slidAt > 400) this.#select(panel, r, c, this.#byFinger(event));
     });
     return cell;
   }
@@ -1178,7 +1305,7 @@ export class SignalHeatmap extends HTMLElement {
     }
   }
 
-  // Under the map: what green and red mean, what the strongest colour stands for, and the marks.
+  // Under the map: what the two colours mean, what the strongest colour stands for, and the marks.
   #legend(legend, scale, measure, count, shared, tabled = false, timed = false) {
     const feed = this.#feed;
     const source = [this.#providerName, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
@@ -1197,8 +1324,8 @@ export class SignalHeatmap extends HTMLElement {
       : formatValue(scale.full, feed.valueFormat, feed.valueUnit).replace(/^\+/, '');
     const more = scale.largest > scale.full ? ' or more' : '';
     const parts = [
-      ramp('--_buy-rgb', legend.positive, [1, 0.6, 0.25]),
-      ramp('--_sell-rgb', legend.negative, [0.25, 0.6, 1]),
+      ramp('--_up-rgb', legend.positive, [1, 0.6, 0.25]),
+      ramp('--_down-rgb', legend.negative, [0.25, 0.6, 1]),
     ];
     if (scale.largest > 0) {
       parts.push(el('span', { class: 'full', title: 'The same strength of colour is the same size in every panel and in both colours', text: `Strongest colour: ${strongest}${more}` }));
@@ -1256,34 +1383,88 @@ export class SignalHeatmap extends HTMLElement {
 
   // Put a detail in the title line and in the bar that a narrow screen pins to the top of the window.
   // With no detail the title line reads the largest gap on screen; the pinned bar is for a chosen cell only.
-  #show(detail) {
-    const parts = (d) => [
-      el('span', { class: 'd-part d-name', text: d.name }),
-      el('span', { class: `d-part d-tone ${d.tone}`, text: d.label }),
-      d.value ? el('span', { class: 'd-part', text: d.value }) : null,
-      d.money ? el('span', { class: 'd-part', text: d.money }) : null,
-      d.prices ? el('span', { class: 'd-part', text: d.prices }) : null,
-      d.age ? el('span', { class: d.old ? 'd-part d-old' : 'd-part', text: d.age }) : null,
-    ].filter(Boolean);
-    this.#peak?.classList.toggle('peak', !detail);
-    const read = detail || this.#largest;
+  // On the symbol page, where a pointer can hover, the title line reads the largest gap and nothing else, so it
+  // keeps its height and the map under it holds still: a cell's details are in the small panel at the pointer.
+  // A finger does not hover and puts up no panel: what it chooses is written in the title line, as on a phone.
+  #show(detail, finger = false) {
+    const line = this.#still() && !finger ? null : detail;
+    this.#peak?.classList.toggle('peak', !line);
+    const read = line || this.#largest;
     this.#read.classList.toggle('idle', !read);
     if (read) {
       // The legend explains the colours. Keep the headline numeric until a cell is chosen.
       let summary = read;
-      if (!detail && !this.hasAttribute('compact') && read.value) {
+      if (!line && !this.hasAttribute('compact') && read.value) {
         const gamma = this.#feed.valueName?.toLowerCase() === 'dealer gamma';
         const label = gamma ? read.value.replace(/^dealer gamma /i, '').replace(/^([+-]?)([0-9,.]+) \$M$/, '$1$$$2M') : read.value;
         summary = { ...read, label, value: '', prices: '' };
       }
-      this.#read.replaceChildren(...(detail ? [] : [el('span', { class: 'd-lead', text: 'Largest: ' })]), ...parts(summary));
+      this.#read.replaceChildren(...(line ? [] : [el('span', { class: 'd-lead', text: 'Largest: ' })]), ...detailParts(summary));
       this.#read.title = read.text;
     } else {
       this.#read.textContent = prompt();
       this.#read.removeAttribute('title');
     }
-    if (detail) this.#floatText.replaceChildren(...parts(detail));
+    if (detail) this.#floatText.replaceChildren(...detailParts(detail));
     this.#float.classList.toggle('on', Boolean(detail));
+  }
+
+  // The symbol page's map holds still under a pointer that can hover over it.
+  #still() {
+    return this.hasAttribute('data-symbol-panel') && canHover();
+  }
+
+  // Whether a finger chose: the click's own pointer, or, from a browser whose click names none, what came last.
+  #byFinger(event) {
+    return (typeof event?.pointerType === 'string' ? event.pointerType : this.#pointer) === 'touch';
+  }
+
+  // Where the map holds still, the small panel follows a pointer that hovers over the cells: a mouse or a pen, not
+  // a finger. Off the cells it goes.
+  #follow(event) {
+    if (event.pointerType === 'touch' || !this.#still()) return;
+    const cell = event.target?.closest?.('.cell');
+    const info = cell ? this.#info.get(cell) : null;
+    if (info) this.#tipAt(info.detail, event.clientX, event.clientY, `${info.panel.key}:${info.r}:${info.c}`);
+    else this.#tipOff();
+  }
+
+  // The small panel with a cell's details, below and to the right of a point, or on the other side of it where the
+  // window ends there.
+  #tipAt(detail, x, y, key, fresh = false) {
+    const tip = this.#tip;
+    if (fresh || key !== this.#tipKey || tip.hidden) tip.replaceChildren(...detailParts(detail));
+    this.#tipKey = key;
+    this.#tipPoint = [x, y];
+    tip.hidden = false;
+    // Measured where the window does not squeeze it: by the window's edge it would wrap, and seem narrower than it is.
+    tip.style.left = '0px';
+    tip.style.top = '0px';
+    const { width, height } = tip.getBoundingClientRect();
+    // The window as the page has it, without its scroll bars: a panel that reached their edge would go under them.
+    const { clientWidth, clientHeight } = document.documentElement;
+    const wide = clientWidth || globalThis.innerWidth || 0, high = clientHeight || globalThis.innerHeight || 0;
+    const left = wide && x + TIP_GAP + width > wide - TIP_EDGE ? Math.max(TIP_EDGE, x - TIP_GAP - width) : x + TIP_GAP;
+    const top = high && y + TIP_GAP + height > high - TIP_EDGE ? Math.max(TIP_EDGE, y - TIP_GAP - height) : y + TIP_GAP;
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    markLineEnds(tip);
+  }
+
+  #tipOff() {
+    this.#tipKey = '';
+    this.#tip.hidden = true;
+    this.#tip.replaceChildren();
+  }
+
+  // A map drawn again under a resting pointer: the panel reads the cell as it is now, beside the same point. A cell
+  // that is gone takes its panel with it.
+  #tipAgain() {
+    const key = this.#tipKey;
+    if (!key) return;
+    const info = this.#info.get(this.#cells.get(key));
+    if (info) this.#tipAt(info.detail, ...this.#tipPoint, key, true);
+    else this.#tipOff();
   }
 
   #selectedDetail() {
@@ -1307,13 +1488,13 @@ export class SignalHeatmap extends HTMLElement {
     if (this.hasAttribute('compact')) this.#heads();
   }
 
-  #select(panel, r, c) {
+  #select(panel, r, c, finger = false) {
     const feed = this.#feed;
     const again = this.#isSelected(panel, r, c);
     this.#selected = again ? null : { key: panel.key, r, c };
     this.#mark();
     // Choosing the selected cell again lets go of it. With a mouse the pointer is still on it, so its detail stays.
-    this.#show(again && !canHover() ? null : this.#detail(panel, panel.rows[r], r, c));
+    this.#show(again && !canHover() ? null : this.#detail(panel, panel.rows[r], r, c), finger);
     if (again) return;
     this.dispatchEvent(new CustomEvent('ss-select', {
       bubbles: true,
@@ -1341,7 +1522,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#cool();
     this.#hot = cell;
     cell.classList.add('hot');
-    this.#show(info.detail);
+    this.#show(info.detail, true);
   }
 
   #slideEnd(event) {
@@ -1351,9 +1532,9 @@ export class SignalHeatmap extends HTMLElement {
     const info = this.#info.get(cell);
     this.#slidAt = performance.now(); // the tap that may follow belongs to this slide
     if (info.value === null) {
-      this.#show(this.#selectedDetail());
+      this.#show(this.#selectedDetail(), true);
     } else if (cell.getAttribute('aria-pressed') !== 'true') {
-      this.#select(info.panel, info.r, info.c);
+      this.#select(info.panel, info.r, info.c, true);
     }
   }
 

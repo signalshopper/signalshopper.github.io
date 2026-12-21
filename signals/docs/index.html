@@ -312,7 +312,7 @@
       <tr><td><code>contractSize</code></td><td>no</td><td>How many units of the symbol one contract covers: <code>100</code> for a listed US equity option. The gap in money is the model's price less the market's, times this, and reads "a contract". Without it the gap is in the price's own units.</td></tr>
       <tr><td><code>notice</code></td><td>no</td><td>A sentence or two a reader should know before acting on this grid, up to 600 characters: that tonight's figures are of an older day, say, or that expiries are missing. The heat map shows it over the map. Leave it out when there is nothing to say.</td></tr>
       <tr><td><code>rowLabel</code>, <code>columnLabel</code></td><td>no</td><td>Names for the two axes.</td></tr>
-      <tr><td><code>legend</code></td><td>no</td><td><code>{ "positive": "...", "negative": "..." }</code>: what green and red mean, when it is not "model above market" and "model below market".</td></tr>
+      <tr><td><code>legend</code></td><td>no</td><td><code>{ "positive": "...", "negative": "..." }</code>: what the heat map's two colours mean, when it is not "model above market" and "model below market".</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
       <tr><td><code>valueName</code><br><code>valueFormat</code><br><code>valueUnit</code></td><td>no</td><td>See <a href="#values">values and signs</a>.</td></tr>
     </tbody>
@@ -642,7 +642,7 @@
 
 <section id="values">
   <h2>Values and signs</h2>
-  <p>One rule holds everywhere: <span class="buy"><b>a positive value is drawn green and belongs on the buy side</b></span>, <span class="sell"><b>a negative value is drawn red and belongs on the sell side</b></span>.</p>
+  <p>One rule holds everywhere: <span class="buy"><b>a positive value belongs on the buy side</b></span>, drawn green in the top 10 and blue on the heat map; <span class="sell"><b>a negative value belongs on the sell side</b></span>, drawn red in the top 10 and orange on the heat map.</p>
   <h3>A pricing engine</h3>
   <p>The value is the gap between your price and the market's, as a fraction of the market price:</p>
 <pre><code>edge = (model - market) / market</code></pre>

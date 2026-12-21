@@ -21,6 +21,8 @@
 //
 // It takes the page's own colours where the page has them (--bg, --card, --text, --muted, --line, --soft, --focus
 // and --blue), so it needs no line in the page's style sheet. A page can set the --ss-* variables over them.
+// The Heat map's preview alone has the map's own two colours. A page with one fixed look gives the strip the
+// attribute it gives its Heat map, theme="light" or theme="dark", and the preview takes that look's pair.
 // It is the pages' own and is not in embed.js.
 
 import { el } from './styles.js';
@@ -45,6 +47,15 @@ const CSS = `
 @media (prefers-color-scheme: dark) {
   :host { --_up: var(--ss-buy, var(--green, #8fd070)); --_down: var(--ss-sell, var(--red, #f08a86)); }
 }
+/* The Heat map's preview is drawn in the map's own pair, blue above zero and vermilion below: the cards' green and
+   red do not reach it. It is the pair of the map's light look, or of its dark look on a dark screen or where the page
+   says theme="dark", as the map itself chooses. A host page sets the pair with --ss-heat-up and --ss-heat-down, as it
+   does for the map. */
+:host { --_above: var(--ss-heat-up, #17518f); --_below: var(--ss-heat-down, #c2410c); }
+@media (prefers-color-scheme: dark) {
+  :host(:not([theme="light"])) { --_above: var(--ss-heat-up, #3fa0e0); --_below: var(--ss-heat-down, #ffab80); }
+}
+:host([theme="dark"]) { --_above: var(--ss-heat-up, #3fa0e0); --_below: var(--ss-heat-down, #ffab80); }
 :host([hidden]) { display: none; }
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }

@@ -82,9 +82,11 @@ export const ICONS = {
  * `tone` says which:
  *   ink    the page's text colour, for the main line: white on a dark page, near-black on a light one
  *   up     the cards' green      down   the cards' red      mut    the page's quiet grey
+ *   above  the Heat map's own colour for a cell above zero      below  its colour for a cell below zero
  * and a path with no tone is the accent colour. Green and red mean above and below, buying and selling, on these
- * pages, so a preview has them only where its card does, and never one without the other. The card of where two
- * models differ says how far apart two prices are and never which is right, and has neither: nor has its preview.
+ * pages, so a preview has them only where its card does, and never one without the other. The Heat map has a pair
+ * of its own for its two sides, and its preview has that pair and no green or red. The card of where two models
+ * differ says how far apart two prices are and never which is right, and has neither: nor has its preview.
  */
 export const PREVIEWS = {
   ranked: [
@@ -95,10 +97,10 @@ export const PREVIEWS = {
     { d: 'M73.5 30h6M73.5 40h3', pill: true, dim: true, tone: 'down' },
   ],
   grid: [
-    { d: 'M20 7h12v10H20ZM48 19h12v10H48ZM76 19h12v10H76ZM76 31h12v10H76Z', full: true, bare: true, tone: 'up' },
-    { d: 'M6 7h12v10H6ZM62 7h12v10H62ZM6 19h12v10H6ZM34 19h12v10H34ZM20 31h12v10H20ZM62 31h12v10H62Z', mid: true, bare: true, tone: 'up' },
-    { d: 'M48 7h12v10H48ZM20 19h12v10H20ZM48 31h12v10H48Z', full: true, bare: true, tone: 'down' },
-    { d: 'M34 7h12v10H34ZM76 7h12v10H76ZM62 19h12v10H62ZM6 31h12v10H6ZM34 31h12v10H34Z', mid: true, bare: true, tone: 'down' },
+    { d: 'M20 7h12v10H20ZM48 19h12v10H48ZM76 19h12v10H76ZM76 31h12v10H76Z', full: true, bare: true, tone: 'above' },
+    { d: 'M6 7h12v10H6ZM62 7h12v10H62ZM6 19h12v10H6ZM34 19h12v10H34ZM20 31h12v10H20ZM62 31h12v10H62Z', mid: true, bare: true, tone: 'above' },
+    { d: 'M48 7h12v10H48ZM20 19h12v10H20ZM48 31h12v10H48Z', full: true, bare: true, tone: 'below' },
+    { d: 'M34 7h12v10H34ZM76 7h12v10H76ZM62 19h12v10H62ZM6 31h12v10H6ZM34 31h12v10H34Z', mid: true, bare: true, tone: 'below' },
     { d: 'M48 19h12v10H48Z', tone: 'ink' },
   ],
   contracts: [
@@ -175,8 +177,8 @@ const MARKS = ['wash', 'soft', 'mid', 'full', 'bare', 'faint', 'heavy', 'thin', 
  * The styles a drawing needs, for the element that shows it: put them in its own style sheet. `selector` says
  * where the drawings are, and may name several places ("a svg, b svg"): each rule holds for all of them.
  *
- * A tone is a colour that element names: --_ink, --_up, --_down and --_mut. Where it names none, the colour
- * round the drawing, so a drawing is never without one.
+ * A tone is a colour that element names: --_ink, --_up, --_down, --_mut, and --_above and --_below for the Heat
+ * map's two sides. Where it names none, the colour round the drawing, so a drawing is never without one.
  */
 export const drawingCss = (selector) => `
 :is(${selector}) path { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -194,6 +196,8 @@ export const drawingCss = (selector) => `
 :is(${selector}) .up { color: var(--_up, currentColor); }
 :is(${selector}) .down { color: var(--_down, currentColor); }
 :is(${selector}) .mut { color: var(--_mut, currentColor); }
+:is(${selector}) .above { color: var(--_above, currentColor); }
+:is(${selector}) .below { color: var(--_below, currentColor); }
 `;
 
 /** A drawing as a node, hidden from a screen reader: the words beside it say what it is. Everything is made as a node. */
