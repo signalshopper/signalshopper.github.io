@@ -197,6 +197,10 @@ test('a file asked for softly may be missing only when it is on the list, and on
     assert.ok(soft.some((one) => one.wants === name), `${name} is on the list, and no script asks for it softly`);
     assert.equal(existsSync(join(site, name)), false, `${name} is there now, so it comes off the list`);
   }
+  // The admin page asks softly for the views' list of letters, for its Labels tab. The file came with the install of
+  // 19 December 2026, so it is on no list: taken away again, the first test would tell of it.
+  assert.ok(soft.some((one) => one.from === 'assets/admin-page.js' && one.wants === 'signals/src/model-labels.js' && one.there));
+  assert.ok(missing(['signals/src/model-labels.js']).some((line) => line.startsWith('assets/admin-page.js asks softly for "/signals/src/model-labels.js"')));
   // The same script names the files it cannot run without, and each is there.
   for (const wants of ['judge.mjs', 'probe.mjs', 'when.mjs', 'work.mjs', 'market.mjs']) {
     assert.ok(named().some((one) => one.from === 'signals/src/panel/panel.mjs' && one.wants === `signals/src/panel/${wants}` && one.there), wants);
