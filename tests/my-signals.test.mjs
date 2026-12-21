@@ -159,19 +159,38 @@ test('the Engine link is the header\'s own, which asks the database first', () =
   assert.match(header, /if \(email && listed\) links\.append\(link\(ENGINE\)\)/);
 });
 
-test('the API page says one key per account', () => {
+test('the API page says two keys per account, one for a program and one for a web page', () => {
   const api = read('quantitative-signals/api-documentation.html');
-  assert.match(api, /<h3>One key per account<\/h3>/);
+  assert.match(api, /<h3>Two keys per account<\/h3>/);
   assert.match(api, /There is not one key per signal/);
   assert.match(api, /No key is issued today\./);
+  assert.match(api, /Not open yet/);
 });
 
-test('the API page marks its example answer as sample data', () => {
+// The gate's request, its headers and each refusal it gives, as its worker.js on the workspace's main answers them
+// (signalshopper-site/_keys-gate there). A change to the gate's answers is a change to these words, for the owner.
+test('the API page gives the gate\'s request, its two headers, and each refusal by its status and reason', () => {
+  const api = read('quantitative-signals/api-documentation.html');
+  assert.match(api, /<pre>GET \/\{provider\}\/\{file\}<\/pre>/);
+  assert.match(api, /<pre>Authorization: Bearer YOUR_PROGRAM_KEY<\/pre>/);
+  assert.match(api, /<pre>SignalShopper-Page-Key: YOUR_PAGE_KEY<\/pre>/);
+  const table = api.slice(api.indexOf('<h2>Error Codes</h2>'), api.indexOf('<h2>Need Help?</h2>'));
+  const rows = [...table.matchAll(/<td>(\d{3})<\/td>\s*<td><code>([a-z-]+)<\/code><\/td>/g)].map(([, status, reason]) => `${status} ${reason}`);
+  assert.deepEqual(rows, ['400 key-in-address', '400 two-keys', '401 no-key', '401 wrong-key', '401 ended', '403 from-a-page', '403 address',
+    '403 not-covered', '404 no-such-request', '404 no-file', '405 get-only', '429 over-the-limit', '429 over-the-day', '503 not-answered']);
+  // The gate never answers the old draft's calls, nor 500.
+  assert.doesNotMatch(api, /signals\/latest|signals\/history|<td>500<\/td>/);
+});
+
+test('the API page marks any example answer that shows figures as sample data', () => {
   const api = read('quantitative-signals/api-documentation.html');
   const answers = api.split('<h4>Example Response').slice(1);
   assert.ok(answers.length > 0, 'the page has an example answer');
   for (const answer of answers) {
-    const lead = answer.slice(0, answer.indexOf('<pre>'));
+    // The example's own part of the page: up to the next heading or the end of its section.
+    const own = answer.slice(0, Math.min(...['<h3>', '<h4>', '</div>'].map((tag) => answer.indexOf(tag)).filter((at) => at >= 0)));
+    if (!own.includes('<pre>')) continue; // an answer described in words shows no figure
+    const lead = own.slice(0, own.indexOf('<pre>'));
     assert.match(lead, /<span class="sample">Sample data<\/span>/, 'the example answer carries the mark');
     assert.match(lead, /Every figure in this answer is invented/, 'and says so in words, before the figures');
   }
