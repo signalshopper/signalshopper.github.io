@@ -65,3 +65,32 @@ test('every ordinary way back is as before', () => {
   assert.equal(wayBack({}, here), AFTER);
   assert.equal(sitePath('/a//b', here), '/a//b', 'two slashes later in a path are still a path here');
 });
+
+test('?next=, read as sign-in.js reads it, leads only to a page of this site', () => {
+  // The test reads ?next= the way sign-in.js does: from the address with URLSearchParams, then through sitePath, then
+  // through wayBack. Each address below, written plain or encoded, must lead to My Signals on this site.
+  const page = read('assets/sign-in.js');
+  assert.ok(page.includes("const asked = sitePath(new URLSearchParams(location.search).get('next'));"), 'sign-in.js reads ?next= through sitePath');
+  assert.ok(page.includes('const next = wayBack({ asked, '), 'and then through wayBack');
+  const host = new URL(SITE).host;
+  const ADDRESSES = [
+    `/.//${host}//elsewhere.invalid/page`,
+    `/..//${host}//elsewhere.invalid/page`,
+    `/%2e//${host}//elsewhere.invalid/page`,
+    `/.//${host}//elsewhere.invalid/page?a=1#top`,
+    `/.//${host.toUpperCase()}//elsewhere.invalid/page`,
+    `//${host}//elsewhere.invalid/page`,
+  ];
+  ADDRESSES.forEach((path, at) => {
+    for (const written of [path, encodeURIComponent(path)]) {
+      const signIn = new URL(`/sign-in.html?next=${written}`, SITE);
+      const asked = sitePath(new URLSearchParams(signIn.search).get('next'), here);
+      const next = wayBack({ asked }, here);
+      const how = `address ${at + 1}, ${written === path ? 'plain' : 'encoded'}`;
+      assert.equal(lands(next).host, 'signalshopper.com', `${how}: ${next}`);
+      assert.equal(next, AFTER, `${how}: My Signals`);
+    }
+  });
+  // An ordinary path on this site is followed as it is, even one that holds the site's host as a part.
+  assert.equal(wayBack({ asked: sitePath(`/a/${host}/b`, here) }, here), `/a/${host}/b`);
+});
