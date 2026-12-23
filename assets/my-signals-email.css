@@ -8,6 +8,9 @@
   overflow-wrap: anywhere;
 }
 #signal-email[open] { flex-basis: 100%; }
+/* Closed on a phone, the longer title of a request needs a row of its own. It keeps that row when the title gets
+   shorter by itself, so that the page under it stays where it is. */
+@media (max-width:540px) { #signal-email[data-watched] { flex-basis:100% } }
 /* Every line that opens something is a whole target, 44px high, and fills the frame it stands in. */
 #signal-email summary {
   box-sizing: border-box; min-height: 44px; padding: 10px 0; line-height: 1.5;
@@ -122,6 +125,7 @@
   padding:16px; border:1px solid #32475e; border-radius:10px; background:#112033;
 }
 #signal-email .mail-part > strong { font-size:1.08rem; font-weight:650 }
+#signal-email .mail-part > p { text-wrap:pretty }
 #signal-email .mail-part > .mail-line:first-child { border-top:0; padding-top:0 }
 #signal-email .mail-part > .mail-said:first-child + fieldset { border-top:0; padding-top:10px }
 #signal-email legend { padding-left:0 }
@@ -197,14 +201,15 @@
 #signal-email .mail-step.is-stopped b { color:#ffcea3 }
 #signal-email .mail-outcome { display:grid }
 #signal-email .mail-outcome > p, #signal-email .mail-outcome::before, #signal-email .mail-outcome::after { grid-area:1/1 }
-#signal-email .mail-outcome::before { content:attr(data-room); visibility:hidden }
-#signal-email .mail-outcome::after { content:attr(data-more); visibility:hidden }
+#signal-email [data-live] .mail-outcome::before { content:attr(data-room); visibility:hidden }
+#signal-email [data-live] .mail-outcome::after { content:attr(data-more); visibility:hidden }
 #signal-email .mail-outcome > p[data-kind=good] { color:#a7f3d0 }
 #signal-email .mail-outcome > p[data-kind=review] { color:#ffdda8 }
 #signal-email .mail-foot { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; min-width:0 }
-#signal-email .mail-foot small { color:#b5c6d8; font-size:.85rem; flex:1 1 200px; min-width:0; font-variant-numeric:tabular-nums }
+#signal-email .mail-foot small, #signal-email .mail-foot::before { color:#b5c6d8; font-size:.85rem; flex:1 1 200px; min-width:0; font-variant-numeric:tabular-nums; text-wrap:balance }
 #signal-email .mail-once .mail-foot { display:grid; grid-template-columns:3fr minmax(max-content,1fr); gap:0; justify-items:start; max-width:45rem }
-#signal-email .mail-once .mail-foot small { padding-right:12px }
+#signal-email .mail-once .mail-foot small, #signal-email .mail-once .mail-foot::before { grid-area:1/1; padding-right:12px }
+#signal-email [data-live] .mail-foot::before { content:attr(data-room); visibility:hidden }
 /* Once the checks have ended, Refresh status is the one thing to do. */
 #signal-email [data-checks=ended] .mail-foot button { background:#1d4ed8 }
 #signal-email [data-checks=ended] .mail-send:enabled:not(:hover) { background:#23334c }
@@ -231,7 +236,7 @@
   #signal-email [data-request=yes] .mail-answer::before { content:attr(data-room) }
   #signal-email .mail-save .mail-said { grid-area:1/2; align-self:center }
   #signal-email .mail-once .mail-foot { grid-template-columns:minmax(0,1fr); gap:8px }
-  #signal-email .mail-once .mail-foot small { min-height:3em }
+  #signal-email .mail-once .mail-foot small, #signal-email .mail-once .mail-foot::before { align-self:start; padding-right:0 }
   #signal-email .mail-progress { margin-top:4px }
   #signal-email .mail-outcome { font-size:.9rem }
   #signal-email .mail-steps { grid-template-columns:minmax(0,1fr) }

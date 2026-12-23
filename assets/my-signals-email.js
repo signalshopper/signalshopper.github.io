@@ -24,6 +24,8 @@ const clock = (time, seconds) => new Date(time).toLocaleString('en-US', {
 });
 // One quiet read at a time, this far apart, while a one-time request is on its way.
 const EVERY = 20_000, LIMIT = 20_000;
+// What stands behind the time of the last check. The dot stays on the line of the time when the words wrap.
+const CHECKING = '\u00a0· Checks every 20 seconds', ENDED = '\u00a0· Automatic checks ended. Refresh status to check again.';
 const guide = {
   'dealer-gamma':'See where dealer hedging could slow or amplify a price move.',
   'probability-zones':'Compare where the market and the model expect the stock to finish at expiration.',
@@ -596,8 +598,8 @@ export function mountEmail(root, desk) {
 
     const lately = checked ? 'Last checked '+clock(checked,true) : '';
     const ended = parts.steps && !waiting && watchUntil(latest);
-    parts.checked.textContent = lately + (waiting ? ' · Checks every 20 seconds'
-      : ended ? ' · Automatic checks ended. Refresh status to check again.' : '');
+    parts.checked.textContent = lately + (waiting ? CHECKING : ended ? ENDED : '');
+    if (waiting) root.dataset.watched = 'yes';
     if (!parts.steps) return;
 
     drawRequest(latest && progress(latest,now()), waiting ? 'checking' : ended ? 'ended' : '');
@@ -619,6 +621,9 @@ export function mountEmail(root, desk) {
   function drawRequest(at, checks = '') {
     parts.card.dataset.request = at ? 'yes' : 'no';
     parts.card.dataset.checks = checks;
+    // While the words under the steps can still change there is room for the longest, and it is not taken away again
+    // before the panel is next drawn. An outcome that was final when the panel was drawn needs none.
+    if (at === unconfirmed || checks) parts.card.dataset.live = 'yes';
     parts.steps.hidden = !at;
     const [here,there] = at ? [parts.under,parts.end] : [parts.end,parts.under];
     if (!here.children.length) {
@@ -694,6 +699,8 @@ export function mountEmail(root, desk) {
     parts.checked=element('small');
     parts.foot=element('div',parts.checked,refreshStatus());
     parts.foot.className='mail-foot';
+    // The longest this line gets, unseen: its room, however many lines that takes.
+    parts.foot.dataset.room='Last checked '+clock(new Date(now()).setHours(12,0,0,0),true)+ENDED;
     parts.end.append(parts.foot);
     body.append(parts.review);
     if (ready && current) body.append(justOnce());

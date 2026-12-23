@@ -1246,7 +1246,7 @@ const words = (ui, name) => ui.body.querySelectorAll('.' + name).map(node => nod
 const beside = ui => ui.body.querySelector('.mail-answer').textContent;
 const answers = ui => ui.body.querySelectorAll('.mail-said').map(node => node.textContent).filter(Boolean);
 const CAPTION = 'One-time email requested. Progress updates below.';
-const foot = ui => ui.body.querySelector('.mail-foot').querySelector('small').textContent;
+const foot = ui => ui.body.querySelector('.mail-foot').querySelector('small').textContent.replace('\u00a0',' ');
 const steps = ui => ui.body.querySelectorAll('li').map(node => node.className.replace('mail-step is-','') + ' ' + node.querySelector('b').textContent
   + (node.attributes['aria-current'] ? ' *' : ''));
 const held = ui => ui.button('Send now').attributes['aria-disabled'] === 'true';
@@ -1630,6 +1630,34 @@ test('from the press on there is room for the longest words, beside the button a
     assert.equal(under[name], said);
     assert.match(css, new RegExp('\\.mail-outcome::(before|after) \\{ content:attr\\(data-' + name + '\\); visibility:hidden \\}'));
   }
+});
+
+test('room is kept under the steps while their words can still change, and not taken away while they are watched', async () => {
+  const live = ui => ui.body.querySelector('.mail-part mail-once').dataset.live;
+  for (const final of ['delivered','failed','cancelled']) assert.equal(live(await mount(asked(final))), undefined, final);
+  assert.equal(live(await mount(asked('queued',{due:'2026-03-06T22:54:59Z'}))), 'yes', 'a check by hand can still change it');
+  const ui = await mount(free);
+  ui.click('Send now');
+  assert.equal(live(ui), 'yes');
+  await ui.reply(asked());
+  await ui.advance(20_000);
+  await ui.reply(asked('delivered'));
+  assert.equal(live(ui), 'yes');
+  // The line of the last check too, by an unseen copy of the most it says.
+  assert.equal(ui.body.querySelector('.mail-foot').dataset.room.replace('\u00a0',' '),
+    'Last checked 12:00:00 PM · Automatic checks ended. Refresh status to check again.');
+  assert.match(read('assets/my-signals-email.css'), /\[data-live\] \.mail-foot::before \{ content:attr\(data-room\); visibility:hidden \}/);
+});
+
+test('closed on a phone, the title keeps a row of its own once a request was watched, so the page under it stays', async () => {
+  for (const state of [free,asked('delivered')]) assert.equal((await mount(state)).root.dataset.watched, undefined);
+  const ui = await mount(asked());
+  assert.equal(ui.root.dataset.watched, 'yes');
+  await ui.advance(20_000);
+  await ui.reply(asked('delivered'));
+  assert.equal(ui.title.textContent, 'Email updates · Off');
+  assert.equal(ui.root.dataset.watched, 'yes');
+  assert.match(read('assets/my-signals-email.css'), /@media \(max-width:540px\) \{ #signal-email\[data-watched\] \{ flex-basis:100% \} \}/);
 });
 
 test('at the top of the page, the room of a row that leaves is kept, so what is under it stays', async () => {
