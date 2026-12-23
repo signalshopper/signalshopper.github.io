@@ -45,3 +45,39 @@ export function stamp(value) {
     year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'
   }) : 'Time unavailable';
 }
+
+// A one-time request on its way: four steps, each proved by what the record holds and nothing more.
+const MINUTE = 60000, DAY = 86400000;
+const steps = ['Requested','Sending','Service accepted','Mail server receipt'];
+const settled = ['delivered','cancelled','expired','failed','bounced','complained','suppressed'];
+/** The newest one-time request of the last 24 hours, or undefined. */
+export function lastRequest(history, now = Date.now()) {
+  return requests(history,now)[0];
+}
+function requests(history, now) {
+  return history.filter(row => row.count===0 && now-Date.parse(row.due)<DAY)
+    .sort((a,b) => Date.parse(b.due)-Date.parse(a.due));
+}
+/** When the one-time limits next allow a request: five minutes apart, three in 24 hours. 0 when they allow one now. */
+export function nextRequest(history, now = Date.now()) {
+  const times = requests(history,now).map(row => Date.parse(row.due));
+  const at = Math.max(times.length ? times[0]+5*MINUTE : 0, times.length>2 ? times[2]+DAY : 0);
+  return at>now ? at : 0;
+}
+/** When a request can no longer change by the sender's hand: 15 minutes after the press. 0 once its outcome is final. */
+export function watchUntil(row) {
+  return row && !settled.includes(row.status) ? Date.parse(row.due)+15*MINUTE : 0;
+}
+/** The steps of one request, with the one it is at. A step that did not happen carries the outcome's own word. */
+export function progress(row, now = Date.now()) {
+  const outcome = result(row,now);
+  const stopped = outcome.problem || outcome.key==='cancelled';
+  const at = stopped ? (outcome.key==='suppressed' ? 2 : row.accepted_at || ['bounced','complained'].includes(outcome.key) ? 3 : 1)
+    : {queued:0,retry:1,sending:1,accepted:2,delivered:3}[outcome.key];
+  const times = [row.due,null,row.accepted_at,row.delivered_at];
+  return { ...outcome, stopped, steps: steps.map((label,n) => ({
+    label: stopped && n===at ? outcome.title : label,
+    state: n<at || (n===at && outcome.key==='delivered') ? 'done' : n>at ? 'later' : stopped ? 'stopped' : 'now',
+    at: n===at, time: n>at || (stopped && n===at) ? null : times[n],
+  })) };
+}
