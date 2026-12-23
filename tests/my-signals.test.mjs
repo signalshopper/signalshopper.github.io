@@ -132,7 +132,7 @@ test('nothing on the page pretends: no control that does nothing, no key, no moc
     assert.ok(!page.includes(gone), `the page still holds "${gone}"`);
   }
   assert.ok(!/via\.placeholder\.com/.test(page), 'the page still loads a placeholder picture');
-  assert.match(shown, /<b>One key per account<\/b>/);
+  assert.match(shown, /<p><b>Two keys per account<\/b> are planned: one for a program, and one for a web page\.<\/p>/);
   assert.match(shown, /It is not open yet, and no key is issued\./);
 });
 
