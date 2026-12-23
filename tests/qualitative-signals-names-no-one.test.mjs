@@ -4,28 +4,63 @@
 // A saved email's "From:" line showed what reads as a person's name and an email address. One script held both
 // in the patterns it strips, and another held a path on one machine. The owner said yes to a draft that takes
 // them out, on 20 December 2026. These tests name no one: they hold the shapes, not the words.
+// They read every file in the folder, whatever its name ends with, and a "From:" line written plain as well.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 
 const root = new URL('../', import.meta.url);
 const FOLDER = 'qualitative-signals/';
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
-/** Every page and script under qualitative-signals/, the saved messages included. */
+/** Every file under qualitative-signals/, whatever its name ends with: pages, scripts, saved messages and pictures. */
 function files(folder = FOLDER) {
   return readdirSync(new URL(folder, root), { withFileTypes: true }).flatMap((entry) => {
     const path = folder + entry.name;
-    if (entry.isDirectory()) return files(path + '/');
-    return /\.(html|py)$/.test(path) ? [path] : [];
+    return entry.isDirectory() ? files(path + '/') : [path];
   });
+}
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/** The words in the text parts of a PNG picture, unpacked where they are packed. Words drawn in its pixels are not read. */
+function pictureWords(bytes) {
+  const words = [];
+  for (let at = PNG.length; at + 8 <= bytes.length;) {
+    const length = bytes.readUInt32BE(at), kind = bytes.toString('latin1', at + 4, at + 8);
+    const data = bytes.subarray(at + 8, at + 8 + length);
+    const name = data.indexOf(0);
+    if (kind === 'tEXt') words.push(data.toString('latin1'));
+    if (kind === 'zTXt') words.push(data.toString('latin1', 0, name), inflateSync(data.subarray(name + 2)).toString('latin1'));
+    if (kind === 'iTXt') {
+      const language = data.indexOf(0, name + 3), translated = data.indexOf(0, language + 1);
+      const text = data.subarray(translated + 1);
+      words.push(data.toString('utf8', 0, translated), (data[name + 1] ? inflateSync(text) : text).toString('utf8'));
+    }
+    at += 12 + length;
+  }
+  return words.join('\n');
+}
+
+/**
+ * A file's words. A picture gives the words of its text parts. Any other file is text: in UTF-16 when it starts with
+ * that mark, and otherwise in UTF-8. A file that is neither a picture nor text has no words that can be read here,
+ * and a test below says so.
+ */
+function words(path) {
+  const bytes = readFileSync(new URL(path, root));
+  if (bytes.subarray(0, PNG.length).equals(PNG)) return pictureWords(bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  return bytes.includes(0) ? null : bytes.toString('utf8');
 }
 
 /** How many times a shape is found in each file that has it. */
 function found(shape) {
   return files().flatMap((path) => {
-    const count = [...read(path).matchAll(shape)].length;
+    const count = [...(words(path) ?? '').matchAll(shape)].length;
     return count ? [`${path}: ${count}`] : [];
   });
 }
@@ -40,24 +75,76 @@ test('the folder has its pages, its saved message and its scripts', () => {
   assert.ok(all.some((path) => path.startsWith(FOLDER + 'messages/') && path.endsWith('.html')));
 });
 
+test('every file under qualitative-signals/ is read, whatever its name ends with', () => {
+  const all = files();
+  assert.ok(all.includes(FOLDER + 'index.html'));
+  assert.ok(all.includes(FOLDER + 'wordmap.png'));
+  assert.deepEqual(all.filter((path) => words(path) === null), [], 'each file is a PNG picture or text');
+});
+
 test('the shape for an address finds one on a page and one in a pattern', () => {
   assert.equal('From: A Sender &lt;someone@example.invalid&gt;'.match(ADDRESS).length, 1);
   assert.equal(String.raw`&lt;someone@example\.invalid&gt;`.match(ADDRESS).length, 1);
   assert.equal('@font-face {} @list l0:level1 {} a@b'.match(ADDRESS), null);
 });
 
-test('no page or script under qualitative-signals/ holds an email address', () => {
+test('no file under qualitative-signals/ holds an email address', () => {
   assert.deepEqual(found(ADDRESS), []);
 });
 
-test('no page or script under qualitative-signals/ holds a path on one machine', () => {
-  assert.deepEqual(found(/\/Users\/|\/home\/|[A-Za-z]:\\\\/g), []);
+// A path on one machine: a home folder, or a drive letter with a backslash or a slash after it, as a page writes it or
+// as a script's string does. The letter stands alone, so a Word list rule such as mso-level-text:\F0B7 is not one.
+// With two backslashes after it, as a script's string writes them, the letter need not stand alone.
+const PATH = /\/Users\/|\/home\/|[A-Za-z]:\\\\|(?<![A-Za-z0-9_-])[A-Za-z]:(?:\\|\/(?!\/))/g;
+
+test('the shape for a path finds one in each way it is written, and passes over a Word list rule', () => {
+  for (const path of [String.raw`C:\Users\someone\notes`, String.raw`"D:\\data\\notes"`, 'E:/work/notes',
+    '(F:\\)', '/Users/someone/', '/home/someone/']) assert.equal(path.match(PATH)?.length, 1, path);
+  // Two backslashes straight after a letter, a digit, an underline or a hyphen, as after a new-line escape in a string.
+  for (const path of [String.raw`"a line\nG:\\data\\notes"`, String.raw`7H:\\data`, String.raw`_I:\\data`,
+    String.raw`-J:\\data`]) assert.equal(path.match(PATH)?.length, 1, path);
+  for (const kept of [String.raw`mso-level-text:\F0B7;`, String.raw`mso-level-text:\F0A7;`,
+    String.raw`v\:* {behavior:url(#default#VML);}`, 'https://example.invalid/page', 'a:hover {}', 'Sent: a day']) {
+    assert.equal(kept.match(PATH), null, kept);
+  }
+});
+
+test('the saved message’s Word list rules are not taken for a path', () => {
+  const page = words(FOLDER + 'messages/FW__Premarket_Trading_Notes__Thursday,_January_23.html');
+  const rules = page.split('\n').filter((line) => /mso-level-text:\\F0/.test(line));
+  assert.ok(rules.length > 0);
+  for (const line of rules) assert.equal(line.match(PATH), null);
+});
+
+test('no file under qualitative-signals/ holds a path on one machine', () => {
+  assert.deepEqual(found(PATH), []);
 });
 
 test('no saved message shows a "From:" line', () => {
   const messages = files(FOLDER + 'messages/');
   assert.ok(messages.length > 0);
   for (const path of messages) assert.doesNotMatch(read(path), />\s*From:\s*</, path);
+});
+
+/** A saved message's words as a reader sees them: a new line for each tag, and a no-break space as a space. */
+const shown = (text) => text.replace(/<[^>]*>/g, '\n').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ');
+
+// A line that starts with the label "From:", in any case, written plain or with the label in a tag of its own.
+const FROM_LINE = /^[ \t\u00a0]*From[ \t\u00a0]*:/im;
+
+test('the shape for a "From:" line finds one written plain, and one with its label in a tag', () => {
+  for (const line of ['<p>From: A Sender</p>', '<p class="MsoNormal">From: A Sender &lt;someone@example.invalid&gt;<br/>',
+    '<p>Sent: a day<br>From: A Sender</p>', '<p>&nbsp;from: A Sender</p>', '<b>From:</b> A Sender', 'From: A Sender',
+    'Sent: a day\nFrom : A Sender']) assert.match(shown(line), FROM_LINE, line);
+  for (const kept of ['<p>Sent: a day</p>', '<p>Word from: the desk</p>', '<p>Fromage: a cheese</p>']) {
+    assert.doesNotMatch(shown(kept), FROM_LINE, kept);
+  }
+});
+
+test('no saved message, of any kind of file, shows a "From:" line written plain', () => {
+  const messages = files(FOLDER + 'messages/');
+  assert.ok(messages.length > 0);
+  for (const path of messages) assert.doesNotMatch(shown(words(path) ?? ''), FROM_LINE, path);
 });
 
 test('the saved message keeps the forwarded email’s other two lines, in one paragraph', () => {
