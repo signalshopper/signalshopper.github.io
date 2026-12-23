@@ -25,7 +25,7 @@ function files(folder = FOLDER) {
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
-/** The words in the text parts of a PNG picture, unpacked where they are packed. Its pixels hold no words. */
+/** The words in the text parts of a PNG picture, unpacked where they are packed. Words drawn in its pixels are not read. */
 function pictureWords(bytes) {
   const words = [];
   for (let at = PNG.length; at + 8 <= bytes.length;) {
@@ -94,11 +94,15 @@ test('no file under qualitative-signals/ holds an email address', () => {
 
 // A path on one machine: a home folder, or a drive letter with a backslash or a slash after it, as a page writes it or
 // as a script's string does. The letter stands alone, so a Word list rule such as mso-level-text:\F0B7 is not one.
-const PATH = /\/Users\/|\/home\/|(?<![A-Za-z0-9_-])[A-Za-z]:(?:\\|\/(?!\/))/g;
+// With two backslashes after it, as a script's string writes them, the letter need not stand alone.
+const PATH = /\/Users\/|\/home\/|[A-Za-z]:\\\\|(?<![A-Za-z0-9_-])[A-Za-z]:(?:\\|\/(?!\/))/g;
 
 test('the shape for a path finds one in each way it is written, and passes over a Word list rule', () => {
   for (const path of [String.raw`C:\Users\someone\notes`, String.raw`"D:\\data\\notes"`, 'E:/work/notes',
     '(F:\\)', '/Users/someone/', '/home/someone/']) assert.equal(path.match(PATH)?.length, 1, path);
+  // Two backslashes straight after a letter, a digit, an underline or a hyphen, as after a new-line escape in a string.
+  for (const path of [String.raw`"a line\nG:\\data\\notes"`, String.raw`7H:\\data`, String.raw`_I:\\data`,
+    String.raw`-J:\\data`]) assert.equal(path.match(PATH)?.length, 1, path);
   for (const kept of [String.raw`mso-level-text:\F0B7;`, String.raw`mso-level-text:\F0A7;`,
     String.raw`v\:* {behavior:url(#default#VML);}`, 'https://example.invalid/page', 'a:hover {}', 'Sent: a day']) {
     assert.equal(kept.match(PATH), null, kept);
