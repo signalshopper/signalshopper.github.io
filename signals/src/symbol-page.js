@@ -194,23 +194,33 @@ const orderOf = ({ key }) => priority.includes(key) ? priority.indexOf(key) : pr
 const panelId = (section) => `${section.key}:${section.provider.id}`;
 
 // A panel's head says how old its figures are, on the visitor's clock (figuresAge in src/watch.js), and is drawn
-// again every half minute so the age keeps up while the page stays open. The exact time is the stamp's title, and
-// a press on the stamp (a tap on a phone) shows it in place of the age, and the age again on a second press. A
-// screen reader is told both.
+// again every half minute so the age keeps up while the page stays open. The exact time shows under a mouse, and a
+// press on the stamp (a tap on a phone) shows it in place of the age, and the age again on a second press.
+//
+// A screen reader is told the age and the exact time, once each. The hover text is on the words inside the button:
+// on the button itself it is read out as well. Figures a week old or more show their day, which the exact time
+// has too, so a screen reader is given the exact time in place of the day.
 const AGE_EVERY_MS = 30000;
 function drawStamp(stamp) {
   const asOf = stamp.getAttribute('data-asof');
   const age = asOf ? figuresAge(asOf, Date.now()) : null;
   const more = stamp.getAttribute('data-more') || '';
+  // A feed may give no time. There is then nothing to press, and what else the head says is plain words (buildPanel).
+  const plain = stamp.nextElementSibling;
+  plain.textContent = age ? '' : more;
+  plain.hidden = Boolean(age) || !more;
+  stamp.hidden = !age;
+  if (!age) return;
   const exact = stamp.hasAttribute('data-exact');
-  stamp.hidden = !age && !more;
-  stamp.disabled = !age;
-  if (age) stamp.title = age.exact;
-  else stamp.removeAttribute('title');
-  stamp.setAttribute('aria-pressed', String(Boolean(age) && exact));
-  const words = age ? (exact ? age.exact : age.words) : '';
-  const hidden = age && !exact && age.state !== 'clock' ? make('span', { className: 'sr', textContent: `, ${age.exact}` }) : null;
-  stamp.replaceChildren(...[words, hidden, words && more ? ' · ' : '', more].filter(Boolean));
+  stamp.setAttribute('aria-pressed', String(exact));
+  const day = !exact && age.state === 'day';
+  const shown = make('span', {}, exact ? age.exact : age.words);
+  if (day) shown.setAttribute('aria-hidden', 'true');
+  const told = exact || age.state === 'clock' ? '' : day ? `As of ${age.exact}` : `, ${age.exact}`;
+  const words = make('span', { title: age.exact }, shown);
+  if (told) words.append(make('span', { className: 'sr', textContent: told }));
+  if (more) words.append(' · ', more);
+  stamp.replaceChildren(words);
 }
 function freshenAges() {
   for (const stamp of document.querySelectorAll('.panel-stamp[data-asof]')) drawStamp(stamp);
@@ -240,7 +250,8 @@ function buildPanel(section) {
   const heading = make('h2', { className: 'panel-name', textContent: said.name, title: said.what });
   const stamp = make('button', { type: 'button', className: 'panel-stamp', hidden: true });
   stamp.addEventListener('click', () => { stamp.toggleAttribute('data-exact'); drawStamp(stamp); });
-  const head = make('div', { className: 'panel-head' }, make('div', { className: 'panel-title' }, heading, stamp));
+  const plain = make('span', { className: 'panel-stamp', hidden: true }); // the words of a head with no time (drawStamp)
+  const head = make('div', { className: 'panel-head' }, make('div', { className: 'panel-title' }, heading, stamp, plain));
   // A sample badge links to its source. Distinguish providers when several offer this view.
   const multiple = sections.filter((item) => item.key === key).length > 1;
   const by = said.sample ? 'Sample data' + (multiple ? ` · ${providerLabel(provider)}` : '') : said.by;
