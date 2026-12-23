@@ -90,7 +90,9 @@
    ]},
   {"key": "price", "short": "Price", "label": "Pricing engine", "reports": true,
    "what": "Prices every strike of every expiry with the run's model and sets each price beside the market's.",
-   "lines": ["{stage.counts.contracts} contracts priced", "{stage.counts.expiriesRefused} of today's expiries refused", "{stage.counts.recordExpiriesRefused} expiries refused in the record"],
+   "lines": ["{stage.counts.contracts} contracts priced",
+             ["{stage.counts.expiriesRefused} of today's expiries refused, and {stage.counts.expiriesFromSlope} priced from the slope of their own chain", "{stage.counts.expiriesRefused} of today's expiries refused"],
+             "{stage.counts.recordExpiriesRefused} expiries refused in the record"],
    "rules": [
     {"light": "stopped", "word": "Nothing priced", "when": "It finished and priced nothing today.",
      "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.contracts", "missing": true}, {"fact": "stage.counts.contracts", "is": 0}]}]},
@@ -225,7 +227,7 @@
     {"light": "ok", "when": "In range.", "if": {"fact": "symbol.range", "is": 1}, "because": "Inside its limit."}
    ]},
   {"key": "forecastError", "label": "Forecast error", "note": "healthy below 40%", "fact": "symbol.forecastError", "format": "percent",
-   "from": "Set by the owner on 7 December 2026, from the three years of real data held (punch-list card 4, steps 13 and 15). Over 14 fits each of SPY, AAPL and TSLA, the engine's forecast missed by 40% on average and was under 40% in 29 fits of 42, and the second forecast was under 40% in 33. Until then the limit was 30%, a placeholder that nothing was measured to choose. So the light says whether a fit is inside what these forecasts have been seen to reach. It is no verdict on the forecast: read the three columns beside it.",
+   "from": "Set by the owner on 7 December 2026, from the three years of real data held (punch-list card 4, steps 13 and 15). Over the fits of SPY, AAPL and TSLA on that data, each of the two forecasts was under the limit in most fits. Until then the limit was 30%, a placeholder that nothing was measured to choose. So the light says whether a fit is inside what these forecasts have been seen to reach. It is no verdict on the forecast: read the three columns beside it.",
    "rules": [
     {"light": "watch", "when": "40% or above.", "if": {"fact": "symbol.forecastError", "atLeast": 0.4}, "because": "Outside its limit of 40%."},
     {"light": "ok", "when": "Below 40%.", "if": {"fact": "symbol.forecastError", "below": 0.4}, "because": "Inside its limit."}
