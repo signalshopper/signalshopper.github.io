@@ -36,6 +36,26 @@ const blocked = { ...off, enabled:false, allowed:false };
 const history = status => [{ status, count:1, due:'2026-03-06T23:15:00Z' }];
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
+// Where a test asks for a window, every part that is drawn stands 20 high under the one before it. A part that is not
+// drawn measures 0, as in a browser. Elsewhere nothing has a place. The styles count for one thing here: once the room
+// beside Send now is kept, it is as high without its words as with them.
+let view = null, focused = null;
+const HIGH = 20;
+function place(node) {
+  let y = view ? view.above - view.scroll : 0, found;
+  const walk = one => {
+    if (one.hidden) return;
+    const from = y, inside = one.children.filter(child => child instanceof Element);
+    if (one.className === 'mail-answer' && one.parent?.parent?.dataset.answered === 'yes') y += 2*HIGH;
+    else if (inside.length) inside.forEach(walk);
+    else if (one.textContent) y += HIGH;
+    y = Math.max(y, from + (parseFloat(one.style.minHeight) || 0));
+    if (one === node) found = {top:from,bottom:y};
+  };
+  if (view) walk(view.root);
+  return found;
+}
+
 class Element {
   constructor(tag) { this.tag = tag; }
   attributes = {};
@@ -43,30 +63,38 @@ class Element {
   style = {};
   dataset = {};
   events = {};
-  append(...nodes) { this.children.push(...nodes); }
-  replaceChildren(...nodes) { this.children = nodes; }
+  own(nodes) { for (const node of nodes) if (node instanceof Element) node.parent = this; return nodes; }
+  append(...nodes) { this.children.push(...this.own(nodes)); }
+  replaceChildren(...nodes) { this.children = this.own(nodes); }
+  getClientRects() { const at = place(this); return at ? [at] : []; }
+  getBoundingClientRect() { return place(this) || {top:0,bottom:0}; }
+  get offsetHeight() { const {top,bottom} = this.getBoundingClientRect(); return bottom - top; }
+  contains(node) { for (let one = node; one; one = one.parent) if (one === this) return true; return false; }
   get textContent() { return this.children.map(n => n instanceof Element ? n.textContent : n).join(''); }
   set textContent(value) { this.replaceChildren(value); }
   setAttribute(name, value) { this.attributes[name] = value; }
   removeAttribute(name) { delete this.attributes[name]; }
   addEventListener(name, fn) { this.events[name] = fn; }
   add(option) { if (!this.children.length) this.value = option.value; this.append(option); }
-  querySelectorAll(selector) {
-    return this.children.filter(n => n instanceof Element).flatMap(n => {
-      const hit = selector.split(',').includes(n.tag) || (n.className && selector === '.' + n.className)
-        || (selector === '[role=status]' && n.role === 'status');
-      return [...(hit ? [n] : []), ...n.querySelectorAll(selector)];
-    });
+  matches(selector) {
+    return selector.split(',').includes(this.tag) || (!!this.className && selector === '.' + this.className)
+      || (selector === '[role=status]' && this.role === 'status');
   }
-  focus() {}
+  closest(selector) { for (let one = this; one; one = one.parent) if (one.matches(selector)) return one; return null; }
+  querySelectorAll(selector) {
+    return this.children.filter(n => n instanceof Element)
+      .flatMap(n => [...(n.matches(selector) ? [n] : []), ...n.querySelectorAll(selector)]);
+  }
+  focus(options) { focused = {node:this,options}; }
   querySelector(selector) {
     if (selector === 'fieldset select') return this.querySelector('fieldset')?.querySelector('select');
     return this.querySelectorAll(selector)[0];
   }
 }
 
-async function mount(initial, { waitForLoad = false, waitForReader = false, restored = false } = {}) {
+async function mount(initial, { waitForLoad = false, waitForReader = false, restored = false, scroll } = {}) {
   let now = Date.parse('2026-03-06T23:14:59Z');
+  view = focused = null;
   const timers = new Map(), events = {};
   let identity = {id:'fixture'}, ids = 0;
   function deferReader() {
@@ -94,6 +122,10 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
   status.role = 'status';
   root.hidden = true;
   root.append(title, body, status);
+  if (scroll !== undefined) {
+    root.open = true;
+    view = {root,above:100,scroll};
+  }
   if (restored) {
     root.hidden = false;
     title.textContent = 'Old title';
@@ -118,6 +150,12 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
     clearTimeout(fn) { timers.delete(fn); },
     addEventListener(type, fn) { events[type] = fn; },
     location:{ reload() {} },
+    innerHeight:400,
+    get scrollY() { return view?.scroll || 0; },
+    scrollBy({top,behavior}) {
+      assert.equal(behavior, 'instant');
+      view.scroll = Math.max(0, view.scroll + top);
+    },
   });
   const calls = [];
   const desk = {
@@ -156,7 +194,7 @@ test('delayed opt-out clears the previous message and ignores rapid competing cl
   stopButton.events.click();
   remove.events.click();
   assert.deepEqual(ui.actions(), ['state','stop']);
-  assert.equal(ui.root.attributes['aria-busy'], 'true');
+  assert.equal(ui.body.attributes['aria-busy'], 'true');
   assert.ok(stopButton.disabled && remove.disabled);
   assert.match(ui.status.textContent, /waiting|pending/i);
   await ui.reply(off);
@@ -661,7 +699,7 @@ test('reordered identifiable siblings and a known outcome still confirm removal'
 
 // Advance invented time without sleeping.
 function checkTimeout(ui) {
-  assert.equal(ui.root.attributes['aria-busy'], undefined);
+  assert.equal(ui.body.attributes['aria-busy'], undefined);
   assert.equal(ui.timers.size, 0);
   assert.match(ui.status.textContent, /timed out/i);
   assert.doesNotMatch(ui.title.textContent, /Off|scheduled/);
@@ -678,7 +716,7 @@ for (const [name, initial] of [
     assert.equal(ui.timers.size, 0);
     ui.click(refresh);
     await ui.advance(19_999);
-    assert.equal(ui.root.attributes['aria-busy'], 'true');
+    assert.equal(ui.body.attributes['aria-busy'], 'true');
     assert.ok(ui.button(stop).disabled && ui.button(refresh).disabled);
     ui.button(refresh).events.click();
     ui.button(stop).events.click();
@@ -708,7 +746,7 @@ test('two timed out reads after uncertain stop ignore late success and rejection
   ui.click(refresh);
   ui.calls[2].resolve(off);
   await settle();
-  assert.equal(ui.root.attributes['aria-busy'], 'true');
+  assert.equal(ui.body.attributes['aria-busy'], 'true');
   assert.equal(ui.timers.size, 1);
   assert.ok(ui.button(refresh).disabled && ui.button(stop).disabled);
   ui.button(stop).events.click();
@@ -730,7 +768,7 @@ test('a late read cannot unlock a newer stop before its own deadline', async () 
   assert.equal(ui.timers.size, 1);
   ui.calls[1].resolve(off);
   await ui.advance(19_999);
-  assert.equal(ui.root.attributes['aria-busy'], 'true');
+  assert.equal(ui.body.attributes['aria-busy'], 'true');
   assert.ok(ui.button(stop).disabled && ui.button(refresh).disabled);
   assert.match(ui.status.textContent, /waiting/i);
   await ui.reply(saved);
@@ -801,7 +839,7 @@ test('reader lookup and initial status share one deadline', async () => {
   await settle();
   assert.deepEqual(ui.actions(), ['state']);
   await ui.advance(4_999);
-  assert.equal(ui.root.attributes['aria-busy'], 'true');
+  assert.equal(ui.body.attributes['aria-busy'], 'true');
   await ui.advance(1);
   checkTimeout(ui);
   await ui.reply(saved);
@@ -824,7 +862,7 @@ test('reader change retires a pending refresh through timeout and late success',
 
 function readOnly(ui) {
   assert.equal(ui.root.hidden, false);
-  assert.equal(ui.root.attributes['aria-busy'], undefined);
+  assert.equal(ui.body.attributes['aria-busy'], undefined);
   assert.equal(ui.timers.size, 0);
   assert.match(ui.status.textContent, /not confirmed/i);
   assert.doesNotMatch(ui.root.textContent, /Off|scheduled|Choice removed|No saved choices|5 Buys|private detail/i);
@@ -839,7 +877,7 @@ for (const event of ['focus','pageshow','visibilitychange']) {
       ui.click(operation);
       ui.suspend(19_999);
       await ui.resume(event);
-      assert.equal(ui.root.attributes['aria-busy'], 'true');
+      assert.equal(ui.body.attributes['aria-busy'], 'true');
       ui.suspend(1);
       await ui.resume(event);
       checkTimeout(ui);
@@ -896,7 +934,7 @@ for (const action of ['stop','remove','subscribe','replace','now']) {
     ui.click(label);
     previous.events.click();
     await ui.advance(19_999);
-    assert.equal(ui.root.attributes['aria-busy'], 'true');
+    assert.equal(ui.body.attributes['aria-busy'], 'true');
     assert.ok(previous.disabled);
     await ui.advance(1);
     checkTimeout(ui);
@@ -927,7 +965,7 @@ for (const result of ['active','off','unknown','denied','timeout']) {
     ui.click('Check again');
     ui.calls[1].reject(new Error('private detail'));
     await settle();
-    assert.equal(ui.root.attributes['aria-busy'],'true');
+    assert.equal(ui.body.attributes['aria-busy'],'true');
     assert.equal(ui.timers.size,1);
     if (result==='timeout') await ui.advance(20_000);
     else if (result==='denied') { ui.calls[2].reject(new Error('private detail')); await settle(); }
@@ -935,7 +973,7 @@ for (const result of ['active','off','unknown','denied','timeout']) {
     readOnly(ui);
     ui.click('Check again');
     if (result==='timeout') { ui.calls[2].resolve(saved); await settle(); }
-    assert.equal(ui.root.attributes['aria-busy'],'true');
+    assert.equal(ui.body.attributes['aria-busy'],'true');
     await ui.reply(off);
     assert.match(ui.title.textContent,/Off/);
     assert.deepEqual(ui.actions(), ['state','stop','state','state']);
@@ -1098,7 +1136,7 @@ test('a settled identity check cannot unlock writes during an outstanding stop',
   const showing = ui.restore();
   check.resolve({id:'fixture'});
   await showing;
-  assert.equal(ui.root.attributes['aria-busy'],'true');
+  assert.equal(ui.body.attributes['aria-busy'],'true');
   assert.equal(ui.button(stop),undefined);
   await ui.advance(20_000);
   readOnly(ui);
@@ -1200,3 +1238,893 @@ for (const moved of [true,false]) {
     assert.deepEqual(ui.actions(),['state']);
   });
 }
+
+// ---------- A press answers at once, and one request is followed by itself ----------
+const PRESSED = '2026-03-06T23:14:59Z';
+const free = {...off, ready:true, canEdit:true};
+const once = (status, more = {}) => ({status, count:0, due:PRESSED, ...more});
+const asked = (status = 'queued', more) => ({...free, history:[once(status,more)]});
+const words = (ui, name) => ui.body.querySelectorAll('.' + name).map(node => node.textContent).join('');
+const beside = ui => ui.body.querySelector('.mail-answer').textContent;
+const answers = ui => ui.body.querySelectorAll('.mail-said').map(node => node.textContent).filter(Boolean);
+const CAPTION = 'One-time email requested. Progress updates below.';
+const foot = ui => ui.body.querySelector('.mail-foot').querySelector('small').textContent.replace('\u00a0',' ');
+const steps = ui => ui.body.querySelectorAll('li').map(node => node.className.replace('mail-step is-','') + ' ' + node.querySelector('b').textContent
+  + (node.attributes['aria-current'] ? ' *' : ''));
+const held = ui => ui.button('Send now').attributes['aria-disabled'] === 'true';
+async function follow(reply = asked(), start = free) {
+  const ui = await mount(start);
+  ui.click('Send now');
+  await ui.reply(reply);
+  return ui;
+}
+
+test('a press of Send now is answered in the same moment, beside the button, and cannot be pressed twice', async () => {
+  const ui = await mount(free);
+  const send = ui.button('Send now');
+  ui.click('Send now');
+  assert.equal(send.dataset.busy, 'yes');
+  assert.ok(send.disabled && ui.button(refresh).disabled);
+  assert.equal(ui.title.textContent, 'Email updates · Requesting');
+  assert.equal(beside(ui), 'Waiting for confirmation.');
+  assert.equal(ui.status.textContent, 'Waiting for confirmation.');
+  send.events.click();
+  assert.deepEqual(ui.actions(), ['state','now']);
+  await ui.reply(asked());
+  assert.equal(ui.button('Send now'), send, 'the same button stays');
+  assert.equal(send.dataset.busy, undefined);
+  assert.ok(!send.disabled);
+  assert.equal(ui.title.textContent, 'Email updates · Email pending');
+  assert.match(beside(ui), /^One-time email requested\. Progress updates below\.Next request possible at \d+:20 [AP]M\.$/);
+  assert.equal(ui.status.dataset.placed, 'yes', 'the status line is announced and not shown twice');
+});
+
+for (const [name, label, start] of [
+  ['subscribe','Subscribe',{...saved,ready:true,choices:[{...choice,confirmed:false}]}],
+  ['remove','Remove',saved], ['stop',stop,saved],
+]) {
+  test('a press of ' + label + ' is answered in the same moment too', async () => {
+    const ui = await mount(start);
+    const pressed = ui.button(label);
+    ui.click(label);
+    assert.equal(pressed.dataset.busy, 'yes');
+    assert.equal(ui.title.textContent, 'Email updates · Change pending');
+    assert.deepEqual(answers(ui), ['Waiting for confirmation.']);
+    assert.deepEqual(ui.actions(), ['state',name]);
+  });
+}
+
+test('the page keeps the limits: a held press asks nothing, and the hold ends by itself after five minutes', async () => {
+  const ui = await follow(asked('delivered'));
+  assert.ok(held(ui));
+  ui.click('Send now');
+  assert.deepEqual(ui.actions(), ['state','now']);
+  assert.match(ui.status.textContent, /^Send now is on hold\. Wait five minutes between requests\. The limit is three in 24 hours\.$/);
+  assert.match(beside(ui), /^Send now is on hold/);
+  await ui.advance(299_999);
+  assert.ok(held(ui));
+  await ui.advance(1);
+  assert.ok(!held(ui));
+  assert.equal(words(ui,'mail-next'), '');
+  assert.deepEqual(ui.actions(), ['state','now'], 'the hold ends without asking');
+  ui.click('Send now');
+  assert.deepEqual(ui.calls.at(-1).data, {request:'fixture-2',confirm:true});
+});
+
+test('three one-time requests in 24 hours hold the next until the first of them is a day old; scheduled email does not count', async () => {
+  const day = [1,8,20].map(hours => once('delivered',{due:new Date(Date.parse(PRESSED)-hours*3_600_000).toISOString()}));
+  const two = await mount({...free,history:[...day.slice(0,2),{...day[2],count:1}]});
+  assert.ok(!held(two));
+  const three = await mount({...free,history:day});
+  assert.ok(held(three));
+  assert.match(words(three,'mail-next'), /^Next request possible at .+\.$/);
+  await three.advance(4*3_600_000);
+  assert.ok(!held(three));
+});
+
+test('a refusal by the database is said beside the button, and the panel stays', async () => {
+  const ui = await mount(free);
+  ui.click('Send now');
+  await ui.reply({limited:true});
+  assert.match(beside(ui), /^Send now is on hold/);
+  assert.equal(ui.title.textContent, 'Email updates · Off');
+  assert.ok(!ui.button('Send now').disabled);
+});
+
+test('a request is read again every 20 seconds, one read at a time, until the mail server has it', async () => {
+  const ui = await follow();
+  assert.match(foot(ui), /^Last checked .+ · Checks every 20 seconds$/);
+  await ui.advance(19_999);
+  assert.equal(ui.calls.length, 2);
+  await ui.advance(1);
+  assert.deepEqual(ui.actions(), ['state','now','state']);
+  assert.deepEqual(ui.calls[2].data, {});
+  assert.equal(ui.body.attributes['aria-busy'], undefined, 'a quiet read locks nothing');
+  assert.ok(!ui.button(refresh).disabled);
+  await ui.advance(19_000);
+  assert.equal(ui.calls.length, 3, 'none begins while one is out');
+  const before = foot(ui);
+  await ui.reply(asked('sending'));
+  assert.notEqual(foot(ui), before);
+  await ui.advance(20_000);
+  await ui.reply(asked('accepted',{accepted_at:PRESSED}));
+  assert.match(foot(ui), /every 20 seconds/, 'accepted is not the end');
+  await ui.advance(20_000);
+  await ui.reply(asked('delivered',{accepted_at:PRESSED,delivered_at:PRESSED}));
+  assert.match(foot(ui), /^Last checked [^·]+$/);
+  await ui.advance(3_600_000);
+  assert.equal(ui.calls.length, 5);
+  assert.equal(ui.timers.size, 0);
+});
+
+for (const final of ['delivered','cancelled','expired','failed','bounced','complained','suppressed']) {
+  test('the reads stop at ' + final, async () => {
+    const ui = await follow();
+    await ui.advance(20_000);
+    await ui.reply(asked(final));
+    await ui.advance(3_600_000);
+    assert.equal(ui.calls.length, 3);
+  });
+}
+
+test('the reads stop fifteen minutes after the press, with one last read, and the page says so', async () => {
+  const ui = await follow();
+  let reads = 0;
+  for (let second = 0; second < 1_200; second++) {
+    await ui.advance(1_000);
+    if (ui.calls.length > 2 + reads) { reads++; await ui.reply(asked()); }
+  }
+  assert.equal(reads, 45);
+  assert.equal(ui.timers.size, 0);
+  assert.match(foot(ui), / · Automatic checks ended\. Refresh status to check again\.$/);
+  assert.deepEqual(steps(ui), ['done Requested','stopped Send status overdue *','later Service accepted','later Mail server receipt']);
+  ui.click(refresh);
+  await ui.reply(asked());
+  await ui.advance(3_600_000);
+  assert.equal(ui.calls.length, 2 + 45 + 1, 'a check by hand starts no new round');
+});
+
+test('no read is made while the tab is hidden, and one is made on return', async () => {
+  const ui = await follow();
+  ui.document.hidden = true;
+  await ui.resume('visibilitychange');
+  assert.equal(ui.timers.size, 0);
+  await ui.advance(300_000);
+  assert.equal(ui.calls.length, 2);
+  ui.document.hidden = false;
+  await ui.resume('visibilitychange');
+  assert.ok(!held(ui), 'the wait ended while the tab was away');
+  await ui.advance(0);
+  assert.equal(ui.calls.length, 3);
+  await ui.reply(asked('delivered'));
+  assert.equal(steps(ui).at(-1), 'done Mail server receipt *');
+});
+
+test('a read answered after the tab was hidden sets no next one until it is seen again', async () => {
+  const ui = await follow();
+  await ui.advance(20_000);
+  ui.document.hidden = true;
+  await ui.resume('visibilitychange');
+  await ui.reply(asked('sending'));
+  assert.equal(ui.timers.size, 0);
+  ui.document.hidden = false;
+  await ui.resume('visibilitychange');
+  await ui.advance(20_000);
+  assert.equal(ui.calls.length, 4);
+});
+
+test('a tab hidden past the fifteen minutes makes one read on return and no more', async () => {
+  const ui = await follow();
+  ui.document.hidden = true;
+  await ui.resume('visibilitychange');
+  await ui.advance(7_200_000);
+  ui.document.hidden = false;
+  await ui.resume('visibilitychange');
+  await ui.advance(0);
+  await ui.reply(asked());
+  await ui.advance(3_600_000);
+  assert.equal(ui.calls.length, 3);
+});
+
+test('a request found on opening the page is followed; one from hours ago and a scheduled email are not', async () => {
+  const fresh = await mount(asked());
+  await fresh.advance(20_000);
+  assert.equal(fresh.calls.length, 2);
+  for (const row of [once('queued',{due:'2026-03-06T20:00:00Z'}), {...once('queued'),count:1}]) {
+    const ui = await mount({...free,history:[row]});
+    await ui.advance(600_000);
+    assert.equal(ui.calls.length, 1);
+  }
+});
+
+test('three reads without an answer end the automatic checks and leave the panel as it was', async () => {
+  const ui = await follow();
+  for (let n = 0; n < 3; n++) {
+    await ui.advance(20_000);
+    if (n === 0) { ui.calls.at(-1).reject(new Error('private detail')); await settle(); }
+    else if (n === 1) await ui.reply({enabled:true});
+    else await ui.advance(20_000);
+  }
+  await ui.advance(600_000);
+  assert.equal(ui.calls.length, 5);
+  assert.match(foot(ui), /Automatic checks ended/);
+  assert.equal(steps(ui)[0], 'now Requested *');
+  assert.ok(ui.button(stop) && ui.button('Send now'));
+  assert.doesNotMatch(ui.root.textContent, /private detail/);
+});
+
+test('a quiet read leaves an unfinished schedule and an open preview alone', async () => {
+  const ui = await follow();
+  const form = ui.body.querySelector('fieldset'), sample = ui.body.querySelector('.email-sample');
+  const consent = form.querySelectorAll('input')[1];
+  consent.checked = true;
+  consent.onchange();
+  await ui.advance(20_000);
+  await ui.reply({...asked('sending'),saved:1,choices:[choice]});
+  assert.equal(ui.body.querySelector('fieldset'), form);
+  assert.equal(ui.body.querySelector('.email-sample'), sample);
+  assert.ok(consent.checked && !ui.button('Subscribe to email').disabled);
+  assert.equal(steps(ui)[1], 'now Sending *');
+  assert.doesNotMatch(ui.body.textContent, /5 Buys · /);
+});
+
+test('a quiet read that finds email closed redraws the panel, even over an unfinished schedule', async () => {
+  const ui = await follow();
+  const consent = ui.body.querySelector('fieldset').querySelectorAll('input')[1];
+  consent.checked = true;
+  consent.onchange();
+  await ui.advance(20_000);
+  await ui.reply({...asked(),enabled:false,ready:false});
+  assert.equal(ui.button('Send now'), undefined);
+  assert.equal(ui.body.querySelector('fieldset'), undefined);
+  assert.ok(ui.button(stop) && ui.button(refresh));
+  assert.equal(ui.timers.size, 0);
+});
+
+test('a quiet read that a press overtakes is thrown away', async () => {
+  const ui = await follow();
+  await ui.advance(20_000);
+  const quiet = ui.calls.at(-1);
+  ui.click(stop);
+  assert.deepEqual(ui.actions(), ['state','now','state','stop']);
+  await ui.reply({...free,history:[once('cancelled')]});
+  assert.equal(steps(ui)[1], 'stopped Cancelled *');
+  quiet.resolve(asked('sending'));
+  await settle();
+  assert.equal(steps(ui)[1], 'stopped Cancelled *');
+  assert.equal(ui.title.textContent, 'Email updates · Off');
+  assert.equal(ui.button(stop), undefined);
+  assert.deepEqual(answers(ui), ['No saved choices or pending emails shown.'], 'and nothing says that progress is coming');
+});
+
+test('a reader change during a quiet read conceals the panel, and its late answer restores nothing', async () => {
+  const ui = await follow();
+  await ui.advance(20_000);
+  await ui.switchReader();
+  await ui.reply(asked('delivered'));
+  concealed(ui);
+  await ui.advance(600_000);
+  assert.equal(ui.calls.length, 3);
+  assert.equal(ui.timers.size, 0);
+});
+
+test('unrelated storage during the wait keeps the progress and goes on reading', async () => {
+  const ui = await follow();
+  await ui.storage();
+  await settle();
+  assert.equal(steps(ui)[0], 'now Requested *');
+  assert.match(beside(ui), /^One-time email requested/);
+  await ui.advance(20_000);
+  assert.equal(ui.calls.length, 3);
+});
+
+for (const [status, more, expected] of [
+  ['queued', {}, ['now Requested *','later Sending','later Service accepted','later Mail server receipt']],
+  ['sending', {}, ['done Requested','now Sending *','later Service accepted','later Mail server receipt']],
+  ['retry', {}, ['done Requested','now Sending *','later Service accepted','later Mail server receipt']],
+  ['accepted', {accepted_at:PRESSED}, ['done Requested','done Sending','now Service accepted *','later Mail server receipt']],
+  ['delivered', {accepted_at:PRESSED,delivered_at:PRESSED}, ['done Requested','done Sending','done Service accepted','done Mail server receipt *']],
+  ['cancelled', {}, ['done Requested','stopped Cancelled *','later Service accepted','later Mail server receipt']],
+  ['expired', {}, ['done Requested','stopped Expired *','later Service accepted','later Mail server receipt']],
+  ['failed', {}, ['done Requested','stopped Failed *','later Service accepted','later Mail server receipt']],
+  ['suppressed', {}, ['done Requested','done Sending','stopped Stopped by email service *','later Mail server receipt']],
+  ['bounced', {accepted_at:PRESSED}, ['done Requested','done Sending','done Service accepted','stopped Bounced *']],
+  ['complained', {accepted_at:PRESSED}, ['done Requested','done Sending','done Service accepted','stopped Marked as spam *']],
+  ['something-new', {}, ['done Requested','stopped Status unknown *','later Service accepted','later Mail server receipt']],
+  ['accepted', {accepted_at:PRESSED,due:'2026-03-06T22:44:59Z'}, ['done Requested','done Sending','done Service accepted','stopped Receipt overdue *']],
+]) {
+  test('the steps at ' + status + (more.due ? ', 30 minutes on' : ''), async () => {
+    const ui = await mount(asked(status,more));
+    assert.deepEqual(steps(ui), expected);
+  });
+}
+
+test('each step is announced once, and an unchanged read announces nothing', async () => {
+  const ui = await follow();
+  await ui.advance(20_000);
+  await ui.reply(asked());
+  assert.match(ui.status.textContent, /^One-time email requested/);
+  await ui.advance(20_000);
+  await ui.reply(asked('accepted',{accepted_at:PRESSED}));
+  assert.equal(ui.status.textContent, 'Awaiting delivery receipt. The email service accepted this request. Delivery to the receiving server is still unconfirmed.');
+  assert.equal(ui.status.dataset.placed, 'yes');
+  assert.deepEqual(answers(ui), [CAPTION], 'the steps show it, so nothing is said twice');
+  assert.equal(ui.body.querySelector('.mail-answer').querySelector('.mail-said').dataset.kind, 'wait', 'and their caption is quiet again');
+  await ui.advance(20_000);
+  await ui.reply(asked('failed',{accepted_at:PRESSED}));
+  assert.equal(ui.status.textContent, 'Failed. Delivery was not confirmed.');
+  assert.equal(ui.status.dataset.kind, 'review');
+  assert.deepEqual(answers(ui), []);
+});
+
+test('Refresh status shows it is busy, keeps the panel and the keyboard\'s place, and gives a new time', async () => {
+  const ui = await follow();
+  const node = ui.button(refresh), before = foot(ui);
+  ui.document.activeElement = node;
+  let given = 0;
+  node.focus = () => { given++; };
+  ui.click(refresh);
+  assert.equal(node.dataset.busy, 'yes');
+  ui.document.activeElement = ui.document.body; // what a browser does when the button is disabled
+  await ui.advance(5_000);
+  await ui.reply(asked());
+  assert.equal(ui.button(refresh), node);
+  assert.equal(node.dataset.busy, undefined);
+  assert.equal(given, 1);
+  assert.notEqual(foot(ui), before);
+});
+
+test('a device clock that is behind does not lengthen the hold', async () => {
+  const ui = await follow(asked('delivered',{due:'2026-03-06T23:44:59Z'}));
+  await ui.advance(299_999);
+  assert.ok(held(ui));
+  await ui.advance(1);
+  assert.ok(!held(ui));
+});
+
+test('a saved schedule\'s title also says that a one-time email is pending', async () => {
+  const ui = await mount({...saved,ready:true,history:[once('queued')]});
+  assert.equal(ui.title.textContent, 'Email updates · 1 scheduled · Email pending');
+});
+
+test('the page\'s status line is one polite live region, above the panel it speaks for', () => {
+  const page = read('quantitative-signals/index.html');
+  assert.match(page, /<summary>Email updates<\/summary>\s*<p role="status" aria-live="polite"><\/p>\s*<div class="email-body"><\/div>/);
+  const css = read('assets/my-signals-email.css');
+  assert.match(css, /prefers-reduced-motion:reduce/);
+  assert.doesNotMatch(css.match(/#signal-email \[role=status\]\[data-placed\][^}]+\}/)[0], /display:\s*none|visibility/);
+});
+
+// ---------- Nothing the reader is at moves ----------
+const top = node => place(node)?.top;
+const plain = {...asked(),history:[]};
+const accepted = asked('accepted',{accepted_at:PRESSED});
+const other = {status:'bounced',count:1,due:'2026-03-06T20:15:00Z'};
+
+test('Send now and the steps keep their place in the window through a whole request', async () => {
+  const ui = await mount(free,{scroll:0});
+  const send = ui.button('Send now'), at = top(send);
+  ui.click('Send now');
+  assert.equal(top(send), at, 'at the press');
+  await ui.reply(asked());
+  assert.ok(ui.button(stop), 'the Unsubscribe row has arrived above');
+  assert.equal(view.scroll, HIGH);
+  assert.equal(top(send), at);
+  const line = ui.body.querySelector('.mail-progress'), first = top(line);
+  for (const answer of [asked('sending'),{...accepted,history:[...accepted.history,other]},asked('delivered')]) {
+    await ui.advance(20_000);
+    await ui.reply(answer);
+    assert.deepEqual([top(send),top(line)], [at,first]);
+  }
+  assert.equal(ui.button(stop), undefined);
+  assert.equal(view.scroll, 0);
+});
+
+test('from the press on there is room for the longest words, beside the button and under the steps', async () => {
+  const ui = await mount(free), css = read('assets/my-signals-email.css');
+  ui.click('Send now');
+  assert.equal(ui.body.querySelector('.mail-part mail-once').dataset.request, 'yes');
+  const beside = ui.body.querySelector('.mail-answer').dataset.room, under = ui.body.querySelector('.mail-outcome').dataset;
+  await ui.reply({limited:true});
+  assert.equal(beside, ui.status.textContent, 'the hold is the longest answer');
+  assert.match(css, /\[data-request=yes\] \.mail-answer::before \{\s*content:attr\(data-room\)[^}]+visibility:hidden/);
+  for (const [name,status] of [['room','accepted'],['more','delivered']]) {
+    const said = (await mount(asked(status))).body.querySelector('.mail-outcome').querySelector('p').textContent;
+    assert.equal(under[name], said);
+    assert.match(css, new RegExp('\\.mail-outcome::(before|after) \\{ content:attr\\(data-' + name + '\\); visibility:hidden \\}'));
+  }
+});
+
+test('room is kept under the steps while their words can still change, and not taken away while they are watched', async () => {
+  const live = ui => ui.body.querySelector('.mail-part mail-once').dataset.live;
+  for (const final of ['delivered','failed','cancelled']) assert.equal(live(await mount(asked(final))), undefined, final);
+  assert.equal(live(await mount(asked('queued',{due:'2026-03-06T22:54:59Z'}))), 'yes', 'a check by hand can still change it');
+  const ui = await mount(free);
+  ui.click('Send now');
+  assert.equal(live(ui), 'yes');
+  await ui.reply(asked());
+  await ui.advance(20_000);
+  await ui.reply(asked('delivered'));
+  assert.equal(live(ui), 'yes');
+  // The line of the last check too, by an unseen copy of the most it says.
+  assert.equal(ui.body.querySelector('.mail-foot').dataset.room.replace('\u00a0',' '),
+    'Last checked 12:00:00 PM · Automatic checks ended. Refresh status to check again.');
+  assert.match(read('assets/my-signals-email.css'), /\[data-live\] \.mail-foot::before \{ content:attr\(data-room\); visibility:hidden \}/);
+});
+
+test('closed on a phone, the title keeps a row of its own once a request was watched, so the page under it stays', async () => {
+  for (const state of [free,asked('delivered')]) assert.equal((await mount(state)).root.dataset.watched, undefined);
+  const ui = await mount(asked());
+  assert.equal(ui.root.dataset.watched, 'yes');
+  await ui.advance(20_000);
+  await ui.reply(asked('delivered'));
+  assert.equal(ui.title.textContent, 'Email updates · Off');
+  assert.equal(ui.root.dataset.watched, 'yes');
+  assert.match(read('assets/my-signals-email.css'), /@media \(max-width:540px\) \{ #signal-email\[data-watched\] \{ flex-basis:100% \} \}/);
+});
+
+test('at the top of the page, the room of a row that leaves is kept, so what is under it stays', async () => {
+  const ui = await mount(asked(),{scroll:0});
+  const send = ui.button('Send now'), at = top(send);
+  await ui.advance(20_000);
+  await ui.reply(accepted);
+  assert.equal(ui.button(stop), undefined);
+  assert.equal(view.scroll, 0);
+  assert.equal(top(send), at);
+  assert.equal(ui.body.querySelector('.mail-top').style.minHeight, 2*HIGH+'px');
+});
+
+test('the control with the keyboard keeps its place when Send now is out of sight', async () => {
+  const ui = await mount(asked(),{scroll:300});
+  assert.ok(top(ui.button('Send now')) < 0);
+  const select = ui.document.activeElement = ui.body.querySelector('select'), at = top(select);
+  await ui.advance(20_000);
+  await ui.reply({...accepted,history:[...accepted.history,other]});
+  assert.equal(top(select), at);
+  assert.notEqual(view.scroll, 300);
+});
+
+test('a reader who is past the panel does not see the page under it move', async () => {
+  const ui = await mount(asked(),{scroll:0});
+  view.scroll = 60 + place(ui.root).bottom - 100;
+  const below = place(ui.root).bottom;
+  await ui.advance(20_000);
+  await ui.reply({...accepted,history:[...accepted.history,other]});
+  assert.equal(place(ui.root).bottom, below);
+});
+
+test('a part that is not drawn is never taken for the one the reader is at', async () => {
+  const ui = await mount({...plain,saved:1,choices:[choice]},{scroll:0});
+  ui.click('Edit');
+  const form = () => ui.body.querySelector('fieldset');
+  view.scroll = top(form()) - 50;
+  assert.ok(top(ui.button('Send now')) < 0 && ui.body.querySelector('.mail-progress').hidden);
+  const consent = form().querySelectorAll('input')[1], at = top(form());
+  consent.checked = true;
+  consent.onchange();
+  ui.click('Save changes');
+  await ui.reply({...plain,saved:2,choices:[second,choice]});
+  assert.ok(ui.button('Subscribe to email'), 'the pressed button has gone');
+  assert.equal(top(form()), at);
+});
+
+test('a row of the schedule whose button was pressed stays where it was', async () => {
+  const open = {...choice,confirmed:false}, ui = await mount({...plain,saved:2,choices:[open,{...second,confirmed:false}]},{scroll:100});
+  const row = () => ui.body.querySelector('.mail-line'), at = top(row());
+  ui.click('Subscribe');
+  assert.equal(top(row()), at);
+  await ui.reply({...plain,saved:2,choices:[choice,{...second,confirmed:false}]});
+  assert.equal(ui.body.querySelectorAll('.email-times').length, 1, 'the day has arrived above it');
+  assert.equal(top(row()), at);
+});
+
+// ---------- The steps ----------
+test('from the press to the end the same four items change in their place', async () => {
+  const ui = await mount(free);
+  const progress = ui.body.querySelector('.mail-progress');
+  assert.equal(progress.hidden, true);
+  ui.click('Send now');
+  const items = ui.body.querySelectorAll('li');
+  const looks = () => items.map(item => item.dataset.happened).join(' ');
+  assert.equal(progress.hidden, false);
+  assert.deepEqual(steps(ui), ['asked Requested','later Sending','later Service accepted','later Mail server receipt']);
+  assert.equal(looks(), 'no no no no', 'nothing is claimed before the answer');
+  assert.equal(words(ui,'mail-outcome'), '');
+  const seen = [];
+  for (const [n,answer] of [asked(),asked('sending'),accepted,asked('delivered',{accepted_at:PRESSED,delivered_at:PRESSED})].entries()) {
+    if (n) await ui.advance(20_000);
+    await ui.reply(answer);
+    seen.push(looks());
+    assert.ok(ui.body.querySelectorAll('li').every((item,at) => item === items[at]));
+    assert.equal(items.filter(item => item.attributes['aria-current']).length, 1);
+  }
+  assert.deepEqual(seen, ['yes no no no','yes no no no','yes yes yes no','yes yes yes yes']);
+});
+
+test('a refused press takes the steps away again, or gives back the request before it', async () => {
+  const none = await mount(free);
+  none.click('Send now');
+  await none.reply({limited:true});
+  assert.equal(none.body.querySelector('.mail-progress').hidden, true);
+  const before = await mount(asked('delivered',{due:'2026-03-06T22:14:59Z'}));
+  before.click('Send now');
+  assert.equal(steps(before)[0], 'asked Requested');
+  await before.reply({limited:true});
+  assert.equal(steps(before).at(-1), 'done Mail server receipt *');
+});
+
+test('the mark moves only while the page checks by itself', async () => {
+  const ui = await mount(free), checks = () => ui.body.querySelector('.mail-part mail-once').dataset.checks;
+  assert.equal(checks(), '');
+  ui.click('Send now');
+  assert.equal(checks(), '');
+  await ui.reply(asked());
+  assert.equal(checks(), 'checking');
+  for (let n = 0; n < 3; n++) {
+    await ui.advance(20_000);
+    await ui.reply(null);
+  }
+  assert.equal(checks(), 'ended');
+  ui.click(refresh);
+  await ui.reply(asked('delivered'));
+  assert.equal(checks(), '');
+  const css = read('assets/my-signals-email.css');
+  assert.equal(css.match(/mail-breathe/g).length, 2, 'its keyframes and one use');
+  assert.match(css, /\[data-checks=checking\] \.mail-step\.is-now::before \{ animation:mail-breathe/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\) \{[^}]+\.mail-step\.is-now::before \{ animation:none!important \}/);
+});
+
+for (const [status, more, under, full] of [
+  ['queued', {}, 'Queued. Waiting for the sender.', 'Waiting for the sender. Refresh status before requesting another email.'],
+  ['sending', {}, 'Sending. Wait for the result before requesting another email.', 'Wait for the result before requesting another email.'],
+  ['retry', {}, 'Retry pending. The sender will try again.', 'The sender will try again. Refresh status before making another request.'],
+  ['queued', {due:'2026-03-06T22:59:59Z'}, 'The usual send window has passed.', 'The usual send window has passed. Refresh status before making another request.'],
+  ['accepted', {}, 'Awaiting delivery receipt. The email service accepted this request. Delivery to the receiving server is still unconfirmed.',
+    'The email service accepted this request. Delivery to the receiving server is still unconfirmed.'],
+  ['accepted', {due:'2026-03-06T22:44:59Z'}, 'The provider accepted this email. No delivery receipt is recorded yet.',
+    'The provider accepted this email. No delivery receipt is recorded yet. Refresh status before trying again.'],
+  ['delivered', {}, 'Delivered to mail server. Check your inbox and junk folder. The receipt confirms acceptance by your mail server only.',
+    'Check your inbox and junk folder. The receipt confirms acceptance by your mail server only.'],
+  ['cancelled', {}, 'This request was cancelled. Check your current schedule before making another request.',
+    'This request was cancelled. Check your current schedule before making another request.'],
+  ['expired', {}, 'The send window closed. Review the publication time.', 'The send window closed. Open My Signals to review the publication time.'],
+  ['failed', {}, 'Delivery was not confirmed.', 'Delivery was not confirmed. Check My Signals before requesting another email.'],
+  ['bounced', {}, 'The mail server returned this email. Check your address and contact support before resuming.',
+    'The mail server returned this email. Check your address and contact support before resuming.'],
+  ['complained', {}, 'Email to this address was stopped. Contact support if the report was unintended.',
+    'Email to this address was stopped. Contact support if the report was unintended.'],
+  ['suppressed', {}, 'Email to this address was stopped. Contact support to review it.', 'Email to this address was stopped. Contact support to review it.'],
+  ['something-new', {}, 'Check your inbox before trying again.', 'Refresh status. Check your inbox before trying again.'],
+]) {
+  test('the sentence under the steps at ' + status + (more.due ? ', overdue' : '') + ', and the full one in Recent emails', async () => {
+    const ui = await mount(asked(status,more)), said = ui.body.querySelector('.mail-outcome').querySelector('p');
+    assert.equal(said.textContent, under);
+    assert.doesNotMatch(under, /Refresh status|My Signals/);
+    assert.ok(ui.body.querySelector('.mail-recent').querySelectorAll('p').some(line => line.textContent === full));
+    const stopped = steps(ui).some(step => step.startsWith('stopped'));
+    assert.equal(said.dataset.kind, stopped ? 'review' : status === 'delivered' ? 'good' : '');
+    assert.equal(ui.body.querySelector('.mail-review').hidden, true, 'a failure of this request is said once, by the steps');
+    assert.equal(/ · 1 to review$/.test(ui.title.textContent), stopped && status !== 'cancelled');
+  });
+}
+
+test('every other failure stays in the box, and one-time failures too where no steps are drawn', async () => {
+  const older = once('expired',{due:'2026-03-06T21:14:59Z'});
+  const ui = await mount({...free,history:[once('failed'),older,other]});
+  assert.equal(ui.title.textContent, 'Email updates · Off · 3 to review');
+  assert.deepEqual(ui.body.querySelector('.mail-review').querySelectorAll('summary').map(line => line.textContent),
+    ['One-time · Expired','Scheduled · Bounced']);
+  const closed = await mount({...saved,history:[once('failed')]});
+  assert.deepEqual(closed.body.querySelector('.mail-review').querySelectorAll('summary').map(line => line.textContent), ['One-time · Failed']);
+});
+
+// ---------- The title ----------
+for (const [name, start, title, cancel] of [
+  ['queued', asked(), 'Email pending', true],
+  ['accepted, not yet received', accepted, 'Email pending', false],
+  ['received', asked('delivered'), 'Off', false],
+  ['failed', asked('failed'), 'Off · 1 to review', false],
+  ['accepted, its checks over', asked('accepted',{due:'2026-03-06T22:54:59Z'}), 'Off', false],
+  ['accepted, beside a schedule', {...accepted,saved:1,choices:[choice]}, '1 scheduled · Email pending', true],
+  ['queued, email paused', {...asked(),saved:1,choices:[choice],enabled:false,ready:false}, 'Paused · Email pending', true],
+  ['queued, choices not confirmed', {...asked(),saved:1,choices:[{...choice,confirmed:false}]}, 'Saved choices · Email pending', true],
+]) {
+  test('the title with a one-time request ' + name, async () => {
+    const ui = await mount(start);
+    assert.equal(ui.title.textContent, 'Email updates · ' + title);
+    assert.equal(!!ui.button(stop), cancel, 'Unsubscribe shows for what it can cancel, as before');
+  });
+}
+
+test('the title says a request is pending until its checks have ended', async () => {
+  const ui = await follow(accepted);
+  assert.equal(ui.title.textContent, 'Email updates · Email pending');
+  for (let n = 0; n < 3; n++) {
+    assert.equal(ui.title.textContent, 'Email updates · Email pending');
+    await ui.advance(20_000);
+    await ui.reply(null);
+  }
+  assert.match(foot(ui), /Automatic checks ended/);
+  assert.equal(ui.title.textContent, 'Email updates · Off');
+});
+
+// ---------- What a wait looks like, and where its answer goes ----------
+test('only the pressed button shows the wait; the rest wait with their looks, and all are given back as they were', async () => {
+  const ui = await mount({...plain,saved:1,choices:[choice]});
+  const controls = ui.body.querySelectorAll('button,input,select'), send = ui.button('Send now');
+  const before = controls.map(node => !!node.disabled);
+  assert.ok(before.includes(true) && before.includes(false));
+  ui.click('Send now');
+  assert.ok(controls.every(node => node.disabled));
+  assert.deepEqual(controls.filter(node => node.dataset.busy), [send]);
+  assert.deepEqual(controls.map(node => node.dataset.waits !== 'yes'), before, 'one that was off already is not marked');
+  await ui.reply({...asked(),saved:1,choices:[choice]});
+  assert.deepEqual(controls.map(node => !!node.disabled), before);
+  assert.ok(controls.every(node => !node.dataset.waits && !node.dataset.busy));
+});
+
+test('the wait marks the panel\'s body as busy, never the status line, which a screen reader must hear', async () => {
+  const ui = await mount(free);
+  ui.click('Send now');
+  assert.equal(ui.body.attributes['aria-busy'], 'true');
+  assert.equal(ui.root.attributes['aria-busy'], undefined);
+  assert.equal(ui.status.attributes['aria-busy'], undefined);
+  assert.equal(ui.body.querySelectorAll('[role=status]').length, 0);
+  await ui.reply(asked());
+  assert.equal(ui.body.attributes['aria-busy'], undefined);
+});
+
+test('amber is for what takes something away or was refused; a normal wait is quiet', async () => {
+  for (const [label, kind] of [['Send now','wait'],['Remove','review'],[stop,'review']]) {
+    const ui = await mount({...plain,saved:1,choices:[choice]});
+    ui.click(label);
+    assert.equal(ui.status.dataset.kind, kind, label);
+  }
+});
+
+test('the last check and Refresh status stand under the steps, or at the foot of the panel when there are none', async () => {
+  const ui = await mount(free), line = ui.body.querySelector('.mail-foot'), again = ui.button(refresh);
+  const inside = name => ui.body.querySelector(name).contains(line);
+  assert.ok(inside('.mail-end') && !inside('.mail-under'));
+  ui.click('Send now');
+  assert.ok(inside('.mail-under') && !ui.body.querySelector('.mail-end').children.length);
+  await ui.reply({limited:true});
+  assert.ok(inside('.mail-end') && !ui.body.querySelector('.mail-under').children.length);
+  assert.equal(ui.button(refresh), again);
+});
+
+test('the steps keep a quiet caption after a reload, and none stands without them', async () => {
+  const caption = ui => ui.body.querySelector('.mail-answer').querySelector('.mail-said');
+  const ui = await mount(asked());
+  assert.deepEqual([caption(ui).textContent,caption(ui).dataset.kind], [CAPTION,'wait']);
+  assert.equal(ui.status.textContent, '', 'nobody pressed, so nothing is announced');
+  assert.equal(caption(await mount(free)).textContent, '');
+});
+
+// ---------- "Progress updates below." stands only while it is true ----------
+const room = ui => ui.body.querySelector('.mail-part mail-once').dataset.answered;
+const speaks = ui => [ui.title,ui.status,ui.body].map(node => node.textContent).join(' ');
+for (const [status, more, spoken] of [
+  ['delivered', {}, 'Delivered to mail server. Check your inbox and junk folder. The receipt confirms acceptance by your mail server only.'],
+  ['cancelled', {}, 'Cancelled. This request was cancelled. Check your current schedule before making another request.'],
+  ['expired', {}, 'Expired. The send window closed. Review the publication time.'],
+  ['failed', {}, 'Failed. Delivery was not confirmed.'],
+  ['bounced', {}, 'Bounced. The mail server returned this email. Check your address and contact support before resuming.'],
+  ['complained', {}, 'Marked as spam. Email to this address was stopped. Contact support if the report was unintended.'],
+  ['suppressed', {}, 'Stopped by email service. Email to this address was stopped. Contact support to review it.'],
+]) {
+  test('at ' + status + ' the place beside Send now is empty again: after the wait, at once, and on opening', async () => {
+    const waited = await follow();
+    assert.equal(answers(waited)[0], CAPTION);
+    await waited.advance(20_000);
+    await waited.reply(asked(status,more));
+    // The answer to the press can already hold the end, when the same press reached the database before.
+    const atOnce = await follow(asked(status,more));
+    for (const ui of [waited,atOnce]) {
+      assert.deepEqual(answers(ui), []);
+      assert.equal(ui.status.textContent, spoken, 'told once, in the words under the steps');
+      assert.equal(ui.status.dataset.placed, 'yes');
+      assert.match(beside(ui), /^Next request possible at \d+:20 [AP]M\.$/, 'the hold is still said');
+      assert.equal(room(ui), 'yes', 'its room stays, so nothing moves');
+    }
+    const opened = await mount(asked(status,more));
+    assert.deepEqual([answers(opened),opened.status.textContent,room(opened)], [[],'',undefined], 'no words, and no room kept for them');
+  });
+}
+
+test('when the checks end with no outcome, the place beside Send now is empty and the steps\' words are told', async () => {
+  // Fifteen minutes with nothing sent, and nothing new said in all that time.
+  const over = await follow();
+  for (let n = 0; n < 45; n++) {
+    assert.equal(answers(over)[0], CAPTION);
+    await over.advance(20_000);
+    await over.reply(asked());
+  }
+  assert.match(foot(over), /Automatic checks ended/);
+  assert.deepEqual([answers(over),over.status.textContent,over.status.dataset.kind],
+    [[],'Send status overdue. The usual send window has passed.','review']);
+  // Three checks without an answer.
+  const lost = await follow();
+  for (let n = 0; n < 3; n++) {
+    assert.equal(answers(lost)[0], CAPTION);
+    await lost.advance(20_000);
+    await lost.reply(null);
+  }
+  assert.match(foot(lost), /Automatic checks ended/);
+  assert.deepEqual([answers(lost),lost.status.textContent], [[],'Queued. Waiting for the sender.']);
+  // And on opening the page on one that waits for a check by hand.
+  const opened = await mount(asked('queued',{due:'2026-03-06T22:54:59Z'}));
+  assert.deepEqual([answers(opened),opened.status.textContent,room(opened)], [[],'',undefined]);
+});
+
+test('nothing says "below" where no steps are drawn', async () => {
+  for (const closed of [{enabled:false,ready:false},{ready:false}]) {
+    const later = await follow();
+    await later.advance(20_000);
+    await later.reply({...asked(),...closed});
+    const atOnce = await follow({...asked(),...closed});
+    for (const ui of [later,atOnce]) {
+      assert.equal(ui.body.querySelector('.mail-progress'), undefined);
+      assert.doesNotMatch(speaks(ui), /updates below/);
+      assert.equal(ui.status.textContent, 'Queued. Waiting for the sender.');
+      assert.equal(ui.status.dataset.placed, undefined, 'the status line itself shows it');
+    }
+  }
+  // An account whose email was taken away sees no history, and its panel leaves when nothing is on its way.
+  const gone = {allowed:false,enabled:false,ready:false,owner:false};
+  const waiting = await follow(asked(), {...free,owner:false});
+  await waiting.advance(20_000);
+  await waiting.reply({...asked(),...gone});
+  assert.equal(waiting.status.textContent, '');
+  assert.ok(waiting.button(stop) && !waiting.root.hidden);
+  const over = await follow(asked(), {...free,owner:false});
+  await over.advance(20_000);
+  await over.reply({...asked('delivered'),...gone});
+  assert.equal(over.root.hidden, true);
+});
+
+test('a press that is answered without its request in the history is still answered', async () => {
+  const ui = await follow(free);
+  assert.equal(answers(ui)[0], CAPTION);
+});
+
+test('a change that only time has made is told once too, and the status line never keeps an old one', async () => {
+  // Found on opening the page: nobody pressed, and the last check finds it overdue.
+  const found = await mount(asked());
+  for (let n = 0; n < 45; n++) {
+    assert.equal(found.status.textContent, '');
+    await found.advance(20_000);
+    await found.reply(asked());
+  }
+  assert.equal(found.status.textContent, 'Send status overdue. The usual send window has passed.');
+  // Accepted, and half an hour later the reader comes back to the window, or presses Refresh status.
+  const back = await follow();
+  await back.advance(20_000);
+  await back.reply(accepted);
+  assert.match(back.status.textContent, /^Awaiting delivery receipt\. /);
+  back.document.hidden = true;
+  await back.resume('visibilitychange');
+  await back.advance(1_800_000);
+  back.document.hidden = false;
+  await back.resume('visibilitychange');
+  assert.equal(back.status.textContent, 'Receipt overdue. The provider accepted this email. No delivery receipt is recorded yet.');
+  const late = await mount(accepted);
+  for (let n = 0; n < 45; n++) { await late.advance(20_000); await late.reply(accepted); }
+  assert.equal(late.status.textContent, '');
+  await late.advance(900_000);
+  late.click(refresh);
+  await late.reply(accepted);
+  assert.match(late.status.textContent, /^Receipt overdue\. /);
+});
+
+test('the room beside Send now comes with the first words, stays through a redraw, and on a phone is not there before', async () => {
+  const ui = await mount(asked('delivered'));
+  assert.equal(room(ui), undefined);
+  ui.click('Send now');
+  assert.match(beside(ui), /^Send now is on hold/);
+  assert.equal(room(ui), 'yes', 'for the sentence of a hold too');
+  const waited = await follow({...asked(),saved:1,choices:[choice]});
+  waited.click(stop);
+  await waited.reply({...free,history:[once('cancelled')]});
+  assert.equal(steps(waited)[1], 'stopped Cancelled *');
+  assert.equal(room(waited), 'yes', 'the steps stay where they were when Unsubscribe is answered');
+  const phone = read('assets/my-signals-email.css').match(/@media \(max-width:540px\) \{\n([\s\S]*?)\n\}/g).at(-1);
+  assert.match(phone, /\[data-request=yes\] \.mail-answer::before \{ content:attr\(data-room\) \}/);
+  assert.match(phone, /\[data-request=yes\]:not\(\[data-answered\]\) \.mail-answer::before \{ content:none \}/);
+});
+
+test('no style for a pointer that rests on a button reaches a Send now that is on hold', () => {
+  const css = read('assets/my-signals-email.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rests = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /background|color/.test(body))
+    .flatMap(([, list]) => list.split(',')).map(one => one.trim()).filter(one => /button|mail-send/.test(one) && /:(hover|active)/.test(one.replace(/:not\(:(hover|active)\)/g, '')));
+  assert.ok(rests.length, 'the buttons still answer a pointer');
+  for (const one of rests) assert.match(one, /:not\(\[aria-disabled=true\]\)/, one);
+  assert.match(css, /#signal-email button\[aria-disabled=true\] \{ background:#23334c; color:#b5c6d8; cursor:default \}/);
+});
+
+test('the sentence of a hold goes when the hold ends', async () => {
+  // To the quiet words when the request is still followed, and to nothing when it is over.
+  for (const [status,left] of [['delivered',''],['sending',CAPTION]]) {
+    const ui = await mount(asked(status));
+    ui.click('Send now');
+    assert.match(beside(ui), /^Send now is on hold/);
+    await ui.advance(300_000);
+    assert.ok(!held(ui));
+    assert.equal(beside(ui), left);
+    assert.equal(ui.status.textContent, '');
+  }
+});
+
+for (const [label, start, answer, words] of [
+  ['Remove', {...plain,saved:1,choices:[choice]}, plain, 'Choice removed.'],
+  [stop, {...plain,saved:1,choices:[choice]}, plain, 'No saved choices or pending emails shown.'],
+  ['Send now', free, null, 'Check again'],
+]) {
+  test('when the answer to ' + label + ' takes the button away, the keyboard goes to ' + words, async () => {
+    const ui = await mount(start), node = ui.button(label);
+    ui.document.activeElement = node;
+    ui.click(label);
+    ui.document.activeElement = ui.document.body; // what a browser does when the button is disabled
+    await ui.reply(answer);
+    assert.equal(focused.node.textContent, words);
+    assert.equal(focused.options.preventScroll, true);
+  });
+}
+
+test('a reader who has moved on keeps the keyboard\'s place', async () => {
+  const ui = await mount(free);
+  ui.document.activeElement = ui.button('Send now');
+  ui.click('Send now');
+  ui.document.activeElement = new Element('a');
+  await ui.reply(asked());
+  assert.equal(focused, null);
+});
+
+// ---------- What the panel promises, and what stands between two sends ----------
+test('coming back to the window while a read is out starts no second one', async () => {
+  const ui = await follow();
+  await ui.advance(20_000);
+  assert.equal(ui.calls.length, 3);
+  for (const event of ['focus','visibilitychange']) {
+    await ui.resume(event);
+    await ui.advance(1_000);
+  }
+  assert.equal(ui.calls.length, 3);
+  await ui.reply(asked());
+  await ui.advance(20_000);
+  assert.equal(ui.calls.length, 4);
+});
+
+test('while a check is out no press goes through, even on a button that is not disabled', async () => {
+  const ui = await mount(free), send = ui.button('Send now');
+  ui.click(refresh);
+  send.disabled = false;
+  send.events.click();
+  assert.deepEqual(ui.actions(), ['state','state']);
+  await ui.reply(free);
+  ui.click('Send now');
+  assert.deepEqual(ui.actions(), ['state','state','now']);
+});
+
+test('the limits, what an email never holds, and what saving replaces are said in these words', async () => {
+  const ui = await mount({...plain,saved:1,choices:[choice]});
+  ui.click('Edit');
+  const all = ui.body.querySelectorAll('p,small').map(node => node.textContent);
+  for (const words of [
+    'Email is optional. Your reminders link to My Signals. Symbols, signal names and figures stay on the signed-in page.',
+    'Request a link without subscribing. Up to three requests per 24 hours, five minutes apart.',
+    'Saving replaces this choice and cancels any pending email that includes it. Other schedules stay in place.',
+  ]) assert.ok(all.includes(words), words);
+  assert.equal(ui.button(stop).textContent, 'Unsubscribe and cancel pending emails');
+});
+
+test('every control of the panel is at least 44 px high', () => {
+  const rules = [...read('assets/my-signals-email.css').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([,on,rule]) => [on.trim(),rule]);
+  const heights = kind => rules.filter(([on]) => kind.test(on)).flatMap(([on,rule]) =>
+    [...rule.matchAll(/min-height:\s*([\d.]+)(px)?/g)].map(([,px]) => [on,Number(px)]));
+  for (const kind of [/summary(?![\w-])/,/button(?![\w-])/,/select(?![\w-])/,/label(?![\w-])/,/\.schedule-email$/]) {
+    const found = heights(kind);
+    assert.ok(found.length, String(kind));
+    for (const [on,px] of found) assert.ok(px >= 44, on + ' is ' + px);
+  }
+});
