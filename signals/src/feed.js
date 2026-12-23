@@ -1587,65 +1587,26 @@ export function outsideLicence(opens, name) {
 }
 
 /**
- * What a view on another site's page says when the gate refuses the page's key (src/gate.js), by the gate's
- * reason (the gate's README, "What it does, in order"). The owner approved the words on 21 December 2026. None is
- * shown on the site's own pages, which give no key. A refusal the gate gives that is not named here, and one the
- * page could not read, says what a view of the database says when it could not be read.
- */
-export const KEY_SAYS = {
-  'not-working': 'This page\'s key is not working, so these signals can\'t be shown here.',
-  'from-a-page': 'This page holds a program\'s key, which is not for web pages, so these signals can\'t be shown here.',
-  address: 'This page\'s key is not for this web address, so these signals can\'t be shown here.',
-  'not-covered': 'This page\'s key does not cover these signals.',
-  'too-often': 'This page has asked for these signals too often for now. This view will look again by itself.',
-};
-
-// The gate's reasons, by what a view says of them. Each but "too-often" would not change by looking again.
-const KEY_REASONS = {
-  'no-key': 'not-working', 'wrong-key': 'not-working', ended: 'not-working',
-  'from-a-page': 'from-a-page', address: 'address', 'not-covered': 'not-covered',
-  'over-the-limit': 'too-often', 'over-the-day': 'too-often',
-};
-
-/** The longest a view waits to look again after the gate said "too often": a day, as the gate's day is. */
-export const KEY_RETRY_MAX_MS = 86400000;
-
-/**
  * Thrown for a provider whose feeds are held in the database and nowhere else, when a feed cannot be shown.
  * It is a state of the view and not a fault: `held` is "sign-in" when nobody is signed in, "licence" when the
- * run holds the file and the reader's licence does not open its signal, "key" when the gate refused the page's
- * key (src/gate.js), and "none" when the database gave nothing or did not answer.
- *   gone     the feed is known not to be there for this reader, so a view takes down what it shows. A refusal of
- *            the key is not: a view keeps what it showed, with the line
- *   retry    how long a view waits before it looks again. 0 for "licence", and for a key the gate will refuse
- *            again: looking again would not change it. After "too often", the gate's own Retry-After, from 30
- *            seconds to a day
+ * run holds the file and the reader's licence does not open its signal, and "none" when the database gave
+ * nothing or did not answer.
+ *   gone     the feed is known not to be there for this reader, so a view takes down what it shows
+ *   retry    how long a view waits before it looks again. 0 for "licence": looking again would not change it
  *   signIn   for "sign-in": gives the address of the page to sign in on
- *   reason   for "key": the gate's reason, as KEY_REASONS reads it
  */
 export class FeedHeld extends FeedError {
-  constructor(held, { gone = false, signIn, reason, wait } = {}) {
+  constructor(held, { gone = false, signIn } = {}) {
     // Signed in, the two are told apart: the database answered and had nothing for this reader, or it could not be read.
     super(held === 'sign-in' ? 'These signals are for people who are signed in.'
       : held === 'licence' ? NOT_IN_LICENCE
-      : held === 'key' ? KEY_SAYS[KEY_REASONS[reason]]
       : `${gone ? 'Nothing is published here for this account right now.' : 'Couldn\'t read these signals just now.'} This view will look again by itself.`);
     this.name = 'FeedHeld';
     this.held = held;
     this.gone = gone;
     this.retry = held === 'licence' ? 0 : HELD_RETRY_MS;
     if (held === 'sign-in' && signIn) this.signIn = signIn;
-    if (held === 'key') {
-      this.reason = reason;
-      this.retry = KEY_REASONS[reason] !== 'too-often' ? 0
-        : Math.min(KEY_RETRY_MAX_MS, Math.max(HELD_RETRY_MS, (Number(wait) || 0) * 1000));
-    }
   }
-}
-
-/** A refusal of a page's key, as a view says it, or null for one the gate gives that KEY_SAYS does not name. */
-export function keyRefused(refused) {
-  return refused && Object.hasOwn(KEY_REASONS, refused.reason) ? new FeedHeld('key', { reason: refused.reason, wait: refused.wait }) : null;
 }
 
 /**
@@ -1798,9 +1759,6 @@ async function loadChecked(url, validate, what, live) {
     const held = await liveFeed(url, validate, live);
     if (held.data) return held.data;
     if (live.only) {
-      // Read through the gate with a page's key (src/gate.js): a refusal is said as the gate gave it.
-      const refused = live.gate ? keyRefused(live.refused) : null;
-      if (refused) throw refused;
       // A sign-in that ran out on the way is asked for, and is not called "no signals".
       if (signedOut()) throw new FeedHeld('sign-in', { gone: true, signIn: live.signIn });
       if (held.gone === true && await refusedByLicence(feedFileName(url), live)) throw new FeedHeld('licence', { gone: true });

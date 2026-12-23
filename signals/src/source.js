@@ -22,7 +22,6 @@ import { loadProviders, FeedError, FEED_KEYS } from './feed.js';
 import { createDesk, SIGN_IN_EVENT } from './desk.js';
 import { DESK } from './desk-config.js';
 import { createRuns } from './runs.js';
-import { gateFor } from './gate.js';
 
 export const DEFAULT_PROVIDERS_URL = new URL('../providers.json', import.meta.url).href;
 
@@ -361,11 +360,9 @@ export async function resolveSource(element, kind, also = []) {
   const provider = (await providerList(listUrl)).find((p) => p.id === id);
   if (!provider) throw new FeedError(`There's no provider called "${id}" in the provider list.`);
   if (!provider[kind]) throw new FeedError(`${provider.name} doesn't offer this view.`);
-  // A view given a page's key reads through the gate (src/gate.js), and any other as it did.
-  const live = gateFor(provider, element) ?? liveFor(provider);
-  // Nobody signed in is told nothing of a provider that is for signed-in people, so no socket is opened. Nor is
-  // a view read through the gate: its key is for the gate alone, and it looks again by its feed's own clock.
-  hearRuns(element, !live || live.gate || (live.only && !live.signedIn()) ? null : live);
+  const live = liveFor(provider);
+  // Nobody signed in is told nothing of a provider that is for signed-in people, so no socket is opened.
+  hearRuns(element, live && live.only && !live.signedIn() ? null : live);
   const more = Object.fromEntries(also.filter((key) => FEED_KEYS.includes(key) && typeof provider[key] === 'string' && provider[key]).map((key) => [key, provider[key]]));
   return { template: provider[kind], base: provider.base, name: provider.name, live, also: more };
 }
