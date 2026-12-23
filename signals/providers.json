@@ -6,7 +6,7 @@
    "name": "SignalShopper",
    "kind": "Pricing engine",
    "description": "SignalShopper's own signals, calculated from real market data.",
-   "sources": "Source: a market data vendor. | Cboe's published index history files (cboe.com): VIX and VVIX. Licence: Market data: used with leave from the vendor while SignalShopper is in testing. Cboe: its published index history files.",
+   "sources": "Source: a market data vendor. | Cboe's published index history files (cboe.com): VIX and VVIX. Licence: Market data: used with leave from the vendor. Cboe: its published index history files.",
    "ranked": "providers/signalshopper/ranked-{side}.json",
    "grid": "providers/signalshopper/grid-{symbol}.json",
    "profile": "providers/signalshopper/profile-{symbol}.json",
