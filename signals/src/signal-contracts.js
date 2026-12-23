@@ -430,14 +430,25 @@ export class SignalContracts extends HTMLElement {
       if (stamp(x(i), label(point))) axis.append(svg('line', { x1: px(x(i)), x2: px(x(i)), y1: floor, y2: floor + 4 }));
     });
 
-    // The room between the two prices, a piece for each step from one point to the next that has both at each end.
+    // The room between the two prices, a piece for each step from one point to the next that has both at each end. Where
+    // the lines cross inside a step, the piece is cut at the crossing, so that each side of it has its own colour.
     const marks = svg('g');
+    const shade = (gap, corners) => marks.append(svg('path', {
+      class: gap >= 0 ? 'above' : 'below', d: `M${corners.map(([at, value]) => `${px(x(at))} ${px(y(value))}`).join(' L')} Z`,
+    }));
     for (let i = 0; i < points.length - 1; i += 1) {
       const a = points[i];
       const b = points[i + 1];
       if (a.money === null || b.money === null) continue;
-      const side = a.money + b.money >= 0 ? 'above' : 'below';
-      marks.append(svg('path', { class: side, d: `M${px(x(i))} ${px(y(a.market))} L${px(x(i + 1))} ${px(y(b.market))} L${px(x(i + 1))} ${px(y(b.model))} L${px(x(i))} ${px(y(a.model))} Z` }));
+      const [from, to] = [a.model - a.market, b.model - b.market];
+      if (from * to >= 0) {
+        shade(from + to, [[i, a.market], [i + 1, b.market], [i + 1, b.model], [i, a.model]]);
+      } else {
+        const part = from / (from - to); // how much of the step lies before the crossing
+        const cross = [i + part, a.market + (b.market - a.market) * part];
+        shade(from, [[i, a.market], cross, [i, a.model]]);
+        shade(to, [[i + 1, b.market], cross, [i + 1, b.model]]);
+      }
     }
     const dots = points.length <= 60;
     for (const kind of ['market', 'model']) {
