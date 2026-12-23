@@ -11,6 +11,12 @@
 //   <signal-moves provider="acme" symbol="SPY"></signal-moves>
 //   <signal-notes provider="acme" symbol="SPY"></signal-notes>
 //   <signal-contracts provider="acme" symbol="SPY"></signal-contracts>
+//
+// A provider held in the site's database alone ("live": "only") is read through the gate, with the account's page key on each view:
+//
+//   <signal-heatmap provider="acme" symbol="SPY" page-key="sspage_…"></signal-heatmap>
+//
+// The key is sent in a header to the gate alone, for that provider alone (src/gate.js). A sample needs no key.
 
 export { SignalTop10 } from './signal-top10.js';
 export { SignalHeatmap } from './signal-heatmap.js';
