@@ -1,6 +1,6 @@
 import { notice } from './email-notice.js';
 import { ledger } from './email-ledger.js';
-import { groupHistory, stamp, statuses } from './notice-ui.js';
+import { groupHistory, lastRequest, nextRequest, progress, stamp, statuses, watchUntil } from './notice-ui.js';
 import { DELIVERY_SIGNALS, DELIVERY_TIMES, deliveryName, whenWords, dayLine, nextDelivery, timeWords } from '/signals/src/deliveries.js';
 import { SIGN_IN_EVENT } from '/signals/src/desk.js';
 
@@ -12,11 +12,18 @@ function element(tag, ...children) {
 function button(label, click) {
   const node = element('button', label);
   node.type = 'button';
-  node.addEventListener('click', () => { if (!node.disabled) click(); });
+  node.addEventListener('click', () => { if (!node.disabled) click(node); });
   return node;
 }
 const check = () => Object.assign(element('input'), { type: 'checkbox' });
-const rows = (label, action) => element('div', element('span', label), action);
+const part = (name, ...children) => Object.assign(element('section', ...children), { className:('mail-part ' + name).trim() });
+const rows = (label, action) => Object.assign(element('div', element('span', label), action), { className:'mail-line' });
+const clock = (time, seconds) => new Date(time).toLocaleString('en-US', {
+  ...(new Date(time).toDateString() === new Date().toDateString() ? {} : { weekday:'short' }),
+  hour:'numeric', minute:'2-digit', ...(seconds ? { second:'2-digit' } : {}),
+});
+// One quiet read at a time, this far apart, while a one-time request is on its way.
+const EVERY = 20_000, LIMIT = 20_000;
 const guide = {
   'dealer-gamma':'See where dealer hedging could slow or amplify a price move.',
   'probability-zones':'Compare where the market and the model expect the stock to finish at expiration.',
@@ -66,10 +73,42 @@ export function mountEmail(root, desk) {
   const timeout = new Error('Email request timed out');
   let revision = 0, invalidateLookup, verifying, afterVerification;
 
-  function report(words,kind='info') {
-    if(status.textContent===words && status.dataset.kind===kind)return;
-    status.dataset.kind=kind;
-    status.textContent=words;
+  // What the panel draws from the history alone. A check fills these again and leaves the rest of the panel,
+  // an unfinished schedule or an open preview with it, as the reader had it.
+  let parts = {}, drawn = null, unfinished = () => false;
+  let place = '', checked = 0, tried = 0, misses = 0, ahead = 0, asking = 0, reading = 0, poll, hold;
+  const now = () => Date.now() + ahead;
+
+  // The status line is announced from one place. Its words are shown beside the control they answer when that part
+  // is drawn, and by the status line itself when it is not.
+  function report(words,kind='info',where='') {
+    place=where;
+    if(status.textContent!==words || status.dataset.kind!==kind){
+      status.dataset.kind=kind;
+      status.textContent=words;
+    }
+    showReport();
+  }
+  function showReport() {
+    for(const [name,node] of Object.entries(parts.said || {})){
+      node.dataset.kind=status.dataset.kind || 'info';
+      node.textContent=name===place ? status.textContent : '';
+    }
+    if(parts.said?.[place] || (place==='progress' && parts.steps))status.dataset.placed='yes';
+    else delete status.dataset.placed;
+  }
+  function said(name) {
+    const node = element('p');
+    node.className = 'mail-said';
+    parts.said[name] = node;
+    return node;
+  }
+  // Nothing drawn is left to fill.
+  function forget() {
+    parts = {};
+    drawn = null;
+    unfinished = () => false;
+    rest();
   }
   const shortcuts = [];
   for (const box of document.querySelectorAll('.signal-card[data-card]')) {
@@ -85,7 +124,7 @@ export function mountEmail(root, desk) {
       select.value = key;
       select.dispatchEvent(new Event('change'));
       select.focus();
-      root.scrollIntoView({block:'start'});
+      body.querySelector('fieldset').scrollIntoView({block:'start'});
     });
     shortcut.setAttribute('aria-label','Schedule email for ' + DELIVERY_SIGNALS[key].title);
     shortcut.className = 'schedule-email';
@@ -99,7 +138,8 @@ export function mountEmail(root, desk) {
     for (const shortcut of shortcuts) shortcut.hidden = true;
     for (const control of body.querySelectorAll('button,input,select')) control.disabled = true;
     body.replaceChildren();
-    status.textContent = '';
+    forget();
+    report('');
     title.textContent = 'Email updates';
   }
 
@@ -111,15 +151,18 @@ export function mountEmail(root, desk) {
     const focused = controls.find(([node]) => node === document.activeElement)?.[0];
     const links = shortcuts.map(node => [node,node.hidden]);
     const hidden = root.hidden, heading = title.textContent, symbol = current;
-    const words = status.textContent, kind = status.dataset.kind;
+    const words = status.textContent, kind = status.dataset.kind, where = place;
+    const kept = [parts,drawn,unfinished];
     return () => {
       if (symbol !== current) return checkAgain('Email settings not confirmed. Check again.');
       body.replaceChildren(...nodes);
       for (const [node,disabled] of controls) node.disabled = disabled;
       for (const [node,wasHidden] of links) node.hidden = wasHidden;
       title.textContent = heading;
-      report(words,kind);
+      [parts,drawn,unfinished] = kept;
+      report(words,kind,where);
       root.hidden = hidden;
+      watch();
       if (focused && !hidden && document.activeElement === document.body) focused.focus({preventScroll:true});
     };
   }
@@ -154,6 +197,7 @@ export function mountEmail(root, desk) {
         afterVerification = null;
         root.hidden = false;
         report('Status check timed out. Email settings not confirmed. Check again.', 'review');
+        forget();
         body.replaceChildren(button('Check again', () => changed('retry')));
         return;
       }
@@ -191,8 +235,11 @@ export function mountEmail(root, desk) {
   function resume() {
     checkDeadline?.();
     verifying?.resume();
+    // Times may have passed while the tab was away: a hold may be over, or a receipt overdue.
+    if (state && !busy && !stale && !verifying) drawHistory();
+    watch();
   }
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)closeLedger();else resume();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){closeLedger();rest();}else resume();});
   globalThis.addEventListener('focus',resume);
   globalThis.addEventListener('pageshow',event=>{
     resume();
@@ -205,8 +252,8 @@ export function mountEmail(root, desk) {
   const final = new Set(Object.keys(statuses).filter(key => !['queued','retry','sending'].includes(key)));
   const pending = history => history.some(h => typeof h.status !== 'string' || !final.has(h.status));
   const unsubscribe = () => button('Unsubscribe and cancel pending emails',
-    () => act('stop', {}, 'No saved choices or pending emails shown.'));
-  const refreshStatus = () => button('Refresh status', () => act());
+    pressed => act('stop', {}, 'No saved choices or pending emails shown.', {pressed,where:'stop'}));
+  const refreshStatus = () => button('Refresh status', pressed => act('state', {}, '', {pressed}));
 
   // Ids are passed back exactly as received. Compare them as text so 7 and '7' can't
   // name different rows.
@@ -241,6 +288,7 @@ export function mountEmail(root, desk) {
     stopOffered = true;
     root.hidden = false;
     title.textContent = 'Email updates · Status uncertain';
+    forget();
     report(message, 'review');
     body.replaceChildren(unsubscribe(), refreshStatus());
   }
@@ -251,24 +299,110 @@ export function mountEmail(root, desk) {
     stopOffered = false;
     root.hidden = false;
     title.textContent = 'Email updates · status unavailable';
+    forget();
     report(message, 'review');
-    body.replaceChildren(button('Check again', () => act()));
+    body.replaceChildren(button('Check again', pressed => act('state', {}, '', {pressed})));
   }
 
-  async function act(action = 'state', data = {}, message = '') {
+  const complete = next => next && ['enabled','ready','allowed'].every(name => typeof next[name] === 'boolean') && Number.isInteger(next.saved);
+  // Everything the panel is drawn from except the history. The day is in it, for the next weekday slots shown.
+  const access = one => JSON.stringify([one.allowed,one.enabled,one.ready,one.owner===true]);
+  const settings = one => JSON.stringify([access(one),one.saved,one.canEdit,one.choices,current,new Date().toDateString()]);
+  function took(next) {
+    state = next;
+    checked = tried = Date.now();
+    misses = 0;
+    // The database's clock is at or past every time it wrote. Follow it when this device's is behind.
+    for (const row of next.history) for (const time of [row.count===0 && row.due,row.accepted_at,row.delivered_at]) {
+      const lead = Date.parse(time) - checked;
+      if (lead > ahead) ahead = lead;
+    }
+  }
+
+  // After a one-time request the status is read again by itself: one quiet read every 20 seconds, for the request's
+  // 15 minutes or until its outcome is final, and none while the tab is hidden or anything else is being asked.
+  function rest() {
+    if (typeof clearTimeout !== 'function') return;
+    clearTimeout(poll);
+    clearTimeout(hold);
+    poll = hold = undefined;
+  }
+  function watched() {
+    const until = state && parts.steps ? watchUntil(lastRequest(state.history,now())) : 0;
+    return misses < 3 && until > tried + ahead ? until : 0;
+  }
+  function watch() {
+    if (typeof setTimeout !== 'function') return;
+    rest();
+    if (!state || !parts.steps || busy || stale || verifying || document.hidden) return;
+    const next = nextRequest(state.history,now());
+    if (next) hold = setTimeout(() => { hold = undefined; drawHistory(); watch(); }, Math.min(next - now(), 2_000_000_000));
+    const until = watched();
+    if (until && !reading) poll = setTimeout(look, Math.max(0, Math.min(tried + EVERY, until - ahead) - Date.now()));
+  }
+  async function look() {
+    poll = undefined;
+    if (!watched() || reading || busy || stale || verifying || writePending || document.hidden) return;
+    const turn = revision, mine = ++asking, began = Date.now();
+    reading = mine;
+    let next, timer;
+    try {
+      next = await Promise.race([desk.deliveryEmail(reader, 'state', {}),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(timeout), LIMIT); })]);
+    } catch { /* counted below */ } finally {
+      clearTimeout(timer);
+      if (reading === mine) reading = 0;
+    }
+    // Anything asked, pressed or signed out since then has the last word.
+    if (turn !== revision || mine !== asking || busy || stale || verifying || !state || !parts.steps) return watch();
+    if (Date.now() - began >= LIMIT || !complete(next) || !identifiable(next)) {
+      tried = Date.now();
+      misses++;
+      drawHistory();
+      return watch();
+    }
+    const before = heading();
+    const same = settings(next) === drawn;
+    const keep = same || (unfinished() && access(next) === access(state));
+    took(keep && !same ? {...state,history:next.history} : next);
+    announce(before);
+    if (keep) drawHistory();
+    else render();
+    watch();
+  }
+  const heading = () => {
+    const row = state && lastRequest(state.history,now());
+    return row ? row.due + progress(row,now()).title : '';
+  };
+  function announce(before) {
+    const row = lastRequest(state.history,now());
+    if (!row || !state.ready || !current || heading() === before) return;
+    const {title:words,detail,problem} = progress(row,now());
+    report(words + '. ' + detail, problem ? 'review' : 'info', 'progress');
+  }
+
+  async function act(action = 'state', data = {}, message = '', {pressed,where=''} = {}) {
     const writing = action !== 'state';
     // Even a successful read started during a write can predate that change.
     const duringWrite = writePending;
     if (busy || stale || verifying || (writing && duringWrite)) return;
     const turn = revision;
     busy = true;
+    asking++;
+    rest();
+    const focused = pressed && document.activeElement === pressed;
+    const links = shortcuts.map(node => [node,node.hidden]);
+    const controls = Array.from(body.querySelectorAll('button,input,select'), node => [node,node.disabled]);
     for (const shortcut of shortcuts) shortcut.hidden = true;
-    for (const control of body.querySelectorAll('button,input,select')) control.disabled = true;
+    for (const [control] of controls) control.disabled = true;
+    if (pressed) pressed.dataset.busy = 'yes';
     root.setAttribute('aria-busy','true');
     const cancelling = action === 'stop' || action === 'remove';
-    if (cancelling) {
-      title.textContent = 'Email updates · Change pending';
-      report('Waiting for confirmation.', 'review');
+    // The press is answered in the same moment, before the database is.
+    if (writing) {
+      if (action === 'now') title.textContent = 'Email updates · Requesting';
+      else title.textContent = 'Email updates · Change pending';
+      report('Waiting for confirmation.', 'review', where);
     }
     const expires = Date.now() + 20_000;
     let timer;
@@ -299,19 +433,24 @@ export function mountEmail(root, desk) {
       if (Date.now() >= expires) throw timeout;
       if (turn !== revision) return checkAgain('Email settings not confirmed. Check again.');
       if (duringWrite) return checkAgain('The previous request was still pending when this check began. Its outcome is not confirmed. Check again later.');
-      if (!next || (cancelling && next.limited) || (!next.limited && (typeof next.enabled!=='boolean' || typeof next.ready!=='boolean' ||
-          typeof next.allowed!=='boolean' || !Number.isInteger(next.saved)))) throw new Error('Email settings incomplete');
+      if (!next || (cancelling && next.limited) || (!next.limited && !complete(next))) throw new Error('Email settings incomplete');
       if (action === 'now') request = null;
-      if (next.limited) {
-        report('Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.','review');
-      } else {
+      if (next.limited) report(onHold,'review',where);
+      else {
         if (!identifiable(next) || (action === 'remove' && !matchesRemoval(next, data.id))) return recover();
-        state = next;
-        if (action === 'stop' && !stopped(next)) report('Change not confirmed. Refresh status before retrying.', 'review');
-        else if (action === 'remove' && pending(next.history)) report('Choice no longer listed. Emails still pending or of unknown status may include it. Unsubscribe cancels pending emails.', 'review');
-        else report(message);
+        const before = heading();
+        took(next);
+        if (action === 'stop' && !stopped(next)) report('Change not confirmed. Refresh status before retrying.', 'review', where);
+        else if (action === 'remove' && pending(next.history)) report('Choice no longer listed. Emails still pending or of unknown status may include it. Unsubscribe cancels pending emails.', 'review', where);
+        else report(message,'info',where);
+        if (pressed && !writing) announce(before);
       }
-      render();
+      // The same settings: keep every control as it was, and fill in what the history says.
+      if ((action === 'state' || action === 'now') && settings(state) === drawn) {
+        for (const [control,disabled] of controls) control.disabled = disabled;
+        for (const [node,hidden] of links) node.hidden = hidden;
+        drawHistory();
+      } else render();
     } catch (error) {
       if (stale) return;
       const timedOut = error === timeout || Date.now() >= expires;
@@ -328,60 +467,153 @@ export function mountEmail(root, desk) {
       if (timer !== undefined && typeof clearTimeout === 'function') clearTimeout(timer);
       busy = false;
       root.removeAttribute('aria-busy');
+      if (pressed) delete pressed.dataset.busy;
+      // A disabled button drops the keyboard's place. Give it back, or the first control there now.
+      if (focused && !root.hidden && (!document.activeElement || document.activeElement === document.body)) {
+        const label = pressed.textContent;
+        const all = Array.from(body.querySelectorAll('button'));
+        (all.find(node => node === pressed) || all.find(node => node.textContent === label) || all[0])?.focus({preventScroll:true});
+      }
+      watch();
     }
   }
 
-  function render(edit=null) {
+  // Refill a list of details in place, so one the reader has opened stays open and keeps the keyboard's place.
+  function refill(box, kept, entries, before = [], after = []) {
+    const nodes = entries.map(([name,label,...content]) => {
+      if (!kept.has(name)) {
+        const line = element('summary'), inside = element('div');
+        kept.set(name,{line,inside,node:element('details',line,inside)});
+      }
+      const {node,line,inside} = kept.get(name);
+      if (line.textContent !== label) line.textContent = label;
+      if (inside.textContent !== content.map(one => one.textContent).join('')) inside.replaceChildren(...content);
+      return node;
+    });
+    const all = [...before,...nodes,...after];
+    const old = Array.from(box.childNodes || box.children);
+    if (old.length !== all.length || all.some((node,n) => node !== old[n])) box.replaceChildren(...all);
+  }
+
+  function drawHistory() {
+    if (!parts.stop) return;
     const {allowed, enabled, ready, saved, choices, history} = state;
     const count = choices.filter(c => c.confirmed).length;
-    const groups=groupHistory(history);
+    const groups=groupHistory(history,now());
     const issues=groups.filter(g=>g.problem);
     const review=issues.reduce((n,g)=>n+g.rows.length,0);
     const outstanding = pending(history);
     const noChoices = !saved && !choices.length;
     const minimal = !state.owner && !allowed && !saved;
+    const latest = lastRequest(history,now());
     root.hidden = !state.owner && !allowed && noChoices && !outstanding && !status.textContent;
     let summary = 'Saved choices';
     if (noChoices) summary = outstanding ? 'Email pending' : 'Off';
     else if (!minimal && !enabled) summary = 'Paused';
     else if (!minimal && count) summary = count + ' scheduled';
     title.textContent = 'Email updates · ' + summary +
+      (!noChoices && latest && pending([latest]) ? ' · Email pending' : '') +
       (enabled && !ready ? ' · Requests unavailable' : '') + (review && !minimal ? ' · '+review+' to review' : '');
+    stopOffered = !noChoices || outstanding;
+    if (stopOffered !== parts.stopShown) {
+      parts.stopShown = stopOffered;
+      parts.stop.replaceChildren(...(stopOffered ? [unsubscribe()] : []));
+    }
+    if (minimal) return;
+
+    parts.review.hidden = !review;
+    refill(parts.review, parts.issues, issues.map(issue => [issue.scope+' '+issue.title,
+      issue.scope+' · '+issue.title+(issue.rows.length>1?' × '+issue.rows.length:''),
+      element('p',issue.detail),...issue.rows.map(r=>element('small','Due '+stamp(r.due)))]),
+      [parts.reviewTitle], [parts.reviewNote]);
+
+    parts.recent.hidden = !history.length;
+    const seen = {};
+    refill(parts.emails, parts.lines, history.map(item => {
+      const group=groups.find(g=>g.rows.includes(item));
+      const name=item.count+' '+item.due;
+      seen[name]=(seen[name] || 0)+1;
+      return [name+' '+seen[name],group.scope+' · '+group.title+' · '+stamp(item.due),element('p',group.detail),
+        ...(item.count>1 ? [element('p',item.count+' choices grouped.')] : []),
+        ...(item.accepted_at ? [element('p','Service accepted '+stamp(item.accepted_at))] : []),
+        ...(item.delivered_at ? [element('p','Mail server receipt '+stamp(item.delivered_at))] : [])];
+    }), [parts.emailsTitle]);
+
+    const lately = checked ? 'Last checked '+clock(checked,true) : '';
+    const waiting = watched();
+    const ended = parts.steps && !waiting && watchUntil(latest);
+    parts.checked.textContent = lately + (waiting ? ' · Checks every 20 seconds'
+      : ended ? ' · Automatic checks ended. Refresh status to check again.' : '');
+    if (!parts.steps) return;
+
+    parts.steps.hidden = !latest;
+    if (latest) {
+      const at = progress(latest,now());
+      const {steps,title:words,detail,stopped:failed} = at;
+      const shown = JSON.stringify(at);
+      if (shown !== parts.shown) parts.steps.replaceChildren(Object.assign(element('ol',...steps.map(step => {
+        const item=element('li',element('b',step.label),...(step.time ? [' ',element('small',clock(step.time))] : []));
+        item.className='mail-step is-'+step.state;
+        if(step.at)item.setAttribute('aria-current','step');
+        return item;
+      })),{className:'mail-steps'}),
+      failed ? element('p',detail) : element('p',element('b',words+'.'),' '+detail));
+      parts.shown = shown;
+    }
+    const next = nextRequest(history,now());
+    parts.next.textContent = next ? 'Next request possible at '+clock(Math.ceil((next-ahead)/60_000)*60_000)+'.' : '';
+    // Still a button the keyboard can reach: it says why it waits.
+    if (next) parts.send.setAttribute('aria-disabled','true');
+    else parts.send.removeAttribute('aria-disabled');
+  }
+
+  function render(edit=null) {
+    const {allowed, enabled, ready, saved, choices} = state;
+    const count = choices.filter(c => c.confirmed).length;
+    const noChoices = !saved && !choices.length;
+    const minimal = !state.owner && !allowed && !saved;
+    parts = {said:{},stop:element('div'),issues:new Map(),lines:new Map()};
+    unfinished = () => false;
+    drawn = settings(state);
     body.replaceChildren();
+    const top = element('div');
+    top.className = 'mail-top';
     if (!enabled) {
-      body.append(element('p', noChoices ? 'No saved choices. New email requests are unavailable.'
+      top.append(element('p', noChoices ? 'No saved choices. New email requests are unavailable.'
         : 'Email paused. Saved choices remain until you unsubscribe.'));
     } else {
-      body.append(element('p', 'Email is optional. Your reminders link to My Signals. Symbols, signal names and figures stay on the signed-in page.'));
-      if (!ready || !current) body.append(element('p', 'New requests unavailable. Check the publication time and refresh status.'));
+      top.append(element('p', 'Email is optional. Your reminders link to My Signals. Symbols, signal names and figures stay on the signed-in page.'));
+      if (!ready || !current) top.append(element('p', 'New requests unavailable. Check the publication time and refresh status.'));
     }
-    stopOffered = !noChoices || outstanding;
-    if (stopOffered) body.append(unsubscribe());
+    top.append(parts.stop,said('stop'));
+    body.append(top);
     // Keep cancellation reachable without exposing history or new scheduling controls.
     if (minimal) {
       body.append(refreshStatus());
+      drawHistory();
+      showReport();
       return;
     }
-    if (review) {
-      const top=element('section',element('strong','Recent email issues'));
-      top.className='mail-review';
-      for(const issue of issues){
-        const label=issue.scope+' · '+issue.title+(issue.rows.length>1?' × '+issue.rows.length:'');
-        top.append(element('details',element('summary',label),element('p',issue.detail),
-          ...issue.rows.map(r=>element('small','Due '+stamp(r.due)))));
-      }
-      top.append(element('p','Review delivery details before requesting another email.'));
-      body.append(top);
-    }
-    if (count) body.append(timeline(choices));
+    parts.reviewTitle=element('strong','Recent email issues');
+    parts.reviewNote=element('p','Review delivery details before requesting another email.');
+    parts.review=element('section');
+    parts.review.className='mail-review';
+    parts.checked=element('small');
+    const foot=element('div',parts.checked,refreshStatus());
+    foot.className='mail-foot';
+    body.append(parts.review);
+    if (ready && current) body.append(justOnce(foot));
+    const plan = part('mail-plan');
+    if (choices.length || (ready && current)) body.append(plan);
+    if (count) plan.append(timeline(choices));
     for (const item of choices) {
       const label = deliveryName(item) + ' · ' + (item.at==='update'?'After evening publication':whenWords(item.at)+' · '+localSlot(item.at)) +
         (!item.confirmed ? ' · Off until confirmed' : item.combine ? ' · Combined' : '');
       const actions = element('span');
       if (ready && current && !item.confirmed) {
-        actions.append(button('Subscribe', () => act('subscribe', {
+        actions.append(button('Subscribe', pressed => act('subscribe', {
           signal:item.signal, symbol:item.symbol, at:item.at, confirm:true,
-        }, 'Subscription confirmed.')));
+        }, 'Subscription confirmed.', {pressed,where:'choices'})));
       }
       if(state.canEdit && ready && current && item.confirmed){
         actions.append(button('Edit',()=>{
@@ -389,9 +621,10 @@ export function mountEmail(root, desk) {
           body.querySelector('fieldset select').focus();
         }),' ');
       }
-      actions.append(button('Remove', () => act('remove', {id:item.id}, 'Choice removed.')));
-      body.append(rows(label, actions));
+      actions.append(button('Remove', pressed => act('remove', {id:item.id}, 'Choice removed.', {pressed,where:'choices'})));
+      plan.append(rows(label, actions));
     }
+    if (choices.length) plan.append(said('choices'));
     if (ready && current) {
       for (const shortcut of shortcuts) shortcut.hidden = false;
       const signal = element('select');
@@ -416,16 +649,16 @@ export function mountEmail(root, desk) {
         at.value=edit.at;
         combine.checked=edit.combine;
       }
-      const save = button(edit?'Save changes':'Subscribe to email', () => {
+      const save = button(edit?'Save changes':'Subscribe to email', pressed => {
         if (!consent.checked) return;
         const symbol = DELIVERY_SIGNALS[signal.value].perSymbol ? ticker.value : '';
         if (choices.some(c => c.id!==edit?.id && c.signal===signal.value && c.symbol===symbol && c.at===at.value && (edit || c.confirmed))) {
-          report('Already scheduled. Use Edit to change this delivery.');
+          report('Already scheduled. Use Edit to change this delivery.','info','form');
           return;
         }
         const data={signal:signal.value, symbol, at:at.value, combine:combine.checked, confirm:true};
-        if(edit)act('replace',{...data,id:edit.id},'Schedule updated.');
-        else act('subscribe',data,'Subscription confirmed.');
+        if(edit)act('replace',{...data,id:edit.id},'Schedule updated.',{pressed,where:'form'});
+        else act('subscribe',data,'Subscription confirmed.',{pressed,where:'form'});
       });
       save.disabled = true;
       consent.onchange = () => { save.disabled = !consent.checked || (DELIVERY_SIGNALS[signal.value].perSymbol && !ticker.value); };
@@ -448,43 +681,59 @@ export function mountEmail(root, desk) {
         preview.replaceChildren(element('strong',heading),element('p',guide[signal.value]),
           element('b',next),element('small',group+' Delivery requires a current publication and access.'),previewCopy);
       }
-      for(const control of [signal,ticker,at,combine])control.onchange=explain;
+      let touched=!!edit;
+      for(const control of [signal,ticker,at,combine])control.onchange=()=>{touched=true;explain();};
       explain();
       const picks=element('section',element('label','Signal',signal),tickerLabel,element('label','When',at));
       picks.className='schedule-picks';
       const form=element('fieldset',element('legend',edit?'Edit '+deliveryName(edit)+' · '+whenWords(edit.at):'Schedule a weekday email'),picks,preview,
         element('label',combine,' Combine with other choices marked for the same time'),
-        element('label',consent,' Email me on this schedule'),save);
+        element('label',consent,' Email me on this schedule'),save,said('form'));
+      unfinished=()=>touched || consent.checked || !!form.contains?.(document.activeElement);
       if(edit){
         form.dataset.editing='yes';
         form.append(button('Cancel edit',()=>render()));
         form.append(element('small','Saving replaces this choice and cancels any pending email that includes it. Other schedules stay in place.'));
       }
-      body.append(form);
-      const once=notice('once');
-      const one=element('details',element('summary','Preview one-time email'),element('article',element('b',once.subject),element('pre',once.text)));
-      one.className='email-sample';
-      body.append(rows(element('section',element('strong','Just once'),element('p','Request a link without subscribing. Up to three requests per 24 hours, five minutes apart.'),one), button('Send now', () => {
-        request ||= crypto.randomUUID();
-        act('now', {request,confirm:true}, 'One-time email requested. Refresh status to check progress.');
-      })));
+      plan.append(form);
     }
-    if (history.length) {
-      const recent=element('details',element('summary','Recent emails · local time'));
-      recent.className='mail-recent';
-      for (const item of history) {
-        const group=groups.find(g=>g.rows.includes(item));
-        const summary=element('summary',group.scope+' · '+group.title+' · '+stamp(item.due));
-        const details=element('details',summary,element('p',group.detail));
-        if(item.count>1)details.append(element('p',item.count+' choices grouped.'));
-        if(item.accepted_at)details.append(element('p','Service accepted '+stamp(item.accepted_at)));
-        if(item.delivered_at)details.append(element('p','Mail server receipt '+stamp(item.delivered_at)));
-        recent.append(details);
-      }
-      body.append(recent);
-    }
-    body.append(refreshStatus());
+    parts.emailsTitle=element('summary','Recent emails · local time');
+    parts.emails=element('details');
+    parts.emails.className='mail-recent';
+    parts.recent=part('',parts.emails);
+    body.append(parts.recent);
+    if (!ready || !current) body.append(foot);
     if(state.owner===true)body.append(ledger(data=>desk.deliveryEmail(reader,'ledger',data)));
+    drawHistory();
+    showReport();
+    watch();
+  }
+
+  const onHold = 'Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.';
+  function justOnce(foot) {
+    const once=notice('once');
+    const one=element('details',element('summary','Preview one-time email'),element('article',element('b',once.subject),element('pre',once.text)));
+    one.className='email-sample';
+    parts.send=button('Send now', pressed => {
+      // The limits are the database's. This only answers without asking it while they are known to refuse.
+      if (nextRequest(state?.history || [],now())) return report(onHold,'review','once');
+      request ||= crypto.randomUUID();
+      act('now', {request,confirm:true}, 'One-time email requested. Progress updates below.', {pressed,where:'once'});
+    });
+    parts.send.className='mail-send';
+    parts.send.setAttribute('aria-describedby','mail-next');
+    parts.next=element('p');
+    parts.next.id='mail-next';
+    parts.next.className='mail-next';
+    parts.steps=element('div');
+    parts.steps.className='mail-progress';
+    const answer=element('div',said('once'),parts.next);
+    answer.className='mail-answer';
+    const press=element('div',parts.send,answer);
+    press.className='mail-press';
+    return part('mail-once',element('strong','Just once'),
+      element('p','Request a link without subscribing. Up to three requests per 24 hours, five minutes apart.'),
+      one,press,parts.steps,foot);
   }
   act();
   return { symbol(value) {
