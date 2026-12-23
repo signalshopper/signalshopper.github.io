@@ -94,10 +94,13 @@ export function mountEmail(root, desk) {
   }
   function showReport() {
     for(const [name,node] of Object.entries(parts.said || {})){
-      // Beside Send now, with no answer to give, stand the quiet words that name the steps under them.
-      const quiet = name==='once' && name!==place && parts.card?.dataset.request==='yes';
+      // Beside Send now, with no answer to give, stand the quiet words that name the steps under them: for as long as
+      // the page follows the request, and no longer.
+      const quiet = name==='once' && name!==place && parts.card?.dataset.checks==='checking';
       node.dataset.kind=quiet ? 'wait' : status.dataset.kind || 'info';
       node.textContent=quiet ? REQUESTED : name===place ? status.textContent : '';
+      // The first words that stand there bring their room, and it stays when they go, so that the steps do too.
+      if(name==='once' && node.textContent)parts.card.dataset.answered='yes';
     }
     if(parts.said?.[place] || (place==='progress' && parts.steps))status.dataset.placed='yes';
     else delete status.dataset.placed;
@@ -405,7 +408,7 @@ export function mountEmail(root, desk) {
       steady(drawHistory);
       return watch();
     }
-    const before = heading();
+    const before = shown();
     const same = settings(next) === drawn;
     const keep = same || (unfinished() && access(next) === access(state));
     steady(() => {
@@ -416,13 +419,16 @@ export function mountEmail(root, desk) {
     });
     watch();
   }
-  const heading = () => {
-    const row = state && lastRequest(state.history,now());
-    return row ? row.due + progress(row,now()).title : '';
+  const heading = (at = now()) => {
+    const row = state && lastRequest(state.history,at);
+    return row ? row.due + progress(row,at).title : '';
   };
+  // What the reader was last shown: the request as it stood at the last check, before time alone could change it.
+  const shown = () => heading(checked + ahead);
   function announce(before) {
-    const row = lastRequest(state.history,now());
-    if (!row || !state.ready || !current || heading() === before) return;
+    if (state.ready && current && heading() && heading() !== before) tell(lastRequest(state.history,now()));
+  }
+  function tell(row) {
     const {title:words,detail,problem} = progress(row,now());
     report(words + '. ' + detail, problem ? 'review' : 'info', 'progress');
   }
@@ -493,7 +499,7 @@ export function mountEmail(root, desk) {
         if (next.limited) report(onHold,'review',where);
         else {
           if (!identifiable(next) || (action === 'remove' && !matchesRemoval(next, data.id))) return recover();
-          const before = heading();
+          const before = shown();
           took(next);
           if (action === 'stop' && !stopped(next)) report('Change not confirmed. Refresh status before retrying.', 'review', where);
           else if (action === 'remove' && pending(next.history)) report('Choice no longer listed. Emails still pending or of unknown status may include it. Unsubscribe cancels pending emails.', 'review', where);
@@ -559,6 +565,12 @@ export function mountEmail(root, desk) {
     const noChoices = !saved && !choices.length;
     const minimal = !state.owner && !allowed && !saved;
     const latest = lastRequest(history,now()), waiting = watched();
+    // What the status line says of a request stays true, also when only time has passed. "Progress updates below." is
+    // true while the page follows it. After that, or with no steps drawn, the line says where the request is.
+    if (place === 'progress' || (latest && !waiting && status.textContent === REQUESTED)) {
+      if (latest && !minimal) tell(latest);
+      else report('');
+    }
     // For the title only: on its way until its outcome is final or the page has stopped checking it.
     const coming = latest && (pending([latest]) || waiting);
     root.hidden = !state.owner && !allowed && noChoices && !outstanding && !status.textContent;
@@ -665,6 +677,7 @@ export function mountEmail(root, desk) {
     const count = choices.filter(c => c.confirmed).length;
     const noChoices = !saved && !choices.length;
     const minimal = !state.owner && !allowed && !saved;
+    const answered = parts.card?.dataset.answered;
     parts = {said:{},top:element('div'),stop:element('div'),end:element('div'),issues:new Map(),lines:new Map()};
     unfinished = () => false;
     drawn = settings(state);
@@ -703,7 +716,7 @@ export function mountEmail(root, desk) {
     parts.foot.dataset.room='Last checked '+clock(new Date(now()).setHours(12,0,0,0),true)+ENDED;
     parts.end.append(parts.foot);
     body.append(parts.review);
-    if (ready && current) body.append(justOnce());
+    if (ready && current) body.append(justOnce(answered));
     const plan = part('mail-plan');
     if (choices.length || (ready && current)) body.append(plan);
     if (count) plan.append(timeline(choices));
@@ -810,7 +823,7 @@ export function mountEmail(root, desk) {
 
   const onHold = 'Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.';
   const REQUESTED = 'One-time email requested. Progress updates below.';
-  function justOnce() {
+  function justOnce(answered) {
     const once=notice('once');
     const one=element('details',element('summary','Preview one-time email'),element('article',element('b',once.subject),element('pre',once.text)));
     one.className='email-sample';
@@ -835,6 +848,7 @@ export function mountEmail(root, desk) {
     parts.card=part('mail-once',element('strong','Just once'),
       element('p','Request a link without subscribing. Up to three requests per 24 hours, five minutes apart.'),
       one,press(parts.send,'mail-press',said('once'),parts.next),parts.steps,parts.under);
+    if (answered) parts.card.dataset.answered = answered;
     return parts.card;
   }
   // A button with its answer beside it. While a request is shown, Send now's answer has room for its longest words, so

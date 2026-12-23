@@ -235,6 +235,8 @@
   #signal-email .mail-next { grid-area:1/2; line-height:1.35 }
   #signal-email .mail-answer .mail-said, #signal-email [data-request=yes] .mail-answer::before { grid-area:2/1/3/3; align-self:start }
   #signal-email [data-request=yes] .mail-answer::before { content:attr(data-room) }
+  /* A request that was over when the panel was read keeps no empty lines for words that never stood there. */
+  #signal-email [data-request=yes]:not([data-answered]) .mail-answer::before { content:none }
   #signal-email .mail-save .mail-said { grid-area:1/2; align-self:center }
   #signal-email .mail-once .mail-foot { grid-template-columns:minmax(0,1fr); gap:8px }
   #signal-email .mail-once .mail-foot small, #signal-email .mail-once .mail-foot::before { align-self:start; padding-right:0 }
