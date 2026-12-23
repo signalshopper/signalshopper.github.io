@@ -76,27 +76,40 @@
             margin-bottom: 30px;
             border: 1px solid #374151;
         }
+        /* Code, tables and the warning card as on the Provider API page (signals/docs/index.html). */
+        pre, code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
         pre {
             background-color: #111827;
-            padding: 15px;
+            border: 1px solid #374151;
+            padding: 12px 14px;
             border-radius: 6px;
             overflow-x: auto;
-            font-family: 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.5;
             color: #E5E7EB;
-            margin: 20px 0;
+            margin: 14px 0 20px;
         }
         code {
-            font-family: 'Courier New', monospace;
-            background-color: #374151;
+            font-size: 0.875em;
+            background-color: #111827;
             padding: 2px 5px;
             border-radius: 4px;
             color: #E5E7EB;
         }
         .api-section { overflow-wrap: anywhere; }
+        .api-section > h2:first-child { margin-top: 0; }
+        .api-section > :last-child { margin-bottom: 0; }
+        .api-section a { color: #60A5FA !important; text-decoration: underline !important; } /* over what the help link carries in its own tag */
+        .api-section a code { color: inherit; }
+        .api-section a:focus-visible, .back-link:focus-visible { outline: 2px solid #60A5FA; outline-offset: 2px; }
+        .api-section.not-open { border-left: 3px solid #F59E0B; border-radius: 0 8px 8px 0; background-image: linear-gradient(rgba(245, 158, 11, 0.08), rgba(245, 158, 11, 0.08)); }
+        .api-section p code, .api-section td code:first-child { white-space: nowrap; }
         @media (max-width: 500px) {
             .container { padding: 14px; }
             .container .api-section { padding: 14px; }
             .api-section th, .api-section td { padding: 8px 5px; font-size: 14px; }
+            .api-section code { font-size: 13px; }
+            .api-section pre { font-size: 12px; padding: 12px; } /* a key's header line fits a 375 screen; a longer line scrolls */
         }
         table {
             width: 100%;
@@ -108,16 +121,12 @@
             text-align: left;
             border-bottom: 1px solid #374151;
         }
-        th {
-            background-color: #374151;
-            color: white;
-            font-weight: 600;
-        }
-        tr:hover {
-            background-color: #1F2937;
-        }
-        /* The mark on an example whose figures are invented, as on the My Signals page. */
-        .sample {
+        th { color: #9CA3AF; font-size: 13px; font-weight: 500; overflow-wrap: normal; }
+        td { vertical-align: top; }
+        tr:last-child td { border-bottom: 0; }
+        td.no { color: #9CA3AF; }
+        /* A small mark beside a heading, as on the My Signals page. */
+        .mark {
             display: inline-block;
             margin-left: 8px;
             padding: 2px 8px;
@@ -131,7 +140,7 @@
     </style>
     <style>
         /* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
-        html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+        html { color-scheme: dark; scroll-padding-top: 16px; padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
     </style>
 </head>
 <body>
@@ -148,131 +157,163 @@
             <p class="subtitle">Draft reference for the planned reader API</p>
         </header>
 
-        <div class="api-section" style="border-color: #92400E;">
+        <div class="api-section not-open">
             <h2>Not open yet</h2>
-            <p>The examples below show how the reader API is expected to work. Keys are not available yet. For now, sign in to read signals on this site.</p>
+            <p>When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. No key is issued today. The examples below show how the reader API is expected to work.</p>
+            <p>For now, read your signals on <a href="/quantitative-signals/">My Signals</a>, or try <a href="#samples">a sample file</a>, which needs no key.</p>
         </div>
 
         <div class="api-section">
             <h2>Publishing a signal?</h2>
-            <p>This page is for reading signals. If you run a pricing engine or another signal source and want it shown on SignalShopper, start with <a href="/host/" style="color: #3B82F6;">Host your signals</a>. The full reference is the <a href="/signals/docs/" style="color: #3B82F6;">Provider API</a>: the three calls your server answers, a feed checker and an example server.</p>
+            <p>This page is for reading signals. If you run a pricing engine or another signal source and want it shown on SignalShopper, start with <a href="/host/">Host your signals</a>. The full reference is the <a href="/signals/docs/">Provider API</a>: the three calls your server answers, a feed checker and an example server.</p>
         </div>
 
         <div class="api-section">
-            <h2>Getting Started</h2>
-            <p>When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. No key is issued today.</p>
+            <h2>Getting started</h2>
 
-            <h3>One key per account</h3>
-            <p>An account will have one API key. That one key covers every signal the account may read. There is not one key per signal, and a request says which signal it wants.</p>
-            
-            <h3>Base URL</h3>
-            <p>All API requests should be made to:</p>
+            <h3>Two keys per account</h3>
+            <p>An account will have up to two keys: one for a program, beginning <code>ssprog_</code>, and one for a web page, beginning <code>sspage_</code>.</p>
+            <p>Each key will open what its account may read on this site, with no separate key for each signal.</p>
+
+            <h3>Base URL <span class="mark">Not open yet</span></h3>
             <pre>https://api.signalshopper.com/v1</pre>
-            
+
             <h3>Authentication</h3>
-            <p>Include your account's API key in the request header:</p>
-            <pre>Authorization: Bearer YOUR_API_KEY</pre>
+            <p>A program's key, in this header:</p>
+            <pre>Authorization: Bearer YOUR_PROGRAM_KEY</pre>
+            <p>A web page's key, in a header of its own:</p>
+            <pre>SignalShopper-Page-Key: YOUR_PAGE_KEY</pre>
+            <p>The browser will add the page's web address itself, and a page's key will work only on the addresses listed for it.</p>
+            <p>Never put a key in a web address, and never a program's key in a web page: both will be refused.</p>
         </div>
 
         <div class="api-section">
             <h2>Endpoints</h2>
-            
-            <h3>Get Latest Signal</h3>
-            <p>Retrieve the most recent data for a specific signal.</p>
-            <pre>GET /signals/latest</pre>
-            
-            <h4>Example Request:</h4>
-            <pre>curl -X GET "https://api.signalshopper.com/v1/signals/latest" \
--H "Authorization: Bearer YOUR_API_KEY"</pre>
-            
-            <h4>Example Response: <span class="sample">Sample data</span></h4>
-            <p>Every figure in this answer is invented, and so is its date. It shows the shape of an answer, not a real signal.</p>
-            <pre>{
-  "signal_id": "dealer_gamma",
-  "timestamp": "2025-05-28T14:30:00Z",
-  "data": {
-    "spx_gamma": 3.42,
-    "key_levels": [
-      {"price": 4250, "gamma": 5.67},
-      {"price": 4300, "gamma": 7.82},
-      {"price": 4350, "gamma": 4.21}
-    ],
-    "dealer_positioning": "net_long",
-    "market_impact": "moderate"
-  }
-}</pre>
-            
-            <h3>Get Historical Signals</h3>
-            <p>Retrieve historical data for a specific signal.</p>
-            <pre>GET /signals/history?days=7</pre>
-            
-            <h4>Parameters:</h4>
-            <table>
-                <tr>
-                    <th>Parameter</th>
-                    <th>Type</th>
-                    <th>Description</th>
-                </tr>
-                <tr>
-                    <td>days</td>
-                    <td>integer</td>
-                    <td>Number of days of historical data to retrieve (max: 30)</td>
-                </tr>
-                <tr>
-                    <td>start_date</td>
-                    <td>string</td>
-                    <td>Optional start date in ISO format (YYYY-MM-DD)</td>
-                </tr>
-                <tr>
-                    <td>end_date</td>
-                    <td>string</td>
-                    <td>Optional end date in ISO format (YYYY-MM-DD)</td>
-                </tr>
-            </table>
+
+            <h3>Get a file</h3>
+            <p>Signals are published as files, by provider and file name. They are the files this site's pages read: for example <code>ranked-buy.json</code>, or <code>grid-SPY.json</code> for one symbol.</p>
+            <p>A request will name the provider and the file:</p>
+            <pre>GET /{provider}/{file}</pre>
+            <p>Use GET. Each request will be answered with the latest file the provider has published.</p>
+
+            <h4>Example request <span class="mark">Not open yet</span></h4>
+            <pre>curl "https://api.signalshopper.com/v1/{provider}/ranked-buy.json" \
+  -H "Authorization: Bearer YOUR_PROGRAM_KEY"</pre>
+
+            <h4>Example response</h4>
+            <p>The answer will be the file itself, as it was published, in JSON.</p>
+            <p>Two sample files, with invented numbers, are open today: <a href="/signals/providers/demo-dealer-gamma/ranked-buy.json"><code>ranked-buy.json</code></a>, a <a href="/signals/docs/#ranked">Ranked list</a>, and <a href="/signals/providers/demo-dealer-gamma/grid-SPY.json"><code>grid-SPY.json</code></a>, a <a href="/signals/docs/#grid">Grid</a>. The <a href="/signals/docs/">Provider API</a> gives each format.</p>
+
+            <h3 id="samples">Samples</h3>
+            <p>The sample providers on this site need no key. Their files are open on the site, and they are not counted.</p>
+            <p>This request works today:</p>
+            <pre>curl "https://signalshopper.com/signals/providers/demo-dealer-gamma/ranked-buy.json"</pre>
         </div>
 
         <div class="api-section">
-            <h2>Rate Limits</h2>
-            <p>The API has the following rate limits:</p>
+            <h2>Rate limits</h2>
+            <p>A program's key will have these limits:</p>
             <ul>
-                <li>60 requests per minute</li>
-                <li>1000 requests per day</li>
+                <li>About 60 requests per minute</li>
+                <li>1000 requests per day, from midnight UTC</li>
             </ul>
-            <p>If you exceed these limits, you'll receive a 429 Too Many Requests response.</p>
+            <p>Every request that reaches your account will count towards the day, a refused one too.</p>
+            <p>No limit is set yet for a page's key.</p>
+            <p>Over a limit, the answer will be 429 Too Many Requests, with a <code>Retry-After</code> header saying how many seconds to wait.</p>
         </div>
 
         <div class="api-section">
-            <h2>Error Codes</h2>
+            <h2>What will be counted</h2>
+            <p>Each request made with one of your keys will be counted for your account: each file sent, and each refusal, by its reason.</p>
+            <p>A request refused before a key of yours is found will not be counted. The table below says which.</p>
+            <p>The count will hold nothing about a visitor to your web page: no internet address, no cookie, no browser.</p>
+        </div>
+
+        <div class="api-section">
+            <h2>Error codes</h2>
+            <p>A refusal will be JSON with one of the reasons below, for example:</p>
+            <pre>{"reason": "over-the-day"}</pre>
             <table>
                 <tr>
-                    <th>Status Code</th>
-                    <th>Description</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Counted</th>
                 </tr>
                 <tr>
                     <td>400</td>
-                    <td>Bad Request - Invalid parameters</td>
+                    <td><code>key-in-address</code><br>A key was put in the web address. It was not used. Send it in a header.</td>
+                    <td class="no">No</td>
+                </tr>
+                <tr>
+                    <td>400</td>
+                    <td><code>two-keys</code><br>Both key headers were sent. Send one key.</td>
+                    <td class="no">No</td>
                 </tr>
                 <tr>
                     <td>401</td>
-                    <td>Unauthorized - Invalid API key</td>
+                    <td><code>no-key</code><br>No key was sent.</td>
+                    <td class="no">No</td>
+                </tr>
+                <tr>
+                    <td>401</td>
+                    <td><code>wrong-key</code><br>The key is not one we know.</td>
+                    <td class="no">No</td>
+                </tr>
+                <tr>
+                    <td>401</td>
+                    <td><code>ended</code><br>The key was ended or replaced. Use your account's new key.</td>
+                    <td>Yes</td>
                 </tr>
                 <tr>
                     <td>403</td>
-                    <td>Forbidden - You don't have access to this signal</td>
+                    <td><code>from-a-page</code><br>A program's key was sent from a web page. Replace that key, and use a page's key on web pages.</td>
+                    <td>Yes</td>
+                </tr>
+                <tr>
+                    <td>403</td>
+                    <td><code>address</code><br>A page's key was sent from a web address it does not list.</td>
+                    <td>Yes</td>
+                </tr>
+                <tr>
+                    <td>403</td>
+                    <td><code>not-covered</code><br>Your account does not cover this file.</td>
+                    <td>Yes</td>
+                </tr>
+                <tr>
+                    <td>404</td>
+                    <td><code>no-such-request</code><br>The address is not <code>/v1/{provider}/<wbr>{file}</code>, or that provider is not offered.</td>
+                    <td class="no">No</td>
+                </tr>
+                <tr>
+                    <td>404</td>
+                    <td><code>no-file</code><br>The provider's latest files have none of that name.</td>
+                    <td>Yes</td>
+                </tr>
+                <tr>
+                    <td>405</td>
+                    <td><code>get-only</code><br>The request did not use GET.</td>
+                    <td class="no">No</td>
                 </tr>
                 <tr>
                     <td>429</td>
-                    <td>Too Many Requests - Rate limit exceeded</td>
+                    <td><code>over-the-limit</code><br>Over the minute's limit. Wait 60 seconds.</td>
+                    <td class="no">No</td>
                 </tr>
                 <tr>
-                    <td>500</td>
-                    <td>Internal Server Error</td>
+                    <td>429</td>
+                    <td><code>over-the-day</code><br>Over the day's limit. Wait as long as <code>Retry-After</code> says: most often until midnight UTC.</td>
+                    <td>Yes</td>
+                </tr>
+                <tr>
+                    <td>503</td>
+                    <td><code>not-answered</code><br>No answer could be had just now. Try again later.</td>
+                    <td>Maybe</td>
                 </tr>
             </table>
         </div>
 
         <div class="api-section">
-            <h2>Need Help?</h2>
+            <h2>Need help?</h2>
             <p>If you have any questions or need assistance with the API, please contact our support team:</p>
             <p><i class="fas fa-envelope"></i> <a href="mailto:api-support@signalshopper.com" style="color: #3B82F6; text-decoration: none;">api-support@signalshopper.com</a></p>
         </div>
