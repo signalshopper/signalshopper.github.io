@@ -218,7 +218,7 @@ const API_WORDS = [
   '401 | wrong-key The key is not one we know. | No',
   "401 | ended The key was ended or replaced. Use your account's new key. | Yes",
   "403 | from-a-page A program's key was sent from a web page. Replace that key, and use a page's key on web pages. | Yes",
-  "403 | address A page's key was sent from a web address it does not list. | Yes",
+  "403 | address A page's key was sent from a web address it does not list, or with none. | Yes",
   '403 | not-covered Your account does not cover this file. | Yes',
   '404 | no-such-request The address is not /v1/{provider}/{file}, or that provider is not offered. | No',
   "404 | no-file The provider's latest files have none of that name. | Yes",
