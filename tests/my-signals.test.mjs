@@ -160,53 +160,57 @@ test('the Engine link is the header\'s own, which asks the database first', () =
 });
 
 const API = 'quantitative-signals/api-documentation.html';
-// The API page's words from "Getting Started" to the last refusal, in order: the lines the owner is asked to say yes to (plan item
+// The API page's words from "Not open yet" to the last refusal, in order: the lines the owner is asked to say yes to (plan item
 // keys-api-page-words). A line changed on the page and not here is red, so the page is published in the words that were approved.
-// A row of the table is written with " | " between its cells.
+// A row of the table is written with " | " between its cells, and a small mark after its heading.
 const API_WORDS = [
-  'Getting Started',
-  'When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. No key is issued today.',
+  'Not open yet',
+  'When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. No key is issued today. The examples below show how the reader API is expected to work.',
+  'For now, read your signals on My Signals, or try a sample file, which needs no key.',
+  'Publishing a signal?',
+  'This page is for reading signals. If you run a pricing engine or another signal source and want it shown on SignalShopper, start with Host your signals. The full reference is the Provider API: the three calls your server answers, a feed checker and an example server.',
+  'Getting started',
   'Two keys per account',
-  "An account will have up to two keys: one for a program, and one for a web page. A program's key will begin with ssprog_, and a page's key with sspage_.",
-  'Each key will open what its account may read on this site. There will not be one key per signal: a request will say which file it wants.',
-  'Base URL',
-  'All API requests will go to:',
+  'An account will have up to two keys: one for a program, beginning ssprog_, and one for a web page, beginning sspage_.',
+  'Each key will open what its account may read on this site, with no separate key for each signal.',
+  'Base URL Not open yet',
   'https://api.signalshopper.com/v1',
   'Authentication',
-  'A program will send its key in this header:',
+  "A program's key, in this header:",
   'Authorization: Bearer YOUR_PROGRAM_KEY',
-  "A web page will send its key in a header of its own. The browser will add the page's web address itself.",
+  "A web page's key, in a header of its own:",
   'SignalShopper-Page-Key: YOUR_PAGE_KEY',
-  "A page's key will work only on the web addresses listed for it. A program's key sent from a web page will be refused.",
-  'Never put a key in a web address. A request with a key there will be refused, and the key will not be used.',
+  "The browser will add the page's web address itself, and a page's key will work only on the addresses listed for it.",
+  "Never put a key in a web address, and never a program's key in a web page: both will be refused.",
   'Endpoints',
   'Get a file',
   "Signals are published as files, by provider and file name. They are the files this site's pages read: for example ranked-buy.json, or grid-SPY.json for one symbol.",
   'A request will name the provider and the file:',
   'GET /{provider}/{file}',
-  'Example Request:',
-  'curl "https://api.signalshopper.com/v1/{provider}/ranked-buy.json" \\ -H "Authorization: Bearer YOUR_PROGRAM_KEY"',
-  'Example Response:',
-  'The answer will be the file itself, as it was published, in JSON. The Provider API gives each format: ranked-buy.json is a Ranked list, and grid-SPY.json is a Grid.',
   'Use GET. Each request will be answered with the latest file the provider has published.',
+  'Example request Not open yet',
+  'curl "https://api.signalshopper.com/v1/{provider}/ranked-buy.json" \\ -H "Authorization: Bearer YOUR_PROGRAM_KEY"',
+  'Example response',
+  'The answer will be the file itself, as it was published, in JSON.',
+  'Two sample files, with invented numbers, are open today: ranked-buy.json, a Ranked list, and grid-SPY.json, a Grid. The Provider API gives each format.',
   'Samples',
   'The sample providers on this site need no key. Their files are open on the site, and they are not counted.',
-  'Rate Limits',
+  'This request works today:',
+  'curl "https://signalshopper.com/signals/providers/demo-dealer-gamma/ranked-buy.json"',
+  'Rate limits',
   "A program's key will have these limits:",
-  '60 requests per minute',
-  '1000 requests per day',
-  'A day will start at midnight UTC. Every request that reaches your account will count towards the day, a refused one too.',
-  'The count for a minute will be close to 60, not exact.',
+  'About 60 requests per minute',
+  '1000 requests per day, from midnight UTC',
+  'Every request that reaches your account will count towards the day, a refused one too.',
   "No limit is set yet for a page's key.",
-  "Over a limit, you'll receive a 429 Too Many Requests response. Its Retry-After header will say how many seconds to wait.",
+  'Over a limit, the answer will be 429 Too Many Requests, with a Retry-After header saying how many seconds to wait.',
   'What will be counted',
   'Each request made with one of your keys will be counted for your account: each file sent, and each refusal, by its reason.',
   'A request refused before a key of yours is found will not be counted. The table below says which.',
   'The count will hold nothing about a visitor to your web page: no internet address, no cookie, no browser.',
-  'Error Codes',
-  'A refusal will be JSON with a reason, for example:',
+  'Error codes',
+  'A refusal will be JSON with one of the reasons below, for example:',
   '{"reason": "over-the-day"}',
-  'These will be the reasons:',
   'Status | Reason | Counted',
   '400 | key-in-address A key was put in the web address. It was not used. Send it in a header. | No',
   '400 | two-keys Both key headers were sent. Send one key. | No',
@@ -228,7 +232,7 @@ const plain = (html) => html.replace(/<br>/g, ' ').replace(/<[^>]*>/g, '').repla
 /** That part of the page, block by block: its headings, paragraphs, code, list lines and table rows, each as [tag, words]. */
 function apiBlocks() {
   const api = read(API);
-  const part = api.slice(api.indexOf('<h2>Getting Started</h2>'), api.indexOf('<h2>Need Help?</h2>'));
+  const part = api.slice(api.indexOf('<h2>Not open yet</h2>'), api.indexOf('<h2>Need help?</h2>'));
   return [...part.matchAll(/<(h[2-4]|p|pre|li|tr)\b[^>]*>([\s\S]*?)<\/\1>/g)].map(([, tag, inner]) => [tag, tag === 'tr'
     ? [...inner.matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/g)].map(([, cell]) => plain(cell)).join(' | ') : plain(inner)]);
 }
@@ -236,36 +240,56 @@ function apiBlocks() {
 test('the API page says two keys per account, and each of its lines is the one the owner is asked to approve', () => {
   assert.deepEqual(apiBlocks().map(([, words]) => words), API_WORDS);
   // Nothing in that part of the page is outside those lines.
-  const part = plain(read(API).split('<h2>Getting Started</h2>')[1].split('<h2>Need Help?</h2>')[0].replace(/<\/(td|th|tr|p|pre|li|h[2-4])>/g, ' '));
-  assert.equal(`Getting Started ${part}`, API_WORDS.join(' ').replaceAll(' | ', ' '));
+  const part = plain(read(API).split('<h2>Not open yet</h2>')[1].split('<h2>Need help?</h2>')[0].replace(/<\/(td|th|tr|p|pre|li|h[2-4])>/g, ' '));
+  assert.equal(`Not open yet ${part}`, API_WORDS.join(' ').replaceAll(' | ', ' '));
 });
 
 test('while the API is not open, the page says what it will do, and in the present only what is true today', () => {
   const api = read(API);
-  assert.match(api, /<h2>Not open yet<\/h2>/);
-  assert.match(api, /Keys are not available yet\./);
+  // The state is the page's first heading, and a mark beside the two things a developer copies: the address and the example request.
+  assert.equal(api.match(/<h2>([^<]*)<\/h2>/)[1], 'Not open yet');
+  for (const heading of ['<h3>Base URL', '<h4>Example request']) assert.ok(api.includes(`${heading} <span class="mark">Not open yet</span></h`), heading);
+  // What the page says with no "will" in it: true today, an order, or a label over the code under it.
   const today = [
     'No key is issued today.',
-    'Never put a key in a web address.',
+    'The examples below show how the reader API is expected to work.',
+    'For now, read your signals on My Signals, or try a sample file, which needs no key.',
+    'This page is for reading signals.',
+    'If you run a pricing engine or another signal source and want it shown on SignalShopper, start with Host your signals.',
+    'The full reference is the Provider API: the three calls your server answers, a feed checker and an example server.',
+    "A program's key, in this header:",
+    "A web page's key, in a header of its own:",
     'Signals are published as files, by provider and file name.',
     "They are the files this site's pages read: for example ranked-buy.json, or grid-SPY.json for one symbol.",
-    'The Provider API gives each format: ranked-buy.json is a Ranked list, and grid-SPY.json is a Grid.',
     'Use GET.',
+    'Two sample files, with invented numbers, are open today: ranked-buy.json, a Ranked list, and grid-SPY.json, a Grid.',
+    'The Provider API gives each format.',
     'The sample providers on this site need no key.',
     'Their files are open on the site, and they are not counted.',
+    'This request works today:',
     "No limit is set yet for a page's key.",
     'The table below says which.',
   ];
   const said = apiBlocks().filter(([tag]) => tag === 'p').flatMap(([, words]) => words.split(/(?<=\.) (?=[A-Z])/));
   assert.ok(said.length > 30, `${said.length} sentences`);
-  assert.deepEqual(said.filter((one) => !/\bwill\b|'ll\b/.test(one)), today);
-  // The two files named are a sample's, open today, and each format's link leads to its place in the Provider API.
-  const docs = read('signals/docs/index.html');
+  assert.deepEqual(said.filter((one) => !/\bwill\b/.test(one)), today);
+});
+
+test('what the API page says works today does: its sample files are there, invented and named so, and its links lead somewhere', () => {
+  const api = read(API), docs = read('signals/docs/index.html');
+  assert.ok(api.includes('read your signals on <a href="/quantitative-signals/">My Signals</a>, or try <a href="#samples">a sample file</a>'));
+  assert.match(api, /<h3 id="samples">Samples<\/h3>/);
   for (const [file, id, name] of [['ranked-buy.json', 'ranked', 'Ranked list'], ['grid-SPY.json', 'grid', 'Grid']]) {
-    assert.ok(api.includes(`<code>${file}</code> is a <a href="/signals/docs/#${id}">${name}</a>`), file);
+    const [, from] = api.match(new RegExp(`<a href="/signals/providers/([a-z-]+)/${file.replace('.', '\\.')}"><code>${file.replace('.', '\\.')}</code></a>, a <a href="/signals/docs/#${id}">${name}</a>`)) ?? [];
+    const provider = listed.find((one) => one.id === from);
+    assert.ok(provider?.sample && /made-up|invented/.test(provider.name), `${file} is a sample's, and its provider's name says its numbers are invented`);
+    assert.ok(existsSync(new URL(`../signals/providers/${from}/${file}`, import.meta.url)), `${from} holds ${file}`);
     assert.match(docs, new RegExp(`<section id="${id}">\\s*<h2>${name}</h2>`));
-    assert.ok(listed.some((provider) => provider.sample && existsSync(new URL(`../signals/providers/${provider.id}/${file}`, import.meta.url))), `no sample holds ${file}`);
   }
+  // The one request that works today asks this site for one of those files, with no key.
+  const [, path] = api.match(/<p>This request works today:<\/p>\s*<pre>curl "https:\/\/signalshopper\.com(\/[^"]+)"<\/pre>/) ?? [];
+  assert.equal(read('CNAME').trim(), 'signalshopper.com');
+  assert.ok(path && api.includes(`<a href="${path}">`), 'the address in the request is the linked file\'s');
 });
 
 // The gate's request, its headers and each refusal it gives, as its worker.js and README on the workspace's main have them
@@ -276,8 +300,8 @@ test('the API page gives the gate\'s request, its two headers, and each refusal 
   assert.match(api, /<pre>GET \/\{provider\}\/\{file\}<\/pre>/);
   assert.match(api, /<pre>Authorization: Bearer YOUR_PROGRAM_KEY<\/pre>/);
   assert.match(api, /<pre>SignalShopper-Page-Key: YOUR_PAGE_KEY<\/pre>/);
-  const table = api.slice(api.indexOf('<h2>Error Codes</h2>'), api.indexOf('<h2>Need Help?</h2>'));
-  const rows = [...table.matchAll(/<td>(\d{3})<\/td>\s*<td><code>([a-z-]+)<\/code><br>[^\n]*<\/td>\s*<td>(\w+)<\/td>/g)].map((row) => row.slice(1).join(' '));
+  const table = api.slice(api.indexOf('<h2>Error codes</h2>'), api.indexOf('<h2>Need help?</h2>'));
+  const rows = [...table.matchAll(/<td>(\d{3})<\/td>\s*<td><code>([a-z-]+)<\/code><br>[^\n]*<\/td>\s*<td(?: class="no")?>(\w+)<\/td>/g)].map((row) => row.slice(1).join(' '));
   assert.deepEqual(rows, ['400 key-in-address No', '400 two-keys No', '401 no-key No', '401 wrong-key No', '401 ended Yes', '403 from-a-page Yes',
     '403 address Yes', '403 not-covered Yes', '404 no-such-request No', '404 no-file Yes', '405 get-only No', '429 over-the-limit No',
     '429 over-the-day Yes', '503 not-answered Maybe']);
@@ -287,14 +311,14 @@ test('the API page gives the gate\'s request, its two headers, and each refusal 
 
 test('the API page marks any example answer that shows figures as sample data', () => {
   const api = read('quantitative-signals/api-documentation.html');
-  const answers = api.split('<h4>Example Response').slice(1);
+  const answers = api.split('<h4>Example response').slice(1);
   assert.ok(answers.length > 0, 'the page has an example answer');
   for (const answer of answers) {
     // The example's own part of the page: up to the next heading or the end of its section.
-    const own = answer.slice(0, Math.min(...['<h3>', '<h4>', '</div>'].map((tag) => answer.indexOf(tag)).filter((at) => at >= 0)));
+    const own = answer.slice(0, Math.min(...['<h3', '<h4', '</div>'].map((tag) => answer.indexOf(tag)).filter((at) => at >= 0)));
     if (!own.includes('<pre>')) continue; // an answer described in words shows no figure
     const lead = own.slice(0, own.indexOf('<pre>'));
-    assert.match(lead, /<span class="sample">Sample data<\/span>/, 'the example answer carries the mark');
+    assert.match(lead, /<span class="mark">Sample data<\/span>/, 'the example answer carries the mark');
     assert.match(lead, /Every figure in this answer is invented/, 'and says so in words, before the figures');
   }
 });
