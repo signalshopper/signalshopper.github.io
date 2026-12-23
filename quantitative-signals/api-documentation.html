@@ -93,10 +93,16 @@
             color: #E5E7EB;
         }
         .api-section { overflow-wrap: anywhere; }
+        .api-section > h2:first-child { margin-top: 0; }
+        .api-section > :last-child { margin-bottom: 0; }
+        .api-section a { color: #60A5FA !important; } /* over the colour the help link carries in its own tag */
+        .api-section p code, .api-section td code:first-child { white-space: nowrap; }
         @media (max-width: 500px) {
             .container { padding: 14px; }
             .container .api-section { padding: 14px; }
             .api-section th, .api-section td { padding: 8px 5px; font-size: 14px; }
+            .api-section pre, .api-section code { font-size: 13px; }
+            .api-section pre { white-space: pre-wrap; }
         }
         table {
             width: 100%;
@@ -116,6 +122,8 @@
         tr:hover {
             background-color: #1F2937;
         }
+        th { overflow-wrap: normal; }
+        td { vertical-align: top; }
         /* The mark on an example whose figures are invented, as on the My Signals page. */
         .sample {
             display: inline-block;
@@ -155,7 +163,7 @@
 
         <div class="api-section">
             <h2>Publishing a signal?</h2>
-            <p>This page is for reading signals. If you run a pricing engine or another signal source and want it shown on SignalShopper, start with <a href="/host/" style="color: #3B82F6;">Host your signals</a>. The full reference is the <a href="/signals/docs/" style="color: #3B82F6;">Provider API</a>: the three calls your server answers, a feed checker and an example server.</p>
+            <p>This page is for reading signals. If you run a pricing engine or another signal source and want it shown on SignalShopper, start with <a href="/host/">Host your signals</a>. The full reference is the <a href="/signals/docs/">Provider API</a>: the three calls your server answers, a feed checker and an example server.</p>
         </div>
 
         <div class="api-section">
@@ -163,20 +171,20 @@
             <p>When it opens, the SignalShopper API will let a program read the quantitative signals your licence covers. No key is issued today.</p>
 
             <h3>Two keys per account</h3>
-            <p>An account can have two keys at a time: one for a program, and one for a web page. A program's key begins with <code>ssprog_</code>, and a page's key with <code>sspage_</code>.</p>
-            <p>Each key opens what its account may read on this site. There is not one key per signal: a request says which file it wants.</p>
+            <p>An account will have up to two keys: one for a program, and one for a web page. A program's key will begin with <code>ssprog_</code>, and a page's key with <code>sspage_</code>.</p>
+            <p>Each key will open what its account may read on this site. There will not be one key per signal: a request will say which file it wants.</p>
             
             <h3>Base URL</h3>
-            <p>All API requests should be made to:</p>
+            <p>All API requests will go to:</p>
             <pre>https://api.signalshopper.com/v1</pre>
             
             <h3>Authentication</h3>
-            <p>A program sends its key in this header:</p>
+            <p>A program will send its key in this header:</p>
             <pre>Authorization: Bearer YOUR_PROGRAM_KEY</pre>
-            <p>A web page sends its page key in a header of its own. The browser adds the page's web address itself.</p>
+            <p>A web page will send its key in a header of its own. The browser will add the page's web address itself.</p>
             <pre>SignalShopper-Page-Key: YOUR_PAGE_KEY</pre>
-            <p>A page's key works only on the web addresses listed for it. A program's key sent from a web page is refused.</p>
-            <p>Never put a key in an address. A request with a key there is refused, and the key is not used.</p>
+            <p>A page's key will work only on the web addresses listed for it. A program's key sent from a web page will be refused.</p>
+            <p>Never put a key in a web address. A request with a key there will be refused, and the key will not be used.</p>
         </div>
 
         <div class="api-section">
@@ -184,15 +192,16 @@
             
             <h3>Get a file</h3>
             <p>Signals are published as files, by provider and file name. They are the files this site's pages read: for example <code>ranked-buy.json</code>, or <code>grid-SPY.json</code> for one symbol.</p>
+            <p>A request will name the provider and the file:</p>
             <pre>GET /{provider}/{file}</pre>
             
             <h4>Example Request:</h4>
-            <pre>curl "https://api.signalshopper.com/v1/{provider}/ranked-buy.json" \
+            <pre>curl "https://api.signalshopper.com/v1/<wbr>{provider}/ranked-buy.json" \
 -H "Authorization: Bearer YOUR_PROGRAM_KEY"</pre>
             
             <h4>Example Response:</h4>
-            <p>The answer is the file itself, as it was published, in JSON. Its format is the one in the <a href="/signals/docs/" style="color: #3B82F6;">Provider API</a>.</p>
-            <p>Each request gets the latest file the provider has published. Only GET is answered, and OPTIONS, the check a browser makes by itself before it sends a key.</p>
+            <p>The answer will be the file itself, as it was published, in JSON. The <a href="/signals/docs/">Provider API</a> gives each format: <code>ranked-buy.json</code> is a <a href="/signals/docs/#ranked">Ranked list</a>, and <code>grid-SPY.json</code> is a <a href="/signals/docs/#grid">Grid</a>.</p>
+            <p>Use GET. Each request will be answered with the latest file the provider has published.</p>
 
             <h3>Samples</h3>
             <p>The sample providers on this site need no key. Their files are open on the site, and they are not counted.</p>
@@ -200,87 +209,104 @@
 
         <div class="api-section">
             <h2>Rate Limits</h2>
-            <p>A program's key has these limits:</p>
+            <p>A program's key will have these limits:</p>
             <ul>
                 <li>60 requests per minute</li>
                 <li>1000 requests per day</li>
             </ul>
-            <p>A day starts at midnight UTC. Every request that reaches your account counts towards the day, a refused one too.</p>
-            <p>The count for a minute is close to 60, not exact.</p>
+            <p>A day will start at midnight UTC. Every request that reaches your account will count towards the day, a refused one too.</p>
+            <p>The count for a minute will be close to 60, not exact.</p>
             <p>No limit is set yet for a page's key.</p>
-            <p>Over a limit, you'll receive a 429 Too Many Requests response. Its <code>Retry-After</code> header says how many seconds to wait: 60 after the minute's limit, and the time until midnight UTC after the day's. In the first minute after midnight UTC, it says 60 after the day's limit too.</p>
+            <p>Over a limit, you'll receive a 429 Too Many Requests response. Its <code>Retry-After</code> header will say how many seconds to wait.</p>
         </div>
 
         <div class="api-section">
-            <h2>What is counted</h2>
-            <p>Each request made with one of your keys is counted for your account: each file sent, and each refusal, by its reason.</p>
-            <p>A request refused before a key of yours is found is not counted: one with no key, with two keys, with a key in the address, with a key we don't know, over the minute's limit, with a method other than GET, or to an address that is not a file this API offers.</p>
-            <p>Nothing about a visitor to a web page is kept: no computer's address, no cookie, no browser.</p>
+            <h2>What will be counted</h2>
+            <p>Each request made with one of your keys will be counted for your account: each file sent, and each refusal, by its reason.</p>
+            <p>A request refused before a key of yours is found will not be counted. The table below says which.</p>
+            <p>The count will hold nothing about a visitor to your web page: no internet address, no cookie, no browser.</p>
         </div>
 
         <div class="api-section">
             <h2>Error Codes</h2>
-            <p>A refusal is JSON with a reason, for example <code>{"reason": "over-the-day"}</code>.</p>
+            <p>A refusal will be JSON with a reason, for example:</p>
+            <pre>{"reason": "over-the-day"}</pre>
+            <p>These will be the reasons:</p>
             <table>
                 <tr>
-                    <th>Status Code</th>
-                    <th>Reason and description</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Counted</th>
                 </tr>
                 <tr>
                     <td>400</td>
-                    <td><code>key-in-address</code><br>A key was put in the address. It was not used. Send it in a header.</td>
+                    <td><code>key-in-address</code><br>A key was put in the web address. It was not used. Send it in a header.</td>
+                    <td>No</td>
                 </tr>
                 <tr>
                     <td>400</td>
                     <td><code>two-keys</code><br>Both key headers were sent. Send one key.</td>
+                    <td>No</td>
                 </tr>
                 <tr>
                     <td>401</td>
                     <td><code>no-key</code><br>No key was sent.</td>
+                    <td>No</td>
                 </tr>
                 <tr>
                     <td>401</td>
                     <td><code>wrong-key</code><br>The key is not one we know.</td>
+                    <td>No</td>
                 </tr>
                 <tr>
                     <td>401</td>
                     <td><code>ended</code><br>The key was ended or replaced. Use your account's new key.</td>
+                    <td>Yes</td>
                 </tr>
                 <tr>
                     <td>403</td>
-                    <td><code>from-a-page</code><br>A program's key was sent from a web page. Replace that key, and use a page key on web pages.</td>
+                    <td><code>from-a-page</code><br>A program's key was sent from a web page. Replace that key, and use a page's key on web pages.</td>
+                    <td>Yes</td>
                 </tr>
                 <tr>
                     <td>403</td>
                     <td><code>address</code><br>A page's key was sent from a web address it does not list.</td>
+                    <td>Yes</td>
                 </tr>
                 <tr>
                     <td>403</td>
                     <td><code>not-covered</code><br>Your account does not cover this file.</td>
+                    <td>Yes</td>
                 </tr>
                 <tr>
                     <td>404</td>
-                    <td><code>no-such-request</code><br>The address is not <code>/v1/{provider}/{file}</code>, or that provider is not offered.</td>
+                    <td><code>no-such-request</code><br>The address is not <code>/v1/{provider}/<wbr>{file}</code>, or that provider is not offered.</td>
+                    <td>No</td>
                 </tr>
                 <tr>
                     <td>404</td>
                     <td><code>no-file</code><br>The provider's latest files have none of that name.</td>
+                    <td>Yes</td>
                 </tr>
                 <tr>
                     <td>405</td>
-                    <td><code>get-only</code><br>Only GET is answered, and a browser's own OPTIONS check.</td>
+                    <td><code>get-only</code><br>The request did not use GET.</td>
+                    <td>No</td>
                 </tr>
                 <tr>
                     <td>429</td>
                     <td><code>over-the-limit</code><br>Over the minute's limit. Wait 60 seconds.</td>
+                    <td>No</td>
                 </tr>
                 <tr>
                     <td>429</td>
                     <td><code>over-the-day</code><br>Over the day's limit. Wait as long as <code>Retry-After</code> says: most often until midnight UTC.</td>
+                    <td>Yes</td>
                 </tr>
                 <tr>
                     <td>503</td>
                     <td><code>not-answered</code><br>No answer could be had just now. Try again later.</td>
+                    <td>Maybe</td>
                 </tr>
             </table>
         </div>
