@@ -1898,6 +1898,15 @@ test('the steps keep a quiet caption after a reload, and none stands without the
   assert.equal(caption(await mount(free)).textContent, '');
 });
 
+test('no style for a pointer that rests on a button reaches a Send now that is on hold', () => {
+  const css = read('assets/my-signals-email.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rests = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /background|color/.test(body))
+    .flatMap(([, list]) => list.split(',')).map(one => one.trim()).filter(one => /button|mail-send/.test(one) && /:(hover|active)/.test(one.replace(/:not\(:(hover|active)\)/g, '')));
+  assert.ok(rests.length, 'the buttons still answer a pointer');
+  for (const one of rests) assert.match(one, /:not\(\[aria-disabled=true\]\)/, one);
+  assert.match(css, /#signal-email button\[aria-disabled=true\] \{ background:#23334c; color:#b5c6d8; cursor:default \}/);
+});
+
 test('the sentence of a hold goes when the hold ends', async () => {
   const ui = await mount(asked('delivered'));
   ui.click('Send now');

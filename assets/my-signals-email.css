@@ -33,7 +33,7 @@
   padding: 8px 12px; cursor: pointer; background: #23334c; color: white;
   font: inherit; border: 1px solid #64748b; justify-self: start;
 }
-#signal-email fieldset button, #signal-email .mail-send, #signal-email button:hover:enabled { background: #1d4ed8; }
+#signal-email fieldset button, #signal-email .mail-send, #signal-email button:hover:enabled:not([aria-disabled=true]) { background: #1d4ed8; }
 #signal-email input { width: 18px; height: 18px; vertical-align: middle; }
 #signal-email button:disabled { opacity: .55; cursor: default; }
 /* While a press waits for its answer, everything else waits too but keeps its looks. */
@@ -163,6 +163,7 @@
 #signal-email [role=status][data-placed]:not(:empty) {
   position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
 }
+/* On hold: still a button, which says why when it is pressed. Under a pointer it looks the same. */
 #signal-email button[aria-disabled=true] { background:#23334c; color:#b5c6d8; cursor:default }
 /* The pressed button is busy: a light runs along its foot. It takes no room, so the button keeps its size and its words. */
 #signal-email button[data-busy] { position:relative; overflow:hidden; cursor:progress }
