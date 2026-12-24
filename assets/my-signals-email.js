@@ -151,16 +151,23 @@ export function mountEmail(root, desk) {
 
   // A link to this part, such as the one at the foot of an email, opens it and gives its title the keyboard. The part is
   // shown only once the settings are read, so this waits for that. A reader who is at something else by then, past it or
-  // on a control, is left there. Pressed on the page itself, the link is followed at once.
+  // on a control, is left there. The links of the site's header stand over the part: for a reader at one of those it opens,
+  // the keyboard stays where it is, and the next Tabs lead here. Pressed on the page itself, the link is followed at once.
   const linked = () => location.hash === '#' + root.id;
+  const free = () => !document.activeElement || document.activeElement === document.body;
+  const past = () => box(title)?.top < 0;
   let awaited = linked();
   function arrive(pressed) {
     if (!awaited || root.hidden) return;
     awaited = false;
-    const focus = document.activeElement;
-    if (!pressed && (box(title)?.top < 0 || (focus && focus !== document.body))) return;
+    if (!pressed && (past() || !(free() || document.activeElement.closest('.site-header')))) return;
     root.open = true;
+    if (!pressed && !free()) return;
     title.focus();
+    // While the page is still loading, Safari's engine goes to the part by itself, and takes the keyboard off the title for that.
+    if (document.readyState !== 'complete') globalThis.addEventListener('load', () => setTimeout(() => {
+      if (free() && !past()) title.focus({preventScroll:true});
+    }), {once:true});
   }
   globalThis.addEventListener('hashchange', () => {
     awaited = linked();

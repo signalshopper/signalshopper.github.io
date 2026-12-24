@@ -92,7 +92,7 @@ class Element {
   }
 }
 
-async function mount(initial, { waitForLoad = false, waitForReader = false, restored = false, scroll, hash = '', at } = {}) {
+async function mount(initial, { waitForLoad = false, waitForReader = false, restored = false, scroll, hash = '', at, readyState = 'complete' } = {}) {
   let now = Date.parse('2026-03-06T23:14:59Z');
   view = focused = null;
   const timers = new Map(), events = {};
@@ -138,7 +138,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
   slot.className = 'signal-body';
   card.append(slot);
   const document = {
-    body:new Element('body'), createElement:tag => new Element(tag),
+    readyState, body:new Element('body'), createElement:tag => new Element(tag),
     querySelectorAll:q => q === '.signal-card[data-card]' ? [card] : [],
     addEventListener(type, fn) { events[type] = fn; },
   };
@@ -185,6 +185,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
     symbol:api.symbol, restore:(persisted=true)=>events.pageshow({persisted}), storage:events.storage,
     suspend(ms) { now += ms; },
     go(to) { location.hash = to; events.hashchange(); },
+    async loaded() { document.readyState = 'complete'; events.load?.(); await advance(0); },
     async resume(event) { await events[event]?.(); await settle(); },
     async switchReader(event = 'storage') { identity = {id:'other'}; await events[event](); await settle(); },
     nextWeekday() { now = Date.parse('2026-03-09T22:15:01Z'); },
@@ -1265,7 +1266,9 @@ test('a link to this part opens it as soon as it is shown, once, and gives its t
 });
 
 test('no other address opens it', async () => {
-  for (const hash of ['','#','#signal','#signal-email-2','#symbol']) assert.ok(left(await mount(saved, {hash})), hash);
+  for (const hash of ['','#','#signal','#signal-email-2','#symbol','#Signal-Email','#SIGNAL-EMAIL','#signal%2Demail','#signal-email%20']) {
+    assert.ok(left(await mount(saved, {hash})), hash);
+  }
 });
 
 test('a link opens it also when the settings could not be read, so that Check again is there', async () => {
@@ -1278,6 +1281,9 @@ test('a link opens it also when the settings could not be read, so that Check ag
 test('a reader who is at something else by the time it is shown is left there, then and later', async () => {
   const typing = await mount(saved, {hash:LINK,at:new Element('select')});
   assert.ok(left(typing));
+  const own = new Element('header'), inOwn = new Element('a'); // the page's own heading, and not the site's header
+  own.append(inOwn);
+  assert.ok(left(await mount(saved, {hash:LINK,at:inOwn})));
   const past = await mount(saved, {hash:LINK,scroll:101,waitForLoad:true});
   past.root.open = false;
   await past.reply(saved);
@@ -1292,6 +1298,66 @@ test('a reader who is at something else by the time it is shown is left there, t
   still.root.open = false;
   await still.reply(saved);
   assert.ok(arrived(still), 'a title that is still in sight is not past');
+});
+
+test('for a reader who is at a link of the site\'s header by then the part opens, and the keyboard stays where it is', async () => {
+  const header = new Element('header'), home = new Element('a');
+  header.className = 'site-header';
+  header.append(home);
+  const ui = await mount(saved, {hash:LINK,at:home});
+  assert.ok(!ui.root.hidden && ui.root.open);
+  assert.equal(focused, null, 'the keyboard is not moved');
+  assert.equal(ui.document.activeElement, home);
+  // Once: closed by the reader, it stays closed.
+  ui.root.open = false;
+  await ui.restore();
+  assert.ok(!ui.root.hidden && left(ui));
+  // Past the part, the reader is left there all the same.
+  const past = await mount(saved, {hash:LINK,at:home,scroll:101,waitForLoad:true});
+  past.root.open = false;
+  await past.reply(saved);
+  assert.ok(left(past));
+});
+
+test('where the browser takes the keyboard off the title while the page loads, the title has it back once the page has loaded', async () => {
+  // Safari does so when it goes to the part by itself. In these tests that is the page with the keyboard on it again.
+  const taken = async options => {
+    const ui = await mount(saved, {hash:LINK,readyState:'interactive',...options});
+    assert.ok(arrived(ui) && !focused.options?.preventScroll);
+    focused = null;
+    await ui.advance(1000);
+    assert.equal(focused, null, 'not before the page has loaded');
+    return ui;
+  };
+  const ui = await taken();
+  await ui.loaded();
+  assert.ok(arrived(ui));
+  assert.equal(focused.options.preventScroll, true, 'the page stays where it is');
+  // A reader who has gone somewhere else by then is left there.
+  const typing = await taken();
+  typing.document.activeElement = new Element('select');
+  await typing.loaded();
+  assert.equal(focused, null);
+  const past = await taken({scroll:0});
+  view.scroll = 900;
+  await past.loaded();
+  assert.equal(focused, null);
+  // One who was elsewhere from the first is not brought here either.
+  const home = new Element('a'), header = new Element('header');
+  header.className = 'site-header';
+  header.append(home);
+  const waiting = await mount(saved, {hash:LINK,at:home,readyState:'interactive'});
+  waiting.document.activeElement = waiting.document.body;
+  await waiting.loaded();
+  assert.equal(focused, null);
+});
+
+test('a browser that goes to the part by itself keeps room over it, and the site\'s header stands before it on the page', () => {
+  const room = Number(read('assets/my-signals-email.css').match(/^#signal-email \{[^}]*scroll-margin-top: (\d+)px;/)?.[1]);
+  assert.ok(room >= 8 && room <= 24, String(room));
+  const page = read('quantitative-signals/index.html');
+  const header = page.indexOf('<header class="site-header"'), end = page.indexOf('</header>', header), part = page.indexOf('<details id="signal-email"');
+  assert.ok(header > 0 && end > header && part > end);
 });
 
 test('a link pressed on the page itself is followed at once, wherever the reader is', async () => {

@@ -1,5 +1,6 @@
 #signal-email {
   box-sizing: border-box; min-width: 0; max-width: 100%;
+  scroll-margin-top: 12px; /* a link can bring the browser to this box: its edge then keeps clear of the window's */
   border: 1px solid #475569;
   border-radius: 10px;
   background: #182233;
