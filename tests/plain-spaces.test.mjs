@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-const ODD = /[\v\f\u0085\u00a0\u00ad\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]/g;
+const ODD = /[\0-\x08\v\f\x0e-\x1f\x7f-\xa0\u00ad\u034f\u061c\u115f\u1160\u1680\u17b4\u17b5\u180b-\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufeff\uffa0]/g;
 
 /** Where such a sign is in a text, as "line 3, sign 14: U+00A0". */
 const placesIn = (text) => text.split(/\r\n|\r|\n/).flatMap((line, i) => [...line.matchAll(ODD)]
@@ -39,10 +39,14 @@ test('every space on a page, and in the site\'s own scripts and styles, is a pla
 test('each sign that looks like a space, or like nothing, is found where it stands', () => {
   const signs = { '\u00a0': 'a space that does not break', '\u2009': 'a thin space', '\u202f': 'a narrow one that does not break',
     '\u2003': 'a wide space', '\u3000': 'a space as wide as a letter', '\u200b': 'a space of no width', '\u200e': 'a mark of direction',
-    '\u00ad': 'a hyphen that is not shown', '\u2060': 'a joiner', '\u2028': 'a line separator', '\ufeff': 'a mark of byte order' };
+    '\u00ad': 'a hyphen that is not shown', '\u2060': 'a joiner', '\u2028': 'a line separator', '\ufeff': 'a mark of byte order',
+    '\u2800': 'a Braille cell with no dots', '\u3164': 'a Korean filler', '\uffa0': 'its narrow form', '\u061c': 'a mark of direction for Arabic', '\u034f': 'a joiner of signs',
+    '\u0000': 'a sign of nothing', '\u001f': 'a control sign', '\u0085': 'an older line end', '\f': 'a page break' };
   for (const [sign, name] of Object.entries(signs)) {
     const code = sign.codePointAt(0).toString(16).toUpperCase().padStart(4, '0');
     assert.deepEqual(placesIn(`<p>\n  An invented line,${sign}with one.\r\n</p>`), [`line 2, sign 20: U+${code}`], name);
   }
+  // Signs that a reader does see are let through: a dash, a quote, an arrow, a letter with an accent, a pictured sign.
+  assert.deepEqual(placesIn('An invented line — with “signs” → that é show · ✓ ☀\ufe0f 😀'), []);
   assert.deepEqual(placesIn('<p>\n\tAn invented line,\r\n  broken in its file, with &nbsp; and \\u00a0 spelled out.</p>'), []);
 });
