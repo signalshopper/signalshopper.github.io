@@ -1396,6 +1396,17 @@ for (const [why, read, gone] of [
   });
 }
 
+test('the sentence of the hold stays beside Send now, when the read after a refusal brings a choice made elsewhere', async () => {
+  const ui = await mount(free);
+  ui.click('Send now');
+  await ui.reply({limited:true});
+  await ui.reply({...saved,ready:true});
+  assert.equal(ui.title.textContent, 'Email updates · 1 scheduled', 'the part was drawn anew');
+  assert.ok(ui.button('Send now'));
+  assert.match(beside(ui), /^Send now is on hold\. .+ 24 hours\.$/);
+  assert.match(ui.status.textContent, /^Send now is on hold/);
+});
+
 test('while a request is unsettled no second change goes out, whatever asks for it', async () => {
   const ui = await mount({...saved,ready:true});
   const controls = ['Send now','Remove',stop].map(label => ui.button(label));
