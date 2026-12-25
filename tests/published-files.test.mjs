@@ -68,3 +68,6 @@ test('no page, script or style the site publishes asks for a file in tests/', ()
   }
   assert.deepEqual(asked, []);
 });
+
+// This file loads the live check, which sets time limits: end-at-exit.test.mjs tells why such a file ends with this line.
+process.once('beforeExit', () => process.on('exit', () => process.exit()));
