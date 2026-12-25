@@ -103,9 +103,13 @@ async function update() {
     if(request===revision){busy=false;root.removeAttribute('aria-busy');}
   }
 }
-function accountChanged(){reset();update();}
+let told=0; // when the site's header last said who is signed in
+function accountChanged(){told=performance.now();reset();update();}
 document.addEventListener('signalshopper:account',accountChanged);
-window.addEventListener('storage',reset);
+// Something was saved in another window: a sign-out, perhaps. What stands here goes at once. The header hears of it
+// before this page does, and may have said already who is signed in. Then the page has cleared itself and drawn anew:
+// cleared once more, it would lose that and stand empty until its next half minute.
+window.addEventListener('storage',event=>{if(told<event.timeStamp)reset();});
 window.addEventListener('signalshopper:sign-in',reset);
 window.addEventListener('pagehide',reset);
 window.addEventListener('pageshow',e=>{if(e.persisted)update();});

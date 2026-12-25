@@ -49,32 +49,33 @@ tr:last-child td { border-bottom: 0; }
 .muted { color: var(--_muted); }
 .buy { color: var(--_buy); }
 .sell { color: var(--_sell); }
-td.gap { position: relative; width: 78px; padding-right: 4px; font-weight: 600; }
+table { --_bars: 78px; } /* how wide the column of values is, as far as its bars and figures go */
+td.gap { position: relative; width: var(--_bars); padding-right: 4px; font-weight: 600; }
 td.gap .bar { position: absolute; right: 0; top: 2px; bottom: 2px; border-radius: 3px; }
 td.gap.buy .bar { background: rgba(var(--_buy-rgb), 0.2); }
 td.gap.sell .bar { background: rgba(var(--_sell-rgb), 0.2); }
 td.gap .num { position: relative; }
 td.age { color: var(--_muted); font-size: 12px; }
-/* A table too wide for its list. A provider can name its value at length and put a note on every contract: kept on
-   one line they push the figures out of sight. The element measures each list and marks it, in two steps.
-   "tight": the heading of the values wraps, and gives up only the room that was missing. Its column is as wide as
-   the heading still wants, and never narrower than the bars. */
-.list.tight th.value { white-space: normal; }
+/* A table too wide for its list. A provider can name its value at length ("gap to the forecast's price") and put a
+   note on every contract: kept on one line they push the figures out of sight. The element measures each list and
+   marks it, in three steps, on a phone and in a small card as on a wide screen.
+   "tight": the heading of the values wraps, in lines of about one length, and gives up only the room that was
+   missing. Its column is as wide as the heading still wants, and never narrower than the bars. */
+.list.tight th.value { white-space: normal; text-wrap: balance; }
 .list.tight td.gap { width: auto; }
-.list.tight td.gap .num { display: inline-block; min-width: 68px; }
-/* "tighter", when that was not enough: the column of values is as wide as its bars and no wider, and the notes wrap
-   in the room that leaves. */
-.list.tighter td.gap { width: 78px; }
+.list.tight td.gap .num { display: inline-block; min-width: calc(var(--_bars) - 10px); }
+/* "close", when that was not enough: a narrow list gives up the wider gaps below. "tighter", when that was not either:
+   the column of values is as wide as its bars and no wider, and the notes wrap in the room that leaves. */
+.list.tighter td.gap { width: var(--_bars); }
 .list.tighter td.contract { white-space: normal; }
 /* A list adapts to the room it is given, not to the screen: the same rules serve a phone, a card and half a tablet. */
 @container list (max-width: 380px) {
-  table { font-size: 12.5px; }
+  table { --_bars: 58px; font-size: 12.5px; }
   th, td { padding-left: 3px; padding-right: 3px; }
-  td:nth-child(2) { white-space: normal; }
-  /* A provider can name its value at length ("gap to the forecast's price"). Kept on one line it pushes the figures out of sight.
-     The heading is named by its class and not by its place: a feed that gives times adds an Age heading after it. */
-  th.value { white-space: normal; }
-  td.gap { width: 58px; }
+  /* A heading that wraps takes all the room there is, and the columns would read as one run: 8px stand between two of
+     them, and before the longest bar. */
+  .list.tight:not(.close) :is(th, td) { padding-left: 0; padding-right: 8px; }
+  .list.tight:not(.close) :is(th.value, td.gap) { padding-right: 4px; }
   .rank { min-width: 18px; }
   .age { display: none; }
 }
@@ -92,9 +93,8 @@ tr.link:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; 
 :host([compact]) .title, :host([compact]) .sub, :host([compact]) .grow { display: none; }
 :host([compact]) .head { margin-bottom: 4px; }
 :host([compact]) .list h3 small { display: none; }
-:host([compact]) table { font-size: 12px; }
+:host([compact]) table { --_bars: 64px; font-size: 12px; }
 :host([compact]) th, :host([compact]) td { padding-left: 3px; padding-right: 3px; }
-:host([compact]) td.gap { width: 64px; }
 `;
 
 const SIDES = { buy: ['Buys', 'model above market'], sell: ['Sells', 'model below market'] };
@@ -136,7 +136,7 @@ export class SignalTop10 extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
-  #width = 0;
+  #measured = ''; // how wide the room and the columns were when the lists were last measured
   #watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => this.#sized()) : null;
 
   constructor() {
@@ -190,7 +190,6 @@ export class SignalTop10 extends HTMLElement {
   }
 
   connectedCallback() {
-    this.#watch?.observe(this.#body);
     this.#schedule();
   }
 
@@ -323,30 +322,44 @@ export class SignalTop10 extends HTMLElement {
     for (const { side, feed } of this.#feeds) {
       if (feed?.label) this.#buttons.get(side).textContent = feed.label;
     }
+    this.#look();
     this.#fit();
   }
 
   // Each list is measured with its lines whole, and marked "tight" when its table is wider than the list: the
-  // heading of the values may then wrap. Measured again, a table still too wide makes it "tighter": the notes may
-  // wrap as well. The rules are in the styles above.
+  // heading of the values may then wrap. Measured again, a table still too wide makes it "close": a narrow list then
+  // gives up its wider gaps. And once more, "tighter": the notes may wrap as well. The rules are in the styles above.
   #fit() {
     for (const list of this.#body.querySelectorAll('.list')) {
-      list.classList.remove('tight', 'tighter');
+      list.classList.remove('tight', 'close', 'tighter');
       const table = list.querySelector('table');
       if (!table) continue;
-      for (const mark of ['tight', 'tighter']) {
+      for (const mark of ['tight', 'close', 'tighter']) {
         if (table.offsetWidth <= list.clientWidth) break;
         list.classList.add(mark);
       }
     }
+    this.#measured = this.#widths();
   }
 
-  // The room changed: measure again. Only a change of width matters, and the measuring waits for the next frame,
-  // so that a mark which makes the lists taller is not set while the browser is still reporting sizes.
+  // What the browser is asked to report a new size of: the room, and the cells of each heading. A column is as wide as
+  // its words, so the cells tell when a web font of the page comes in after the lists are drawn, with wider words.
+  #look() {
+    this.#watch?.disconnect();
+    if (!this.isConnected) return;
+    this.#watch?.observe(this.#body);
+    for (const cell of this.#body.querySelectorAll('th')) this.#watch?.observe(cell);
+  }
+
+  #widths() {
+    const cells = [...this.#body.querySelectorAll('th')];
+    return [this.#body.clientWidth, ...cells.map((cell) => cell.getBoundingClientRect().width)].join(' ');
+  }
+
+  // The room changed, or the words in it did: measure again. Only a change of width matters, and the measuring waits for
+  // the next frame, so that a mark which makes the lists taller is not set while the browser is still reporting sizes.
   #sized() {
-    const width = this.#body.clientWidth;
-    if (width === this.#width) return;
-    this.#width = width;
+    if (this.#widths() === this.#measured) return;
     requestAnimationFrame(() => this.#fit());
   }
 
