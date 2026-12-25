@@ -84,8 +84,16 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
   const root=element('main');
   const document={hidden:false,activeElement:null,listeners:{},getElementById:id=>id==='operations'?root:null,createElement:element,
     addEventListener(kind,heard){(this.listeners[kind]||=[]).push(heard);}};
-  const window={addEventListener(){}},location={pathname:'/quantitative-signals/operations.html',hash:''};
+  // What the browser itself tells the window is heard in the order they asked. Chrome keeps that order also for one that
+  // asks to be first (a third word, true). What one of them begins runs as far as it can before the next one hears.
+  const asks=[],window={addEventListener:(kind,heard)=>{asks.push({kind,heard});}};
+  const hears=async kind=>{const event={timeStamp:performance.now()};for(const one of asks.filter(ask=>ask.kind===kind)){one.heard(event);await settle();}};
+  const location={pathname:'/quantitative-signals/operations.html',hash:''};
   const settle=async()=>{for(let turn=0;turn<4;turn++)await new Promise(done=>setImmediate(done));};
+  // The site's header is loaded before the page's script, so it asked before the page did. It looks, and then says who is signed in.
+  let look=async()=>{};
+  window.addEventListener('storage',()=>look());
+  const tell=()=>{for(const heard of document.listeners['signalshopper:account']||[])heard();};
   const question=(name,with_)=>{
     asked.push(name);
     if(with_==='held')return new Promise((done,fail)=>{held[name]={done,fail};});
@@ -113,7 +121,9 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
     message(){const said=root.querySelector('[data-op-error]');return said?[said.textContent,said.parent.children[1].textContent,said.parent.children[1].href]:null;},
     part:id=>root.querySelector('#'+id),
     // The site's header finds that somebody else is signed in, or nobody, and says so as it does on the page.
-    async becomes(now){Object.assign(account,now);for(const heard of document.listeners['signalshopper:account']||[])heard();await settle();},
+    async becomes(now){Object.assign(account,now);tell();await settle();},
+    // Something is saved in another window of the same browser. The header finds `now` of the account, once `found` is done.
+    async elsewhere(now={},found=null){look=async()=>{await found;Object.assign(account,now);tell();};await hears('storage');},
     close(){Date.now=clock;delete globalThis.document;delete globalThis.location;}};
   const clock=Date.now;
   Date.now=()=>now;
@@ -365,3 +375,35 @@ test('nobody signed in, or an account not on the Engine\'s list, is asked nothin
     assert.deepEqual(page.asked,[]);
   })();
 });
+
+// ---- Another window of the same browser. The header hears it, and so does the page.
+
+test('a sign-out in another window is said at once, with the way back in, and stays said',
+  withPage({account:{known:true,email:'reader@example.test',listed:true}},async page=>{
+    const signIn=['Sign in to view Live Operations.','Sign in','/sign-in.html?next=%2Fquantitative-signals%2Foperations.html'];
+    assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
+    await page.elsewhere({email:'',listed:false});
+    assert.deepEqual(page.message(),signIn,'not half a minute later');
+    assert.doesNotMatch(shown(page.root),/<h1>Live Operations<\/h1>|Posted Dec 18/);
+    await page.pass(60000);
+    assert.deepEqual(page.message(),signIn);
+    assert.equal(page.asked.length,3,'and nothing is asked for in nobody\'s name');
+  }));
+
+test('until the header has found out who is signed in, the page shows nothing of the report',
+  withPage({account:{known:true,email:'reader@example.test',listed:true}},async page=>{
+    let found;
+    await page.elsewhere({email:'',listed:false},new Promise(done=>{found=done;}));
+    assert.equal(shown(page.root).trim(),'','the report goes before anybody has looked');
+    found();await page.settle();
+    assert.equal(page.message()?.[0],'Sign in to view Live Operations.');
+  }));
+
+test('anything else saved in another window: the report is read again at once, and stands again',
+  withPage({account:{known:true,email:'reader@example.test',listed:true}},async page=>{
+    // A setting of another page, or the same person's sign-in made new. No time passes here.
+    await page.elsewhere();
+    assert.equal(page.asked.length,6);
+    assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
+    assert.match(shown(page.root),/Posted Dec 18, 5:02 PM/);
+  }));
