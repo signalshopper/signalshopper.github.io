@@ -1344,8 +1344,9 @@ test('a refusal is said at once, and then the request that holds the button is s
   assert.match(beside(ui), /^Send now is on hold/);
   assert.deepEqual(ui.actions(), ['state','now','state']);
   assert.ok(ui.button('Send now').disabled && ui.button(refresh).disabled, 'nothing else is asked meanwhile');
+  assert.equal(ui.title.textContent, 'Email updates · Off', 'the title is as it was before the press');
   assert.ok(!ui.body.querySelector('.mail-progress').hidden, 'the steps stay in their place');
-  assert.equal(steps(ui)[0], 'asked Requested');
+  assert.deepEqual(steps(ui), ['later Requested','later Sending','later Service accepted','later Mail server receipt'], 'and none is lit: nothing was requested');
   // Made two minutes earlier, on another device or by a press whose answer was lost.
   await ui.reply(asked('sending',{due:'2026-03-06T23:12:59Z'}));
   assert.match(beside(ui), /^Send now is on hold\..+ 24 hours\.Next request possible at \d+:18 [AP]M\.$/);
@@ -1358,10 +1359,82 @@ test('a refusal is said at once, and then the request that holds the button is s
   assert.equal(beside(ui), CAPTION, 'the sentence of the hold went with it');
 });
 
+test('while the page reads why a press was refused, it says nothing of a request on its way, whatever it said before', async () => {
+  for (const [start, said] of [[{...saved,ready:true}, 'Email updates · 1 scheduled'], [{...saved,ready:true,history:history('queued')}, 'Email updates · 1 scheduled'],
+    [asked('delivered',{due:'2026-03-06T22:14:59Z'}), 'Email updates · Off']]) {
+    const ui = await mount(start), card = ui.body.querySelector('.mail-part mail-once'), send = ui.button('Send now');
+    assert.equal(ui.title.textContent, said);
+    ui.click('Send now');
+    assert.equal(ui.title.textContent, 'Email updates · Requesting');
+    assert.equal(steps(ui)[0], 'asked Requested');
+    await ui.reply({limited:true});
+    assert.equal(ui.title.textContent, said);
+    assert.ok(steps(ui).every(step => /^later /.test(step)), steps(ui).join(', '));
+    assert.ok(ui.body.querySelectorAll('li').every(item => !item.attributes['aria-current'] && item.dataset.happened === 'no'));
+    // The page is still asking, and the steps keep the room they have.
+    assert.equal(send.dataset.busy, 'yes');
+    assert.deepEqual([card.dataset.request,card.dataset.live], ['yes','yes']);
+    assert.equal(ui.body.querySelector('.mail-outcome').querySelector('p').textContent, '');
+  }
+});
+
+for (const [why, read, gone] of [
+  ['requests are not ready', {...free,ready:false}, false],
+  ['requests are switched off', {...saved,enabled:false}, false],
+  ['the reader is not allowed email', {...free,allowed:false}, true],
+]) {
+  test('the sentence of the hold goes with Send now, when the read after a refusal says that ' + why, async () => {
+    const ui = await mount(free);
+    ui.click('Send now');
+    await ui.reply({limited:true});
+    assert.match(beside(ui), /^Send now is on hold/);
+    await ui.reply(read);
+    assert.equal(ui.button('Send now'), undefined);
+    assert.equal(ui.status.textContent, '');
+    assert.doesNotMatch([ui.title,ui.body].map(node => node.textContent).join(' '), /on hold/);
+    assert.equal(ui.root.hidden, gone, 'a reader with no such part sees none');
+  });
+}
+
+test('the sentence of the hold stays beside Send now, when the read after a refusal brings a choice made elsewhere', async () => {
+  const ui = await mount(free);
+  ui.click('Send now');
+  await ui.reply({limited:true});
+  await ui.reply({...saved,ready:true});
+  assert.equal(ui.title.textContent, 'Email updates · 1 scheduled', 'the part was drawn anew');
+  assert.ok(ui.button('Send now'));
+  assert.match(beside(ui), /^Send now is on hold\. .+ 24 hours\.$/);
+  assert.match(ui.status.textContent, /^Send now is on hold/);
+});
+
+test('while a request is unsettled no second change goes out, whatever asks for it', async () => {
+  const ui = await mount({...saved,ready:true});
+  const controls = ['Send now','Remove',stop].map(label => ui.button(label));
+  assert.ok(controls.every(Boolean));
+  ui.click('Send now');
+  await ui.advance(20_000); // its wait is over, and its own answer still out
+  assert.ok(ui.button('Check again') && !ui.button('Send now'));
+  // The controls from before are off the page by then, and disabled. Were one pressed all the same, nothing would go out.
+  for (const control of controls) {
+    control.disabled = false;
+    control.events.click();
+  }
+  assert.deepEqual(ui.actions(), ['state','now']);
+  // Once it is settled the page is read again, and a change can go out.
+  ui.calls[1].resolve(asked());
+  await settle();
+  ui.click('Check again');
+  await ui.reply({...saved,ready:true});
+  ui.click(stop);
+  assert.deepEqual(ui.actions(), ['state','now','state','stop']);
+});
+
+const lacking = name => Object.fromEntries(Object.entries(free).filter(([key]) => key !== name));
 for (const [how, end] of [
   ['is lost', ui => ui.calls.at(-1).reject(new Error('Unreached'))],
   ['runs out of time', ui => ui.advance(20_000)],
   ['is not whole', ui => ui.reply({enabled:true})],
+  ...['enabled','ready','allowed','saved'].map(name => ['lacks "' + name + '" alone', ui => ui.reply(lacking(name))]),
   ['holds a row that cannot be read', ui => ui.reply({...free,history:[null]})],
 ]) {
   test('a refusal still stands when the read that follows it ' + how, async () => {

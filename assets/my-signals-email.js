@@ -458,6 +458,7 @@ export function mountEmail(root, desk) {
     if (pressed) pressed.dataset.busy = 'yes';
     body.setAttribute('aria-busy','true');
     const cancelling = action === 'stop' || action === 'remove';
+    const titled = title.textContent;
     // The press is answered in the same moment, before the database is. Amber is for what takes something away.
     if (writing) steady(() => {
       title.textContent = 'Email updates · ' + (action === 'now' ? 'Requesting' : 'Change pending');
@@ -496,7 +497,13 @@ export function mountEmail(root, desk) {
       if (!next || (cancelling && next.limited) || (!next.limited && !complete(next))) throw new Error('Email settings incomplete');
       const {limited} = next;
       if (limited) {
-        report(onHold,'review',where);
+        // No request was made, so the page stops saying that one is on its way: the title is as it was before the press, and
+        // no step is lit. The four keep their room until the status is read.
+        steady(() => {
+          title.textContent = titled;
+          report(onHold,'review',where);
+          if (action === 'now') drawRequest(refused);
+        });
         // While the page knows of the request that holds Send now, it answers a press by itself. So this one it doesn't
         // know: an earlier press whose answer was lost, or one made elsewhere. The refusal doesn't name it. Read it, and
         // show its steps. Without an answer to that read the refusal still stands.
@@ -709,6 +716,7 @@ export function mountEmail(root, desk) {
     // Keep cancellation reachable without exposing history or new scheduling controls.
     if (minimal) {
       body.append(refreshStatus());
+      unsaid();
       drawHistory();
       showReport();
       return;
@@ -824,11 +832,17 @@ export function mountEmail(root, desk) {
     parts.recent=part('mail-emails',parts.emails);
     body.append(parts.recent,parts.end);
     if(state.owner===true)body.append(ledger(data=>desk.deliveryEmail(reader,'ledger',data)));
+    unsaid();
     drawHistory();
     showReport();
     watch();
   }
+  // The sentence of the hold names Send now. With no such button in the panel any more, it goes too.
+  function unsaid() {
+    if (!parts.send && status.textContent === onHold) report('');
+  }
 
+  const refused = {...unconfirmed,steps:unconfirmed.steps.map(step => ({...step,state:'later'}))};
   const onHold = 'Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.';
   const REQUESTED = 'One-time email requested. Progress updates below.';
   function justOnce(answered) {
