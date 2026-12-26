@@ -92,7 +92,7 @@ class Element {
   }
 }
 
-async function mount(initial, { waitForLoad = false, waitForReader = false, restored = false, scroll } = {}) {
+async function mount(initial, { waitForLoad = false, waitForReader = false, restored = false, scroll, hash = '', at } = {}) {
   let now = Date.parse('2026-03-06T23:14:59Z');
   view = focused = null;
   const timers = new Map(), events = {};
@@ -120,6 +120,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
   const body = new Element('div'), status = new Element('p');
   body.className = 'email-body';
   status.role = 'status';
+  root.id = 'signal-email';
   root.hidden = true;
   root.append(title, body, status);
   if (scroll !== undefined) {
@@ -141,6 +142,8 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
     querySelectorAll:q => q === '.signal-card[data-card]' ? [card] : [],
     addEventListener(type, fn) { events[type] = fn; },
   };
+  document.activeElement = at || document.body;
+  const location = { hash, reload() {} };
   const mountEmail = ui.runInNewContext({
     Date:Clock,
     Option:class { constructor(label,value) { this.value=value; } },
@@ -149,7 +152,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
     setTimeout(fn, ms) { timers.set(fn, now + ms); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
     addEventListener(type, fn) { events[type] = fn; },
-    location:{ reload() {} },
+    location,
     innerHeight:400,
     get scrollY() { return view?.scroll || 0; },
     scrollBy({top,behavior}) {
@@ -182,6 +185,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
     symbol:api.symbol, restore:(persisted=true)=>events.pageshow({persisted}), storage:events.storage,
     now:() => now,
     suspend(ms) { now += ms; },
+    go(to) { location.hash = to; events.hashchange(); },
     async resume(event) { await events[event]?.(); await settle(); },
     async switchReader(event = 'storage') { identity = {id:'other'}; await events[event](); await settle(); },
     nextWeekday() { now = Date.parse('2026-03-09T22:15:01Z'); },
@@ -1239,6 +1243,99 @@ for (const moved of [true,false]) {
     assert.deepEqual(ui.actions(),['state']);
   });
 }
+
+// ---------- A link to this part, such as the one at the foot of an email ----------
+const LINK = '#signal-email';
+const arrived = ui => !ui.root.hidden && !!ui.root.open && focused?.node === ui.title;
+const left = ui => !ui.root.open && focused === null;
+
+test('a link to this part opens it as soon as it is shown, once, and gives its title the keyboard', async () => {
+  const ui = await mount(saved, {hash:LINK,waitForLoad:true});
+  assert.ok(ui.root.hidden && left(ui), 'nothing is opened before it is there');
+  await ui.reply(saved);
+  assert.ok(arrived(ui));
+  assert.ok(!focused.options?.preventScroll, 'the browser brings the title into sight where it is not');
+  // From here on it is the reader's: closed, it stays closed.
+  ui.root.open = false;
+  focused = null;
+  ui.symbol('SAMPLE');
+  ui.click(refresh);
+  await ui.reply(saved);
+  await ui.restore(); // Back to the page: the part is hidden for a moment and shown again.
+  assert.ok(!ui.root.hidden && left(ui));
+});
+
+test('no other address opens it', async () => {
+  for (const hash of ['','#','#signal','#signal-email-2','#symbol']) assert.ok(left(await mount(saved, {hash})), hash);
+});
+
+test('a link opens it also when the settings could not be read, so that Check again is there', async () => {
+  const ui = await mount(saved, {hash:LINK,waitForLoad:true});
+  ui.calls[0].reject(new Error('Unreached'));
+  await settle();
+  assert.ok(arrived(ui) && ui.button('Check again'));
+});
+
+test('a reader who is at something else by the time it is shown is left there, then and later', async () => {
+  const typing = await mount(saved, {hash:LINK,at:new Element('select')});
+  assert.ok(left(typing));
+  const past = await mount(saved, {hash:LINK,scroll:101,waitForLoad:true});
+  past.root.open = false;
+  await past.reply(saved);
+  assert.ok(left(past));
+  for (const ui of [typing,past]) {
+    ui.document.activeElement = ui.document.body;
+    ui.symbol('SAMPLE');
+    await ui.restore();
+    assert.ok(!ui.root.hidden && left(ui));
+  }
+  const still = await mount(saved, {hash:LINK,scroll:100,waitForLoad:true});
+  still.root.open = false;
+  await still.reply(saved);
+  assert.ok(arrived(still), 'a title that is still in sight is not past');
+});
+
+test('a link pressed on the page itself is followed at once, wherever the reader is', async () => {
+  const ui = await mount(saved, {scroll:900});
+  ui.root.open = false;
+  ui.document.activeElement = new Element('a');
+  ui.go('#symbol');
+  assert.ok(left(ui));
+  ui.go(LINK);
+  assert.ok(arrived(ui));
+  // Before the part is there the last address counts.
+  const early = await mount(saved, {waitForLoad:true});
+  early.go(LINK);
+  await early.reply(saved);
+  assert.ok(arrived(early));
+  const away = await mount(saved, {hash:LINK,waitForLoad:true});
+  away.go('#symbol');
+  await away.reply(saved);
+  assert.ok(left(away));
+});
+
+test('a link opens nothing for a reader who has no email part', async () => {
+  const ui = await mount(blocked, {hash:LINK});
+  assert.ok(ui.root.hidden && left(ui));
+});
+
+test('the ring of the open title, which a link shows at once, lies inside the title\'s own strip', () => {
+  const css = read('assets/my-signals-email.css');
+  const wide = Number(css.match(/#signal-email :focus-visible \{ outline: (\d+)px solid/)[1]);
+  const inside = -Number(css.match(/#signal-email\[open\] > summary:focus-visible \{ outline-offset: (-?\d+)px; \}/)?.[1]);
+  // From the strip's edge to its letters there are 12 px on a phone, and 14 elsewhere.
+  assert.ok(inside >= wide && inside <= 8, String(inside));
+});
+
+test('the address is the part\'s own on the page, and a sign-in on the way comes back to it', async () => {
+  assert.match(read('quantitative-signals/index.html'), /<details id="signal-email" hidden>/);
+  const load = text => import('data:text/javascript;base64,' + Buffer.from(text).toString('base64'));
+  const {signInAddress} = await load(read('signals/src/source.js').match(/export function signInAddress\([\s\S]+?\n\}/)[0]);
+  const {wayBack} = await load(read('assets/sign-in-way-back.js'));
+  const address = signInAddress({pathname:'/quantitative-signals/',search:'',hash:LINK}, '/sign-in.html');
+  const asked = new URL(address, 'https://signalshopper.com').searchParams.get('next');
+  assert.equal(wayBack({asked}, {origin:'https://signalshopper.com',pathname:'/sign-in.html'}), '/quantitative-signals/' + LINK);
+});
 
 // ---------- A press answers at once, and one request is followed by itself ----------
 const PRESSED = '2026-03-06T23:14:59Z';
