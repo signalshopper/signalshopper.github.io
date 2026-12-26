@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#111827">
+    <title>SignalShopper - Privacy</title>
+    <meta name="description" content="What signalshopper.com collects, where it goes, and what stays in your own browser.">
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+    <link rel="icon" type="image/png" href="/assets/favicon.png">
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/site-header.css">
+    <link rel="stylesheet" href="/assets/legal-page.css">
+</head>
+<body>
+    <!-- The site's header (assets/site-header.js). Anyone may read this page.
+
+         Every statement on this page was read from the site's own files, and each part names its file below.
+         Change what the site collects, and change this page with it. -->
+    <header class="site-header" data-site-header>
+        <div class="sh-in"><a class="sh-brand" href="/" aria-label="SignalShopper home">
+            <img src="/assets/logo-mark.svg" alt="" width="32" height="32"><span>Signal<span class="sh-blue">Shopper</span></span>
+        </a></div>
+    </header>
+
+    <main class="wrap">
+        <article class="page" aria-labelledby="title">
+            <h1 id="title">Privacy</h1>
+            <p class="when">Last changed on 13 December 2026.</p>
+            <p class="lead">This page says what signalshopper.com collects, where it goes, and what stays in your own browser. It describes the site as it works today.</p>
+            <p>The site is run by SignalShopper LLC. Where this page says “SignalShopper”, “we” or “us”, it means SignalShopper LLC.</p>
+
+            <section class="short" aria-labelledby="short-title">
+                <h2 id="short-title">In short</h2>
+                <ul>
+                    <li>You can read the site without an account. Our own pages set no cookie, and carry no analytics or advertising script.</li>
+                    <li>If you send the request form, what you typed is mailed to us, with some facts about the request. The form names each of them.</li>
+                    <li>If you sign in, a service called Supabase keeps your account, and your browser keeps the sign-in.</li>
+                    <li>Your watch list and the choices you make on a page stay in your browser.</li>
+                </ul>
+            </section>
+
+            <nav aria-label="On this page">
+                <ul class="parts">
+                    <li><a href="#reading">Reading the site</a></li>
+                    <li><a href="#request">The request form</a></li>
+                    <li><a href="#sign-in">Signing in</a></li>
+                    <li><a href="#notes">Desk notes</a></li>
+                    <li><a href="#browser">What your browser keeps</a></li>
+                    <li><a href="#keeping">How long it is kept</a></li>
+                    <li><a href="#others">Who else handles it</a></li>
+                    <li><a href="#questions">Questions</a></li>
+                </ul>
+            </nav>
+
+            <!-- Read from: CNAME and the live site's answer (GitHub Pages); each page's <head> (what it loads). -->
+            <h2 id="reading">Reading the site</h2>
+            <p>The site is a set of files served by GitHub Pages. When your browser asks for a page, GitHub receives your internet address and the details a browser sends with any request. Every website is reached this way.</p>
+            <p>Some pages also load files from other services. Each of them receives the same details when your browser asks it for a file.</p>
+            <table>
+                <thead>
+                    <tr><th scope="col">Service</th><th scope="col">What it sends the page</th><th scope="col">Which pages</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">Google Fonts</th><td data-label="Sends">The Inter typeface.</td><td data-label="Pages">Almost every page, this one too.</td></tr>
+                    <tr><th scope="row">cdnjs, which Cloudflare runs</th><td data-label="Sends">The Font Awesome icons.</td><td data-label="Pages">The front page, the Store, the Signals Agreement, My Signals, the API page and the Qualitative Signals page.</td></tr>
+                    <tr><th scope="row">A placeholder picture service</th><td data-label="Sends">Three placeholder pictures, from <code>via.placeholder.com</code>.</td><td data-label="Pages">My Signals only.</td></tr>
+                    <tr><th scope="row">Google’s picture host</th><td data-label="Sends">One picture, from <code>lh7-rt.googleusercontent.com</code>.</td><td data-label="Pages">One saved message, “Premarket Trading Notes: Thursday, January 23”, on the Qualitative Signals page.</td></tr>
+                </tbody>
+            </table>
+            <p>Our own pages set no cookie. The site has no analytics script and no advertising script.</p>
+            <!-- Read from: signals/src/app.js (feeds a reader adds), signals/src/checker.js (the checker). -->
+            <h3>Feeds from somewhere else</h3>
+            <p>On the Providers page you can add a feed from an address you give. On the For providers page you can check one. Your browser then asks that address for the feed, so whoever runs it sees the request.</p>
+
+            <!-- Read from: assets/trial-request.js (the fields and the form's last line), _trial-worker/worker.js
+                 (what the mail holds), _trial-worker/README.md (who handles a request; what the tab keeps). -->
+            <h2 id="request">The request form</h2>
+            <p>A link such as “Request a free plan”, “Request this licence” or “Talk to us” opens a form. Nothing is sent until you press its button.</p>
+            <h3>What you type</h3>
+            <ul>
+                <li><b>Every request:</b> your name, your work email, your firm, the licence you are asking about and the signals you chose. You may add a note. A request for several desks may say how many.</li>
+                <li><b>A request for the free plan</b> asks more. Your role and the kind of firm must be given. The rest may be left empty: a phone number, a page about you, the firm’s website, the assets the firm manages, how many people are on the desk and where it is, what you trade, the symbols you follow most, how long you hold a trade, what you would use the signals for, how you would want to receive them, what you use today, when you would start, and how you heard of us.</li>
+            </ul>
+            <h3>What the request shows without being asked</h3>
+            <p>The mail we receive also holds these. The form’s last line lists them before you send.</p>
+            <ul>
+                <li>The site you came from, if it was another site, the first page of ours you opened, and the page the form was on. Each is kept without anything that follows a <code>?</code> or a <code>#</code>.</li>
+                <li>Your browser’s line about itself, its language, the size of its window, and the time zone your clock is set to.</li>
+                <li>The city, region and country, and the network, that the request came from, as Cloudflare sees the connection.</li>
+                <li>The time the request was sent.</li>
+                <li>Whether your email address is at a free mail service, and whether it matches your firm’s website.</li>
+            </ul>
+            <p>Your internet address itself is not put in the mail.</p>
+            <h3>Where it goes</h3>
+            <p>The form is posted to a small program that SignalShopper runs at Cloudflare, at <code>forms.signalshopper.com</code>. The program mails the request to us. Cloudflare runs the program and carries the mail, and our mail provider holds the mail. There is no database of requests. The mail is the only record.</p>
+            <p>We use a request to reply to you, to weigh it, and to set up your plan.</p>
+            <p>The form has one field that no person sees. A request with that field filled in is taken to come from a program. It is dropped, and nothing is mailed.</p>
+            <h3>What the tab remembers</h3>
+            <p>So that a request can say what brought you, a page that carries the form notes two things when it opens: the site you came from, if it was another site, and the first page of ours you opened. They are kept in the tab and go when you close it. They are sent only if you send the form.</p>
+
+            <!-- Read from: sign-in.html and assets/sign-in.js (the two ways in), signals/src/desk.js (what the
+                 browser keeps and what is asked), signals/src/source.js (the signals, for a signed-in person),
+                 assets/site-header.js (the header's questions), and the workspace repository's
+                 signalshopper-frontend/desk/README.md and access/README.md (accounts, roles, licences). -->
+            <h2 id="sign-in">Signing in</h2>
+            <p>Accounts are kept by Supabase, a database service. You sign in with Google, or with an email address and a password.</p>
+            <ul>
+                <li><b>With a password.</b> The page sends your email address and password to Supabase. Our pages keep no copy of the password.</li>
+                <li><b>With Google.</b> The page sends you to Google by way of Supabase, and Google sends you back with a one-time code. The code works only in the browser that began the sign-in. The first time you do this, an account is made for you.</li>
+            </ul>
+            <p>Either way, our pages are given your email address and an id for the account.</p>
+            <h3>What is kept about an account</h3>
+            <ul>
+                <li>Your email address, whether it is confirmed, how you sign in, when the account was made, and when you last signed in. People SignalShopper has named as owners can read this list on an admin page. It shows no password.</li>
+                <li>What the account may open. Signing in does not by itself let you in everywhere. Against an email address the database may hold a role, a licence, a place on a desk, or a block.</li>
+                <li>A licence is recorded with the firm’s name, its kind, its dates, and the email addresses of the people named on it.</li>
+                <li>A place on a desk is recorded with the name your notes will carry.</li>
+                <li>A change to a role, a licence or a block is written down: who made it, about whom, what it was, when, and a note.</li>
+            </ul>
+            <h3>What the pages ask while you are signed in</h3>
+            <ul>
+                <li>On each page, the header asks Supabase what your account may open.</li>
+                <li>The Providers and Symbols pages ask Supabase for SignalShopper’s own signals, as you, and hold one connection open to hear of a new run. Supabase sees which were asked for. Signed out, the pages do not ask for them.</li>
+            </ul>
+            <p>Your browser keeps the sign-in, so that you stay signed in from page to page. Signing out removes it from the browser and tells Supabase.</p>
+
+            <!-- Read from: signals/src/desk.js (notes, addNote, removeNote) and the workspace repository's
+                 signalshopper-frontend/desk/README.md and desk/schema.sql (who reads, what a row holds). -->
+            <h2 id="notes">Desk notes</h2>
+            <p>A desk is the people at one subscribing firm. If you are on a desk, you can write notes on a symbol for that desk.</p>
+            <ul>
+                <li>A note holds its words, a headline if you gave one, whether it leans to buying or to selling, the symbol, your name as the desk knows you, and the time. The database sets the name and the time from your account.</li>
+                <li>The database’s rules let the members of your desk read the desk’s notes, and nobody else: not another firm, not a visitor.</li>
+                <li>SignalShopper runs the database, and so can reach what it holds.</li>
+                <li>You can take down a note you wrote. A desk’s lead can take down any note of the desk. A note is not edited.</li>
+                <li>If you leave a desk, or your account is removed, the notes you wrote stay with your name on them, until they are taken down or the desk is closed.</li>
+            </ul>
+
+            <!-- Read from: signals/src/watch.js, app.js, signal-zones.js, signal-heatmap.js, symbol-page.js,
+                 signal-notes.js, desk.js; assets/sign-in.js; assets/trial-request.js. -->
+            <h2 id="browser">What your browser keeps</h2>
+            <p>The site keeps a few things in your browser’s own storage, each under a name that starts with <code>signalshopper.</code></p>
+            <table>
+                <thead>
+                    <tr><th scope="col">What</th><th scope="col">Its name</th><th scope="col">How long</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">Your watch list: the symbols you starred, 30 at most</th><td data-label="Name"><code>signalshopper.watch</code></td><td data-label="Kept">Until you clear it.</td></tr>
+                    <tr><th scope="row">Feeds you added on the Providers page</th><td data-label="Name"><code>signalshopper.customProviders</code></td><td data-label="Kept">Until you remove them.</td></tr>
+                    <tr><th scope="row">Choices on a view: a range, a measure, which views of a symbol are hidden</th><td data-label="Name"><code>signalshopper.zones</code>, <code>signalshopper.heatmap</code>, <code>signalshopper.symbolPage</code></td><td data-label="Kept">Until you clear them.</td></tr>
+                    <tr><th scope="row">The newest note each feed has shown you, so that a newer one can be marked</th><td data-label="Name"><code>signalshopper.notesSeen</code></td><td data-label="Kept">Until you clear it.</td></tr>
+                    <tr><th scope="row">Your sign-in: two tokens, when they run out, the account’s id and your email address</th><td data-label="Name"><code>signalshopper.desk</code></td><td data-label="Kept">Until you sign out.</td></tr>
+                    <tr><th scope="row">A secret for a Google sign-in that is under way</th><td data-label="Name"><code>signalshopper.desk.google</code></td><td data-label="Kept">Until that sign-in finishes.</td></tr>
+                    <tr><th scope="row">The page to go back to after Google</th><td data-label="Name"><code>signalshopper.sign-in.next</code></td><td data-label="Kept">Until you are back, or the tab is closed.</td></tr>
+                    <tr><th scope="row">Where you arrived, for the request form</th><td data-label="Name"><code>signalshopper.arrived</code></td><td data-label="Kept">Until the tab is closed.</td></tr>
+                </tbody>
+            </table>
+            <p>The watch list, the feeds you added, the choices on a view and the notes you have seen are sent nowhere. They do not follow you to another browser or device.</p>
+            <p>You can clear all of it in your browser’s settings. A private window may refuse to keep anything. The pages still work, and forget when the window is closed.</p>
+
+            <!-- Legal name, how long it is kept, the address, and the webmaster: given by the owner on 13 December 2026. -->
+            <h2 id="keeping">How long it is kept</h2>
+            <p>Request emails and account data are kept in line with all the laws that apply.</p>
+
+            <h2 id="others">Who else handles it</h2>
+            <ul>
+                <li><b>GitHub</b> serves the site’s pages.</li>
+                <li><b>Cloudflare</b> runs the request form’s program and carries its mail, holds the domain’s name records, and serves the icon files.</li>
+                <li><b>Supabase</b> keeps the accounts, the lists of who may open what, the desk notes and the signals.</li>
+                <li><b>Google</b> serves the typeface, and signs you in if you choose that way.</li>
+                <li><b>Our mail provider</b> holds the requests the form mails to us.</li>
+                <li>The placeholder picture service and Google’s picture host, each on the one page named above.</li>
+            </ul>
+            <p>Each of them has privacy terms of its own.</p>
+
+            <h2 id="questions">Questions</h2>
+            <p>Questions about this page, or about the personal data we hold on you, go to the webmaster.</p>
+            <p>SignalShopper LLC, 5501 Balcones Drive, Austin, Texas 78731.</p>
+            <p>When the site changes what it collects, this page is changed with it. The date at the top says when it last was.</p>
+        </article>
+
+        <footer class="foot">
+            <a href="/terms.html">Terms</a>
+            <a href="/privacy.html" aria-current="page">Privacy</a>
+            <a href="/quantitative-signals/signals-agreement.html">Signals Agreement</a>
+            <a href="/quantitative-signals/store.html">Store</a>
+        </footer>
+    </main>
+
+    <script type="module" src="/assets/site-header.js"></script>
+</body>
+</html>
