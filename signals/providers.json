@@ -34,7 +34,8 @@
     "BAC",
     "DIS"
    ],
-   "live": "only"
+   "live": "only",
+   "readers": "licensed"
   },
   {
    "id": "demo-made-up",
