@@ -61,13 +61,15 @@ test('with the line a file that fails still fails, and what its tests set for th
 /**
  * What a file loads by a relative address, itself first: from "import ... from", from "import(...)" and from "require(...)". The
  * address may stand between any quotes, be put together from pieces that are all written out, or stand in a new URL(...) there.
- * Not followed: anything else, such as an address with a value in it, one that was put into a name before, and a package.
+ * In a new URL(...) it may also be a bare name, which is a relative address there; anywhere else a bare name is a package.
+ * Not followed: anything else, such as an address with a value in it, one that was put into a name before, one with a remark
+ * before it, and a package.
  */
 const loads = (file, seen = new Set()) => {
   if (seen.has(file) || !statSync(file, { throwIfNoEntry: false })?.isFile()) return seen;
   seen.add(file);
   const text = readFileSync(file, 'utf8').replace(/['"`]\s*\+\s*['"`]/g, ''); // pieces that are written out become one
-  for (const [, to] of text.matchAll(/\b(?:from|import|(?:import|require)\s*\(\s*(?:[\w$.]+[\s(]+)*)\s*['"`](\.{1,2}\/[^'"`?#]+)/g)) loads(resolve(dirname(file), to), seen);
+  for (const [, dotted, bare] of text.matchAll(/\b(?:from|import|(?:import|require)\s*\(\s*(?:[\w$.]+[\s(]+)*)\s*['"`](?:(\.{1,2}\/[^'"`?#]+)|(?<=\bURL\s*\(\s*['"`])([^'"`?#]+))/g)) loads(resolve(dirname(file), dotted ?? bare), seen);
   return seen;
 };
 // A signal's time limit is the one that was seen to make a file stay, and it can be written in many ways. So the signal's bare name
@@ -100,7 +102,7 @@ test('the rule finds a new file, whichever way it can stay, and lets the others 
     'f.test.mjs': `\n${LINE}${call('await fetch', "'/');")}`, // the line is there, and not as the last one
     'g.test.mjs': `${call('await fetch', "'/');")}${LINE}`, // ends as it should
     'h.test.mjs': `${call('async function fetch', ') { return 1; }')}${call('page.fetch', ');')}`, // a stand-in of its own owes nothing
-    'j.test.mjs': "import { quiet } from './quiet.mjs';\nawait import('./quiet.mjs');\nconst name = './ask.mjs';\nawait import('./' + quiet);\n", // names a file that owes and does not load it, and a folder
+    'j.test.mjs': "import { quiet } from './quiet.mjs';\nawait import('./quiet.mjs');\nconst name = './ask.mjs';\nawait import('./../' + quiet);\nawait import('ask.mjs');\nconst there = new URL('ask.mjs', import.meta.url);\n", // names a file that owes and does not load it, a folder, a package of that file's name, and that file as an address that nothing loads
     'quiet.mjs': "export const quiet = new AbortController();\n",
   };
   // Each other way to write the signal's limit, and each other way to load the file that asks. Every one is a file of its own.
@@ -109,6 +111,7 @@ test('the rule finds a new file, whichever way it can stay, and lets the others 
     `const { timeout } = ${SIGNAL};\n`, `const Limit = ${SIGNAL};\n`, `const { ${SIGNAL}: Limit } = globalThis;\n`,
     "await import('./ask.mjs');\n", 'await import("./ask.mjs");\n', 'await import(`./ask.mjs`);\n', "await import(\n  './ask.mjs'\n);\n", "await import('./ask.mjs?again=1');\n",
     "await import('./a' + 'sk.mjs');\n", "await import('./' +\n  \"ask\" + `.mjs`);\n", "await import('./ask.mjs' + '');\n", "await import(new URL('./ask.mjs', import.meta.url));\n", "await import(String(new URL('./ask.mjs', import.meta.url)));\n",
+    "await import(new URL('ask.mjs', import.meta.url));\n", 'await import(String(new URL("ask.mjs", import.meta.url)));\n', "await import(new URL('a' + `sk.mjs`, import.meta.url).href);\n", "require(new URL('ask.mjs', import.meta.url).pathname);\n",
     "import './ask.mjs';\n", "export * from './ask.mjs';\n", "require('./ask.mjs');\n",
   ].map((text, at) => [`more-${at + 10}.test.mjs`, text]);
   const dir = mkdtempSync(join(tmpdir(), 'site-ends-'));
