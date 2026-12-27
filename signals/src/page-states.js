@@ -160,7 +160,7 @@ export const LICENCE_WORDS = {
 
 /**
  * Whether the Providers page draws one panel that says a role or a licence is needed, in place of a provider's
- * views. The provider must be one the page knows to be read as "licensed", and every one of four must be so, each
+ * views. The provider must be one the page knows to be read as "licensed", and every one of five must be so, each
  * the database's or the sign-in service's own answer:
  *   readers    'licensed': said of the provider by SignalShopper's own list (`"readers": "licensed"`), never by a
  *              feed the reader added. The database does not tell the page how a provider is read (feeds/schema.sql
@@ -173,16 +173,45 @@ export const LICENCE_WORDS = {
  *   shown      true: the provider does show a run (licenceFacts of src/source.js), so it was refused, not absent
  *   confirmed  true: the account's email is confirmed. One that is not needs to confirm it, not a licence
  *   opens      'nothing': the account has no role and no licence (readerAccess of src/source.js)
+ *   again      true: asked once more after those answers came, the database again gave this account no run
+ *              (notGivenAgain). The first "no run" may have been answered to nobody: a run is asked as anyone may
+ *              ask it (asAnyone of src/desk.js), and a sign-in the service did not take, or one that could not be
+ *              renewed that once, is asked again with no sign-in. What the account opens and whether its email is
+ *              confirmed are answered only to the person signed in, and renew the sign-in on the way. So a "no
+ *              run" that comes after them was said to that person.
  * Before the house provider is read as "licensed" a confirmed account reads any run that is shown, so this is
  * never true then. Anything missing, failed or unknown is not true, and the page is as it was.
  */
-export function needsLicence(provider, { run = '', shown = null, confirmed = null, opens = null } = {}) {
+export function needsLicence(provider, { run = '', shown = null, confirmed = null, opens = null, again = null } = {}) {
   return Boolean(provider && provider.live === 'only' && !provider.custom && provider.readers === 'licensed' && run === 'none'
-    && shown === true && confirmed === true && opens?.by === 'nothing');
+    && shown === true && confirmed === true && opens?.by === 'nothing' && again === true);
 }
 
-/** Whether the page should ask licenceFacts: needsLicence would be true if the provider shows a run and the email is confirmed. */
-export const mayNeedLicence = (provider, { run = '', opens = null } = {}) => needsLicence(provider, { run, opens, shown: true, confirmed: true });
+/**
+ * Whether the page should ask licenceFacts: needsLicence would be true if the provider shows a run, the email is
+ * confirmed, and the run asked once more is again not given.
+ */
+export const mayNeedLicence = (provider, { run = '', opens = null } = {}) => needsLicence(provider, { run, opens, shown: true, confirmed: true, again: true });
+
+/**
+ * The run asked once more, after the account's own answers came and before the panel is drawn: true when the
+ * database again gave this account no run, false when it gave one, and null when nothing was asked (the panel
+ * would not be drawn whatever it said) or the ask failed. It is asked afresh, never answered from what a view
+ * asked a moment before, and what it is answered is handed to the page and its views like any other look
+ * (onShown of src/source.js): a run that is given now is drawn by them as it always is.
+ */
+async function notGivenAgain(provider, known, link) {
+  if (!needsLicence(provider, { ...known, again: true })) return null;
+  const live = liveFor(provider, link);
+  if (!live) return null;
+  try {
+    live.forget();
+    const row = await live.shown(provider.id);
+    return !(typeof row?.run === 'string' && row.run);
+  } catch {
+    return null;
+  }
+}
 
 /** Whether the page should ask what the account opens: needsLicence would be true if the three other answers were so. */
 export const mayAskAccess = (provider, { run = '' } = {}) => mayNeedLicence(provider, { run, opens: { by: 'nothing' } });
@@ -194,15 +223,16 @@ export const mayAskAccess = (provider, { run = '' } = {}) => mayNeedLicence(prov
  *                                            not give this account (mayAskAccess). A run read as usual asks nothing.
  *   whether a run is shown, and whether the email is confirmed (licenceFacts)
  *                                            only when the account also opens nothing (mayNeedLicence)
+ *   the run, once more (notGivenAgain)       only when every other answer says the panel is due
  * `ask(provider, run)` makes what is due and answers true when something new is known that the page may now draw
- * from, false when nothing is. `known(provider)` is { opens, shown, confirmed } as known now, for needsLicence
+ * from, false when nothing is. `known(provider)` is { opens, shown, confirmed, again } as known now, for needsLicence
  * and providerGaps. With `link` (a desk), it asks that desk.
  */
 export function licenceAsks(link) {
   let era = 0;
   let asking = null; // the one ask of what the account opens
   let opens = null;
-  const facts = new Map(); // by provider: the ask, then its answer { shown, confirmed }
+  const facts = new Map(); // by provider: the asks, then their answers { shown, confirmed, again }
   const answered = new Map();
   async function ask(provider, run) {
     if (!provider || !mayAskAccess(provider, { run })) return false;
@@ -216,7 +246,8 @@ export function licenceAsks(link) {
     const answer = await asking;
     if (era !== mine || !mayNeedLicence(provider, { run, opens: answer })) return era === mine && answer !== null;
     if (!facts.has(provider.id)) {
-      facts.set(provider.id, licenceFacts(provider.id, link).then((said) => {
+      facts.set(provider.id, licenceFacts(provider.id, link).then(async (told) => {
+        const said = { ...told, again: await notGivenAgain(provider, { ...told, run, opens: answer }, link) };
         if (era === mine) answered.set(provider.id, said);
         return said;
       }));
