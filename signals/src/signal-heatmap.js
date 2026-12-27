@@ -164,7 +164,8 @@ ${BASE_CSS}
 .notice[hidden] { display: none; }
 .foot { margin-top: 6px; }
 
-.tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 6px 28px; margin-top: 10px; }
+.tops { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 6px 28px; margin-top: 10px; }
+.tops > div { container: tops / inline-size; }
 .tops h3 { margin: 0 0 2px; font-size: 13px; font-weight: 600; }
 .tops h3 span { color: var(--_muted); font-weight: 400; }
 .tops .scroll { overflow-x: auto; }
@@ -174,6 +175,7 @@ ${BASE_CSS}
    width, since two lists side by side are each half a tablet wide. It stays on one line wherever it has the room.
    The heading is named by its class and not by its place: a feed that gives times adds an Age heading after it. */
 .tops th.measure { white-space: normal; }
+.tops th.money { white-space: normal; } /* wider than every figure under it: in a list short of room it takes two lines */
 .tops td { text-align: right; padding: 2px 6px; border-top: 1px solid var(--_line); white-space: nowrap; }
 .tops th.l, .tops td.l { text-align: left; }
 .tops th:first-child, .tops td:first-child { padding-left: 0; }
@@ -188,6 +190,28 @@ ${BASE_CSS}
 .tops .buy { color: var(--_up); }
 .tops .sell { color: var(--_down); }
 .tops .used { font-weight: 600; }
+/* Each list adapts to the room it is given, not to the screen: two side by side are each half a tablet wide. Its columns
+   close up first. Then the age goes, which is in the detail of the cell too. */
+@container tops (max-width: 440px) {
+  .tops table { font-size: 12px; }
+  .tops th, .tops td { padding-left: 3px; padding-right: 3px; }
+}
+@container tops (max-width: 380px) {
+  .tops .age { display: none; }
+}
+/* A browser that knows no rule for a box's own width goes by the screen, as every browser did until December 2026. */
+@supports not (container-type: inline-size) {
+  @media (max-width: 700px) {
+    .tops table { font-size: 12px; }
+    .tops th, .tops td { padding-left: 3px; padding-right: 3px; }
+    .tops .age { display: none; }
+  }
+}
+/* A sum is shown whole or not at all: its first figures alone read as a smaller sum. A list whose table is wider than
+   the list even so, on a phone of 320, is marked "short" by the view, which measures it. It leaves out the measure it is
+   not ranked by, the money or the gap. One still too narrow is "shorter", and leaves out the model's price as well. The
+   detail of each cell has all three. */
+.tops .short:not(.by-money) .money, .tops .short.by-money .measure, .tops .shorter .model { display: none; }
 
 /* The table view: every cell on a line, in a frame that scrolls under headings that stay put. */
 .sheet { overflow: auto; max-height: 560px; border: 1px solid var(--_line); border-radius: 8px; }
@@ -259,10 +283,8 @@ ${BASE_CSS}
   /* Rows a finger can hit, at their own height: a phone page scrolls, so there is no height to fill. */
   :host(:not([compact])) .grid, :host([fill]:not([compact])) .grid { height: auto; grid-auto-rows: 24px; }
   :host([fill]) .panels { grid-auto-rows: auto; }
-  .tops table { font-size: 12px; }
-  .tops th, .tops td { padding-left: 3px; padding-right: 3px; }
   /* No room for the age beside the prices: it is in the detail of the cell. */
-  .tops .age, .sheet .age { display: none; }
+  .sheet .age { display: none; }
   .sheet { max-height: 70vh; }
   .sheet table { font-size: 12px; }
   /* The feed names the measure, and a long name wraps rather than push the table out of its frame. */
@@ -1150,7 +1172,7 @@ export class SignalHeatmap extends HTMLElement {
     cell.addEventListener('blur', () => { if (this.#tipKey === key) this.#tipOff(); });
     cell.addEventListener('click', (event) => {
       if (performance.now() - this.#slidAt <= 400) return;
-      if (this.#byFinger(event)) this.#tapped(cell);
+      if (this.#byFinger(event)) this.#tapped(cell, event.detail !== 0); // no clicks counted: no pointer made it
       else if (value !== null) this.#select(panel, r, c);
     });
     return cell;
@@ -1271,6 +1293,7 @@ export class SignalHeatmap extends HTMLElement {
 
   // The element changed size: two panels become one map or part again, and the numbers come and go.
   #sized() {
+    this.#topsRoom();
     if (!this.#feed || !this.#body.querySelector('.grid')) return;
     const width = this.#body.clientWidth;
     // A little slack, so that a scroll bar coming and going does not flip the layout back and forth.
@@ -1300,9 +1323,9 @@ export class SignalHeatmap extends HTMLElement {
         el('th', { class: 'l', text: feed.columnLabel || 'Column' }),
         el('th', { text: feed.rowLabel || 'Row' }),
         el('th', { text: 'Market' }),
-        el('th', { text: 'Model' }),
+        el('th', { class: 'model', text: 'Model' }),
         el('th', { class: 'measure', text: valueHead }),
-        el('th', { text: `$${each}`, title: `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}` }),
+        el('th', { class: 'money', text: `$${each}`, title: `The model's price less the market's${feed.contractSize ? `, times ${feed.contractSize}` : ''}` }),
         timed ? el('th', { class: 'age', text: 'Age', title: 'How long before this grid was made the cell was calculated' }) : null);
       const body = el('tbody');
       list.forEach((top, i) => {
@@ -1324,9 +1347,9 @@ export class SignalHeatmap extends HTMLElement {
           el('td', { class: 'l', title: longDate(feed.columns[top.c]), text: shortDate(feed.columns[top.c]) }),
           el('td', { text: String(panel.rows[top.r]) }),
           el('td', { text: price(panel.market[top.r][top.c]) }),
-          el('td', { text: price(panel.model[top.r][top.c]) }),
-          el('td', { class: `${tone(value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(value, feed.valueFormat) }),
-          el('td', { class: `${tone(money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(money) }),
+          el('td', { class: 'model', text: price(panel.model[top.r][top.c]) }),
+          el('td', { class: `measure ${tone(value)}${measure === 'value' ? ' used' : ''}`, text: formatValue(value, feed.valueFormat) }),
+          el('td', { class: `money ${tone(money)}${measure === 'money' ? ' used' : ''}`, text: formatGap(money) }),
           timed ? el('td', { class: gridOld(age) ? 'age old' : 'age', title: stamp ? `Calculated ${formatAsOf(stamp)}` : undefined, text: formatAge(age) }) : null);
         row.addEventListener('click', (event) => this.#select(panel, top.r, top.c, this.#byFinger(event)));
         row.addEventListener('mouseenter', () => {
@@ -1343,9 +1366,28 @@ export class SignalHeatmap extends HTMLElement {
         body.append(row);
       });
       const by = measure === 'money' ? `by $${each}` : `by ${feed.valueName || 'gap'}`;
-      this.#tops.append(el('div', {},
+      this.#tops.append(el('div', { class: measure === 'money' ? 'by-money' : '' },
         el('h3', {}, `Top ${list.length} ${panel.label.toLowerCase()} `, el('span', { text: by })),
         el('div', { class: 'scroll' }, el('table', {}, el('thead', {}, head), body))));
+    }
+    this.#topsRoom();
+    // A web font of the page that comes in after the lists are drawn has wider words: they are measured again then.
+    document.fonts?.ready?.then(() => this.#topsRoom());
+  }
+
+  // A sum is shown whole or not at all. Each list is measured with every column it has by its rules. One whose table
+  // is still wider than the list is marked "short", and measured again: still too wide, it is "shorter". The rules then
+  // leave a measure out of it, and the model's price. Measured anew each time, so a list that gets its room back shows
+  // them again.
+  #topsRoom() {
+    for (const list of this.#tops.children) {
+      list.classList.remove('short', 'shorter');
+      const frame = list.querySelector('.scroll'), table = list.querySelector('table');
+      if (!frame || !table) continue;
+      for (const mark of ['short', 'shorter']) {
+        if (!(table.offsetWidth > frame.clientWidth)) break;
+        list.classList.add(mark);
+      }
     }
   }
 
@@ -1593,16 +1635,17 @@ export class SignalHeatmap extends HTMLElement {
 
   // A finger tapped a cell. Where the map holds still its panel goes up, and the next tap on the cell puts it away and
   // lets go of the cell; one that was put away before comes back first. Elsewhere the line reads the cell. A cell with
-  // no value is told, and not chosen.
-  #tapped(cell) {
+  // no value is told, and not chosen. A press that no pointer made, by the keys or by a screen reader, lets go of a
+  // chosen cell at once: nothing would say that its panel came back.
+  #tapped(cell, pointed) {
     const { panel, r, c, value, detail } = this.#info.get(cell);
     const still = this.#still();
     const up = still && this.#tipKey === `${panel.key}:${r}:${c}`;
     const chosen = this.#isSelected(panel, r, c);
     if (value === null) this.#show(detail);
-    else if (!still || up || !chosen) this.#select(panel, r, c, true);
+    else if (!still || up || !chosen || !pointed) this.#select(panel, r, c, true);
     if (!still) return;
-    if (!up) this.#tipOver(cell);
+    if (!up && (pointed || !chosen)) this.#tipOver(cell);
     else if (chosen || value === null) this.#tipOff();
   }
 
