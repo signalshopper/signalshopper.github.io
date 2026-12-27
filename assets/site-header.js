@@ -76,6 +76,7 @@ const slot = header?.querySelector('[data-slot]') || null;
 let shown; // the email the header shows now: '' for a visitor, undefined before the first drawing
 let listed = false; // true once the database has said this person is on the Engine's list
 let ownerIs = ''; // the email the database has said is an owner's. Anyone else shown is not one.
+let open = null; // the first question about the person shown, while the database has not answered it: whether the Engine is theirs
 
 /**
  * What the header knows of the person, for a page that wants to draw by it (the account page):
@@ -202,11 +203,15 @@ async function who() {
 
 async function look() {
   const email = await who();
-  if (email === shown) return tell();
+  // The same person as is shown. While the first question about them is open, the header does not know yet
+  // whether they are on the list, and says nothing of them: the answer brings its word.
+  if (email === shown) return open ? undefined : tell();
   listed = false;
+  open = null; // whoever was being asked about is no longer shown
   draw(email);
   if (!email) return tell();
   account.email = email; // somebody is signed in. Whether the Engine is theirs is still being asked.
+  const mine = open = {};
   let role = null;
   try {
     // Whether the person is an owner is asked beside the Engine, and not waited for.
@@ -220,14 +225,22 @@ async function look() {
       draw('');
       desk.signOut().catch(() => {});
     }
-    return tell();
+    return answered(mine);
   }
   // Only for a person on the panel's list, and only if nobody signed out or changed while the database was asked.
   if ((role === 'reader' || role === 'sender') && shown === email) {
     listed = true;
     draw(email);
   }
-  return tell();
+  return answered(mine);
+}
+
+// An answer brings the header's word. One that comes after somebody else was shown, or nobody, says nothing:
+// a visitor has been said already, and of another person their own question's answer will say.
+function answered(mine) {
+  if (open !== mine) return;
+  open = null;
+  tell();
 }
 
 // Whether this person is one of SignalShopper's owners. The database answers (ss_access_role), asked by desk.js.

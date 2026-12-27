@@ -79,7 +79,10 @@ const shown=el=>[el.innerHTML,el.textContent,...el.partsNow().map(shown),...el.c
 // value, an Error to refuse with, or 'held' to leave the question open until answer() or refuse() ends it.
 async function open({at=evening,account={known:true,email:'reader@example.test',listed:true},night=nightRows(at),day=oldRows,run=onShow,
   market=calendar,marketOk=true,signedIn=true}={}) {
-  let now=at,serial=0;
+  // `tick` is the page's own clock, which a browser counts from the page's start. Here it steps once for each thing saved in
+  // another window, and stands still otherwise: so what the header says of a save bears that save's own time, as it does
+  // where a browser's clock is coarse.
+  let now=at,serial=0,tick=1;
   const timers=[],asked=[],fetched=[],held={};
   const root=element('main');
   const document={hidden:false,activeElement:null,listeners:{},getElementById:id=>id==='operations'?root:null,createElement:element,
@@ -87,7 +90,11 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
   // What the browser itself tells the window is heard in the order they asked. Chrome keeps that order also for one that
   // asks to be first (a third word, true). What one of them begins runs as far as it can before the next one hears.
   const asks=[],window={addEventListener:(kind,heard)=>{asks.push({kind,heard});}};
-  const hears=async kind=>{const event={timeStamp:performance.now()};for(const one of asks.filter(ask=>ask.kind===kind)){one.heard(event);await settle();}};
+  const hears=async(kind,more={})=>{
+    if(kind==='storage')tick++;
+    const event={timeStamp:tick,...more};
+    for(const one of asks.filter(ask=>ask.kind===kind)){one.heard(event);await settle();}
+  };
   const location={pathname:'/quantitative-signals/operations.html',hash:''};
   const settle=async()=>{for(let turn=0;turn<4;turn++)await new Promise(done=>setImmediate(done));};
   // The site's header is loaded before the page's script, so it asked before the page did. It looks, and then says who is signed in.
@@ -123,12 +130,14 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
     // The site's header finds that somebody else is signed in, or nobody, and says so as it does on the page.
     async becomes(now){Object.assign(account,now);tell();await settle();},
     // Something is saved in another window of the same browser. The header finds `now` of the account, once `found` is done.
-    async elsewhere(now={},found=null){look=async()=>{await found;Object.assign(account,now);tell();};await hears('storage');},
+    // `saved` is what the browser says of it: the key, and what was kept under it before and after. With none, it says
+    // nothing, as when everything kept is taken away.
+    async elsewhere(now={},found=null,saved={}){look=async()=>{await found;Object.assign(account,now);tell();};await hears('storage',saved);},
     close(){Date.now=clock;delete globalThis.document;delete globalThis.location;}};
   const clock=Date.now;
   Date.now=()=>now;
   globalThis.document=document;globalThis.location=location;
-  const browser={document,window,location,
+  const browser={document,window,location,performance:{now:()=>tick},
     fetch:address=>{fetched.push(address);
       return market==='held'?new Promise(()=>{}):market instanceof Error?Promise.reject(market):
         Promise.resolve({ok:market!==null&&marketOk,json:async()=>market});},
@@ -392,6 +401,9 @@ test('a sign-out in another window is said at once, with the way back in, and st
 
 test('until the header has found out who is signed in, the page shows nothing of the report',
   withPage({account:{known:true,email:'reader@example.test',listed:true}},async page=>{
+    // The header has spoken to this page before, as it has to every page that shows a report.
+    await page.becomes({});
+    assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
     let found;
     await page.elsewhere({email:'',listed:false},new Promise(done=>{found=done;}));
     assert.equal(shown(page.root).trim(),'','the report goes before anybody has looked');
@@ -406,4 +418,108 @@ test('anything else saved in another window: the report is read again at once, a
     assert.equal(page.asked.length,6);
     assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
     assert.match(shown(page.root),/Posted Dec 18, 5:02 PM/);
+  }));
+
+// ---- The report stays where nothing has changed for the person (the design pass on site 153, comment 8008026246).
+// Each time the header named the same person again, the page cleared its report and read it anew: a reader fell back to
+// the top of the page, and the part they had opened was closed. Every page below is one that the header has spoken to.
+
+// What a browser keeps of a sign-in, for an invented person.
+const session=id=>JSON.stringify({user:{id}});
+const DESK_KEY='signalshopper.desk';
+// A page with its report on show, which the header has named its reader to, and whose next questions stay open: so a
+// reading in place can be told from a report that was cleared and drawn again.
+const standing=look=>withPage({},async page=>{
+  await page.becomes({});
+  const drawn=page.root.innerHTML;
+  assert.match(drawn,/<h1>Live Operations<\/h1>/);
+  page.answers={night:'held',day:'held',run:'held'};
+  const asked=page.asked.length;
+  await look(page,drawn,asked);
+});
+
+test('the header names the same person again, still on the list: the report stays, and is read again in place',
+  standing(async(page,drawn,asked)=>{
+    await page.becomes({});
+    assert.equal(page.root.innerHTML,drawn,'nothing was cleared');
+    assert.doesNotMatch(shown(page.root),/Checking Engine access/);
+    assert.equal(page.asked.length,asked+3,'and it is read again');
+    await page.answer('mac-mini',nightRows(evening));await page.answer('mac-mini-day',oldRows);await page.answer('run of signalshopper',onShow);
+    assert.match(shown(page.root),/Posted Dec 18, 5:02 PM/);
+  }));
+
+test('a save in another window that changes nobody leaves the report where it is: another page\'s setting, and the same person\'s sign-in made new',async()=>{
+  for(const saved of [
+    {key:'signalshopper.another-page',oldValue:'one',newValue:'two'},
+    {key:'signalshopper.another-page',oldValue:'one',newValue:null},
+    {key:DESK_KEY,oldValue:session('reader-1'),newValue:session('reader-1')}]) {
+    await standing(async(page,drawn,asked)=>{
+      let found;
+      await page.elsewhere({},new Promise(done=>{found=done;}),saved);
+      assert.equal(page.root.innerHTML,drawn,'it stands while the header looks');
+      found();await page.settle();
+      assert.equal(page.root.innerHTML,drawn,'and when the header names the same person');
+      assert.equal(page.asked.length,asked+3);
+    })();
+  }
+});
+
+test('a save that can change who is signed in clears the report at once, before the header has looked',async()=>{
+  for(const saved of [
+    {key:DESK_KEY,oldValue:session('reader-1'),newValue:session('reader-2')},
+    {key:DESK_KEY,oldValue:session('reader-1'),newValue:null},
+    {key:DESK_KEY,oldValue:null,newValue:session('reader-1')},
+    {key:DESK_KEY,oldValue:'not to be read',newValue:session('reader-1')},
+    {key:DESK_KEY,oldValue:session('reader-1'),newValue:'{"user":{}}'},
+    {key:DESK_KEY,oldValue:'{"user":{}}',newValue:'{"user":{}}'},
+    {key:null,oldValue:null,newValue:null},
+    {}]) {
+    await standing(async(page,drawn,asked)=>{
+      let found;
+      await page.elsewhere({},new Promise(done=>{found=done;}),saved);
+      assert.equal(shown(page.root).trim(),'',JSON.stringify(saved));
+      assert.equal(page.asked.length,asked,'and nothing is asked until the header has said who is there');
+      found();await page.settle();
+      assert.equal(page.root.innerHTML,WAITING,'the same person after all: read anew');
+      assert.equal(page.asked.length,asked+3);
+    })();
+  }
+});
+
+test('the header names somebody else, or the same person no longer on the list, or nobody: the report goes at once',async()=>{
+  await standing(async(page,drawn,asked)=>{
+    await page.becomes({email:'other@example.test'});
+    assert.equal(page.root.innerHTML,WAITING,'another person on the list: the first one\'s report is not theirs');
+    assert.equal(page.asked.length,asked+3);
+    // And back: the first person is not the one named last, so nothing of the second stands on for them.
+    await page.becomes({email:'reader@example.test'});
+    assert.equal(page.root.innerHTML,WAITING);
+  })();
+  await standing(async(page,drawn,asked)=>{
+    // While a reading in place is under way, too.
+    await page.becomes({});
+    assert.equal(page.root.innerHTML,drawn);
+    await page.becomes({listed:false});
+    assert.equal(page.message()?.[0],'Engine access is required for Live Operations.');
+    assert.doesNotMatch(shown(page.root),/<h1>Live Operations<\/h1>/);
+    assert.equal(page.asked.length,asked+3,'nothing more is asked');
+    // On the list again: the report that stood before is gone, and is read anew.
+    await page.becomes({listed:true});
+    assert.equal(page.root.innerHTML,WAITING);
+  })();
+  await standing(async(page,drawn,asked)=>{
+    await page.becomes({email:'',listed:false});
+    assert.equal(page.message()?.[0],'Sign in to view Live Operations.');
+    await page.becomes({email:'reader@example.test',listed:true});
+    assert.equal(page.root.innerHTML,WAITING);
+  })();
+});
+
+test('a save that the header has already spoken of does not clear what the page drew for it, also where the clock is coarse',
+  standing(async(page,drawn,asked)=>{
+    // The made-up header says who is signed in before the page hears of the save, at the save's own time.
+    await page.elsewhere({},null,{key:DESK_KEY,oldValue:session('reader-1'),newValue:session('reader-2')});
+    assert.equal(page.root.innerHTML,drawn,'the same person, named before the page heard: the report stands');
+    await page.elsewhere({email:'',listed:false},null,{key:DESK_KEY,oldValue:session('reader-1'),newValue:null});
+    assert.equal(page.message()?.[0],'Sign in to view Live Operations.','the sentence is not wiped by the save it answers');
   }));
