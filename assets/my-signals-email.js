@@ -37,7 +37,7 @@ const guide = {
   sells:'See the five contracts priced furthest above the model estimate.'
 };
 // Said beside the schedule of an update for one symbol, and not of one that covers every symbol.
-const ONE_SYMBOL='An update for one symbol is sent only on a night the run holds it.';
+const ONE_SYMBOL='An update for one symbol is sent only when the latest run holds it.';
 function localSlot(at,full=false){
   if(at==='update')return 'After evening publication';
   return nextDelivery(at).toLocaleString('en-US',{...(full?{weekday:'short',month:'short',day:'numeric'}:{}),

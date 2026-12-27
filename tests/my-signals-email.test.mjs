@@ -2333,8 +2333,8 @@ test('the limits, what an email never holds, and what saving replaces are said i
   assert.equal(ui.button(stop).textContent, 'Unsubscribe and cancel pending emails');
 });
 
-test('the schedule of an update for one symbol says on which nights it is sent, and no other schedule does', async () => {
-  const words = 'An update for one symbol is sent only on a night the run holds it.';
+test('the schedule of an update for one symbol says when it is sent, and no other schedule does', async () => {
+  const words = 'An update for one symbol is sent only when the latest run holds it.';
   const ui = await mount(free);
   const beside = () => ui.body.querySelector('.schedule-preview').querySelector('small').textContent.split(words).length - 1;
   const [signal, , at] = ui.body.querySelector('fieldset').querySelectorAll('select');
