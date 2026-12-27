@@ -13,7 +13,14 @@
 // The sign-in page asks again. If the renewal was only slow and answers there, that page sends the person
 // straight back here, signed in.
 // If the header knows who is signed in and only the database's answer about the Engine is missing, the
-// account is shown without the Engine's row, which is added if the answer comes.
+// account is shown without the Engine's row, which is added if the answer comes. The header has a limit of its
+// own on that question, and says when it has not been answered (`unanswered` in its record): the page then
+// shows the account without the Engine's row at once.
+//
+// The sign-in can change while the page is open: in another window, by another part of this page, or before
+// the page comes back from the browser's back-and-forward store. From that moment the page shows its waiting
+// line, and not the person it showed before, until the header says who is signed in now. That wait has the
+// same limit.
 
 import { account, signOut } from '/assets/site-header.js';
 
@@ -58,7 +65,12 @@ function engineRow(listed) {
 }
 
 function draw(now) {
-  if (!now.known) return; // the header is still finding out
+  if (!now.known) {
+    // The header is still finding out. If it says that the database has not answered about the person it
+    // shows, that person's account is shown without the Engine's row; the answer, if it comes, adds it.
+    if (now.unanswered && now.email) show({ email: now.email, listed: false });
+    return;
+  }
   if (!now.email) {
     $('in').hidden = true;
     $('wait').hidden = false;
@@ -81,13 +93,55 @@ $('leave').addEventListener('click', async () => {
   await signOut(); // forgets the session and goes to the front page, because this page is for signed-in people
 });
 
-document.addEventListener('signalshopper:account', (event) => draw(event.detail));
-draw(account);
-
 // The limit. Nothing found out in time: a visitor, sent to sign in. Somebody signed in, and only the Engine
-// unanswered: their account, without the Engine's row.
-setTimeout(() => {
-  if (account.known) return;
-  if (account.email) show({ email: account.email, listed: false });
-  else draw({ known: true, email: '' });
-}, LIMIT);
+// unanswered: their account, without the Engine's row. One wait at a time, and the header's word ends it.
+// After a change of the sign-in the header's record may still be the one it last said, when its reading of
+// the session is slow: then that record is shown again, as it was before the wait, and the word redraws it.
+let waiting = 0;
+function wait() {
+  clearTimeout(waiting);
+  waiting = setTimeout(() => {
+    waiting = 0;
+    if (account.known) draw(account);
+    else if (account.email) show({ email: account.email, listed: false });
+    else draw({ known: true, email: '' });
+  }, LIMIT);
+}
+
+let told = 0; // when the site's header last said who is signed in
+document.addEventListener('signalshopper:account', (event) => {
+  told = performance.now();
+  clearTimeout(waiting);
+  waiting = 0;
+  draw(event.detail);
+});
+
+// Whether something saved in another window can change who is signed in here. A setting of another page cannot, and
+// neither can the same person's sign-in made new. What cannot be read counts as a change, and so does an event that
+// names no key, as when everything kept is taken away. It is the Engine page's own rule (signals/src/panel-live.js).
+function changesSignIn({ key, oldValue, newValue }) {
+  if (key && key !== 'signalshopper.desk') return false;
+  const person = (kept) => JSON.parse(kept).user.id;
+  try {
+    const was = person(oldValue);
+    return !was || was !== person(newValue);
+  } catch {
+    return true;
+  }
+}
+
+// The sign-in may have changed. The header hears of it before this page does, and may have said already who is
+// signed in: then the page has drawn that, and keeps it. Otherwise the person shown goes, and the waiting line
+// stands until the header's word. A page that is signing out itself is leaving, and shows nothing new.
+function changed(event) {
+  if (told >= event.timeStamp || $('leave').disabled) return;
+  $('in').hidden = true;
+  $('wait').hidden = false;
+  wait();
+}
+addEventListener('storage', (event) => { if (changesSignIn(event)) changed(event); });
+addEventListener('signalshopper:sign-in', changed);
+addEventListener('pageshow', (event) => { if (event.persisted) changed(event); });
+
+draw(account);
+if (!account.known) wait();

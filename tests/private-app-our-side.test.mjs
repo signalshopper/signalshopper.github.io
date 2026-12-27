@@ -401,6 +401,9 @@ async function headerTelling(first) {
     // The oldest reading of the session that was held comes back.
     async read() { readings.shift()(); await settle(); },
     links: () => head.querySelector('.sh-links').querySelectorAll('a').map((a) => a.textContent),
+    // The limits the header has set on its questions and not taken back, and one of them run out.
+    limits: () => [...window.timers].filter(([, timer]) => timer.wait === 9000),
+    async limit(which = 0) { const [id, timer] = page.limits()[which]; window.timers.delete(id); timer.run(); await settle(); },
   };
   const desk = {
     configured: true,
@@ -417,7 +420,7 @@ async function headerTelling(first) {
   await settle();
   return page;
 }
-const word = (person, listed) => ({ email: person ? person.email : '', listed, known: true });
+const word = (person, listed) => ({ email: person ? person.email : '', listed, known: true, unanswered: false });
 
 test('header: while its first question about a person is open it says nothing of them, however often it looks; the answer brings its word', async () => {
   const page = await headerTelling(PEOPLE.team);
@@ -500,7 +503,7 @@ test('header: once the database has answered, each look says who is signed in ag
 
 // What a page reads when it reads the record itself, as plain text read back.
 const record = (page) => JSON.parse(JSON.stringify(page.made.account));
-const unknown = (person) => ({ email: person.email, listed: false, known: false });
+const unknown = (person) => ({ email: person.email, listed: false, known: false, unanswered: false });
 
 test('header: somebody else is shown after a person on the list: the record says their address and nothing known of them, until their own answer', async () => {
   const page = await headerTelling(PEOPLE.team);
@@ -544,6 +547,101 @@ test('header: the record of a new person is not written by an answer about the p
   assert.deepEqual(record(page), word(null, false));
   await page.answer(null);
   assert.deepEqual(record(page), word(null, false), 'the late answer changes nothing');
+});
+
+// ---- The header's question has a limit (the Fable read of site 167, its second should-fix; the design pass on site
+// 168, its fifth point). A question that never answered left the header silent about that person until the page was
+// loaded again. After nine seconds it now says, once, that it has not been answered: the record's `unanswered`.
+// It does not say "not on the list", which nobody has found out. The question stays open, and its answer speaks.
+
+const unanswered = (person) => ({ email: person.email, listed: false, known: false, unanswered: true });
+
+test('header: a question not answered in nine seconds is said once as not answered, never as "not on the list", and nothing more is asked', async () => {
+  const page = await headerTelling(PEOPLE.team);
+  assert.equal(page.limits().length, 1, 'one limit, on the one question');
+  assert.deepEqual(page.said, []);
+  await page.limit();
+  assert.deepEqual(page.said, [unanswered(PEOPLE.team)]);
+  assert.deepEqual(record(page), unanswered(PEOPLE.team), 'and the word is the record');
+  assert.equal(page.links().includes('Live Operations'), false, 'no link is drawn by it');
+  assert.equal(page.limits().length, 0, 'it is said once: no second limit is set');
+  // Later looks find the same person, whose question is still open: nothing is said, and the record stays.
+  await page.saved();
+  page.window.dispatch('signalshopper:sign-in');
+  page.window.dispatch('pageshow', { persisted: true });
+  await settle();
+  assert.deepEqual(page.said, [unanswered(PEOPLE.team)]);
+  assert.deepEqual(record(page), unanswered(PEOPLE.team));
+  assert.equal(page.limits().length, 0);
+});
+
+test('header: an answer that comes after the limit still brings its word, and a refusal too', async () => {
+  for (const [late, then, link] of [['reader', word(PEOPLE.team, true), true], [null, word(PEOPLE.team, false), false]]) {
+    const page = await headerTelling(PEOPLE.team);
+    await page.limit();
+    await page.answer(late);
+    assert.deepEqual(page.said, [unanswered(PEOPLE.team), then]);
+    assert.deepEqual(record(page), then, 'known now, and no longer "not answered"');
+    assert.equal(page.links().includes('Live Operations'), link);
+  }
+  const page = await headerTelling(PEOPLE.team);
+  await page.limit();
+  await page.refuse(Object.assign(new Error('gone'), { signedOut: true }));
+  assert.deepEqual(page.said, [unanswered(PEOPLE.team), word(null, false)], 'a sign-in the service no longer takes is said as nobody, as before');
+});
+
+test('header: an answer in time takes its limit back, so nothing is said later', async () => {
+  const page = await headerTelling(PEOPLE.team);
+  await page.answer('reader');
+  assert.equal(page.limits().length, 0);
+  assert.deepEqual(page.said, [word(PEOPLE.team, true)]);
+  // And a question that fails in time does the same.
+  const other = await headerTelling(PEOPLE.guest);
+  await other.refuse(new Error('no'));
+  assert.equal(other.limits().length, 0);
+  assert.deepEqual(other.said, [word(PEOPLE.guest, false)]);
+});
+
+test('header: the limit of a person who is no longer shown says nothing, and the next person has a limit of their own', async () => {
+  const page = await headerTelling(PEOPLE.team);
+  const first = page.limits()[0];
+  page.person = PEOPLE.guest; // somebody else signs in, in another window
+  await page.saved();
+  assert.equal(page.limits().length, 1, 'the first person\'s limit is taken back, and the second person\'s is set');
+  assert.notEqual(page.limits()[0][0], first[0]);
+  // The first limit, were it to run all the same, says nothing of the second person.
+  first[1].run();
+  await settle();
+  assert.deepEqual(page.said, []);
+  assert.deepEqual(record(page), unknown(PEOPLE.guest));
+  await page.limit();
+  assert.deepEqual(page.said, [unanswered(PEOPLE.guest)]);
+  // The first person's answer, very late, changes nothing; nor does the second person's own limit run twice.
+  await page.answer('reader');
+  assert.deepEqual(page.said, [unanswered(PEOPLE.guest)]);
+  assert.deepEqual(record(page), unanswered(PEOPLE.guest));
+  // A sign-out after the limit is said at once, and the record forgets "not answered".
+  page.person = null;
+  await page.saved();
+  assert.deepEqual(record(page), word(null, false));
+  assert.deepEqual(page.said, [unanswered(PEOPLE.guest), word(null, false)]);
+});
+
+test('header: "not answered" was said of one person; somebody else is shown: the record does not say it of them', async () => {
+  const page = await headerTelling(PEOPLE.team);
+  await page.limit();
+  assert.deepEqual(record(page), unanswered(PEOPLE.team));
+  page.person = PEOPLE.guest;
+  await page.saved();
+  assert.deepEqual(record(page), unknown(PEOPLE.guest), 'their own nine seconds have only begun');
+  assert.deepEqual(page.said, [unanswered(PEOPLE.team)], 'and nothing is said of them yet');
+  assert.equal(page.limits().length, 1);
+});
+
+test('header: a visitor is asked nothing, so no limit is set for them', async () => {
+  const page = await headerTelling(null);
+  assert.equal(page.limits().length, 0);
+  assert.deepEqual(page.said, [word(null, false)]);
 });
 
 // The Lab page asks the Lab's Worker, with the person's token, and draws what the Worker answers.
