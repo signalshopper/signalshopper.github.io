@@ -36,6 +36,8 @@ const guide = {
   buys:'See the five contracts priced furthest below the model estimate.',
   sells:'See the five contracts priced furthest above the model estimate.'
 };
+// Said beside the schedule of an update for one symbol, and not of one that covers every symbol.
+const ONE_SYMBOL='An update for one symbol is sent only when the latest run holds it.';
 function localSlot(at,full=false){
   if(at==='update')return 'After evening publication';
   return nextDelivery(at).toLocaleString('en-US',{...(full?{weekday:'short',month:'short',day:'numeric'}:{}),
@@ -830,7 +832,8 @@ export function mountEmail(root, desk) {
         const previewCopy=element('details',element('summary','Preview email'),element('article',element('b',message.subject),element('pre',message.text)));
         previewCopy.className='email-sample';
         preview.replaceChildren(element('strong',heading),element('p',guide[signal.value]),
-          element('b',next),element('small',group+' Delivery requires a current publication and access.'),previewCopy);
+          element('b',next),element('small',group+' Delivery requires a current publication and access.'),
+          ...(choice.perSymbol?[element('small',ONE_SYMBOL)]:[]),previewCopy);
       }
       let touched=!!edit;
       for(const control of [signal,ticker,at,combine])control.onchange=()=>{touched=true;explain();};

@@ -2430,6 +2430,35 @@ test('the limits, what an email never holds, and what saving replaces are said i
   assert.equal(ui.button(stop).textContent, 'Unsubscribe and cancel pending emails');
 });
 
+test('the schedule of an update for one symbol says when it is sent, and no other schedule does', async () => {
+  const words = 'An update for one symbol is sent only when the latest run holds it.';
+  const ui = await mount(free);
+  const beside = () => ui.body.querySelector('.schedule-preview').querySelectorAll('small').filter(node => node.textContent === words).length;
+  const [signal, , at] = ui.body.querySelector('fieldset').querySelectorAll('select');
+  const pick = (control, value) => { control.value = value; control.onchange(); };
+  for (const id of ['dealer-gamma','probability-zones','normalized-profit','symbol-health','heatmap']) {
+    pick(signal, id);
+    for (const time of ['update','0830']) {
+      pick(at, time);
+      assert.equal(beside(), 1, id + ' at ' + time);
+    }
+  }
+  for (const id of ['top-10','buys','sells']) {
+    pick(signal, id);
+    assert.equal(beside(), 0, id + ' covers every symbol');
+  }
+  // Once in the panel, however many choices are saved, and where the reader edits a choice for one symbol.
+  const one = {...choice,id:'one',signal:'heatmap',symbol:'DEMO'};
+  const kept = await mount({...plain,saved:2,choices:[one,{...one,id:'two',at:'0830'}]});
+  kept.click('Edit');
+  assert.equal(kept.body.textContent.split(words).length - 1, 1);
+  // On a line of its own, and no line of the fine print runs the panel's whole width.
+  assert.match(read('assets/my-signals-email.css'), /\.schedule-preview small \{ display:block; max-width:80ch;/);
+  // Nothing is promised where no schedule can be made.
+  const shut = await mount(blocked);
+  assert.equal(shut.body.textContent.includes(words), false);
+});
+
 test('every control of the panel is at least 44 px high', () => {
   const rules = [...read('assets/my-signals-email.css').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([,on,rule]) => [on.trim(),rule]);
   const heights = kind => rules.filter(([on]) => kind.test(on)).flatMap(([on,rule]) =>
