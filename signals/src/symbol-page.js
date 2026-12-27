@@ -290,7 +290,8 @@ function buildPanel(section) {
     // The strip at the top reads the same feed: each time this panel's feed is read again, the strip is drawn
     // again from it, so no figure of the earlier feed stays above the panel's newer ones.
     if (key === 'moves' && provider.id === movesProvider(reader.open, current)?.id) showMove(provider, movesNext(feed), ++moveRequest);
-    if (key === 'grid') {
+    // A heat map taken off the page while its feed was on the way is still told of it, and is not compared.
+    if (key === 'grid' && panel.isConnected) {
       gridFeeds.set(panelId(section), { name: provider.name, sample: Boolean(provider.sample), feed });
       drawDiffer();
     }
