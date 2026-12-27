@@ -989,7 +989,8 @@ export function agoText(then, now) {
   if (days === 1) return 'yesterday';
   if (days < 14) return `${days} days ago`;
   if (days < 61) return `${Math.floor(days / 7)} weeks ago`;
-  if (days < 730) return `${Math.floor(days / 30.44)} months ago`;
+  // Day 730 is still in months: it is a little under two years of 365.25 days, and would be said as "1 years ago".
+  if (days <= 730) return `${Math.floor(days / 30.44)} months ago`;
   return `${Math.floor(days / 365.25)} years ago`;
 }
 
