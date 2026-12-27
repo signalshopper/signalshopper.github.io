@@ -104,12 +104,30 @@ async function update() {
   }
 }
 let told=0; // when the site's header last said who is signed in
-function accountChanged(){told=performance.now();reset();update();}
+let named=''; // whom it named then, if that person is on the Engine's list: only their report can stand here
+// The header says who is signed in. The same person as before, still on the list: nothing has changed for them, so
+// what stands here stays, and is read again in place as at each half minute. Anybody else, or nobody: it goes at once.
+function accountChanged() {
+  told=performance.now();
+  const same=account.listed && account.email===named;
+  named=account.listed?account.email:'';
+  if(!same)reset();
+  update();
+}
 document.addEventListener('signalshopper:account',accountChanged);
-// Something was saved in another window: a sign-out, perhaps. What stands here goes at once. The header hears of it
-// before this page does, and may have said already who is signed in. Then the page has cleared itself and drawn anew:
-// cleared once more, it would lose that and stand empty until its next half minute.
-window.addEventListener('storage',event=>{if(told<event.timeStamp)reset();});
+// Whether something saved in another window can change who is signed in here. A setting of another page cannot, and
+// neither can the same person's sign-in made new. What cannot be read counts as a change, and so does an event that
+// names no key, as when everything kept is taken away. It is the Engine page's own rule (signals/src/panel-live.js).
+function changesSignIn({key,oldValue,newValue}) {
+  if(key && key!=='signalshopper.desk')return false;
+  const person=kept=>JSON.parse(kept).user.id;
+  try {const was=person(oldValue);return !was || was!==person(newValue);}
+  catch {return true;}
+}
+// Something was saved in another window that can change who is signed in: a sign-out, perhaps. What stands here goes
+// at once. The header hears of it before this page does, and may have said already who is signed in. Then the page has
+// cleared itself and drawn anew: cleared once more, it would lose that and stand empty until its next half minute.
+window.addEventListener('storage',event=>{if(told<event.timeStamp && changesSignIn(event))reset();});
 window.addEventListener('signalshopper:sign-in',reset);
 window.addEventListener('pagehide',reset);
 window.addEventListener('pageshow',e=>{if(e.persisted)update();});
