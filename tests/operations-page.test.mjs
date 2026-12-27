@@ -136,6 +136,9 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
     // The same, but the header finds somebody of whom it knows nothing yet: its record changes and it says nothing, as
     // while its first question about a person is open.
     async unsaid(now={},saved={}){look=async()=>{Object.assign(account,now);};await hears('storage',saved);},
+    // The header's record changes with no save, no sign-in and no word that the page hears: as when a page comes back from
+    // the browser's back-and-forward store while the header's question about somebody is open.
+    async silently(now={}){Object.assign(account,now);await settle();},
     // Another part of this page says that the sign-in changed. The header looks, and its record changes without a word.
     async signedHere(now={}){Object.assign(account,now);await hears('signalshopper:sign-in');},
     // The tab is put behind another, or looked at again.
@@ -598,6 +601,59 @@ test('a wait that the header\'s word ended does not cut the next one short',
     assert.equal(page.message(),null);
     await page.pass(1);
     assert.deepEqual(page.message(),NO_ANSWER);
+  }));
+
+// The Fable read of site 168 (comment 8120651144), its should-fixes 1 and 2: two things the page does that no test held.
+
+test('a wait begins by a reading alone, long after the load and with no save heard, each time the record says "not known yet"',
+  standing(async(page)=>{
+    await page.pass(60000);
+    const asked=page.asked.length;
+    // The record says "not known yet", and the page has heard nothing. It finds out at its next half minute.
+    await page.silently(NEW);
+    const before=page.root.innerHTML;
+    await page.pass(29999);
+    assert.equal(page.root.innerHTML,before,'the page has not read the record yet');
+    await page.pass(1); // the half minute: the wait begins here, and not at the load or at a save
+    await page.pass(9999);
+    assert.notDeepEqual(page.message(),NO_ANSWER);
+    await page.pass(1);
+    assert.deepEqual(page.message(),NO_ANSWER,'ten seconds after that reading');
+    assert.equal(page.asked.length,asked,'and nothing was asked in their name');
+    // The header's word ends it. Then the same again, of a third person: a second wait begins by a reading too, this
+    // time the one made when the tab is looked at again.
+    await page.becomes({known:true,listed:false});
+    assert.equal(page.message()?.[0],'Engine access is required for Live Operations.');
+    await page.silently({email:'third@example.test',listed:false,known:false});
+    await page.pass(2000);
+    await page.looked(false);await page.looked(true);
+    await page.pass(9999);
+    assert.notDeepEqual(page.message(),NO_ANSWER);
+    await page.pass(1);
+    assert.deepEqual(page.message(),NO_ANSWER,'ten seconds after the tab was looked at again');
+    assert.equal(page.asked.length,asked);
+  }));
+
+test('a wait that ran out lets the next one begin: a third person saved after the sentence, with no word between, is waited for too',
+  standing(async(page)=>{
+    await page.pass(60000);
+    const asked=page.asked.length;
+    await page.unsaid(NEW,SWAP);
+    await page.pass(10000);
+    assert.deepEqual(page.message(),NO_ANSWER);
+    // The header has said nothing. A third person is saved in another window.
+    await page.pass(5000);
+    await page.unsaid({email:'third@example.test',listed:false,known:false},{key:DESK_KEY,oldValue:session('reader-2'),newValue:session('reader-3')});
+    assert.equal(page.message(),null,'what was said goes at the save');
+    assert.equal(shown(page.root).trim(),'');
+    await page.pass(9999);
+    assert.equal(page.message(),null);
+    await page.pass(1);
+    assert.deepEqual(page.message(),NO_ANSWER,'the page does not stay empty for good');
+    assert.equal(page.asked.length,asked);
+    // And a word that comes then takes the sentence's place.
+    await page.becomes({known:true,listed:true});
+    assert.equal(page.root.innerHTML,WAITING);
   }));
 
 test('a sign-in changed by another part of this page is waited for in the same way',
