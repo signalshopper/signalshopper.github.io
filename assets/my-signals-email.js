@@ -810,7 +810,8 @@ export function mountEmail(root, desk) {
         const previewCopy=element('details',element('summary','Preview email'),element('article',element('b',message.subject),element('pre',message.text)));
         previewCopy.className='email-sample';
         preview.replaceChildren(element('strong',heading),element('p',guide[signal.value]),
-          element('b',next),element('small',group+' Delivery requires a current publication and access.'+(choice.perSymbol?' '+ONE_SYMBOL:'')),previewCopy);
+          element('b',next),element('small',group+' Delivery requires a current publication and access.'),
+          ...(choice.perSymbol?[element('small',ONE_SYMBOL)]:[]),previewCopy);
       }
       let touched=!!edit;
       for(const control of [signal,ticker,at,combine])control.onchange=()=>{touched=true;explain();};

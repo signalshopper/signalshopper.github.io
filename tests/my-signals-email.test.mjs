@@ -2336,7 +2336,7 @@ test('the limits, what an email never holds, and what saving replaces are said i
 test('the schedule of an update for one symbol says when it is sent, and no other schedule does', async () => {
   const words = 'An update for one symbol is sent only when the latest run holds it.';
   const ui = await mount(free);
-  const beside = () => ui.body.querySelector('.schedule-preview').querySelector('small').textContent.split(words).length - 1;
+  const beside = () => ui.body.querySelector('.schedule-preview').querySelectorAll('small').filter(node => node.textContent === words).length;
   const [signal, , at] = ui.body.querySelector('fieldset').querySelectorAll('select');
   const pick = (control, value) => { control.value = value; control.onchange(); };
   for (const id of ['dealer-gamma','probability-zones','normalized-profit','symbol-health','heatmap']) {
@@ -2355,6 +2355,8 @@ test('the schedule of an update for one symbol says when it is sent, and no othe
   const kept = await mount({...plain,saved:2,choices:[one,{...one,id:'two',at:'0830'}]});
   kept.click('Edit');
   assert.equal(kept.body.textContent.split(words).length - 1, 1);
+  // On a line of its own, and no line of the fine print runs the panel's whole width.
+  assert.match(read('assets/my-signals-email.css'), /\.schedule-preview small \{ display:block; max-width:80ch;/);
   // Nothing is promised where no schedule can be made.
   const shut = await mount(blocked);
   assert.equal(shut.body.textContent.includes(words), false);
