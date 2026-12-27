@@ -493,6 +493,59 @@ test('header: once the database has answered, each look says who is signed in ag
   assert.deepEqual(visitor.said, [word(null, false)]);
 });
 
+// ---- The header's own record, read between two words (the Fable read of site 167, its first should-fix, and that
+// draft's design pass, its third improvement). While the first question about a NEW person was open, the record went on
+// holding what had been found out of the person shown before, under the new person's address. A page that reads it
+// between two words, as Live Operations does at each half minute, then read of one person what was known of another.
+
+// What a page reads when it reads the record itself, as plain text read back.
+const record = (page) => JSON.parse(JSON.stringify(page.made.account));
+const unknown = (person) => ({ email: person.email, listed: false, known: false });
+
+test('header: somebody else is shown after a person on the list: the record says their address and nothing known of them, until their own answer', async () => {
+  const page = await headerTelling(PEOPLE.team);
+  await page.answer('reader');
+  assert.deepEqual(record(page), word(PEOPLE.team, true));
+  page.person = PEOPLE.guest; // somebody else signs in, in another window
+  await page.saved();
+  assert.deepEqual(record(page), unknown(PEOPLE.guest), 'not "on the list": that was found out of the person before');
+  // Another look while their question is open leaves the record so, and says nothing.
+  await page.saved();
+  page.window.dispatch('signalshopper:sign-in');
+  await settle();
+  assert.deepEqual(record(page), unknown(PEOPLE.guest));
+  assert.deepEqual(page.said, [word(PEOPLE.team, true)], 'nothing is said of them before their answer');
+  await page.answer(null);
+  assert.deepEqual(record(page), word(PEOPLE.guest, false));
+  assert.deepEqual(page.said, [word(PEOPLE.team, true), word(PEOPLE.guest, false)], 'and the word is the record');
+});
+
+test('header: somebody on the list is shown after a person who is not: the record does not say "known, and not on the list" of them', async () => {
+  const page = await headerTelling(PEOPLE.guest);
+  await page.answer(null);
+  assert.deepEqual(record(page), word(PEOPLE.guest, false));
+  page.person = PEOPLE.team;
+  await page.saved();
+  assert.deepEqual(record(page), unknown(PEOPLE.team), 'a page that reads it now waits, and does not say that Engine access is required');
+  await page.answer('reader');
+  assert.deepEqual(record(page), word(PEOPLE.team, true));
+});
+
+test('header: the record of a new person is not written by an answer about the person before, and a visitor is known at once', async () => {
+  const page = await headerTelling(PEOPLE.team);
+  assert.deepEqual(record(page), unknown(PEOPLE.team), 'at the page\'s load, as before');
+  page.person = PEOPLE.guest;
+  await page.saved();
+  assert.deepEqual(record(page), unknown(PEOPLE.guest));
+  await page.answer('reader'); // the first person's answer comes late
+  assert.deepEqual(record(page), unknown(PEOPLE.guest), 'it says nothing of the second person');
+  page.person = null; // and they sign out before their own answer
+  await page.saved();
+  assert.deepEqual(record(page), word(null, false));
+  await page.answer(null);
+  assert.deepEqual(record(page), word(null, false), 'the late answer changes nothing');
+});
+
 // The Lab page asks the Lab's Worker, with the person's token, and draws what the Worker answers.
 // The Worker's answers here are invented: owner and team let in, guest and no role refused.
 const SCOPE = 'a'.repeat(64);
