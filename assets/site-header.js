@@ -83,6 +83,8 @@ let open = null; // the first question about the person shown, while the databas
  * `email` is '' for a visitor, `listed` is true for a person on the Engine's list, and `known` turns true
  * once both have been found out. `email` is set as soon as the session has been read, before the database
  * has answered about the Engine, so a page need not wait for that answer to know somebody is signed in. The header says so each time, by a "signalshopper:account" event on the document.
+ * When somebody else is shown, `known` is false again and `listed` with it, until the database has answered about them:
+ * a page that reads this between two words never reads of one person what was found out of another.
  */
 export const account = { email: '', listed: false, known: false };
 function tell() {
@@ -210,7 +212,9 @@ async function look() {
   open = null; // whoever was being asked about is no longer shown
   draw(email);
   if (!email) return tell();
-  account.email = email; // somebody is signed in. Whether the Engine is theirs is still being asked.
+  // Somebody is signed in, and whether the Engine is theirs is still being asked. The record says so at once: their
+  // address, and nothing known of them yet. What it held of the person shown before was said of that person, not of them.
+  Object.assign(account, { email, listed: false, known: false });
   const mine = open = {};
   let role = null;
   try {

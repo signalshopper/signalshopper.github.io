@@ -78,14 +78,14 @@ const shown=el=>[el.innerHTML,el.textContent,...el.partsNow().map(shown),...el.c
 // What the page was given, and what a test may do to it. `rows` and `run` are what the desk answers, each a
 // value, an Error to refuse with, or 'held' to leave the question open until answer() or refuse() ends it.
 async function open({at=evening,account={known:true,email:'reader@example.test',listed:true},night=nightRows(at),day=oldRows,run=onShow,
-  market=calendar,marketOk=true,signedIn=true}={}) {
+  market=calendar,marketOk=true,signedIn=true,hidden=false}={}) {
   // `tick` is the page's own clock, which a browser counts from the page's start. Here it steps once for each thing saved in
   // another window, and stands still otherwise: so what the header says of a save bears that save's own time, as it does
   // where a browser's clock is coarse.
   let now=at,serial=0,tick=1;
   const timers=[],asked=[],fetched=[],held={};
   const root=element('main');
-  const document={hidden:false,activeElement:null,listeners:{},getElementById:id=>id==='operations'?root:null,createElement:element,
+  const document={hidden,activeElement:null,listeners:{},getElementById:id=>id==='operations'?root:null,createElement:element,
     addEventListener(kind,heard){(this.listeners[kind]||=[]).push(heard);}};
   // What the browser itself tells the window is heard in the order they asked. Chrome keeps that order also for one that
   // asks to be first (a third word, true). What one of them begins runs as far as it can before the next one hears.
@@ -133,6 +133,13 @@ async function open({at=evening,account={known:true,email:'reader@example.test',
     // `saved` is what the browser says of it: the key, and what was kept under it before and after. With none, it says
     // nothing, as when everything kept is taken away.
     async elsewhere(now={},found=null,saved={}){look=async()=>{await found;Object.assign(account,now);tell();};await hears('storage',saved);},
+    // The same, but the header finds somebody of whom it knows nothing yet: its record changes and it says nothing, as
+    // while its first question about a person is open.
+    async unsaid(now={},saved={}){look=async()=>{Object.assign(account,now);};await hears('storage',saved);},
+    // Another part of this page says that the sign-in changed. The header looks, and its record changes without a word.
+    async signedHere(now={}){Object.assign(account,now);await hears('signalshopper:sign-in');},
+    // The tab is put behind another, or looked at again.
+    async looked(at){document.hidden=!at;for(const heard of document.listeners.visibilitychange||[])heard();await settle();},
     close(){Date.now=clock;delete globalThis.document;delete globalThis.location;}};
   const clock=Date.now;
   Date.now=()=>now;
@@ -523,3 +530,113 @@ test('a save that the header has already spoken of does not clear what the page 
     await page.elsewhere({email:'',listed:false},null,{key:DESK_KEY,oldValue:session('reader-1'),newValue:null});
     assert.equal(page.message()?.[0],'Sign in to view Live Operations.','the sentence is not wiped by the save it answers');
   }));
+
+// ---- The header shows somebody else, and does not know of them yet (the Fable read of site 167, its first should-fix).
+// Its record then says their address and "not known yet", where it went on holding what was known of the person before.
+// The page reads that record at each half minute and when its tab is looked at again. It waits for the header's word,
+// ten seconds at most, as it does when it is loaded.
+
+const NEW={email:'other@example.test',listed:false,known:false};
+const SWAP={key:DESK_KEY,oldValue:session('reader-1'),newValue:session('reader-2')};
+const NO_ANSWER=['The account service has not answered.','Try again','/quantitative-signals/operations.html'];
+
+test('somebody else is shown and the header does not know of them yet: the page says nothing of them and asks nothing, at its half minute and when its tab is looked at again',
+  standing(async(page,drawn,asked)=>{
+    await page.pass(25000);
+    assert.equal(page.root.innerHTML,drawn);
+    await page.unsaid(NEW,SWAP);
+    assert.equal(shown(page.root).trim(),'','the report of the person before goes at the save');
+    await page.pass(6000); // the page's half minute falls in here
+    assert.equal(page.message(),null,'not "Engine access is required": nothing is known of them');
+    await page.looked(false);await page.looked(true);
+    assert.equal(page.message(),null);
+    assert.equal(shown(page.root).trim(),'');
+    assert.equal(page.asked.length,asked,'and nothing is asked in their name');
+    // The header's word, when the database has answered: on the list.
+    await page.becomes({known:true,listed:true});
+    assert.equal(page.root.innerHTML,WAITING);
+    assert.equal(page.asked.length,asked+3);
+  }));
+
+test('the header never comes to know of them: after ten seconds the page says that the account service has not answered, with a way on, and a late word takes its place',async()=>{
+  for(const [late,then] of [[{known:true,listed:false},'Engine access is required for Live Operations.'],[{known:true,listed:true},null]]) {
+    await standing(async(page)=>{
+      // Long after the page was loaded: the ten seconds that began then are over.
+      await page.pass(60000);
+      const asked=page.asked.length;
+      await page.unsaid(NEW,SWAP);
+      await page.pass(9999);
+      assert.equal(page.message(),null);
+      await page.pass(1);
+      assert.deepEqual(page.message(),NO_ANSWER);
+      await page.pass(60000);
+      assert.deepEqual(page.message(),NO_ANSWER,'it stays said, and nothing is asked');
+      assert.equal(page.asked.length,asked);
+      await page.becomes(late);
+      if(then)assert.equal(page.message()?.[0],then);
+      else assert.equal(page.root.innerHTML,WAITING);
+    })();
+  }
+});
+
+test('a wait that the header\'s word ended does not cut the next one short',
+  standing(async(page)=>{
+    await page.pass(60000);
+    await page.unsaid(NEW,SWAP);
+    // The tab is looked at again meanwhile: the page reads the record once more, and that starts no second wait.
+    await page.pass(5000);
+    await page.looked(false);await page.looked(true);
+    await page.pass(3000);
+    await page.becomes({known:true,listed:false});
+    assert.equal(page.message()?.[0],'Engine access is required for Live Operations.');
+    // A third person, two seconds before the first wait would have ended.
+    await page.unsaid({email:'third@example.test',listed:false,known:false},{key:DESK_KEY,oldValue:session('reader-2'),newValue:session('reader-3')});
+    assert.equal(page.message(),null,'what was said of the second person goes');
+    await page.pass(2500);
+    assert.equal(page.message(),null,'the first wait\'s ten seconds are over, and nothing is said');
+    await page.pass(7499);
+    assert.equal(page.message(),null);
+    await page.pass(1);
+    assert.deepEqual(page.message(),NO_ANSWER);
+  }));
+
+test('a sign-in changed by another part of this page is waited for in the same way',
+  standing(async(page)=>{
+    await page.pass(60000);
+    const asked=page.asked.length;
+    await page.signedHere(NEW);
+    assert.equal(shown(page.root).trim(),'');
+    await page.pass(9999);
+    assert.equal(page.message(),null);
+    await page.pass(1);
+    assert.deepEqual(page.message(),NO_ANSWER);
+    assert.equal(page.asked.length,asked);
+  }));
+
+test('the page does not say that the account service has not answered of a person the record knows',
+  standing(async(page)=>{
+    await page.pass(60000);
+    // The sign-in is said to have changed, and the record holds the same person, known: the header has nothing to find out.
+    await page.signedHere({});
+    assert.equal(shown(page.root).trim(),'','what stood here goes, as before');
+    await page.pass(10000);
+    assert.equal(page.message(),null,'ten seconds on, nothing untrue is said');
+    await page.pass(20000);
+    assert.equal(page.root.innerHTML,WAITING,'and at the half minute the page reads again, as before');
+  }));
+
+test('a page loaded in a tab that nobody looks at says so after ten seconds all the same, as before',async()=>{
+  await withPage({account:{known:false,email:'',listed:false},hidden:true},async page=>{
+    assert.equal(page.message(),null);
+    await page.pass(9999);
+    assert.equal(page.message(),null);
+    await page.pass(1);
+    assert.deepEqual(page.message(),NO_ANSWER);
+  })();
+  // And a page whose header knew at once starts no wait: nothing is said ten seconds on.
+  await withPage({},async page=>{
+    await page.pass(10000);
+    assert.equal(page.message(),null);
+    assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
+  })();
+});

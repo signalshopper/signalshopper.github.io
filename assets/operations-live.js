@@ -68,12 +68,20 @@ function reset() {
   revision++;busy=false;root.removeAttribute('aria-busy');
   board.clear();imported=null;currentReport=null;controls.remove();
 }
+// The header has not said yet who is signed in, or says that it does not know yet of the person it now shows. The page
+// waits for its word, and for ten seconds at most: then it says so, with a way on. One wait at a time, and the header's
+// word ends it, so that a wait which is over never cuts the next one short.
+let unanswered=0;
+function awaitWord() {
+  if(unanswered)return;
+  unanswered=setTimeout(()=>{unanswered=0;if(!account.known)notice('The account service has not answered.');},10000);
+}
+function cleared() {reset();awaitWord();}
 async function update() {
+  if(!account.known)return awaitWord();
   if(busy || document.hidden)return;
-  if(!account.known || !account.email || !account.listed) {
-    if(!account.known) return;
+  if(!account.email || !account.listed)
     return notice(!account.email?'Sign in to view Live Operations.':'Engine access is required for Live Operations.',!account.email);
-  }
   const request=++revision,email=account.email;
   const current=()=>revision===request && account.email===email && account.listed;
   busy=true;
@@ -109,6 +117,7 @@ let named=''; // whom it named then, if that person is on the Engine's list: onl
 // what stands here stays, and is read again in place as at each half minute. Anybody else, or nobody: it goes at once.
 function accountChanged() {
   told=performance.now();
+  clearTimeout(unanswered);unanswered=0;
   const same=account.listed && account.email===named;
   named=account.listed?account.email:'';
   if(!same)reset();
@@ -127,12 +136,12 @@ function changesSignIn({key,oldValue,newValue}) {
 // Something was saved in another window that can change who is signed in: a sign-out, perhaps. What stands here goes
 // at once. The header hears of it before this page does, and may have said already who is signed in. Then the page has
 // cleared itself and drawn anew: cleared once more, it would lose that and stand empty until its next half minute.
-window.addEventListener('storage',event=>{if(told<event.timeStamp && changesSignIn(event))reset();});
-window.addEventListener('signalshopper:sign-in',reset);
+// Then the page waits for the header's word about whoever is signed in now, as it does when it is loaded.
+window.addEventListener('storage',event=>{if(told<event.timeStamp && changesSignIn(event))cleared();});
+window.addEventListener('signalshopper:sign-in',cleared);
 window.addEventListener('pagehide',reset);
 window.addEventListener('pageshow',e=>{if(e.persisted)update();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){board.tick();update();}});
 setInterval(()=>{if(!document.hidden)board.tick();},1000);
 setInterval(()=>update(),30000);
-setTimeout(()=>{if(!account.known)notice('The account service has not answered.');},10000);
 update();
