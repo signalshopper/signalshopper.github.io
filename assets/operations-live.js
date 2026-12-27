@@ -64,21 +64,27 @@ function limited(work) {
   return Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('timeout')),9000);})])
     .finally(()=>clearTimeout(timer));
 }
+// What was being read is given up: an answer that comes later draws nothing.
+function stop() {revision++;busy=false;root.removeAttribute('aria-busy');}
 function reset() {
-  revision++;busy=false;root.removeAttribute('aria-busy');
+  stop();
   board.clear();imported=null;currentReport=null;controls.remove();
 }
 // The header has not said yet who is signed in, or says that it does not know yet of the person it now shows. The page
 // waits for its word, and for ten seconds at most: then it says so, with a way on. One wait at a time, and the header's
 // word ends it, so that a wait which is over never cuts the next one short.
+// The header has a limit of its own on its question, and says when it has not been answered (`account.unanswered`).
+// The page then says the same sentence at once, and waits no longer. A header that says no such thing leaves the ten
+// seconds as they were.
+const notAnswered=()=>notice('The account service has not answered.');
 let unanswered=0;
 function awaitWord() {
   if(unanswered)return;
-  unanswered=setTimeout(()=>{unanswered=0;if(!account.known)notice('The account service has not answered.');},10000);
+  unanswered=setTimeout(()=>{unanswered=0;if(!account.known)notAnswered();},10000);
 }
 function cleared() {reset();awaitWord();}
 async function update() {
-  if(!account.known)return awaitWord();
+  if(!account.known)return account.unanswered?notAnswered():awaitWord();
   if(busy || document.hidden)return;
   if(!account.email || !account.listed)
     return notice(!account.email?'Sign in to view Live Operations.':'Engine access is required for Live Operations.',!account.email);
@@ -120,7 +126,9 @@ function accountChanged() {
   clearTimeout(unanswered);unanswered=0;
   const same=account.listed && account.email===named;
   named=account.listed?account.email:'';
-  if(!same)reset();
+  // The word that the header has not been answered clears nothing by itself: the sentence, where it stands already,
+  // stays as it is, and anything else gives way to it.
+  if(!account.known)stop();else if(!same)reset();
   update();
 }
 document.addEventListener('signalshopper:account',accountChanged);

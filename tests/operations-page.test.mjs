@@ -696,3 +696,95 @@ test('a page loaded in a tab that nobody looks at says so after ten seconds all 
     assert.match(shown(page.root),/<h1>Live Operations<\/h1>/);
   })();
 });
+
+// ---- The header's own limit on its question (assets/site-header.js): after nine seconds without an answer it says so,
+// by a word whose record reads "not known yet" and "not answered". The page then says its known sentence at once.
+
+const SILENT={email:'other@example.test',listed:false,known:false,unanswered:true};
+const said=page=>page.root.querySelector('[data-op-error]');
+
+test('the header says that it has not been answered: the page says so at once, asks nothing, and a late word takes its place',async()=>{
+  for(const [late,then] of [[{known:true,listed:false,unanswered:false},'Engine access is required for Live Operations.'],[{known:true,listed:true,unanswered:false},null]]) {
+    await standing(async(page)=>{
+      await page.pass(60000);
+      const asked=page.asked.length;
+      await page.unsaid(NEW,SWAP);
+      await page.pass(9000);
+      assert.equal(page.message(),null,'the page\'s own ten seconds are not over');
+      await page.becomes(SILENT);
+      assert.deepEqual(page.message(),NO_ANSWER,'at the header\'s word, not a second later');
+      const first=said(page);
+      // The page's own wait is over with the word: at its tenth second nothing is drawn anew, nor at a half minute.
+      await page.pass(1000);
+      await page.pass(60000);
+      await page.looked(false);await page.looked(true);
+      assert.equal(said(page),first,'the sentence that stands is the one that was drawn');
+      assert.equal(page.asked.length,asked,'and nothing is asked in their name');
+      await page.becomes(late);
+      if(then)assert.equal(page.message()?.[0],then);
+      else assert.equal(page.root.innerHTML,WAITING);
+    })();
+  }
+});
+
+test('the sentence the page drew by its own wait stays where it is when the header then says the same',
+  standing(async(page)=>{
+    await page.pass(60000);
+    await page.unsaid(NEW,SWAP);
+    await page.pass(10000);
+    assert.deepEqual(page.message(),NO_ANSWER);
+    const first=said(page);
+    await page.becomes(SILENT);
+    assert.equal(said(page),first,'not drawn anew: a way on that is in use stays in use');
+    assert.deepEqual(page.message(),NO_ANSWER);
+  }));
+
+test('the header\'s word that it has not been answered takes the place of whatever stood, and gives up what was being read',
+  standing(async(page,drawn,asked)=>{
+    // The page reads for the person it knows; the questions stay open.
+    await page.pass(30000);
+    assert.equal(page.asked.length,asked+3);
+    assert.equal(page.root.getAttribute('aria-busy'),'true');
+    // The header meanwhile shows somebody else, and has not been answered about them.
+    await page.becomes(SILENT);
+    assert.deepEqual(page.message(),NO_ANSWER);
+    assert.equal(page.root.getAttribute('aria-busy'),null);
+    assert.doesNotMatch(shown(page.root),/<h1>Live Operations<\/h1>/,'the report of the person before is gone');
+    // The answers to what was asked for the person before draw nothing.
+    await page.answer('mac-mini',nightRows(evening));await page.answer('mac-mini-day',oldRows);await page.answer('run of signalshopper',onShow);
+    assert.deepEqual(page.message(),NO_ANSWER);
+    assert.doesNotMatch(shown(page.root),/<h1>Live Operations<\/h1>/);
+  }));
+
+test('the record still says "not answered" at a later reading: the sentence comes back at that reading, with no new wait',
+  standing(async(page)=>{
+    await page.pass(60000);
+    const asked=page.asked.length;
+    await page.unsaid(NEW,SWAP);
+    await page.becomes(SILENT);
+    assert.deepEqual(page.message(),NO_ANSWER);
+    // Another part of this page says that the sign-in changed. The header looks, finds the same person with the
+    // question still open, and says nothing.
+    await page.signedHere({});
+    assert.equal(page.message(),null,'what stood goes at once, as before');
+    await page.looked(false);await page.looked(true);
+    assert.deepEqual(page.message(),NO_ANSWER,'at the next reading, not ten seconds on');
+    assert.equal(page.asked.length,asked);
+  }));
+
+test('at the page\'s load the header\'s word comes before the page\'s own ten seconds, and a header that never says it leaves them',async()=>{
+  await withPage({account:{known:false,email:'reader@example.test',listed:false},hidden:true},async page=>{
+    await page.pass(9000);
+    assert.equal(page.message(),null);
+    await page.becomes({unanswered:true});
+    assert.deepEqual(page.message(),NO_ANSWER);
+    assert.equal(page.asked.length,0);
+  })();
+  // An older copy of the header, which a browser may still hold: its record has no such word.
+  await withPage({account:{known:false,email:'reader@example.test',listed:false}},async page=>{
+    await page.pass(9999);
+    assert.equal(page.message(),null);
+    await page.pass(1);
+    assert.deepEqual(page.message(),NO_ANSWER);
+  })();
+});
