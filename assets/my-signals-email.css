@@ -39,6 +39,8 @@
 /* While a press waits for its answer, everything else waits too but keeps its looks. */
 #signal-email [data-waits]:disabled { opacity: 1; cursor: progress; }
 #signal-email :focus-visible { outline: 2px solid #93c5fd; outline-offset: 3px; }
+/* Open, the title has a line of text or a button right under it. Its ring lies inside its own strip, clear of both. */
+#signal-email[open] > summary:focus-visible { outline-offset: -4px; }
 @media (max-width: 540px) {
   #signal-email > summary { padding-inline: 10px; }
   #signal-email[open] > summary { padding: 12px; }

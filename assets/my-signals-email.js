@@ -128,7 +128,10 @@ export function mountEmail(root, desk) {
   // A part that is not drawn has no place. Its measured top would be 0, as if it stood at the window's edge.
   const box = node => node?.getClientRects?.().length ? node.getBoundingClientRect() : undefined;
   function steady(draw) {
-    if (root.hidden) return draw();
+    if (root.hidden) {
+      draw();
+      return arrive();
+    }
     const focus = document.activeElement;
     const inside = root.open ? [held,() => body.contains?.(focus) ? focus : null,() => parts.send,() => parts.steps,
       () => body.querySelector('fieldset'),() => parts.recent] : [];
@@ -145,6 +148,25 @@ export function mountEmail(root, desk) {
     const left = moved - (globalThis.scrollY - from);
     if (left <= -1 && parts.card?.contains(spot.find?.())) parts.top.style.minHeight = parts.top.offsetHeight - left + 'px';
   }
+
+  // A link to this part, such as the one at the foot of an email, opens it and gives its title the keyboard. The part is
+  // shown only once the settings are read, so this waits for that. A reader who is at something else by then, past it or
+  // on a control, is left there. Pressed on the page itself, the link is followed at once.
+  const linked = () => location.hash === '#' + root.id;
+  let awaited = linked();
+  function arrive(pressed) {
+    if (!awaited || root.hidden) return;
+    awaited = false;
+    const focus = document.activeElement;
+    if (!pressed && (box(title)?.top < 0 || (focus && focus !== document.body))) return;
+    root.open = true;
+    title.focus();
+  }
+  globalThis.addEventListener('hashchange', () => {
+    awaited = linked();
+    arrive(true);
+  });
+
   const buttons = () => Array.from(body.querySelectorAll('button'));
   // What stands for a pressed control once the panel is drawn again: its row of the schedule, or the control of the same
   // name. When the panel has nothing else left to press, the one way on.
