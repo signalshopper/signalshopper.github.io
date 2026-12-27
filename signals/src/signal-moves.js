@@ -12,7 +12,7 @@ import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js
 import { kindName, kindWhat } from './kinds.js';
 import { readMoves, amount, share } from './readings.js';
 import { FIGURES_CSS, movesFigures, drawFigures } from './figures.js';
-import { svg, px, ticks, monthText, stamper } from './chart.js';
+import { svg, px, ticks, monthText, stamper, dateRoom } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -284,14 +284,13 @@ export class SignalMoves extends HTMLElement {
       axis.lastChild.setAttribute('class', 'next-text');
     }
     if (days.length) {
-      stamp(left, shortDate(days[0].date), 'start');
-      days.forEach((one, i) => {
-        if (i && one.date.slice(0, 7) !== days[i - 1].date.slice(0, 7)) {
-          const at = x(i) - slot / 2;
-          axis.append(svg('line', { x1: px(at), x2: px(at), y1: floor, y2: floor + 4 }));
-          stamp(at, monthText(one.date.slice(0, 7), one.date.slice(5, 7) === '01'));
-        }
-      });
+      // Each month begins at the left edge of its first day that has a move.
+      const months = days.flatMap(({ date }, i) => (i && date.slice(0, 7) !== days[i - 1].date.slice(0, 7) ? [{ month: date.slice(0, 7), at: x(i) - slot / 2 }] : []));
+      stamp(left, shortDate(days[0].date), 'start', dateRoom(months.map(({ at }) => at)));
+      for (const { month, at } of months) {
+        axis.append(svg('line', { x1: px(at), x2: px(at), y1: floor, y2: floor + 4 }));
+        stamp(at, monthText(month, month.endsWith('-01')));
+      }
     }
 
     // The band that was expected for each day: a step up and a step down around zero, wherever one was given.

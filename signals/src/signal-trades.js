@@ -18,7 +18,7 @@ import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js
 import { kindName, kindWhat } from './kinds.js';
 import { readTrades, sumText, gainText, priceText, plural } from './readings.js';
 import { FIGURES_CSS, tradesFigures, drawFigures } from './figures.js';
-import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, csvCell } from './chart.js';
+import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, dateRoom, csvCell } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -340,8 +340,9 @@ export class SignalTrades extends HTMLElement {
       const first = new Date(start).toISOString().slice(0, 7);
       const last = trades[trades.length - 1].exited.slice(0, 7);
       const starts = monthsBetween(first, last).filter((month) => day(`${month}-01`) >= start);
-      stamp(left, shortDate(new Date(start).toISOString().slice(0, 10)), 'start');
-      stamp(x(end), shortDate(trades[trades.length - 1].exited), 'end');
+      const room = dateRoom(starts.map((month) => x(day(`${month}-01`))));
+      stamp(left, shortDate(new Date(start).toISOString().slice(0, 10)), 'start', room);
+      stamp(x(end), shortDate(trades[trades.length - 1].exited), 'end', room);
       for (const month of starts) {
         const at = x(day(`${month}-01`));
         axis.append(svg('line', { x1: px(at), x2: px(at), y1: floor, y2: floor + 4 }));

@@ -14,7 +14,7 @@ import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
 import { kindName, kindWhat } from './kinds.js';
 import { readHealth, measureText as valueText, measureWords, rangeText } from './readings.js';
-import { svg, px, day, ticks, monthsBetween, monthText, stamper } from './chart.js';
+import { svg, px, day, ticks, monthsBetween, monthText, stamper, dateRoom } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
@@ -285,8 +285,9 @@ export class SignalHealth extends HTMLElement {
       for (const month of months) axis.append(svg('line', { x1: px(x(`${month}-01`)), x2: px(x(`${month}-01`)), y1: floor, y2: floor + 4 }));
       if (lastOne) {
         const stamp = stamper(axis, height - 5);
-        stamp(left, shortDate(dates[0]), 'start');
-        stamp(width - right, shortDate(dates[dates.length - 1]), 'end');
+        const room = dateRoom(months.map((month) => x(`${month}-01`)));
+        stamp(left, shortDate(dates[0]), 'start', room);
+        stamp(width - right, shortDate(dates[dates.length - 1]), 'end', room);
         for (const month of months) stamp(x(`${month}-01`), monthText(month, month.endsWith('-01')));
       }
 
