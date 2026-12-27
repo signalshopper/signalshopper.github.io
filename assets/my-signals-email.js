@@ -69,7 +69,7 @@ export function mountEmail(root, desk) {
   const title = root.querySelector('summary');
   const body = root.querySelector('.email-body');
   const status = root.querySelector('[role=status]');
-  let reader, state, current = '', busy = false, stale = false, request;
+  let reader, state, current = '', busy = false, stale = false;
   let stopOffered = false;
   let writePending = false, checkDeadline;
   const timeout = new Error('Email request timed out');
@@ -458,6 +458,7 @@ export function mountEmail(root, desk) {
     if (pressed) pressed.dataset.busy = 'yes';
     body.setAttribute('aria-busy','true');
     const cancelling = action === 'stop' || action === 'remove';
+    const titled = title.textContent;
     // The press is answered in the same moment, before the database is. Amber is for what takes something away.
     if (writing) steady(() => {
       title.textContent = 'Email updates · ' + (action === 'now' ? 'Requesting' : 'Change pending');
@@ -488,16 +489,32 @@ export function mountEmail(root, desk) {
         // permits the next manual status check to restore normal controls.
         work = Promise.resolve(work).finally(() => { writePending = false; });
       }
-      const next = await Promise.race([work, deadline]);
+      let next = await Promise.race([work, deadline]);
       if (stale) return;
       if (Date.now() >= expires) throw timeout;
       if (turn !== revision) return checkAgain('Email settings not confirmed. Check again.');
       if (duringWrite) return checkAgain('The previous request was still pending when this check began. Its outcome is not confirmed. Check again later.');
       if (!next || (cancelling && next.limited) || (!next.limited && !complete(next))) throw new Error('Email settings incomplete');
-      if (action === 'now') request = null;
+      const {limited} = next;
+      if (limited) {
+        // No request was made, so the page stops saying that one is on its way: the title is as it was before the press, and
+        // no step is lit. The four keep their room until the status is read.
+        steady(() => {
+          title.textContent = titled;
+          report(onHold,'review',where);
+          if (action === 'now') drawRequest(refused);
+        });
+        // While the page knows of the request that holds Send now, it answers a press by itself. So this one it doesn't
+        // know: an earlier press whose answer was lost, or one made elsewhere. The refusal doesn't name it. Read it, and
+        // show its steps. Without an answer to that read the refusal still stands.
+        next = await Promise.race([desk.deliveryEmail(reader, 'state', {}), deadline]).catch(() => null);
+        if (stale) return;
+        if (turn !== revision) return checkAgain('Email settings not confirmed. Check again.');
+      }
       steady(() => {
-        if (next.limited) report(onHold,'review',where);
-        else {
+        if (limited) {
+          if (complete(next) && identifiable(next)) took(next);
+        } else {
           if (!identifiable(next) || (action === 'remove' && !matchesRemoval(next, data.id))) return recover();
           const before = shown();
           took(next);
@@ -621,10 +638,8 @@ export function mountEmail(root, desk) {
     if (next) parts.send.setAttribute('aria-disabled','true');
     else parts.send.removeAttribute('aria-disabled');
     // A hold that is over is not left standing beside a button that works again.
-    if (!next && parts.onHold) {
-      parts.onHold = false;
-      if (status.textContent === onHold) report('');
-    }
+    if (!next && parts.onHold && status.textContent === onHold) report('');
+    parts.onHold = next > 0;
   }
 
   // The request's four steps. The same four items stay for as long as the panel does, so that a change of step is a
@@ -701,6 +716,7 @@ export function mountEmail(root, desk) {
     // Keep cancellation reachable without exposing history or new scheduling controls.
     if (minimal) {
       body.append(refreshStatus());
+      unsaid();
       drawHistory();
       showReport();
       return;
@@ -816,11 +832,17 @@ export function mountEmail(root, desk) {
     parts.recent=part('mail-emails',parts.emails);
     body.append(parts.recent,parts.end);
     if(state.owner===true)body.append(ledger(data=>desk.deliveryEmail(reader,'ledger',data)));
+    unsaid();
     drawHistory();
     showReport();
     watch();
   }
+  // The sentence of the hold names Send now. With no such button in the panel any more, it goes too.
+  function unsaid() {
+    if (!parts.send && status.textContent === onHold) report('');
+  }
 
+  const refused = {...unconfirmed,steps:unconfirmed.steps.map(step => ({...step,state:'later'}))};
   const onHold = 'Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.';
   const REQUESTED = 'One-time email requested. Progress updates below.';
   function justOnce(answered) {
@@ -829,12 +851,12 @@ export function mountEmail(root, desk) {
     one.className='email-sample';
     parts.send=button('Send now', pressed => {
       // The limits are the database's. This only answers without asking it while they are known to refuse.
-      if (nextRequest(state?.history || [],now())) {
-        parts.onHold = true;
-        return report(onHold,'review','once');
-      }
-      request ||= crypto.randomUUID();
-      act('now', {request,confirm:true}, REQUESTED, {pressed,where:'once'});
+      parts.onHold = nextRequest(state?.history || [],now()) > 0;
+      if (parts.onHold) return report(onHold,'review','once');
+      // Each press is a request of its own, also after one whose answer was lost: with that one's number the database would
+      // find the earlier request, send nothing and answer as if it had. One press stays one email however often its call
+      // arrives, and the database takes no second request within five minutes.
+      act('now', {request:crypto.randomUUID(),confirm:true}, REQUESTED, {pressed,where:'once'});
     });
     parts.send.className='mail-send';
     parts.send.setAttribute('aria-describedby','mail-next');
