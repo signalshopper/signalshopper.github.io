@@ -76,7 +76,7 @@ td.age { color: var(--_muted); font-size: 12px; }
      them, and before the longest bar. */
   .list.tight:not(.close) :is(th, td) { padding-left: 0; padding-right: 8px; }
   .list.tight:not(.close) :is(th.value, td.gap) { padding-right: 4px; }
-  .rank { min-width: 18px; }
+  .rank { min-width: 22px; } /* the two figures of a 10, and room before its symbol */
   .age { display: none; }
 }
 @container list (max-width: 290px) {
