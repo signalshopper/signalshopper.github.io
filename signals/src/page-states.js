@@ -213,7 +213,7 @@ async function notGivenAgain(provider, known, link) {
   }
 }
 
-/** Whether the page should ask what the account opens: needsLicence would be true if the three other answers were so. */
+/** Whether the page should ask what the account opens: needsLicence would be true if the four other answers were so. */
 export const mayAskAccess = (provider, { run = '' } = {}) => mayNeedLicence(provider, { run, opens: { by: 'nothing' } });
 
 /**
@@ -227,6 +227,14 @@ export const mayAskAccess = (provider, { run = '' } = {}) => mayNeedLicence(prov
  * `ask(provider, run)` makes what is due and answers true when something new is known that the page may now draw
  * from, false when nothing is. `known(provider)` is { opens, shown, confirmed, again } as known now, for needsLicence
  * and providerGaps. With `link` (a desk), it asks that desk.
+ *
+ * A look once more that got no answer is not the end of it: the next `ask` for that provider makes that one look
+ * again, and nothing else again. The page asks when a view has looked at the run and was given none (src/app.js),
+ * so an account that needs a licence is shown the panel at the views' next look, not only after a new load. While
+ * a look is on its way a further `ask` waits for it and makes none.
+ *
+ * `given(provider)` is true once, after a look once more that was given a run: the page then has its views look at
+ * once (src/app.js) and does not leave them to their own clocks.
  */
 export function licenceAsks(link) {
   let era = 0;
@@ -234,6 +242,20 @@ export function licenceAsks(link) {
   let opens = null;
   const facts = new Map(); // by provider: the asks, then their answers { shown, confirmed, again }
   const answered = new Map();
+  const lost = new Map(); // by provider: { shown, confirmed } when the look once more got no answer, until it is made again
+  const gave = new Set(); // the providers whose look once more was given a run, until the page takes it (given)
+  // The run asked once more, and what is known kept. A look that said nothing is kept as lost, for the next ask: one
+  // that got no answer is then made again, and one that was not due is again not made (notGivenAgain asks nothing).
+  async function look(provider, told, run, answer, mine) {
+    const again = await notGivenAgain(provider, { ...told, run, opens: answer }, link);
+    const said = { ...told, again };
+    if (era === mine) {
+      answered.set(provider.id, said);
+      if (again === null) lost.set(provider.id, told);
+      if (again === false) gave.add(provider.id);
+    }
+    return said;
+  }
   async function ask(provider, run) {
     if (!provider || !mayAskAccess(provider, { run })) return false;
     const mine = era;
@@ -246,11 +268,11 @@ export function licenceAsks(link) {
     const answer = await asking;
     if (era !== mine || !mayNeedLicence(provider, { run, opens: answer })) return era === mine && answer !== null;
     if (!facts.has(provider.id)) {
-      facts.set(provider.id, licenceFacts(provider.id, link).then(async (told) => {
-        const said = { ...told, again: await notGivenAgain(provider, { ...told, run, opens: answer }, link) };
-        if (era === mine) answered.set(provider.id, said);
-        return said;
-      }));
+      facts.set(provider.id, licenceFacts(provider.id, link).then((told) => look(provider, told, run, answer, mine)));
+    } else if (lost.has(provider.id)) {
+      const told = lost.get(provider.id);
+      lost.delete(provider.id);
+      facts.set(provider.id, look(provider, told, run, answer, mine));
     }
     await facts.get(provider.id);
     return era === mine;
@@ -258,12 +280,15 @@ export function licenceAsks(link) {
   return {
     ask,
     known: (provider) => ({ opens, ...(provider ? answered.get(provider.id) : null) }),
+    given: (provider) => Boolean(provider) && gave.delete(provider.id),
     forget() {
       era += 1;
       asking = null;
       opens = null;
       facts.clear();
       answered.clear();
+      lost.clear();
+      gave.clear();
     },
   };
 }
@@ -344,7 +369,7 @@ const noRun = (name) => `No run of ${name} is open to this account. Either none 
  *   shown    the symbol on show
  *   run      'none' when the database answered that it has no run of the provider for this reader
  *   opens    what the reader's role and licences open (readerAccess of src/source.js), or null
- *   facts    what licenceFacts of src/source.js said: { shown, confirmed }, or null
+ *   facts    what licenceFacts of src/source.js said, and the run asked once more: { shown, confirmed, again }, or null
  * A gap with `engine` has a cause only the engine knows. One with `foot` is said under the views.
  *   none     a provider held in the database alone, with no run open to the account signed in
  *   asked    the address named a symbol that is not shown
