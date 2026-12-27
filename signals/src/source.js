@@ -171,6 +171,18 @@ export function readerAccess(link) {
   return opensBy.get(to);
 }
 
+/**
+ * What the signed-in reader's role and licences open, asked anew and not kept: for the one ask that must be answered
+ * now, and to the person signed in and nobody else (licenceAsks of src/page-states.js, before a look at the run is
+ * made again). The ask renews a sign-in that has run out (readerOpens of src/desk.js). Null as readerAccess. What
+ * readerAccess keeps for the page is left as it is.
+ */
+export function readerAccessAnew(link) {
+  const to = link || (desk ||= createDesk(DESK));
+  if (!to.configured || !to.signedIn()) return Promise.resolve(null);
+  return Promise.resolve().then(() => to.readerOpens()).then((opens) => opens || null, () => null);
+}
+
 // What a page was told of the two things the panel for a reader who needs a role or a licence also needs, by link.
 const factsBy = new WeakMap();
 

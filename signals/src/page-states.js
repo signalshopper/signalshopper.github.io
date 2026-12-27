@@ -26,7 +26,7 @@
 
 import { createDesk } from './desk.js';
 import { DESK } from './desk-config.js';
-import { liveFor, runSymbols, lockedOut, readerSignedIn, signInAddress, engineReader, readerAccess, licenceFacts } from './source.js';
+import { liveFor, runSymbols, lockedOut, readerSignedIn, signInAddress, engineReader, readerAccess, readerAccessAnew, licenceFacts } from './source.js';
 import { pricedBy } from './feed.js';
 import { SECTIONS, providersFor } from './watch.js';
 import { marked } from './styles.js';
@@ -229,9 +229,17 @@ export const mayAskAccess = (provider, { run = '' } = {}) => mayNeedLicence(prov
  * and providerGaps. With `link` (a desk), it asks that desk.
  *
  * A look once more that got no answer is not the end of it: the next `ask` for that provider makes that one look
- * again, and nothing else again. The page asks when a view has looked at the run and was given none (src/app.js),
- * so an account that needs a licence is shown the panel at the views' next look, not only after a new load. While
- * a look is on its way a further `ask` waits for it and makes none.
+ * again. The page asks when a view has looked at the run and was given none (src/app.js), so an account that needs
+ * a licence is shown the panel at the views' next look, not only after a new load. While a look is on its way a
+ * further `ask` waits for it and makes none.
+ *
+ * Before a look is made again, what the account opens is asked anew (readerAccessAnew), each time. The look may come
+ * long after the page's first asks, and two things may have changed since. The sign-in may have run out by the
+ * service's clock: the look would then be answered to nobody, and "no run" would be said of nobody. And the account
+ * may have been given a role or a licence. The ask anew is answered to the person signed in and to nobody else, and
+ * it renews the sign-in. When it gets no answer, no look is made and the look stays lost. When the account now opens
+ * something, no look is made (notGivenAgain asks nothing) and no panel is due, and nothing is asked anew after that.
+ * So a look made again is answered to the person, as the first was.
  *
  * `given(provider)` is true once, after a look once more that was given a run: the page then has its views look at
  * once (src/app.js) and does not leave them to their own clocks.
@@ -256,6 +264,19 @@ export function licenceAsks(link) {
     }
     return said;
   }
+  // A lost look made again: what the account opens is asked anew first (see above).
+  async function anew(provider, told, run, mine) {
+    const now = await readerAccessAnew(link);
+    const still = { ...told, again: null };
+    if (era !== mine) return still;
+    if (!now) {
+      lost.set(provider.id, told);
+      return still;
+    }
+    opens = now;
+    asking = Promise.resolve(now);
+    return look(provider, told, run, now, mine);
+  }
   async function ask(provider, run) {
     if (!provider || !mayAskAccess(provider, { run })) return false;
     const mine = era;
@@ -272,7 +293,7 @@ export function licenceAsks(link) {
     } else if (lost.has(provider.id)) {
       const told = lost.get(provider.id);
       lost.delete(provider.id);
-      facts.set(provider.id, look(provider, told, run, answer, mine));
+      facts.set(provider.id, anew(provider, told, run, mine));
     }
     await facts.get(provider.id);
     return era === mine;

@@ -88,15 +88,22 @@ const RUN = { provider: HOUSE, run: '2026-12-26', shown_at: '2026-12-26T12:00:00
  *   expires    when the saved sign-in runs out by the browser's clock, in seconds from now
  *   drop       how many renewals get no answer before one does
  *   lose       the look numbers of the run (1, 2, ...) that get no answer. A look the service refuses is not counted.
+ *   hold       the answers that wait until `release()`: 'look 2' is the second look at the run, 'opens 2' the second
+ *              ask of what the account opens. A request the service refuses is not counted.
  * `asked` lists every request as "path as whom": 'nobody', or the token.
+ * Later on: `gets(what)` gives the account 'role' or 'nothing'; `runsOut()` makes the service refuse every sign-in it
+ * took, as when one runs out by the service's clock; `drops(n)` leaves the next n renewals with no answer.
  */
-function made({ switched, opens = 'nothing', good = ['first'], expires = 3600, drop = 0, lose = [] } = {}) {
+function made({ switched, opens = 'nothing', good = ['first'], expires = 3600, drop = 0, lose = [], hold = [] } = {}) {
   const NOW = Date.parse('2026-12-26T18:00:00Z');
   const kept = new Map([['signalshopper.desk', JSON.stringify({ url: ORIGIN, access_token: 'first', refresh_token: 'renew-first', expires_at: NOW / 1000 + expires, user: PERSON })]]);
   const storage = { getItem: (name) => kept.get(name) ?? null, setItem: (name, value) => kept.set(name, String(value)), removeItem: (name) => kept.delete(name) };
   const taken = new Set(good);
   const asked = [];
   let looks = 0;
+  let opened = 0;
+  const waiting = [];
+  const held = (what) => (hold.includes(what) ? new Promise((go) => { waiting.push(go); }) : null);
   const answer = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   async function fetch(address, { method = 'GET', headers = {} } = {}) {
     const { pathname, searchParams } = new URL(address);
@@ -111,6 +118,7 @@ function made({ switched, opens = 'nothing', good = ['first'], expires = 3600, d
     if (who !== 'nobody' && !taken.has(who)) return answer(401, { message: 'JWT expired' });
     if (pathname === '/rest/v1/ss_feed_providers') {
       looks += 1;
+      await held(`look ${looks}`);
       if (lose.includes(looks)) throw new TypeError('no connection');
       // Signed out, the house provider's run is nobody's. Signed in, it is everybody's before the switch, and after
       // it only theirs who have a role or a licence.
@@ -118,12 +126,25 @@ function made({ switched, opens = 'nothing', good = ['first'], expires = 3600, d
     }
     if (pathname === '/rest/v1/rpc/ss_feed_shown_for') return answer(200, 7);
     if (who === 'nobody') return answer(401, { message: 'no sign-in' });
+    if (pathname === '/rest/v1/rpc/ss_access_opens') {
+      opened += 1;
+      await held(`opens ${opened}`);
+    }
     if (pathname === '/rest/v1/rpc/ss_access_opens') return answer(200, opens === 'role' ? { all: true, signals: [], by: 'role' } : { all: false, signals: [], by: 'nothing' });
     if (pathname === '/auth/v1/user') return answer(200, { ...PERSON, email_confirmed_at: '2026-12-01T00:00:00Z' });
     return answer(404, { message: 'no such thing here' });
   }
   const desk = createDesk({ url: ORIGIN, key: KEY, storage, fetch, now: () => NOW });
-  return { desk, asked, runAsked: () => asked.filter((one) => one.startsWith('/rest/v1/ss_feed_providers as ')).map((one) => one.split(' as ')[1]) };
+  return {
+    desk,
+    asked,
+    runAsked: () => asked.filter((one) => one.startsWith('/rest/v1/ss_feed_providers as ')).map((one) => one.split(' as ')[1]),
+    gets: (what) => { opens = what; },
+    runsOut: () => taken.clear(),
+    drops: (n) => { drop = n; },
+    release: () => { for (const go of waiting.splice(0)) go(); },
+    waiting: () => waiting.length,
+  };
 }
 
 /**
@@ -131,11 +152,11 @@ function made({ switched, opens = 'nothing', good = ['first'], expires = 3600, d
  * page is told what the database said (onShown) and keeps 'shown' or 'none'; it then asks what is due (licenceAsks)
  * and draws the panel when needsLicence says so, from what is known and the run as it is kept at that moment.
  * With `more`, a view then looks again that many times, as it does by itself after its wait, and each time it is
- * given no run the page asks what is due once more.
+ * given no run the page asks what is due once more. `before(i)` is called before the view's further look number i.
  * Gives { panel, run, first, known, taken }: `first` is the run as kept after the view's first look, before anything
  * else is asked, and `taken` is what the page took from `given` after each ask.
  */
-async function look(desk, { more = 0 } = {}) {
+async function look(desk, { more = 0, before = null } = {}) {
   const provider = { ...house };
   let run = '';
   let told = 0;
@@ -152,10 +173,11 @@ async function look(desk, { more = 0 } = {}) {
     await access.ask(provider, run);
     const taken = [access.given(provider)];
     for (let i = 0; i < more; i += 1) {
-      const before = told;
+      await before?.(i + 1);
+      const heard = told;
       live.forget(); // a view's next look is a new ask: its wait is longer than an answer is kept
       await live.shown(provider.id).catch(() => null);
-      if (told > before && run === 'none') {
+      if (told > heard && run === 'none') {
         await access.ask(provider, run);
         taken.push(access.given(provider));
       }
@@ -248,8 +270,11 @@ test('a look once more that got no answer is made again when a view next looks, 
   assert.deepEqual(once.runAsked(), ['first', 'first', 'first', 'first']);
   assert.equal(after.known.again, true);
   assert.equal(after.panel, true);
-  // That one look alone was made again: the three other asks were made once.
-  for (const path of ['/rest/v1/rpc/ss_access_opens', '/rest/v1/rpc/ss_feed_shown_for', '/auth/v1/user']) assert.equal(count(once.asked, path), 1, path);
+  // What the account opens was asked anew before that look, and the two other asks were made once.
+  assert.equal(count(once.asked, '/rest/v1/rpc/ss_access_opens'), 2);
+  for (const path of ['/rest/v1/rpc/ss_feed_shown_for', '/auth/v1/user']) assert.equal(count(once.asked, path), 1, path);
+  const order = once.asked.filter((one) => /ss_access_opens|ss_feed_providers/.test(one)).map((one) => (one.includes('ss_access_opens') ? 'opens' : 'run'));
+  assert.deepEqual(order, ['run', 'opens', 'run', 'run', 'opens', 'run'], 'the look made again comes after the ask anew');
 
   // Once it is answered, the views' later looks make no further look for the panel's sake.
   const later = made({ switched: true, lose: [2] });
@@ -292,6 +317,150 @@ test('while a look once more is on its way a further ask waits for it, and a los
   assert.equal(asks.known(provider).again, true);
   await asks.ask(provider, 'none');
   assert.equal(other.runAsked().length, 2, 'one lost look and one for the next reader, and no third');
+});
+
+// ---------- a look made again long after the page's first asks ----------
+
+test('a look made again is not answered to nobody: a sign-in that ran out by the service\'s clock is renewed before it', async () => {
+  // An account that opens nothing; the look once more got no answer. Later the sign-in runs out by the service's
+  // clock and not by the browser's, and a view's look is answered to nobody.
+  const world = made({ switched: true, lose: [2] });
+  const { panel, known } = await look(world.desk, { more: 1, before: () => world.runsOut() });
+  // The view's first look; the look once more, lost; the view's next look, refused and then answered to nobody; the
+  // look made again, as the person.
+  assert.deepEqual(world.runAsked(), ['first', 'first', 'first', 'nobody', 'second']);
+  assert.equal(world.runAsked().at(-1), 'second', 'the look made again was asked as the person signed in');
+  assert.equal(known.again, true);
+  assert.equal(panel, true, 'the account opens nothing, and that was said of the person');
+});
+
+test('an account that was given a role after the page\'s first asks is not shown the panel by a look made again', async () => {
+  // The order the reader of this draft found. The account opens nothing; the look once more gets no answer; no panel.
+  // The account is given a role. Later the sign-in runs out by the service's clock, and a view's look is answered to
+  // nobody: no run.
+  const world = made({ switched: true, lose: [2] });
+  const later = () => { world.gets('role'); world.runsOut(); };
+  const { panel, run, known } = await look(world.desk, { more: 1, before: later });
+  assert.equal(run, 'none');
+  assert.equal(known.opens.by, 'role', 'what the account opens was asked anew');
+  assert.equal(known.again, null);
+  assert.equal(panel, false);
+  // No look was made again: the last look is the view's own, answered to nobody.
+  assert.deepEqual(world.runAsked(), ['first', 'first', 'first', 'nobody']);
+
+  // The ask anew renewed the sign-in, so the view's look after that is given the run, and nothing more is asked.
+  const next = made({ switched: true, lose: [2] });
+  const then = await look(next.desk, { more: 2, before: (i) => { if (i === 1) { next.gets('role'); next.runsOut(); } } });
+  assert.deepEqual(next.runAsked(), ['first', 'first', 'first', 'nobody', 'second']);
+  assert.equal(then.run, 'shown');
+  assert.equal(then.panel, false);
+  assert.equal(count(next.asked, '/rest/v1/rpc/ss_access_opens'), 3, 'the first ask, and the ask anew refused once and then answered');
+
+  // Once the role is known nothing is asked anew, also when a later look of a view is again answered to nobody.
+  const twice = made({ switched: true, lose: [2] });
+  const still = await look(twice.desk, { more: 2, before: (i) => { if (i === 1) twice.gets('role'); twice.runsOut(); } });
+  assert.deepEqual(twice.runAsked(), ['first', 'first', 'first', 'nobody', 'second', 'nobody']);
+  assert.equal(still.panel, false);
+  assert.equal(count(twice.asked, '/rest/v1/rpc/ss_access_opens'), 3);
+
+  // A role alone, with the sign-in still good: the view's own look is given the run, and nothing is asked anew.
+  const good = made({ switched: true, lose: [2] });
+  const fine = await look(good.desk, { more: 1, before: () => good.gets('role') });
+  assert.equal(fine.run, 'shown');
+  assert.equal(fine.panel, false);
+  assert.equal(count(good.asked, '/rest/v1/rpc/ss_access_opens'), 1);
+});
+
+test('when the ask anew gets no answer no look is made again, and the look stays lost for the next time', async () => {
+  // The sign-in ran out by the service's clock and its renewal gets no answer, once.
+  const world = made({ switched: true, lose: [2] });
+  const later = (i) => { if (i === 1) { world.gets('role'); world.runsOut(); world.drops(1); } };
+  const one = await look(world.desk, { more: 1, before: later });
+  assert.deepEqual(world.runAsked(), ['first', 'first', 'first', 'nobody'], 'no look made again');
+  assert.equal(one.known.opens.by, 'nothing', 'what the page knew is kept');
+  assert.equal(one.known.again, null);
+  assert.equal(one.panel, false);
+
+  // At the view's look after that the renewal works: the account has a role, and there is no panel.
+  const role = made({ switched: true, lose: [2] });
+  const two = await look(role.desk, { more: 2, before: (i) => { if (i === 1) { role.gets('role'); role.runsOut(); role.drops(1); } } });
+  assert.equal(two.known.opens.by, 'role');
+  assert.equal(two.panel, false);
+
+  // And for an account that still opens nothing, the look is then made again as the person: the panel.
+  const none = made({ switched: true, lose: [2] });
+  const three = await look(none.desk, { more: 2, before: (i) => { if (i === 1) { none.runsOut(); none.drops(1); } } });
+  assert.equal(none.runAsked().at(-1), 'second');
+  assert.equal(none.runAsked().filter((who) => who === 'second').length, 1);
+  assert.equal(three.known.again, true);
+  assert.equal(three.panel, true);
+});
+
+// ---------- an answer that comes after another reader came ----------
+
+async function until(happened) {
+  for (let i = 0; i < 500 && !happened(); i += 1) await new Promise((go) => { setImmediate(go); });
+  assert.ok(happened(), 'the request was made and waits');
+}
+
+test('an answer that comes after someone signed in or out is kept for nobody', async () => {
+  const provider = { ...house };
+  // What the next reader's page holds before it has asked anything: nothing.
+  const nothing = { opens: null };
+
+  // A look once more that says "no run", late.
+  const none = made({ switched: true, hold: ['look 1'] });
+  let access = licenceAsks(none.desk);
+  let asking = access.ask(provider, 'none');
+  await until(() => none.waiting() === 1);
+  access.forget();
+  forgetAccess(none.desk);
+  none.release();
+  assert.equal(await asking, false, 'nothing new is known that this page may draw from');
+  assert.deepEqual(access.known(provider), nothing);
+  assert.equal(needsLicence(provider, { ...access.known(provider), run: 'none' }), false);
+
+  // A look once more that is given a run, late: the next reader's views are not told to look.
+  const run = made({ switched: false, hold: ['look 1'] });
+  access = licenceAsks(run.desk);
+  asking = access.ask(provider, 'none');
+  await until(() => run.waiting() === 1);
+  access.forget();
+  forgetAccess(run.desk);
+  run.release();
+  assert.equal(await asking, false);
+  assert.deepEqual(access.known(provider), nothing);
+  assert.equal(access.given(provider), false);
+
+  // A look once more that is lost, late: it is not made again for the next reader.
+  const gone = made({ switched: true, hold: ['look 1'], lose: [1] });
+  access = licenceAsks(gone.desk);
+  asking = access.ask(provider, 'none');
+  await until(() => gone.waiting() === 1);
+  access.forget();
+  forgetAccess(gone.desk);
+  gone.release();
+  assert.equal(await asking, false);
+  assert.deepEqual(access.known(provider), nothing);
+  await access.ask(provider, 'none'); // the next reader's own asks, and their own look once more
+  assert.equal(access.known(provider).again, true);
+  await access.ask(provider, 'none');
+  await access.ask(provider, 'none');
+  assert.equal(gone.runAsked().length, 2, 'the look of the reader before, and one of the next reader: none made again');
+
+  // The ask anew, late: what the reader before opens is not held for the next reader.
+  const role = made({ switched: true, lose: [1], hold: ['opens 2'] });
+  access = licenceAsks(role.desk);
+  await access.ask(provider, 'none'); // the look once more is lost
+  role.gets('role');
+  asking = access.ask(provider, 'none'); // the ask anew is on its way
+  await until(() => role.waiting() === 1);
+  access.forget();
+  forgetAccess(role.desk);
+  role.release();
+  assert.equal(await asking, false);
+  assert.deepEqual(access.known(provider), nothing);
+  assert.equal(role.runAsked().length, 1, 'and no look was made for the reader before');
 });
 
 test('a look once more that is lost does no harm to an account that reads the run: the view\'s next look is given it', async () => {
