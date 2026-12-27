@@ -212,15 +212,21 @@ function showLocked(provider) {
 
 // Whether the provider's views give way to the panel that says a role or a licence is needed (needsLicence,
 // src/page-states.js): a provider read as "licensed" whose run the database gave this account none of, while it
-// shows one, the account's email is confirmed, and it opens nothing. What the account opens is asked only when the
-// run was not given, and whether a run is shown and the email confirmed only when it opens nothing (licenceAsks):
-// a run read as usual asks nothing more. The panel is drawn as soon as the answers come.
+// shows one, the account's email is confirmed, it opens nothing, and the run asked once more is again not given. What
+// the account opens is asked only when the run was not given, whether a run is shown and the email confirmed only
+// when it opens nothing, and the run once more only when all of those say the panel is due (licenceAsks): a run read
+// as usual asks nothing more. The panel is drawn as soon as the answers come.
 const licenceNeeded = (provider) => reader.signedIn && needsLicence(provider, { ...access.known(provider), run: runs.get(provider.id) });
 
 function askLicence(provider) {
   if (!reader.signedIn) return;
   access.ask(provider, runs.get(provider.id)).then((known) => {
-    if (known && current === provider && licence !== current && !reader.locked(current) && licenceNeeded(current)) showLicence(current);
+    const given = access.given(provider);
+    if (!known || current !== provider || licence === current || reader.locked(current)) return;
+    if (licenceNeeded(current)) return showLicence(current);
+    // The run asked once more was given. The views that show this provider look now, and are not left to their
+    // own clocks: the page knows that a run has come.
+    if (given) for (const view of allViews()) if (!view.hidden && view.getAttribute('provider') === provider.id) view.renew?.();
   });
 }
 
@@ -303,7 +309,15 @@ function linkChoices(provider, symbols) {
   if (ui.notes) ui.notes.linkSymbols = provider.notes ? symbols : [];
 }
 
-onShown(shown);
+// What the database says of a provider's run goes to the page's own record of it (pageRuns). A look that was given
+// no run, for the provider on show, is also one more time to ask what is due for the panel: a look once more that
+// got no answer is then made again (licenceAsks). When nothing is due, nothing is asked.
+onShown((id, row) => {
+  const kept = shown(id, row);
+  const none = !(typeof row?.run === 'string' && row.run);
+  if (none && current?.id === id && runs.get(id) === 'none' && licence !== current && !reader.locked(current)) askLicence(current);
+  return kept;
+});
 
 function refreshRun(provider, different) {
   if (provider !== current || reader.locked(provider) || licence === provider) return;
