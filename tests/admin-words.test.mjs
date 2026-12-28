@@ -11,8 +11,9 @@ const js = readFileSync(new URL('../assets/admin-page.js', import.meta.url), 'ut
 /** One function of the page, or a piece of one, run with a helper that keeps the words of what it draws. */
 const el = (tag, props = {}, inside = []) => [props.text, ...[inside].flat(9)].filter(Boolean).flat(9);
 const drawRule = (hasLicences) => {
-  const source = js.slice(js.indexOf('function drawRule() {'), js.indexOf('\nfunction drawTools('));
-  return new Function('el', 'state', `${source}\nreturn drawRule();`)(el, { hasLicences });
+  const folded = js.slice(js.indexOf('const folded = '), js.indexOf('// The way back to the list'));
+  const source = folded + js.slice(js.indexOf('function drawRule() {'), js.indexOf('\nfunction drawTools('));
+  return new Function('el', 'state', `${source}\nreturn drawRule();`)(el, { hasLicences, opened: {} });
 };
 const blockWords = (hasLicences, blocked = false) => {
   const from = js.indexOf("el('p', { text: one.blocked");
@@ -23,12 +24,14 @@ const blockWords = (hasLicences, blocked = false) => {
 test('the card at the top says who reads the signals, and that the Engine keeps its own list', () => {
   assert.deepEqual(drawRule(true), [
     'Roles and licences open the signals.',
-    'An account reads the signals, on the site and by email, only with a role or a licence. The Engine does not follow roles yet: it keeps its own list.',
+    'An account reads the signals, on the site and by email, only with a role or a licence.',
+    'The Engine does not follow roles yet: it keeps its own list.',
   ]);
   // A database with no licences: the page is about roles alone.
   assert.deepEqual(drawRule(false), [
     'Roles open the signals.',
-    'An account reads the signals, on the site and by email, only with a role. The Engine does not follow roles yet: it keeps its own list.',
+    'An account reads the signals, on the site and by email, only with a role.',
+    'The Engine does not follow roles yet: it keeps its own list.',
   ]);
 });
 

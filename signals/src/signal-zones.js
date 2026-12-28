@@ -7,7 +7,12 @@
 // has that much), whether the table lists every expiry or the one pointed at, and can open "Explain": a sheet
 // over the page with this same chart, what each part of it is, and a question to try on it (the chance of
 // ending above a price on an expiry, for the market and for the model). The two choices are kept in the browser.
-//   compact   a small version for a card: no frame, no title, a shorter chart, no table and none of those controls
+// Each fact is in sight once where the card can hold it so. What a new feed can change (a price, a date, a share) is
+// marked, by one rule (.slot); the words that never change are plain. The words in the chart and the cells of the
+// tables have no mark.
+//   compact   a small version for a card: no frame, no title, a shorter chart, no table and none of those controls.
+//             Its one line over the chart gives the expiry's numbers, and the sentence is kept for a screen reader;
+//             where the last price is outside the market's range the sentence stays on show.
 
 import { loadZones, zonesLast, evenLevel, zonesLargestGap, zonesChanceAbove, zonesRanges, zonesModelName, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { drawModelLine } from './model-line.js';
@@ -23,6 +28,11 @@ ${BASE_CSS}
   :host(:not([theme="light"])) { --_model: var(--ss-model, #7fb0f5); --_model-rgb: var(--ss-model-rgb, 127, 176, 245); }
 }
 :host([theme="dark"]) { --_model: var(--ss-model, #7fb0f5); --_model-rgb: var(--ss-model-rgb, 127, 176, 245); }
+/* The one mark of what a new feed can change: a quiet box behind it. A dotted line is this site's sign for "press me",
+   so nothing here has one. The box is the same wherever it stands: it has no margin and is moved nowhere, so a date and
+   the price after it are two boxes, with the card between them. A value stays on one line, so its box is never in
+   two pieces. */
+.slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .buy { color: var(--_buy); }
@@ -123,7 +133,9 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
 .strip .track { position: relative; height: 18px; margin: 0 7px; }
 .strip .track::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: var(--_line); }
 .strip .range { position: absolute; top: 3px; height: 12px; box-sizing: border-box; border: 1px solid var(--_muted); border-radius: 3px; background: var(--_soft); }
-.strip .ends { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 2px 7px 0; box-sizing: border-box; }
+/* Each of the two prices stands on its box, which is 3px wider each side than its price: the room between a price and
+   the words is the box's own, so the three still stand on one line where they did. */
+.strip .ends { display: flex; flex-wrap: wrap; gap: 0 2px; margin: 2px 7px 0; box-sizing: border-box; }
 .strip .ends .what { flex: 1; text-align: center; color: var(--_muted); }
 .strip .key { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; }
 .strip .key > span { white-space: nowrap; }
@@ -170,6 +182,13 @@ const tickText = (value) => value.toLocaleString('en-US', { maximumFractionDigit
 const sizeText = (value, price) => Math.abs(value).toLocaleString('en-US', price >= 10000 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const diffText = (value, price) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${sizeText(value, price)}`;
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Something a new feed can change, marked as such. */
+const slot = (text, more = '') => el('span', { class: more ? `slot ${more}` : 'slot', text });
+/** The same, where the value is heavier than the words around it. */
+const slotB = (text, more = '') => el('b', { class: more ? `slot ${more}` : 'slot', text });
+/** Words with each share in them marked: "Model 0.6% below market". */
+const numbered = (text) => text.split(/(\d+(?:\.\d+)?%)/).filter(Boolean).map((part) => (/^\d/.test(part) ? slot(part) : part));
 
 const PREFS_KEY = 'signalshopper.zones';
 
@@ -278,9 +297,6 @@ export class SignalZones extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
-  #outside = (event) => {
-    if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
-  };
   #sizes = new ResizeObserver(() => {
     const width = Math.round(this.#chart.clientWidth);
     if (this.#feed && width && width !== this.#width) this.#draw();
@@ -295,23 +311,20 @@ export class SignalZones extends HTMLElement {
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
     this.#chart.addEventListener('pointerdown', (event) => this.#point(event));
-    // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
-    this.#chart.addEventListener('pointerleave', (event) => {
-      if (event.pointerType !== 'touch') this.#show(null);
-    });
+    // A finger leaves as it lifts, and as the page takes its move for a scroll. The line over the chart is back at once
+    // then: a tap or a scroll that starts on the chart must not leave an older reading on show.
+    for (const type of ['pointerleave', 'pointercancel']) this.#chart.addEventListener(type, () => this.#show(null));
     this.#chart.addEventListener('blur', () => this.#show(null));
     this.#chart.addEventListener('keydown', (event) => this.#key(event));
   }
 
   connectedCallback() {
     this.#sizes.observe(this.#chart);
-    document.addEventListener('pointerdown', this.#outside);
     this.#schedule();
   }
 
   disconnectedCallback() {
     this.#sizes.disconnect();
-    document.removeEventListener('pointerdown', this.#outside);
     clearTimeout(this.#timer);
     this.#sheet?.dialog.close();
   }
@@ -337,10 +350,11 @@ export class SignalZones extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
   // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more.
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   #schedule() {
@@ -377,7 +391,6 @@ export class SignalZones extends HTMLElement {
       if (!feed.expiries.some((expiry) => expiry.date === this.#chosen)) this.#chosen = '';
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readZones(feed, { named: !this.hasAttribute('headed') }));
-      this.#drawStrip(this.hasAttribute('compact') ? null : zonesStrip(feed), this.#says.textContent);
       this.#body.replaceChildren(this.#says, this.#strip, this.#opts, this.#read, this.#chart, this.#table, this.#foot);
       this.#draw();
       if (this.#sheet) this.#sheetFill();
@@ -412,6 +425,16 @@ export class SignalZones extends HTMLElement {
     return zonesDefaultDate(this.#feed);
   }
 
+  // On a small card: whether the line over the chart and the chart hold all that the sentence says, so that the
+  // sentence can go from sight. They do where the expiry has a range and the last price is inside it. A last price
+  // outside the market's range is said in words nowhere but in the sentence, so there the sentence stays on show.
+  #lean() {
+    const levels = this.#feed.expiries.find((expiry) => expiry.date === this.#defaultDate()).levels;
+    if (levels.length < 2) return false;
+    const last = zonesLast(this.#feed);
+    return last === null || (last <= levels[0].price && last >= levels[levels.length - 1].price);
+  }
+
   // What the line above the chart says when nothing is pointed at: even odds on the default expiry,
   // the market's price against the model's, or the market's middle range when there is no model.
   #summary() {
@@ -427,22 +450,34 @@ export class SignalZones extends HTMLElement {
     if (!this.hasAttribute('compact')) {
       const widest = this.hasAttribute('data-symbol-panel') ? null : zonesLargestGap(feed);
       if (!widest || !widest.diff) return [];
-      return [el('span', { class: 'why', text: `Largest gap: ${shortDate(widest.date)}, ${chanceText(widest.above)} line, ` }),
+      return [el('span', { class: 'why', text: 'Largest gap: ' }), slot(shortDate(widest.date)), el('span', { class: 'why', text: ', ' }),
+        slot(chanceText(widest.above)), el('span', { class: 'why', text: ' line, ' }),
         el('span', { class: 'model', text: `${this.#modelName()} ` }),
-        el('b', { text: `${sizeText(widest.diff, widest.market)} ${widest.diff > 0 ? 'above' : 'below'}` }),
-        el('span', { class: 'why', text: ` the market (${Math.abs(widest.share * 100).toFixed(1)}%)` })];
+        el('b', {}, slot(sizeText(widest.diff, widest.market)), ` ${widest.diff > 0 ? 'above' : 'below'}`),
+        el('span', { class: 'why', text: ' the market (' }), slot(`${Math.abs(widest.share * 100).toFixed(1)}%`), el('span', { class: 'why', text: ')' })];
     }
+    // A small card. Where the sentence is out of sight this line and the chart are all a reader sees of it, so each of
+    // its facts is here once: the symbol, where the sentence named it; the last price only where the chart does not
+    // label it; and the market's range in the strip's own words. A screen reader has the sentence, and is given this
+    // line as it always was: what is added for the eye is kept from it, and the last price is kept for it.
+    const lean = this.#lean();
+    const labelled = lean && last !== null && this.#scale?.bars.length > 0;
     const parts = [];
-    if (last !== null && !this.hasAttribute('data-symbol-panel')) parts.push(`Last ${priceText(last)} · `);
-    parts.push(`${even.above === 0.5 ? 'Even odds' : `${chanceText(even.above)} above`} on ${shortDate(date)}: `, el('b', { text: priceText(even.price) }));
+    if (lean && !this.hasAttribute('headed')) parts.push(el('span', { 'aria-hidden': 'true', text: `${feed.symbol} · ` }));
+    if (last !== null && !this.hasAttribute('data-symbol-panel')) {
+      parts.push(labelled ? el('span', { class: 'sr', text: `Last ${priceText(last)} · ` }) : el('span', {}, 'Last ', slot(priceText(last)), ' · '));
+    }
+    parts.push(...(even.above === 0.5 ? ['Even odds'] : [slot(chanceText(even.above)), ' above']), ' on ', slot(shortDate(date)), ': ', slotB(priceText(even.price)));
     if (model) {
       const gap = (model.price - even.price) / even.price;
-      parts.push(' · ', el('span', { class: 'model', text: `${this.#modelName()} ` }), el('b', { text: priceText(model.price) }),
-        el('b', { class: gap > 0 ? 'buy' : gap < 0 ? 'sell' : '', text: ` ${gapText(gap)}` }));
+      parts.push(' · ', el('span', { class: 'model', text: `${this.#modelName()} ` }), slotB(priceText(model.price)), ' ',
+        slotB(gapText(gap), gap > 0 ? 'buy' : gap < 0 ? 'sell' : ''));
+      const range = lean ? zonesStrip(feed)?.range : null;
+      if (range) parts.push(el('span', { 'aria-hidden': 'true' }, ` · ${range.words} `, slot(range.low), ' to ', slot(range.high)));
     } else if (levels.length > 1) {
       const top = levels[0];
       const bottom = levels[levels.length - 1];
-      parts.push(el('span', { class: 'why', text: ` · ${chanceText(bottom.above - top.above)} chance between ${priceText(bottom.price)} and ${priceText(top.price)}` }));
+      parts.push(el('span', { class: 'why' }, ' · ', slot(chanceText(bottom.above - top.above)), ' chance between ', slot(priceText(bottom.price)), ' and ', slot(priceText(top.price))));
     }
     return parts;
   }
@@ -651,6 +686,10 @@ export class SignalZones extends HTMLElement {
     const compact = this.hasAttribute('compact');
     const width = Math.max(220, Math.round(this.#chart.clientWidth) || 640);
     this.#width = Math.round(this.#chart.clientWidth);
+    // Every card but a small one shows the sentence as a strip. A small card shows it as its one line and its chart,
+    // where they hold all of it. Either way the sentence is kept, out of sight, for a screen reader.
+    this.#drawStrip(compact ? null : zonesStrip(feed), this.#says.textContent);
+    if (compact && this.#lean()) this.#says.className = 'says sr';
     const { chart, cursor, scale } = this.#plot(width, { compact, range: compact ? null : this.#range() });
     this.#scale = scale;
     this.#cursor = cursor;
@@ -793,15 +832,15 @@ export class SignalZones extends HTMLElement {
     };
     // The two ends' prices sit under the range's two ends.
     const ends = el('div', { class: 'ends' },
-      el('span', { text: strip.range.low }), el('span', { class: 'what', text: strip.range.words }), el('span', { text: strip.range.high }));
+      el('span', {}, slot(strip.range.low)), el('span', { class: 'what', text: strip.range.words }), el('span', {}, slot(strip.range.high)));
     ends.style.paddingLeft = share(strip.range.from);
     ends.style.paddingRight = share(1 - strip.range.to);
     this.#strip.replaceChildren(
-      el('div', { class: 'verdict' }, el('span', { class: 'on', text: strip.verdict ? `${shortDate(strip.date)} · ` : shortDate(strip.date) }),
-        strip.verdict ? el('b', { text: strip.verdict }) : null),
+      el('div', { class: 'verdict' }, el('span', { class: 'on' }, slot(shortDate(strip.date)), strip.verdict ? ' · ' : null),
+        strip.verdict ? el('b', {}, ...numbered(strip.verdict)) : null),
       el('div', { class: 'track' }, range, ...strip.marks.map(mark)),
       ends,
-      el('div', { class: 'key' }, ...strip.marks.map((one) => el('span', {}, el('i', { class: `mk ${one.key}` }), `${one.words} ${one.price}`))));
+      el('div', { class: 'key' }, ...strip.marks.map((one) => el('span', {}, el('i', { class: `mk ${one.key}` }), `${one.words} `, slot(one.price)))));
   }
 
   // Open the Explain sheet: this chart again, what each part of it is, what the controls do, and a question to try.
@@ -1008,8 +1047,8 @@ export class SignalZones extends HTMLElement {
       const x = px(xBar(what.bar));
       this.#cursor.append(svg('line', { class: 'guide', x1: x, x2: x, y1: top, y2: floor }));
       const move = bar.close - bar.open;
-      this.#read.replaceChildren(`${shortDate(bar.date)}: open ${priceText(bar.open)}, high ${priceText(bar.high)}, low ${priceText(bar.low)}, close `,
-        el('b', { class: move > 0 ? 'buy' : move < 0 ? 'sell' : '', text: priceText(bar.close) }));
+      this.#read.replaceChildren(slot(shortDate(bar.date)), ': open ', slot(priceText(bar.open)), ', high ', slot(priceText(bar.high)), ', low ', slot(priceText(bar.low)), ', close ',
+        slotB(priceText(bar.close), move > 0 ? 'buy' : move < 0 ? 'sell' : ''));
       return;
     }
     const expiry = this.#feed.expiries[what.e];
@@ -1028,18 +1067,18 @@ export class SignalZones extends HTMLElement {
     let words;
     if (band.side > 0) {
       edge = expiry.levels[what.k];
-      words = [`${shortDate(expiry.date)}: about a `, el('b', { class: 'buy', text: chanceText(band.lo) }), ` chance ${symbol} ends above `, el('b', { text: priceText(band.bottom) })];
+      words = [slot(shortDate(expiry.date)), ': about a ', slotB(chanceText(band.lo), 'buy'), ` chance ${symbol} ends above `, slotB(priceText(band.bottom))];
     } else if (band.side < 0) {
       edge = expiry.levels[what.k - 1];
-      words = [`${shortDate(expiry.date)}: about a `, el('b', { class: 'sell', text: chanceText(1 - band.up) }), ` chance ${symbol} ends below `, el('b', { text: priceText(band.top) })];
+      words = [slot(shortDate(expiry.date)), ': about a ', slotB(chanceText(1 - band.up), 'sell'), ` chance ${symbol} ends below `, slotB(priceText(band.top))];
     } else {
-      words = [`${shortDate(expiry.date)}: about a `, el('b', { text: chanceText(band.lo - band.up) }), ` chance ${symbol} ends between ${priceText(band.bottom)} and ${priceText(band.top)}`];
+      words = [slot(shortDate(expiry.date)), ': about a ', slotB(chanceText(band.lo - band.up)), ` chance ${symbol} ends between `, slot(priceText(band.bottom)), ' and ', slot(priceText(band.top))];
     }
     const theirs = edge ? this.#modelAt(expiry.date).find((level) => level.above === edge.above) : null;
     if (theirs) {
       const gap = (theirs.price - edge.price) / edge.price;
-      words.push(el('span', { class: 'why', text: ' · ' }), el('span', { class: 'model', text: `${this.#modelName()} ${priceText(theirs.price)}` }),
-        el('b', { class: gap > 0 ? 'buy' : gap < 0 ? 'sell' : '', text: ` ${gapText(gap)}` }));
+      words.push(el('span', { class: 'why', text: ' · ' }), el('span', { class: 'model', text: `${this.#modelName()} ${priceText(theirs.price)}` }), ' ',
+        slotB(gapText(gap), gap > 0 ? 'buy' : gap < 0 ? 'sell' : ''));
     }
     this.#read.replaceChildren(...words);
     if (this.#chosen !== expiry.date) {
