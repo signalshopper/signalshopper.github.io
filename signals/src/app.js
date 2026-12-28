@@ -145,6 +145,7 @@ function choose(id, symbol) {
     view.hidden = !provider[key];
     if (provider[key]) {
       view.setAttribute('symbol', ui.symbol.value);
+      tellSaid(view, provider, true);
       point(view, provider, provider[key]);
     }
   }
@@ -159,12 +160,16 @@ function choose(id, symbol) {
   // Top 10. Rows for symbols the heat map covers can be picked to show that contract there.
   ui.top10.hidden = !provider.ranked;
   linkChoices(provider, symbols);
-  if (provider.ranked) point(ui.top10, provider, provider.ranked);
+  if (provider.ranked) {
+    tellSaid(ui.top10, provider, false); // the list is of every symbol: the picker's symbol is not its own
+    point(ui.top10, provider, provider.ranked);
+  }
 
   // Heat map
   ui.heatmap.hidden = !provider.grid;
   if (provider.grid) {
     ui.heatmap.setAttribute('symbol', ui.symbol.value);
+    tellSaid(ui.heatmap, provider, true);
     point(ui.heatmap, provider, provider.grid);
   }
   // One contract's history, under the heat map: it opens on the contract with the largest gap, and follows
@@ -174,6 +179,7 @@ function choose(id, symbol) {
     if (provider.contracts) {
       ui.contracts.show(null);
       ui.contracts.setAttribute('symbol', ui.symbol.value);
+      tellSaid(ui.contracts, provider, true);
       point(ui.contracts, provider, provider.contracts);
     }
   }
@@ -354,6 +360,27 @@ function pick(id, symbol) {
 }
 
 // Built-in providers are looked up by id; custom ones are given to the component as an address.
+/**
+ * What this page's own head says of the views under it, so that a view does not say it a second time in sight
+ * (its "page-says"): "provider", which the provider picker names, and "symbol", which the symbol picker names for a
+ * view drawn one symbol at a time. A view that is told keeps the words, out of sight and in their place, for a screen
+ * reader. Nothing is said of the time: the run line's is when the run was put up, and a view's "as of" is the later or
+ * earlier moment its figures are of, so each view keeps its own.
+ *
+ * The picker writes a sample provider's name without its "(made-up numbers)" and leaves that to the line under it.
+ * So a sample's views are not told of the provider: each keeps the name whole, with that mark, in sight.
+ */
+function pageSays(provider, symbolPicked) {
+  return [symbolPicked ? 'symbol' : '', providerLabel(provider) === provider.name ? 'provider' : ''].filter(Boolean).join(' ');
+}
+
+// Tell a view what the head has said, before it is pointed at the provider: it reads this when it draws its feed.
+function tellSaid(view, provider, bySymbol) {
+  const says = pageSays(provider, bySymbol && !ui.symbol.hidden && Boolean(ui.symbol.value));
+  if (says) view.setAttribute('page-says', says);
+  else view.removeAttribute('page-says');
+}
+
 function point(element, provider, template) {
   if (provider.custom) {
     element.removeAttribute('provider');
