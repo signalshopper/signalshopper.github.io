@@ -12,8 +12,8 @@
 //
 // A tile is a preview of its card over the card's name: a small picture of the card in the card's own colours,
 // its main line white on a dark page and near-black on a light one. Where there is little room, on a phone or in
-// a short window, it is the small icon of the same drawing, in one colour, beside the name (src/icons.js). The page does the jumping:
-// the strip only asks.
+// a short window, it is the small icon of the same drawing, in one colour, beside the name (src/icons.js),
+// and whose card it is stands under the name. The page does the jumping: the strip only asks.
 //
 // For a keyboard each tile is a button, in the page's order. For a screen reader the strip is a landmark, "On
 // this page", and the tile of the card in view is the current one (aria-current). The arrows at its ends are for
@@ -47,7 +47,7 @@ const CSS = `
 @media (prefers-color-scheme: dark) {
   :host { --_up: var(--ss-buy, var(--green, #8fd070)); --_down: var(--ss-sell, var(--red, #f08a86)); }
 }
-/* The Heat map's preview is drawn in the map's own pair, blue above zero and vermilion below: the cards' green and
+/* The Heat map's preview is drawn in the map's own pair, blue above zero and orange below: the cards' green and
    red do not reach it. It is the pair of the map's light look, or of its dark look on a dark screen or where the page
    says theme="dark", as the map itself chooses. A host page sets the pair with --ss-heat-up and --ss-heat-down, as it
    does for the map. */
@@ -104,11 +104,23 @@ ${drawingCss('.pre svg, .ico svg')}
 @media (pointer: coarse) { .go { display: none; } }
 /* Little room, on a phone or in a short window: a tile is its small icon beside its name, on one line. */
 @media (max-width: 640px), (max-height: 620px) {
-  .tile { width: auto; flex-direction: row; align-items: center; gap: 7px; padding: 5px 11px 5px 5px; border-radius: 10px; }
+  /* A tile is drawn 38px high and answers a tap on 46: the room round it answers too. That room was the strip's own,
+     over and under the rail, which cuts off what stands out of it. Inside the rail it makes the strip no taller. */
+  nav { padding: 0; }
+  .rail { padding-block: 8px; }
+  .tile::after { content: ""; position: absolute; inset: -5px; }
+  .tile:last-child::after { right: -3px; } /* no further than the rail's end, or the tiles would slide by it */
+  .tile { position: relative; width: auto; flex-direction: row; align-items: center; gap: 7px; padding: 5px 11px 5px 5px; border-radius: 10px; }
   .pre { display: none; }
   .ico { display: grid; }
-  .name { min-height: 0; white-space: nowrap; display: block; }
-  .by { margin-top: 0; max-width: 11em; }
+  .name { min-height: 0; max-width: 16em; white-space: nowrap; text-overflow: ellipsis; display: block; }
+  /* Whose card it is goes under the name, not beside it, so the next tile is in sight. The two lines and the space
+     round them come to the height of a tile with a name alone: the strip stays at the top of the window, and is no
+     taller for them. */
+  .tile.told { display: grid; grid-template-columns: auto auto; column-gap: 7px; row-gap: 0; padding-block: 4px; }
+  .told .ico { grid-row: 1 / 3; }
+  .told .name { line-height: 15px; }
+  .told .by { margin-top: 0; max-width: 11em; line-height: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .rail { scroll-behavior: auto; } }
 `;
