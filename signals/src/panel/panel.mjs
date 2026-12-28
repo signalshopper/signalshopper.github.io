@@ -45,6 +45,11 @@ function esc(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// Words as they are, with each date kept whole on one line: a browser may break a line after a hyphen.
+function datesWhole(text) {
+  return esc(text).replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<span class="whole">$&</span>');
+}
+
 function mark(light, size = 10) {
   return `<svg class="mark ${light}" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 10 10">${SHAPES[light]}</svg>`;
 }
@@ -165,7 +170,7 @@ async function look() {
   draw();
 }
 
-// A look at the progress file alone, between two readings: a run is seconds long, and the page reads twice a minute.
+// A look at the progress file alone, between two readings of everything, which are half a minute apart.
 // While only counts move, the bars are moved where they stand. When a run starts, ends or a symbol changes hands,
 // everything is read again and drawn again.
 async function glance() {
@@ -211,12 +216,13 @@ function at(stamp, how = {}) {
   if (!stamp) return "";
   const now = new Date();
   const when = local(stamp, now);
-  // `split` keeps the hour alone in the large figure and puts another day's name on the line under it.
+  // `split` keeps the hour alone in the large figure and puts another day's name on the line under it. With `pieces`
+  // the day, the hour and how long ago each stay whole, and go under one another where there is no room beside.
   const apart = how.split && when.day;
   const words = apart ? when.time : `${when.day ? `${when.day}, ` : ""}${when.time}`;
   const gone = how.since === false ? "" : ` <span class="since">${esc(`${apart ? `${when.day} \u00b7 ` : ""}${since(stamp, now)}`)}</span>`;
   const utc = kept.utc ? ` <span class="utc">${esc(short(stamp))}</span>` : "";
-  return `<time datetime="${esc(stamp)}" title="${esc(short(stamp))}"><b>${esc(words)}</b>${gone}${utc}</time>`;
+  return `<time datetime="${esc(stamp)}" title="${esc(short(stamp))}">${how.pieces ? words.split(", ").map((piece) => `<b>${esc(piece)}`).join(",</b> ") + "</b>" : `<b>${esc(words)}</b>`}${gone}${utc}</time>`;
 }
 
 function fold(name) {
@@ -398,30 +404,40 @@ function rhythm(runs) {
 
 function theLine(seen) {
   const parts = seen.line.map((part, index) => {
-    const arrow = index === seen.line.length - 1 ? "" : seen.links[index]
-      ? `<div class="link" aria-hidden="true"><svg width="36" height="12" viewBox="0 0 36 12"><path d="M0 6 H26" stroke="${COLOURS.ok}" stroke-width="2" fill="none"></path><path d="M26 1 L34 6 L26 11 Z" fill="${COLOURS.ok}"></path></svg></div>`
-      : `<div class="link" aria-hidden="true"><svg width="36" height="12" viewBox="0 0 36 12"><path d="M0 6 H26" stroke="${COLOURS.none}" stroke-width="2" stroke-dasharray="4 4" fill="none"></path><path d="M26 1 L34 6 L26 11 Z" fill="${COLOURS.none}"></path></svg></div>`;
-    // The front shows a part's light in words, its figures and when it last did something. For any light but healthy it also
-    // says the cause and whether somebody is needed, in the rule's own short sentence: a phone has no pointer to hold over a
-    // light. The rules behind the light wait for a press. A line that carries a UTC time is left to the moment under it.
-    const [figure, ...rest] = part.lines.filter((line) => !/\bUTC\b/.test(line))
-      .map((line) => String(line).replace(/\/Users\/[^/\s]+\//, "~/")); // a home folder is said the short way
-    const why = part.light === "ok" ? "" : `<span class="why">${esc(part.say || part.because)}</span>`; // `say` is not there beside an older judge.mjs
-    // The live site's moment: where it reads the engine's provider from its database, when the run the sender saw there
-    // finished, and nothing when the sender has not said. Where it keeps files, when those last changed.
-    const shows = seen.site && seen.site.reads === "database" ? seen.sender && seen.sender.shownFinished : seen.site && seen.site.changed;
-    const moment = part.key === "site" ? shows : part.stage && (part.stage.finished || part.stage.started);
-    // What the moment is of, so a time is never shown bare.
-    const momentOf = part.key !== "site" ? (part.stage && part.stage.finished ? "Finished" : "Started")
-      : seen.site && seen.site.reads === "database" ? "The run it shows finished" : "Its files changed";
-    return `<div class="hop"><button type="button" class="part ${part.light}" data-part="${esc(part.key)}" aria-pressed="${part.key === kept.chosen}">
-      <span class="step">${index + 1} ${esc(part.short)}</span>
-      <span class="sign">${mark(part.light, 22)}<span class="name">${esc(part.label)}</span></span>
-      <span class="word ${part.light}">${esc(part.word)}</span>${why}
-      ${figure ? `<span class="figure">${esc(figure)}</span>` : ""}
-      ${rest.length ? `<span class="facts">${rest.map(esc).join("<br>")}</span>` : ""}
-      ${moment ? `<span class="when"><span class="muted">${momentOf}</span> ${at(moment)}</span>` : ""}
-    </button>${arrow}</div>`;
+    // Solid when the next part is fed, dashed when it is not. The style shows the arrow beside a card, or, where a row of two or of
+    // three ends, the one that turns: down from this card, back along the row, and down into the next.
+    const last = index === seen.line.length - 1;
+    const colour = seen.links[index] ? COLOURS.ok : COLOURS.none;
+    const stroke = `stroke="${colour}" stroke-width="2" fill="none"${seen.links[index] ? "" : ' stroke-dasharray="4 4"'}`;
+    const ends = [2, 3].filter((across) => !last && (index + 1) % across === 0).map((across) => ` ends${across}`).join("");
+    const arrow = last ? "" : `<div class="link${ends}" aria-hidden="true"><svg width="36" height="12" viewBox="0 0 36 12"><path d="M0 6 H26" ${stroke}></path><path d="M26 1 L34 6 L26 11 Z" fill="${colour}"></path></svg></div>`;
+    // `hidden` keeps the bend away beside an older panel.css, which a browser may hold for some minutes. The style shows it.
+    const bend = ends ? `<div class="bend${ends}" hidden aria-hidden="true"><svg height="32"><line x1="100%" y1="2" x2="100%" y2="13" ${stroke}></line><line x1="100%" y1="13" x2="0" y2="13" ${stroke}></line><line x1="0" y1="13" x2="0" y2="22" ${stroke}></line><path d="M-5 21 L0 29 L5 21 Z" fill="${colour}"></path></svg></div>` : "";
+    // The front shows a part's step and its light in words, its name, and its figures as rows: a label that never changes and the
+    // value beside it, read as a pair. For any light but healthy it also says the cause and whether somebody is needed, in the
+    // rule's own short sentence: a phone has no pointer to hold over a light. The rules behind the light wait for a press.
+    const why = part.light === "ok" ? "" : `<p class="why" id="why-${esc(part.key)}">${datesWhole(part.say || part.because)}</p>`;
+    const rows = (part.rows || []).map((row) => {
+      const value = row.moment ? at(row.moment, { pieces: true })
+        : row.value === null ? '<span aria-hidden="true">\u2013</span><span class="unseen">No report</span>'
+          : datesWhole(row.value.replace(/\/Users\/[^/\s]+\//, "~/")); // a home folder is said the short way
+      // The value behind the light has the light's shape before it, and a screen reader hears the light's own word there.
+      return `<div><dt>${esc(row.label)}</dt>${row.marked ? `<dd class="marked">${mark(part.light)}<span class="unseen">${esc(part.word)}: </span>${value}</dd>` : `<dd>${value}</dd>`}</div>`;
+    });
+    // No rows beside an older judge.mjs or rules.json, which a browser may hold for some minutes: then the older lines, as they are.
+    // A line that carries a UTC time is left to the moment under them, which says what it is of, as it was.
+    const older = (part.lines || []).filter((text) => !/\bUTC\b/.test(text)).map((text) => esc(String(text).replace(/\/Users\/[^/\s]+\//, "~/")));
+    const reads = part.key === "site" && seen.site && seen.site.reads === "database";
+    const [momentOf, moment] = part.key !== "site" ? (part.stage && part.stage.finished ? ["Finished", part.stage.finished] : ["Started", part.stage && part.stage.started])
+      : reads ? ["The run it shows finished", seen.sender && seen.sender.shownFinished] : ["Its files changed", seen.site && seen.site.changed];
+    if (moment) older.push(`${momentOf} ${at(moment)}`);
+    const figures = rows.length ? `<dl class="rows nums">${rows.join("")}</dl>` : older.length ? `<p class="small nums">${older.join("<br>")}</p>` : "";
+    // The whole card can be pressed. The button is its name, so a keyboard and a screen reader meet one button, and the rows stay rows.
+    return `<div class="hop"><div class="part ${part.light}${part.key === kept.chosen ? " chosen" : ""}" data-part="${esc(part.key)}">
+      <div class="top"><span class="step">${index + 1} \u00b7 ${esc(part.short)}</span><span class="badge ${part.light}" id="word-${esc(part.key)}">${esc(part.word)}</span></div>
+      <div class="body"><button type="button" class="name" data-part="${esc(part.key)}" aria-pressed="${part.key === kept.chosen}" aria-describedby="word-${esc(part.key)}${why ? ` why-${esc(part.key)}` : ""}">${mark(part.light, 16)}<span>${esc(part.label)}</span></button>
+      ${figures}${why}
+    </div></div>${arrow}</div>${bend}`;
   });
   return `<section aria-label="The line">
     <div class="heading"><h2>The line</h2><span class="muted small">Each part feeds the next. Press a part for what is behind its light.</span></div>
@@ -887,7 +903,7 @@ function draw() {
   app.innerHTML = `${header()}${trouble}${overview}${hero(seen)}${plot}${rhythm(runs)}${compute()}${dataRead()}${dividendsRead()}${downloading()}${theLine(seen)}${kept.chosen ? detail(seen) : ""}${symbols(seen, runs)}${lately(runs)}
     ${diagnosis(seen)}${footer()}`;
   if (held) {
-    const again = app.querySelector(`[data-part="${CSS.escape(held)}"]`);
+    const again = app.querySelector(`button[data-part="${CSS.escape(held)}"]`);
     if (again) again.focus();
   }
   for (const note of app.querySelectorAll(".op-note")) {
@@ -934,6 +950,9 @@ app.addEventListener("click", (event) => {
   }
   const part = event.target.closest("[data-part]");
   if (!part) return;
+  // A value drawn over with the mouse is being copied: that opens nothing. The button always does.
+  const drawnOver = document.getSelection && document.getSelection();
+  if (drawnOver && !drawnOver.isCollapsed && part.contains(drawnOver.anchorNode) && !event.target.closest("button")) return;
   kept.chosen = kept.chosen === part.dataset.part ? null : part.dataset.part; // a second press puts it away again
   draw();
 });
@@ -953,13 +972,13 @@ document.addEventListener("visibilitychange", () => {
 });
 
 await readAgain();
-// The progress file is looked at every second, since a run can start and end between two readings, and more often
-// while a run is going, so a bar is never far behind the words beside it.
+// The progress file is looked at every second, and more often while a run is going, so a bar is never far behind the
+// words beside it.
 let looks = 0;
 async function watch() {
   await glance();
   looks += 1;
-  if (looks % 5 === 0) await pullGlance(); // a chain is stored every few seconds: often enough to see it move
+  if (looks % 5 === 0) await pullGlance(); // the pull's own file, on every fifth look
   setTimeout(watch, kept.progress && kept.progress.state === "running" ? 400 : 1000);
 }
 setTimeout(watch, 1000);

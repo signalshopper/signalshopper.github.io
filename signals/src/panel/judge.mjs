@@ -62,7 +62,7 @@ export function judge(rules, facts, nothing = NOTHING) {
   const tried = rules.map((rule) => {
     const held = holds(rule.if, facts);
     const because = held ? fill(rule.because, facts) : null;
-    return { light: rule.light, when: rule.when, word: rule.word, held, because, say: held && rule.say ? fill(rule.say, facts) : because, from: rule.from || null };
+    return { light: rule.light, when: rule.when, word: rule.word, held, because, say: held && rule.say ? fill(rule.say, facts) : because, from: rule.from || null, if: rule.if };
   });
   let worst = null;
   for (const rule of tried) {
@@ -166,14 +166,17 @@ export function senderFacts(ledger, document, site, now) {
   }
   // `showsSay` is always there, so a rule's words never have a gap in them. `showsBrief` says the same for the front of
   // the page, with no UTC in it. Both are what the sender last reported, and say so where that is not the last run.
+  let shows;
   let card;
   if (!shown) {
     facts.showsSay = "The sender has never said which run the site's database shows.";
     facts.showsBrief = "The sender has never reported a run as shown on the site.";
+    shows = "Not known";
     card = "Not known which run it shows";
   } else if (shown.run === facts.lastRun) {
     facts.showsSay = "The site's database shows it.";
     facts.showsBrief = "The site shows it.";
+    shows = "The last run";
     card = "Database shows the last run";
   } else {
     facts.showsSay = facts.shownFinished
@@ -182,11 +185,16 @@ export function senderFacts(ledger, document, site, now) {
     facts.showsBrief = facts.shownFinished
       ? `As far as the sender has reported, the site still shows the run that finished ${ago(since(facts.shownFinished))}.`
       : "As far as the sender has reported, the site still shows an older run.";
+    shows = "An older run";
     card = "Database shows an older run";
   }
-  // The card's line, only where the site reads the provider from its database: elsewhere the card says when the site's files changed.
-  // A run that was refused and a database that was not reached are said on the card itself, each in its own words.
-  if (site && site.reads === "database") facts.cardSay = { refused: "Last run refused", "not-reached": "Database not reached" }[facts.said] || card;
+  // Only where the site reads the provider from its database: elsewhere the card says when the site's files changed.
+  // `cardShows` is the value of the card's row "Database shows". `cardSay` is the card's older line, which says a run that was
+  // refused and a database that was not reached in its place: on the rows those two are the light's word, or a row of their own.
+  if (site && site.reads === "database") {
+    facts.cardShows = shows;
+    facts.cardSay = { refused: "Last run refused", "not-reached": "Database not reached" }[facts.said] || card;
+  }
   return facts;
 }
 
@@ -309,18 +317,44 @@ export function fillable(template, facts) {
   return [...template.matchAll(/\{([\w.]+)\}/g)].every((found) => lookup(facts, found[1]) !== undefined);
 }
 
+// Every fact a condition asks about.
+function asks(condition) {
+  if (!condition) return [];
+  return condition.fact ? [condition.fact] : [...(condition.all || []), ...(condition.any || [])].flatMap(asks);
+}
+
+// The rows of a part's card: a label that never changes, and beside it a value filled from the facts, or a moment as its stamp.
+// A row given as a list is the first of its ways that can be filled, or its first way. A value that is not there is null, and
+// the row stays, so a gap is seen as a gap. So is one whose `needs` does not hold. `marked` is the value behind an amber or a red light: the row that says, in
+// `about`, one of the facts asked by the rule that set the light.
+export function rowsFor(part, verdict, facts) {
+  const reported = !part.reports || (facts.stage !== undefined && facts.stage.state !== "waiting");
+  const filled = (way) => reported && holds(way.needs, facts) && (way.moment ? Boolean(lookup(facts, way.moment)) : fillable(way.value, facts));
+  const set = verdict.rules.find((rule) => rule.held && rule.light === verdict.light);
+  const behind = set && (verdict.light === "watch" || verdict.light === "stopped") ? asks(set.if) : [];
+  return (part.rows || []).filter((row) => Array.isArray(row) || holds(row.if, facts)).map((row) => {
+    const ways = Array.isArray(row) ? row : [row];
+    const way = ways.find(filled) || ways[0];
+    const there = filled(way);
+    return { label: way.label, value: there && way.value ? fill(way.value, facts) : null, moment: there && way.moment ? lookup(facts, way.moment) : null,
+             marked: (way.about || []).some((fact) => behind.includes(fact)) };
+  });
+}
+
 // Everything the page draws, worked out from the rules, the status files, the probe and the clock.
 export function view(rules, document, ledger, now, site = null, session = null) {
   const facts = factsFor(document, now, site, session, ledger);
   const line = rules.line.map((part) => {
     const mine = { ...facts, stage: facts.stages[part.key] };
     const verdict = judge([...(part.reports ? rules.everyStage : []), ...part.rules], mine);
-    // The figures on a card are shown only when every one of them is there. A line given as a list is the first of its ways that can be filled.
+    // The older lines, for an older panel.mjs or an older rules.json, which a browser may hold for some minutes beside this file. They
+    // are given only when every one of them is there. A line given as a list is the first of its ways that can be filled.
     const lines = (part.lines || []).map((text) => (Array.isArray(text) ? text.find((way) => fillable(way, mine)) || text[0] : text));
     const whole = (!part.reports || (mine.stage !== undefined && mine.stage.state !== "waiting")) && lines.every((text) => fillable(text, mine));
     return {
       key: part.key, short: part.short, label: part.label, what: part.what, reports: Boolean(part.reports),
       ...verdict,
+      rows: rowsFor(part, verdict, mine),
       lines: whole ? lines.map((text) => fill(text, mine)) : [],
       stage: mine.stage || null,
       fed: part.fedWhen === undefined || holds(part.fedWhen, mine),

@@ -17,11 +17,11 @@
   {"light": "stopped", "word": "Gone silent", "when": "The stage reads running and the run has been silent for more than 10 minutes.",
    "if": {"all": [{"fact": "stage.state", "is": "running"}, {"fact": "run.minutesSinceTouched", "above": 10}]},
    "because": "The run went silent in this part, {run.touchedAgo}, and has most likely died. Tell whoever looks after the engine.",
-   "from": "A guess at how long a run can go without writing to its status. Set when the panel was written, on 3 December 2026. Nothing was measured to choose it. Since then: a night of three symbols on the real year took 14 seconds on the forecast and 181 on the fit, on the owner's Mac. A board is about 20 times slower on a run (punch-list card 1), and nobody has timed a fit on one."},
+   "from": "A guess at how long a run can go without writing to its status. Set when the panel was written, on 3 December 2026. Nothing was measured to choose it."},
   {"light": "busy", "when": "The stage is running and the run was heard from in the last 10 minutes.",
    "if": {"all": [{"fact": "stage.state", "is": "running"}, {"fact": "run.minutesSinceTouched", "atMost": 10}]},
    "because": "Running now. The run was last heard from {run.touchedAgo}. Nothing to do.",
-   "from": "A guess at how long a run can go without writing to its status. Set when the panel was written, on 3 December 2026. Nothing was measured to choose it. Since then: a night of three symbols on the real year took 14 seconds on the forecast and 181 on the fit, on the owner's Mac. A board is about 20 times slower on a run (punch-list card 1), and nobody has timed a fit on one."},
+   "from": "A guess at how long a run can go without writing to its status. Set when the panel was written, on 3 December 2026. Nothing was measured to choose it."},
   {"light": "stopped", "word": "Symbols missed", "when": "The run finished and a symbol did not go through this stage.",
    "if": {"fact": "stage.symbolsLeft", "above": 0},
    "because": "The run finished, and {stage.symbolsLeft} of its {run.symbolCount} symbols did not go through this part. Tell whoever looks after the engine."},
@@ -45,6 +45,11 @@
   {"key": "source", "short": "Source", "label": "Market data", "reports": true,
    "what": "The bars, option chains and volatility indexes that everything else is worked out from.",
    "lines": ["{stage.symbols.length} symbols, {stage.counts.bars} bars", "Newest data {stage.newest}"],
+   "rows": [
+    {"label": "Symbols", "value": "{stage.symbols.length}", "about": ["stage.symbolsLeft", "stage.counts.symbolsNotRead"]},
+    {"label": "Bars", "value": "{stage.counts.bars}", "about": ["stage.counts.bars"]},
+    {"label": "Newest data", "value": "{stage.newest}", "about": ["stage.newest", "stage.daysBehind"]},
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
    "rules": [
     {"light": "watch", "word": "Made-up data", "when": "The run says its data is made up.",
      "if": {"fact": "run.madeUp", "is": true},
@@ -53,6 +58,14 @@
      "if": {"fact": "stage.counts.boardsOut", "above": 0},
      "because": "Boards that fell out of the night before they were given a symbol: {stage.counts.boardsOut}. A board is one of the small machines a night's work is handed out to. The night went on without it. The run's row under Lately names each one and says why. Tell whoever looks after the boards.",
      "say": "{stage.counts.boardsOut} of the small machines a night's work is handed out to (boards) fell out before taking a symbol. The night went on without. Tell whoever looks after the boards."},
+    {"light": "watch", "word": "A past day left out", "when": "The option chain of a past day cannot be read, and the run went on without that day.",
+     "if": {"fact": "stage.counts.pastChainsNotRead", "above": 0},
+     "because": "Past days left out because their option chain cannot be read, added over the symbols: {stage.counts.pastChainsNotRead}. The run went on as if none were held for them. The run's row under Lately names each day and the line of its file. Tell whoever looks after the engine.",
+     "say": "Past days left out because their stored option chain cannot be read: {stage.counts.pastChainsNotRead}. Tell whoever looks after the engine."},
+    {"light": "stopped", "word": "A bad file", "when": "A symbol was left out because a file of its own cannot be read.",
+     "if": {"fact": "stage.counts.symbolsNotRead", "above": 0},
+     "because": "Symbols left out because a file of theirs cannot be read: {stage.counts.symbolsNotRead}. The run went on without them. The run's row under Lately names each one, the kind of file and the line. Tell whoever looks after the engine: each stays out until its file is mended.",
+     "say": "Symbols left out because a stored file of theirs cannot be read: {stage.counts.symbolsNotRead}. The run went on without them. Tell whoever looks after the engine: each stays out until its file is mended."},
     {"light": "stopped", "word": "A chain set aside", "when": "The newest day's chain of a symbol was half a chain, and the pull set it aside.",
      "if": {"fact": "stage.counts.chainsSetAside", "above": 0},
      "because": "Symbols whose newest chain the download set aside as half a chain: {stage.counts.chainsSetAside}. The night is of the newest day with a whole chain, or leaves the symbol out, and its files say so to a visitor. The run's row under Lately names each one. Wait: the next download asks the vendor again.",
@@ -68,6 +81,9 @@
   {"key": "store", "short": "Store", "label": "Data layer", "reports": false,
    "what": "Reads stored data from plain files and hands the models the shapes they take. It is where a vendor plugs in.",
    "lines": ["Read from {run.settings.data}", "Wider market: {run.settings.reference}"],
+   "rows": [
+    {"label": "Read from", "value": "{run.settings.data}"},
+    {"label": "Wider market", "value": "{run.settings.reference}"}],
    "rules": [
     {"light": "none", "word": "Not in the line", "when": "The run names no data folder.",
      "if": {"fact": "run.settings.data", "missing": true},
@@ -79,6 +95,11 @@
   {"key": "calibrate", "short": "Calibrate", "label": "Nightly calibration", "reports": true,
    "what": "Realized volatility, the state of the market, the 30-day volatility forecast, and the model's settings for each expiry.",
    "lines": ["{stage.symbols.length} of {run.symbolCount} symbols", "{stage.counts.fits} fits, {stage.seconds} s"],
+   "rows": [
+    {"label": "Symbols", "value": "{stage.symbols.length} of {run.symbolCount}", "about": ["stage.symbolsLeft"]},
+    {"label": "Fits", "value": "{stage.counts.fits}"},
+    {"label": "Time taken", "value": "{stage.seconds} s"},
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
    "rules": [
     {"light": "stopped", "word": "Nothing calibrated", "when": "It finished and calibrated nothing.",
      "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.calibrations", "missing": true}, {"fact": "stage.counts.calibrations", "is": 0}]}]},
@@ -93,6 +114,15 @@
    "lines": ["{stage.counts.contracts} contracts priced",
              ["{stage.counts.expiriesRefused} of today's expiries refused, and {stage.counts.expiriesFromSlope} priced from the slope of their own chain", "{stage.counts.expiriesRefused} of today's expiries refused"],
              "{stage.counts.recordExpiriesRefused} expiries refused in the record"],
+   "rows": [
+    {"label": "Contracts priced", "value": "{stage.counts.contracts}", "about": ["stage.counts.contracts"]},
+    [{"label": "Refused today", "value": "{stage.counts.expiriesRefused} expiry, and {stage.counts.expiriesFromSlope} priced from the slope of their own chain", "needs": {"fact": "stage.counts.expiriesRefused", "is": 1}, "about": ["stage.counts.expiriesRefused"]},
+     {"label": "Refused today", "value": "{stage.counts.expiriesRefused} expiries, and {stage.counts.expiriesFromSlope} priced from the slope of their own chain", "about": ["stage.counts.expiriesRefused"]},
+     {"label": "Refused today", "value": "{stage.counts.expiriesRefused} expiry", "needs": {"fact": "stage.counts.expiriesRefused", "is": 1}, "about": ["stage.counts.expiriesRefused"]},
+     {"label": "Refused today", "value": "{stage.counts.expiriesRefused} expiries", "about": ["stage.counts.expiriesRefused"]}],
+    [{"label": "Refused in the record", "value": "{stage.counts.recordExpiriesRefused} expiry", "needs": {"fact": "stage.counts.recordExpiriesRefused", "is": 1}, "about": ["stage.counts.recordExpiriesRefused"]},
+     {"label": "Refused in the record", "value": "{stage.counts.recordExpiriesRefused} expiries", "about": ["stage.counts.recordExpiriesRefused"]}],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
    "rules": [
     {"light": "stopped", "word": "Nothing priced", "when": "It finished and priced nothing today.",
      "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.contracts", "missing": true}, {"fact": "stage.counts.contracts", "is": 0}]}]},
@@ -119,6 +149,11 @@
   {"key": "publish", "short": "Publish", "label": "Signals and feeds", "reports": true,
    "what": "Builds the top lists, heat map, probability zones, dealer gamma, the record and model health, and writes them as feed files.",
    "lines": ["{stage.counts.files} files written", "{stage.counts.listed} contracts listed, {stage.counts.trades} trades"],
+   "rows": [
+    {"label": "Files written", "value": "{stage.counts.files}", "about": ["stage.counts.files"]},
+    {"label": "Contracts listed", "value": "{stage.counts.listed}"},
+    {"label": "Trades", "value": "{stage.counts.trades}"},
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
    "rules": [
     {"light": "stopped", "word": "No file written", "when": "The run is over, and it wrote no file.",
      "if": {"all": [{"fact": "run.state", "isNot": "running"}, {"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.files", "missing": true}, {"fact": "stage.counts.files", "is": 0}]}]},
@@ -127,6 +162,13 @@
   {"key": "site", "short": "Show", "label": "Live site", "reports": false,
    "what": "signalshopper.com, the site a desk reads. The site lists each source of signals as a provider, and the engine is one of them. This page looks at the site every few minutes. Where the site keeps the engine's provider as files, the page compares each file the site serves with the one the engine last wrote. Where the site reads the provider from its database, this page does not read that database. It goes by the sender: the program on the engine's machine that puts each finished run in the site's database, and writes in the ledger which run the site shows.",
    "lines": ["{site.providerCount} providers listed", ["{sender.cardSay}", "Files last changed {site.changedAt}"]],
+   "rows": [
+    {"label": "Providers listed", "value": "{site.providerCount}"},
+    [{"label": "Database shows", "value": "{sender.cardShows}", "about": ["sender.said", "sender.minutesSilent"]},
+     {"label": "Its files changed", "moment": "site.changed", "about": ["site.filesBehind"]}],
+    {"label": "Last run", "value": "Refused", "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "refused"}, {"fact": "site.minutesSinceProbed", "above": 15}]}},
+    {"label": "Database", "value": "Not reached", "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "not-reached"}, {"fact": "site.minutesSinceProbed", "above": 15}]}},
+    {"label": "That run finished", "moment": "sender.shownFinished", "needs": {"fact": "site.reads", "is": "database"}, "if": {"any": [{"fact": "site.reads", "is": "database"}, {"fact": "site.changed", "missing": true}]}}],
    "fedWhen": {"fact": "site.listed", "is": true},
    "rules": [
     {"light": "none", "word": "Not looked at yet", "when": "This page has not looked at the live site yet.",
@@ -160,13 +202,13 @@
      "say": "The sender has reported nothing of any run. The older sender never reports, and still sends runs. If the newer one is in place, it is not running: tell whoever looks after the engine."},
     {"light": "busy", "word": "Being sent", "when": "The site reads the provider from its database, and the sender has said nothing yet of a run that finished 5 minutes ago or less.",
      "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "nothing"}, {"fact": "sender.minutesSilent", "atMost": 5}]},
-     "because": "The last run finished {sender.finishedAgo}, and the sender has not reported yet that the site shows it. A send takes seconds, and this page gives it 5 minutes. Nothing to do but wait.",
-     "from": "The sender looks at the status every five seconds, and a send is short: a night of three symbols was shown about three seconds after its start on 11 December 2026 (`docs/post.md`). Five minutes is room for a larger run. It is counted from the first run the sender has said nothing of, so runs that follow each other through the day do not start it again. Nothing was measured to choose it."},
+     "because": "The last run finished {sender.finishedAgo}, and the sender has not reported yet that the site shows it. This page gives the sender 5 minutes. Nothing to do but wait.",
+     "from": "The sender looks at the status every five seconds. Five minutes is meant to leave room for a large run. It is counted from the first run the sender has said nothing of, so runs that follow each other through the day do not start it again. Nothing was measured to choose it."},
     {"light": "watch", "word": "Behind the engine", "when": "The site reads the provider from its database, and the sender has said nothing of a run that finished more than 5 minutes ago.",
      "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.ever", "is": true}, {"fact": "sender.said", "is": "nothing"}, {"fact": "sender.minutesSilent", "above": 5}]},
      "because": "The last run finished {sender.finishedAt}, {sender.finishedAgo}, and the sender has said nothing of it, though it reported earlier runs. {sender.unsaidSay} {sender.showsSay} The sender has most likely stopped. Tell whoever looks after the engine.",
      "say": "The sender has not reported the last run, which finished {sender.finishedAgo}. {sender.showsBrief} The sender has most likely stopped: tell whoever looks after the engine.",
-     "from": "The sender looks at the status every five seconds, and a send is short: a night of three symbols was shown about three seconds after its start on 11 December 2026 (`docs/post.md`). Five minutes is room for a larger run. It is counted from the first run the sender has said nothing of, so runs that follow each other through the day do not start it again. Nothing was measured to choose it."},
+     "from": "The sender looks at the status every five seconds. Five minutes is meant to leave room for a large run. It is counted from the first run the sender has said nothing of, so runs that follow each other through the day do not start it again. Nothing was measured to choose it."},
     {"light": "watch", "word": "Run held back", "when": "The site reads the provider from its database, and the last run was refused, on the machine or by the database.",
      "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "refused"}]},
      "because": "The last run, which finished {sender.finishedAt}, was refused {sender.saidAgo} and is not on the site. {sender.saidText} {sender.showsSay} Tell whoever looks after the engine.",
@@ -221,13 +263,13 @@
 
  "health": [
   {"key": "range", "label": "Model range check", "note": "in range or out, no figure", "fact": "symbol.range", "format": "check",
-   "from": "The run checks one of the model's settings against its limit, and says only whether it is inside. The limit is a placeholder, set when the health feed was first written, on 3 December 2026. Nothing was measured to choose it. Since then, on the one year of real data held, the three symbols were inside it on 3 December 2026 (punch-list card 001, question 6).",
+   "from": "The run checks one of the model's settings against its limit, and says only whether it is inside. The limit is a placeholder, set when the health feed was first written, on 3 December 2026. Nothing was measured to choose it.",
    "rules": [
     {"light": "watch", "when": "Out of range.", "if": {"fact": "symbol.range", "is": 0}, "because": "Outside its limit. The run does not say by how much."},
     {"light": "ok", "when": "In range.", "if": {"fact": "symbol.range", "is": 1}, "because": "Inside its limit."}
    ]},
   {"key": "forecastError", "label": "Forecast error", "note": "healthy below 40%", "fact": "symbol.forecastError", "format": "percent",
-   "from": "Set by the owner on 7 December 2026, from the three years of real data held (punch-list card 4, steps 13 and 15). Over the fits of SPY, AAPL and TSLA on that data, each of the two forecasts was under the limit in most fits. Until then the limit was 30%, a placeholder that nothing was measured to choose. So the light says whether a fit is inside what these forecasts have been seen to reach. It is no verdict on the forecast: read the three columns beside it.",
+   "from": "Set by the owner on 7 December 2026, from the three years of real data held (punch-list card 4, steps 13 and 15). Until then the limit was 30%, a placeholder that nothing was measured to choose. The light says only whether a fit is inside its limit. It is no verdict on the forecast: read the three columns beside it.",
    "rules": [
     {"light": "watch", "when": "40% or above.", "if": {"fact": "symbol.forecastError", "atLeast": 0.4}, "because": "Outside its limit of 40%."},
     {"light": "ok", "when": "Below 40%.", "if": {"fact": "symbol.forecastError", "below": 0.4}, "because": "Inside its limit."}
@@ -298,7 +340,7 @@
     "if": {"all": [{"fact": "session.state", "isNot": "ended"}, {"fact": "session.minutesPastNext", "above": 10}, {"fact": "session.minutesPastNext", "atMost": 20}]},
     "because": "The run due at {session.nextAt} has not started, {session.minutesPastNext} minutes after its time. The session last wrote {session.updatedAgo}. The figures on show are {session.figuresSay}. Wait: at 20 minutes late this turns red, and then somebody is needed.",
     "say": "The next run is {session.minutesPastNext} minutes late and has not started. {session.figuresBrief} Wait: at 20 minutes late this turns red, and then somebody is needed.",
-    "from": "The time a run takes, with room: about 7 minutes for three symbols with the pull on one board, worked out from card 1's timings (punch-list card 3). A run starts within a minute of its time or not at all, so past this no run is coming. Nothing was measured through a session."},
+    "from": "Chosen from card 1's timings of runs on a board (punch-list card 3). A run starts within a minute of its time or not at all, so past this no run is coming. Nothing was measured through a session."},
    {"light": "watch", "word": "Ended early", "when": "The session was told to end before its last run.",
     "if": {"fact": "session.ending", "is": "told"},
     "because": "The session was told to end at {session.endedAt}, on purpose. No more runs are coming from it. The figures on show are {session.figuresSay}. Nothing to do.",
