@@ -5,6 +5,9 @@
 //   type, strike, expiry   the contract to open on. Without them the view opens on the contract whose newest
 //                          gap is the largest. A contract the feed does not hold is said so, with the picker
 //                          still there.
+//   page-says              what the page's own head names for this view, set by the page before it points the view at a provider
+//                          (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//                          in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 // Where the feed holds more than one contract, three pickers (calls or puts, the expiry, the strike) choose
 // among them. Choosing one fires "ss-pick", so a page can show the same contract on its heat map.
 // Top to bottom the card is: its heading, the pickers, one line of numbers, the chart. The line reads the newest
@@ -37,6 +40,10 @@ import { svg, px, ticks, stamper } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
+/* The one mark of what a new feed can change, where it stands among words that never do: a quiet tinted box behind the
+   value, the same on every card. It is no underline, takes no press and no focus, and tells a screen reader nothing new.
+   The value is one box: where the line has no room for it, the whole of it goes to the next line, and it is never cut in two. */
+.sub .v { color: var(--_text); background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 2px 0 10px; font-size: 13px; }
 .picks label { display: inline-flex; align-items: center; gap: 6px; color: var(--_muted); }
 .picks select {
@@ -85,6 +92,36 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 `;
 
 const TYPE_NAMES = { call: 'Calls', put: 'Puts' };
+
+// The card's line of whose figures these are and as of when. A page whose own head names the provider or the symbol
+// tells the card so ("page-says", src/app.js). What the head has said is then out of sight here and kept, in its
+// place, for a screen reader: the line's words, read out, are the ones it had. The time is a value a new feed changes,
+// and carries the cards' one mark for that. A card that stands alone, on another site or as a small card, is told
+// nothing, and says all of it in sight. Each part is { is, text } or, for a value after fixed words, { lead, value }.
+function sourceLine(node, host, parts) {
+  const said = new Set((host.getAttribute('page-says') || '').split(/\s+/).filter(Boolean));
+  const out = [];
+  let kept = null; // the words now being kept for a screen reader alone
+  let shown = 0;
+  const keep = (text) => {
+    if (!kept) out.push(kept = el('span', { class: 'sr' }));
+    kept.textContent += text;
+  };
+  parts.filter((part) => part.text || part.value).forEach((part, index) => {
+    const dot = index ? ' · ' : '';
+    if (said.has(part.is)) return keep(dot + part.text);
+    // A dot stands between two parts in sight, never before the first of them.
+    if (dot && !shown) keep(dot);
+    kept = null;
+    shown += 1;
+    if (part.value) out.push((shown > 1 ? dot : '') + part.lead, el('span', { class: 'v', text: part.value }));
+    else out.push((shown > 1 ? dot : '') + part.text);
+  });
+  node.replaceChildren(...out);
+  // With nothing of it left in sight the line takes no room, and is still read.
+  const own = node.className.split(' ').filter((name) => name && name !== 'sr').join(' ');
+  node.className = out.length && !shown ? `${own} sr` : own;
+}
 const axisPrice = (v) => `$${v.toLocaleString('en-US', { minimumFractionDigits: v < 10 && !Number.isInteger(v) ? 2 : 0, maximumFractionDigits: 2 })}`;
 const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
 const nearest = (list, value) => list.reduce((best, one) => (Math.abs(one - value) < Math.abs(best - value) ? one : best), list[0]);
@@ -136,6 +173,7 @@ export class SignalContracts extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
+  #due = null; // the clock last asked for, [key, delay]: kept while the view is off the page, and set again when it is put back
   #outside = (event) => {
     if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
   };
@@ -167,6 +205,10 @@ export class SignalContracts extends HTMLElement {
     this.#sizes.observe(this.#chart);
     document.addEventListener('pointerdown', this.#outside);
     this.#schedule();
+    // Put back on the page with its feed in, this view keeps what it holds and does not load again. So the clock it
+    // had when it was taken off, or was owed by a feed that came while it was off, is set again here: an open view
+    // does not stop reading. A view whose address changed meanwhile loads afresh, and that load sets its own.
+    if (this.#due) this.#again(...this.#due);
   }
 
   disconnectedCallback() {
@@ -206,10 +248,13 @@ export class SignalContracts extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
   // while the new one loads, and stays if that fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more. The clock it
+  // would have set is kept (#due), for the view may be put back.
   #again(key, delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(key, delay) : this.#load(key, delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(key, delay) : this.#load(key, delay)), delay);
+    this.#due = delay ? [key, delay] : null;
   }
 
   #schedule() {
@@ -231,6 +276,7 @@ export class SignalContracts extends HTMLElement {
   async #load(key, quiet = 0) {
     const request = ++this.#request;
     clearTimeout(this.#timer);
+    this.#due = null; // a load is on the way, and sets the clock when it ends
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
       refreshIssue(this.#body);
@@ -254,10 +300,10 @@ export class SignalContracts extends HTMLElement {
       drawModelLine(this.#note, feed);
       this.#providerName = source.name;
       this.#loadedKey = key;
-      this.#note.textContent = [
-        feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : '',
-        contractsNewestOnGrid(feed) ? 'to the last day that is over' : '',
-      ].filter(Boolean).join(' · ');
+      sourceLine(this.#note, this, [
+        { is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' },
+        { text: contractsNewestOnGrid(feed) ? 'to the last day that is over' : '' },
+      ]);
       this.#render();
       refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'contracts', feeds: [feed] } }));
@@ -524,7 +570,9 @@ export class SignalContracts extends HTMLElement {
       el('span', {}, el('span', { class: 'swatch below' }), 'Model below market'),
       el('span', { class: 'grow' }),
       // replaceChildren writes a null as the word "null", so on the Symbols page nothing at all is given here.
-      ...(this.hasAttribute('data-symbol-panel') ? [] : [el('span', { text: source })]),
+      // Under a page's own head the card's first line, in sight above, says whose these are and as of when: they are
+      // not in sight a second time here, and a screen reader is still read them in this place.
+      ...(this.hasAttribute('data-symbol-panel') ? [] : [el('span', { class: this.hasAttribute('page-says') ? 'sr' : null, text: source })]),
     );
   }
 

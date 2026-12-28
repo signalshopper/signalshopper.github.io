@@ -7,6 +7,9 @@
 //   bare        no frame and no title, for a page that draws its own around the notes
 //   headed      the page has said what this is, whose it is and which symbol: the view says none of them again.
 //               Set it before the view is put on the page.
+//   page-says   what the page's own head names for this view, set by the page before it points the view at a provider
+//               (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//               in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 //
 // A page that already holds the notes sets them with `element.feed = { ... }` (a notes feed) and nothing is
 // loaded. `element.canRemove = (note) => true` puts a "Take down" button on a note, which fires "ss-remove".
@@ -26,6 +29,10 @@ import { FIGURES_CSS, notesFigures, drawFigures } from './figures.js';
 const CSS = `
 ${BASE_CSS}
 ${FIGURES_CSS}
+/* The one mark of what a new feed can change, where it stands among words that never do: a quiet tinted box behind the
+   value, the same on every card. It is no underline, takes no press and no focus, and tells a screen reader nothing new.
+   The value is one box: where the line has no room for it, the whole of it goes to the next line, and it is never cut in two. */
+.sub .v { color: var(--_text); background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 8px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .buy { color: var(--_buy); }
@@ -81,6 +88,36 @@ button.link.remove { font-size: 12px; color: var(--_muted); padding: 2px 0; }
 
 const SEEN_KEY = 'signalshopper.notesSeen';
 const LEAN = { buy: 'Leans to buying', sell: 'Leans to selling' };
+
+// The card's line of whose figures these are and as of when. A page whose own head names the provider or the symbol
+// tells the card so ("page-says", src/app.js). What the head has said is then out of sight here and kept, in its
+// place, for a screen reader: the line's words, read out, are the ones it had. The time is a value a new feed changes,
+// and carries the cards' one mark for that. A card that stands alone, on another site or as a small card, is told
+// nothing, and says all of it in sight. Each part is { is, text } or, for a value after fixed words, { lead, value }.
+function sourceLine(node, host, parts) {
+  const said = new Set((host.getAttribute('page-says') || '').split(/\s+/).filter(Boolean));
+  const out = [];
+  let kept = null; // the words now being kept for a screen reader alone
+  let shown = 0;
+  const keep = (text) => {
+    if (!kept) out.push(kept = el('span', { class: 'sr' }));
+    kept.textContent += text;
+  };
+  parts.filter((part) => part.text || part.value).forEach((part, index) => {
+    const dot = index ? ' · ' : '';
+    if (said.has(part.is)) return keep(dot + part.text);
+    // A dot stands between two parts in sight, never before the first of them.
+    if (dot && !shown) keep(dot);
+    kept = null;
+    shown += 1;
+    if (part.value) out.push((shown > 1 ? dot : '') + part.lead, el('span', { class: 'v', text: part.value }));
+    else out.push((shown > 1 ? dot : '') + part.text);
+  });
+  node.replaceChildren(...out);
+  // With nothing of it left in sight the line takes no room, and is still read.
+  const own = node.className.split(' ').filter((name) => name && name !== 'sr').join(' ');
+  node.className = out.length && !shown ? `${own} sr` : own;
+}
 
 // The newest note each feed has shown in this browser, by feed address. Storage can be refused; then nothing is "new".
 function readSeen() {
@@ -189,10 +226,11 @@ export class SignalNotes extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The notes on screen stay up
   // while the new ones load, and stay if that fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more.
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   #schedule() {
@@ -246,7 +284,7 @@ export class SignalNotes extends HTMLElement {
     }
     this.#feed = feed;
     drawModelLine(this.#note, feed);
-    this.#note.textContent = [feed.symbol, name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+    sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
     this.#body.replaceChildren(this.#says, this.#figures, this.#read, this.#list);
     this.#draw();
     if (key && feed.notes.length && !this.hasAttribute('compact')) writeSeen(key, Math.max(noteTime(feed.notes[0]), this.#seen ?? 0));
