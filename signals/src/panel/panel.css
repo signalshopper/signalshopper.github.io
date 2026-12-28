@@ -92,29 +92,70 @@ header .trouble { flex: 1 1 100%; }
 section { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
 
-.line { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px 0; align-items: stretch; }
+.line { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; align-items: stretch; }
 .hop { display: flex; align-items: stretch; min-width: 0; }
-.hop:last-child .part { margin-right: 0; }
-@media (max-width: 1500px) { .line { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hop:nth-child(3n) .link { display: none; } }
-.part { flex: 1 1 0; min-width: 0; min-height: 44px; overflow-wrap: anywhere; text-align: left; font: inherit; color: var(--text); background: var(--card);
-        border: 2px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
-.part[aria-pressed="true"] { border-color: var(--busy); }
-.part .sign, .tile .sign { display: flex; align-items: center; gap: 10px; }
-.part .name { font-size: 16px; font-weight: 600; }
-.part .step { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-/* The light in words, and for any light but healthy the cause and whether somebody is needed. */
-.part .word { font-size: 14px; font-weight: 600; }
-.part .word.ok { font-weight: 400; color: var(--muted); }
-.part .why { font-size: 13px; line-height: 1.45; color: var(--text); }
-.part .figure { font-size: 15px; color: var(--text); }
-.part .facts { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.part .when { font-size: 13px; margin-top: auto; }
-.part.ok, .part.watch, .part.stopped, .part.busy, .part.none { color: var(--text); }
+.part { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; color: var(--text); background: var(--card);
+        border: 2px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; cursor: pointer; }
+/* The step at the left, and the light in words at the right. A long word goes under the step, still at the right. */
+.part .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-height: 24px; }
+.part .step { font-size: 14px; color: var(--muted); }
+.part .badge { margin-left: auto; font-size: 13px; line-height: 1.3; font-weight: 600; padding: 2px 9px; border-radius: 10px; }
+.part .badge.ok { background: var(--ok-bg); } .part .badge.watch { background: var(--watch-bg); } .part .badge.stopped { background: var(--stopped-bg); }
+.part .badge.none { background: var(--none-bg); } .part .badge.busy { background: var(--busy-bg); }
+.part .name { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 2px 0 6px; padding: 0; border: 0; background: none;
+              font: inherit; font-size: 17px; line-height: 1.25; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }
+/* The whole card can be pressed, so the ring of the keyboard goes round it, clear of its words. */
+@supports selector(:has(*)) {
+  .part:has(.name:focus-visible) { outline: 2px solid var(--busy); outline-offset: 2px; }
+  .part .name:focus-visible { outline: none; }
+}
+.part .body { flex: 1 0 auto; min-width: 0; display: flex; flex-direction: column; }
+.part .rows { margin: 0; display: flex; flex-direction: column; }
+.part .rows > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }
+.part dt { flex: none; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.part dd { flex: 0 1 auto; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; color: var(--text); text-align: right; }
+/* Only the value behind an amber or a red light takes its colour, and its shape before it: colour alone would be lost on some eyes. */
+.part.watch dd.marked { color: var(--watch); } .part.stopped dd.marked { color: var(--stopped); }
+.part dd.marked > .mark { margin-right: 6px; }
+.part .since { font-weight: 400; }
+/* For any light but healthy: the cause, and whether somebody is needed. */
+.part .why { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; line-height: 1.45; color: var(--text); }
 .part.stopped { border-color: color-mix(in srgb, var(--stopped) 45%, transparent); }
 .part.watch { border-color: color-mix(in srgb, var(--watch) 45%, transparent); }
 .part.busy { border-color: color-mix(in srgb, var(--busy) 55%, transparent); }
-
-.line .part[aria-pressed="true"] { border-color: var(--busy); }
+.part.chosen { border-color: var(--busy); }
+/* Six across where the longest word that a rule can give stands beside its step in the page's own letters, a scroll bar at the side
+   counted; three below that, and two where three would be tight. */
+@media (min-width: 1700px) { .part { padding: 14px 10px; } .part .step { font-size: 13px; } .part .badge { font-size: 12px; padding: 2px 7px; }
+  .part .rows > div { gap: 8px; } .hop .link { flex-basis: 24px; } .hop .link svg { width: 22px; } }
+/* Where a row ends its last arrow turns: it leaves under the last card and goes back to the first one of the next row. */
+.bend { display: none; grid-column: 1 / -1; height: 32px; }
+.bend svg { display: block; overflow: visible; }
+@media (max-width: 1699px) and (min-width: 1001px) {
+  .line { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .link.ends3 { display: none; } .bend.ends3 { display: block; }
+  .bend svg { width: calc(66.667% + 18px); margin-left: calc(16.667% - 18px); }
+}
+@media (max-width: 1000px) and (min-width: 701px) {
+  .line { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .link.ends2 { display: none; } .bend.ends2 { display: block; }
+  .bend svg { width: calc(50% + 18px); margin-left: calc(25% - 18px); }
+}
+/* In other letters, wider than these, a long word may still go under its step. The names of a row then go down together. */
+@supports (grid-template-rows: subgrid) {
+  @media (min-width: 701px) {
+    .hop { grid-row: span 2; display: grid; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr) auto; }
+    .hop > * { grid-row: 1 / -1; }
+    div.part { display: grid; grid-template-rows: subgrid; }
+    .hop .link { width: 36px; }
+  }
+  @media (min-width: 1700px) { .hop .link { width: 24px; } }
+}
+/* A date is not broken after its hyphen. */
+.whole { white-space: nowrap; }
+.tile .sign { display: flex; align-items: center; gap: 10px; }
+/* Said to a screen reader, and not drawn. */
+.unseen { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .compute .heading { flex-wrap: wrap; row-gap: 8px; }
 .dial { margin-left: auto; display: flex; align-items: center; gap: 10px; }
@@ -185,7 +226,7 @@ section { display: flex; flex-direction: column; gap: 12px; }
 .diagnosis { border-top: 1px solid var(--line); padding-top: 4px; }
 .diagnosis > summary { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 12px 0; min-height: 44px; color: var(--text); }
 .diagnosis .inside { display: flex; flex-direction: column; gap: 20px; padding-top: 8px; }
-.link { flex: 0 0 40px; display: flex; align-items: center; justify-content: center; }
+.link { flex: 0 0 36px; display: flex; align-items: center; justify-content: center; }
 
 .detail { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px 32px; }
 .detail > div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -235,8 +276,8 @@ footer .end { flex: 1 1 320px; text-align: right; }
   .line { grid-template-columns: 1fr; gap: 0; }
   .hop { flex-direction: column; }
   .hop .part { flex: 0 0 auto; }
-  .hop .link, .hop:nth-child(3n) .link { display: flex; flex: 0 0 24px; }
-  .link svg { transform: rotate(90deg); }
+  .hop .link { flex: 0 0 32px; }
+  .link svg { width: 26px; transform: rotate(90deg); }
   /* A check's answer may be a sentence: on a narrow screen it wraps under its name rather than run off the edge. */
   .check { flex-wrap: wrap; }
   .check .light { white-space: normal; }
