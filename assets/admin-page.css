@@ -136,15 +136,19 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
 .past-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; align-self: stretch; }
 .past-list small { overflow-wrap: anywhere; }
 
-.roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
-.role-card { display: flex; flex-direction: column; gap: 8px; }
-.role-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.role-card p { color: var(--muted); font-size: 13px; flex: 1; }
-.role-card dl { margin: 0; display: grid; grid-template-columns: 1fr; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
-.role-card dl > div { display: flex; justify-content: space-between; gap: 12px; }
-.role-card dd { text-align: right; }
-.role-card dd.yes { color: #86EFAC; }
-.notes ul { margin: 8px 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+summary { cursor: pointer; }
+summary > h2 { display: inline; }
+/* The four roles: what each opens, and a line for what the grid cannot say. */
+.role-row { display: grid; grid-template-columns: minmax(130px, 1fr) minmax(170px, 1.3fr) 90px 90px minmax(220px, 2.6fr); gap: 2px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
+.role-row.head { border-top: 0; padding-top: 0; color: var(--muted); font-size: 12px; }
+.role-row > * { min-width: 0; }
+.role-head { display: flex; align-items: baseline; gap: 2px 8px; flex-wrap: wrap; }
+.role-row .yes { color: #86EFAC; }
+.role-more { color: var(--muted); font-size: 13px; }
+.notes summary > span { display: block; margin-top: 8px; }
+.notes summary > span, .notes ul { color: var(--muted); }
+.notes ul { margin: 8px 0 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 4px; }
 
 .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 40; }
 .box { position: fixed; z-index: 41; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(30rem, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px; }
@@ -170,7 +174,12 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   input[type="search"], input[type="date"], input[type="text"], input[type="number"], select, textarea { font-size: 16px; min-height: 44px; padding: 8px 12px; }
   .tag { font-size: 13px; line-height: 22px; }
   .tabs button { flex: 1; padding: 10px 4px; }
-  .rule { padding: 10px 12px; font-size: 13px; }
+  .rule { padding: 0 12px 10px; font-size: 13px; }
+  .rule summary { min-height: 44px; padding-top: 12px; }
+  /* A role: its name and what it opens on one line, and its own line under them. */
+  .role-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr) 44px 44px; gap: 4px 8px; font-size: 14px; }
+  .role-row.head > :last-child { display: none; }
+  .role-more { grid-column: 1 / -1; }
 
   /* The search, and what the list shows, stay at the top while the list scrolls. */
   .tools { position: sticky; top: 0; z-index: 5; margin: 0 -12px; padding: 8px 12px; background: var(--bg); border-bottom: 1px solid var(--line); gap: 8px; }
@@ -228,7 +237,7 @@ legend { padding: 0; margin-bottom: 6px; font-weight: 600; }
   /* What was just done, or what went wrong, stays in sight under the top row. */
   .panel > .said { position: sticky; top: 61px; z-index: 2; background: #1C3B33; }
   .panel > .said.oops { background: #3F2630; }
-  .choice { padding: 12px; }
+  .choice { padding: 12px; position: relative; }
   .choice input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: #3B82F6; }
   .on-list button:not(.name) { font-size: 14px; padding: 8px 12px; }
   .on-list .name { padding: 10px 0; }

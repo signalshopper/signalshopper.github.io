@@ -62,6 +62,7 @@ const state = {
   putOn: '', // the licence chosen in a person's panel
   said: null, // { text, oops } the last thing done, or what went wrong
   busy: false,
+  opened: {}, // the folded parts that are open ('rule', 'rules'). The page is drawn again at each change, and they stay as they were.
 };
 
 function el(tag, attrs = {}, children = []) {
@@ -77,6 +78,9 @@ function el(tag, attrs = {}, children = []) {
   return node;
 }
 const button = (text, heard, attrs = {}, children = []) => el('button', { type: 'button', text, on: { click: heard }, ...attrs }, children);
+// A part that is folded until it is asked for. What stands in its first line is always in sight.
+const folded = (name, first, rest) => el('details', { open: state.opened[name] ? '' : false, on: { toggle: (event) => { state.opened[name] = event.target.open; } } },
+  [el('summary', { 'data-key': `fold-${name}` }, first), ...rest]);
 // The way back to the list from an open panel. Shown on a phone only, where the panel fills the screen, in
 // the ×'s place. It is an arrow, and it is named as the × is, so the page gains no word.
 const back = (heard) => button('‹', heard, { class: 'back', 'aria-label': 'Close', 'data-key': 'back' });
@@ -437,10 +441,13 @@ function drawSaid() {
 }
 
 function drawRule() {
-  return el('section', { class: 'card rule' }, [el('div', {}, [
-    el('b', { text: state.hasLicences ? 'Roles and licences open the signals.' : 'Roles open the signals.' }),
-    el('p', { text: `An account reads the signals, on the site and by email, only with a role${state.hasLicences ? ' or a licence' : ''}. The Engine does not follow roles yet: it keeps its own list.` }),
-  ])]);
+  return el('section', { class: 'card rule' }, [
+    folded('rule', [el('b', { text: state.hasLicences ? 'Roles and licences open the signals.' : 'Roles open the signals.' })], [
+      el('p', { text: `An account reads the signals, on the site and by email, only with a role${state.hasLicences ? ' or a licence' : ''}.` }),
+    ]),
+    // What a role does not do is not folded: without it an owner could think that a role opens or shuts the Engine.
+    el('p', { text: 'The Engine does not follow roles yet: it keeps its own list.' }),
+  ]);
 }
 
 function drawTools(number) {
@@ -500,10 +507,11 @@ function drawPeople() {
   ]);
 }
 
-function drawChoice(role, form, change) {
+// `brief` shows the sentence of the chosen role alone. The others' are read out with their names.
+function drawChoice(role, form, change, brief = false) {
   return el('label', { class: `choice${form.role === role.id ? ' chosen' : ''}` }, [
     el('input', { type: 'radio', name: 'role', value: role.id, checked: form.role === role.id, 'data-key': `role-${role.id}`, on: { change: () => change({ role: role.id }) } }),
-    el('span', {}, [el('b', { text: role.name }), el('small', { text: role.short })]),
+    el('span', {}, [el('b', { text: role.name }), el('small', { class: brief && form.role !== role.id ? 'sr-only' : false, text: role.short })]),
   ]);
 }
 
@@ -556,7 +564,7 @@ function drawPanel() {
     ]),
     why ? el('p', { class: 'why', text: why }) : el('fieldset', { disabled: state.busy }, [
       el('legend', { text: 'Role' }),
-      ...ROLES.map((each) => drawChoice(each, form, change)),
+      ...ROLES.map((each) => drawChoice(each, form, change, true)),
       drawLastDay(form, change, 'panel'),
       drawNote(form.note, (note) => { form.note = note; }, 'panel'),
       el('p', { class: 'bad', role: 'alert', text: changes(one, form) ? wrong : '' }),
@@ -729,6 +737,13 @@ function drawLicencePanel() {
   ]);
 }
 
+// What a role's sentence says beyond the grid. Its first part is what the role opens, which the grid says beside it;
+// a sentence of one part stays whole.
+function beyondGrid(role) {
+  const [first, ...more] = role.short.split('. ');
+  return more.length ? more.join('. ') : first;
+}
+
 function drawRoles() {
   const opens = {
     none: ['What a licence gives', 'No', 'No'],
@@ -738,17 +753,19 @@ function drawRoles() {
   };
   return el('div', { class: 'pane' }, [
     drawRule(),
-    el('div', { class: 'roles' }, ROLES.map((role) => el('section', { class: 'card role-card' }, [
-      el('div', { class: 'role-head' }, [el('h2', { text: role.name }), el('span', { class: `tag role-${role.id}`, text: `${state.people.filter((one) => holds(one).role === role.id && one.joined).length} now` })]),
-      el('p', { text: role.short }),
-      el('dl', {}, ['Signals', 'The Engine', 'This page'].map((name, index) => el('div', {}, [
-        el('dt', { text: name }), el('dd', { class: opens[role.id][index] === 'Yes' ? 'yes' : '', text: opens[role.id][index] }),
-      ]))),
-    ]))),
+    el('div', { class: 'card roles', role: 'table', 'aria-label': 'Roles' }, [
+      el('div', { class: 'role-row head', role: 'row' }, ['', 'Signals', 'The Engine', 'This page', ''].map((text) => el('div', { role: 'columnheader', text }))),
+      ...ROLES.map((role) => el('div', { class: 'role-row', role: 'row' }, [
+        el('div', { class: 'role-head', role: 'rowheader' }, [el('b', { text: role.name }), el('span', { class: `tag role-${role.id}`, text: `${state.people.filter((one) => holds(one).role === role.id && one.joined).length} now` })]),
+        ...opens[role.id].map((text) => el('div', { class: text === 'Yes' ? 'yes' : false, role: 'cell', text })),
+        el('div', { class: 'role-more', role: 'cell', text: beyondGrid(role) }),
+      ])),
+    ]),
     el('section', { class: 'card notes' }, [
-      el('h2', { text: 'The rules' }),
-      el('ul', {}, [
-        'There is always an owner. Nobody changes their own role, so the owner who is asking is still one afterwards.',
+      folded('rules', [
+        el('h2', { text: 'The rules' }),
+        el('span', { text: 'There is always an owner. Nobody changes their own role, so the owner who is asking is still one afterwards.' }),
+      ], [el('ul', {}, [
         'A role counts only once the person has signed up and confirmed their email.',
         'You can give a role to an address before it signs up. It waits for them.',
         'A guest’s time ends by itself, the day after the last day. Days are counted in UTC.',
@@ -756,7 +773,7 @@ function drawRoles() {
         'Every change is in History, with who made it. Nobody can edit History.',
         'A person sees the larger of their role and their licences.',
         'The table above is what each role is for. The signals follow it. The Engine does not yet: it keeps its own list.',
-      ].map((text) => el('li', { text }))),
+      ].map((text) => el('li', { text })))]),
     ]),
   ]);
 }

@@ -16,7 +16,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {engineData,feedData,nightData} from '../assets/operations-data.mjs';
 import {dayResult} from '../assets/operator-notice.mjs';
-import {sessionBadge,historyContext,WAITING} from '../assets/operations.mjs';
+import {sessionBadge,historyContext,oneLine,triage,details,WAITING} from '../assets/operations.mjs';
+import {timingPanel} from '../assets/run-timing.mjs';
 
 const calendar=JSON.parse(readFileSync(new URL('../signals/src/panel/market.json',import.meta.url)));
 const CT=text=>Date.parse(text+'-06:00'),iso=ms=>new Date(ms).toISOString();
@@ -65,6 +66,9 @@ function element(tag) {
       if(id)return below(el).find(node=>node.id===id[1])||(html.includes(`id="${id[1]}"`)?part(selector):null);
       if(named)return new RegExp(`class="(?:[^"]* )?${named[1]}(?: [^"]*)?"`).test(html)?part(selector):null;
       if(tagged)return html.includes('<'+selector)?part(selector):null;
+      // A tag inside a class, as the chart of Run timing asks for its own two.
+      const inside=/^\.([\w-]+) ([a-z]+)$/.exec(selector);
+      if(inside)return el.querySelector('.'+inside[1])&&html.includes('<'+inside[2])?part(selector):null;
       return null;
     }};
   // One part of the text this element was given, the same one each time it is asked for, until the text changes.
@@ -787,4 +791,111 @@ test('at the page\'s load the header\'s word comes before the page\'s own ten se
     await page.pass(1);
     assert.deepEqual(page.message(),NO_ANSWER);
   })();
+});
+
+// ---- Each fact once. A finished run with nothing to report is one line in Run history: its time and its total. What
+// leaves sight is read out and is in the opened run. A run with anything to say keeps every line, a clean run is told
+// apart from one whose warnings are unavailable, and the line over Run timing counts the runs when its counts differ.
+
+const UTC=ms=>iso(ms).slice(0,19)+'Z',runId=ms=>UTC(ms).replace(/[-:]/g,''),FIRST=CT('2026-12-21T08:35:00');
+// A regular session of 21 December by 11:00: a run each five minutes, each begun 12 seconds after its slot and 41 long.
+// `change` alters a run's two ledger lines, by its place from the first, and `kept` is how many the ledger still holds.
+function morning({change={},kept=Infinity,state={}}={}) {
+  const lines=[];
+  for(let n=0;n<30;n++) {
+    const due=FIRST+n*300000,start=due+12000,end=start+41000,run=runId(start);
+    const {began={},ended={},without=false,warned=[]}=change[n]||{};
+    if(n<30-kept)continue;
+    lines.push({kind:'run-started',run,at:UTC(start),...began},...warned.map(symbol=>({kind:'warning',run,at:UTC(start+9000),symbol})));
+    if(!without)lines.push({kind:'run-finished',run,at:UTC(end),seconds:41,warnings:warned.length,...ended});
+  }
+  const heard=monday+59000,last=CT('2026-12-21T16:20:00');
+  return [sentAt('session',{state:'waiting',started:UTC(CT('2026-12-21T07:30:00')),updated:UTC(heard),every:300,first:UTC(FIRST),last:UTC(last),
+    next:UTC(CT('2026-12-21T11:05:00')),skipped:[],runs:{finished:30,due:79,failed:0,skipped:0},...state},heard),sentAt('ledger',{lines},heard)];
+}
+const at11=monday+60000;
+// The feed holds the run of the slot `n` from the first.
+const onFeed=n=>({run:'record',engine_run:runId(FIRST+n*300000+12000),as_of:iso(FIRST+n*300000),shown_at:iso(FIRST+n*300000+60000),made_up:false,symbols:['AAA']});
+const parted=html=>[...html.matchAll(/<details class="entry [\s\S]*?<\/details>/g)].map(([row])=>row);
+const line=row=>/<summary[\s\S]*<\/summary>/.exec(row)[0];
+// The words of a piece of the page: in sight, and with those that are only read out.
+const words=html=>html.replace(/<svg[\s\S]*?<\/svg>/g,'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+const sight=html=>words(html.replace(/<(b|span) class="op-sr">[^<]*<\/\1>/g,''));
+const historyOf=page=>/<section id="history"[\s\S]*?<\/section>/.exec(page.root.innerHTML)[0];
+const coverage=page=>words(/<p class="rt-coverage">.*?<\/p>/.exec(page.part('plot').innerHTML)[0]);
+const given=(more={},feed=onFeed(20))=>({at:at11,day:morning(more),run:feed});
+
+test('a finished run with nothing to report is one line, its time and its total, and the rest is read out',withPage(given(),async page=>{
+  const rows=parted(historyOf(page));
+  assert.equal(rows.length,6);
+  // The newest run began after the feed's, so it is Private, and that word stays in sight. So does Published.
+  assert.equal(sight(line(rows[0])),'Private 11:00:12 AM Total 53 s');
+  assert.equal(words(line(rows[0])),'Private 11:00:12 AM · Finished Prep 12 s · Compute 41 s · Total 53 s No warnings recorded Run details');
+}));
+
+test('a run that is not on the feed any more says so when it is opened and to a screen reader, and the published one says so in sight',
+  withPage(given({},onFeed(28)),async page=>{
+    const rows=parted(historyOf(page));
+    assert.equal(sight(line(rows[1])),'Published at check 10:55:12 AM Total 53 s');
+    assert.equal(sight(line(rows[2])),'10:50:12 AM Total 53 s');
+    assert.equal(words(line(rows[2])),'Not current 10:50:12 AM · Finished Prep 12 s · Compute 41 s · Total 53 s No warnings recorded Run details');
+    const opened=words(rows[2].slice(line(rows[2]).length+rows[2].indexOf('<summary')));
+    for(const kept of ['Prep 12 s · Compute 41 s · Total 53 s','Ended 10:50:53 AM','No warnings recorded.',
+      'Another run is on the feed. Earlier publication history is unavailable.'])assert.ok(opened.includes(kept),kept);
+  }));
+
+test('a run with anything to report keeps every line, and so does one whose warnings, total or feed are not known',async()=>{
+  const full=async(more,feed,told,run=1)=>withPage(given(more,feed),async page=>{
+    const row=line(parted(historyOf(page))[run]);
+    assert.equal(sight(row),words(row),'nothing of it is out of sight');
+    for(const said of told)assert.ok(sight(row).includes(said),`${said} in: ${sight(row)}`);
+  })();
+  const feed=onFeed(20);
+  await full({change:{28:{warned:['AAA']}}},feed,['Private','· Finished','Prep 12 s · Compute 41 s · Total 53 s','Impact unknown','1 warning · Diagnostics']);
+  await full({change:{28:{ended:{kind:'run-failed'}}}},feed,['Stopped','Run stopped · Operator review','Diagnostics']);
+  await full({change:{28:{without:true}}},feed,['Incomplete','Completion unconfirmed']);
+  await full({change:{28:{began:{madeUp:true}}}},feed,['Simulated · 10:55:12 AM','No warnings recorded','Run details']);
+  // Two lengths of one run that do not agree: its timing is unknown.
+  await full({change:{28:{ended:{seconds:300}}}},feed,['Total —','No warnings recorded']);
+  // No word of the feed: publication is unconfirmed for every run.
+  await full({},null,['Feed unconfirmed','Prep 12 s · Compute 41 s · Total 53 s','No warnings recorded']);
+  // A slot that was skipped.
+  await full({state:{skipped:[{due:UTC(CT('2026-12-21T11:01:00'))}],runs:{finished:30,due:79,failed:0,skipped:1}}},feed,['Skipped','Scheduled 11:01:00 AM','No run for this slot'],0);
+});
+
+test('a run whose warnings are unavailable is not taken for a clean one',()=>{
+  const run={state:'finished',start:1,end:2},timing={total:53};
+  assert.equal(oneLine({...run,warnings:0},'Not current',timing),true);
+  assert.equal(oneLine(run,'Not current',timing),false);
+  assert.equal(triage(run).head,'Timing only · Warning details unavailable');
+  assert.doesNotMatch(details(run,'Not current',{}),/No warnings recorded/);
+  for(const [other,match,total] of [[{warnings:1},'Private',53],[{warnings:0,state:'failed'},'Unknown',53],[{warnings:0,state:'running'},'Private',53],
+    [{warnings:0,simulated:true},'Private',53],[{warnings:0},'Unknown',53],[{warnings:0},'Private',undefined]])
+    assert.equal(oneLine({...run,...other},match,{total}),false);
+});
+
+test('the line over Run timing gives its counts when they differ, and keeps every caution',async()=>{
+  await withPage(given(),async page=>assert.equal(coverage(page),'Dec 21 CT · Partial session · 30 of 78 regular slots complete'))();
+  await withPage(given({kept:24}),async page=>
+    assert.equal(coverage(page),'Dec 21 CT · 24 shown · 24 retained of 30 finished · Partial session · 30 of 78 regular slots complete · Partial history'))();
+  await withPage(given({change:{3:{ended:{seconds:300}}}}),async page=>
+    assert.equal(coverage(page),'Dec 21 CT · 29 shown · 29 retained of 30 finished · Partial session · 30 of 78 regular slots complete · Partial history · 1 excluded from day source'))();
+});
+
+test('the counts are given while a part of the runs is chosen, and when the number of finished runs is not known',()=>{
+  const row=n=>({id:'r'+n,kind:'day',start:FIRST+n*300000+12000,end:FIRST+n*300000+53000,due:FIRST+n*300000,prep:12,compute:41,total:53,exact:true});
+  const rows=Array.from({length:30},(_,n)=>row(n));
+  const drawn=(report,press)=>{
+    const host=element('section'),pressed=[];
+    host.querySelectorAll=()=>[...host.innerHTML.matchAll(/<button type="button" data-rt="([^"]+)"/g)].map(([,rt])=>{
+      const one=element('button');one.dataset.rt=rt;pressed.push(one);return one;});
+    timingPanel().paint(host,report);
+    if(press){const one=pressed.find(b=>b.dataset.rt===press);(one.onclick||one.listeners.click[0])({stopPropagation(){}});}
+    return words(/<p class="rt-coverage">.*?<\/p>/.exec(host.innerHTML)[0]);
+  };
+  assert.equal(drawn({rows,expected:30}),'Dec 21 CT');
+  assert.equal(drawn({rows,expected:30},'12'),'Dec 21 CT · 12 shown · 30 retained of 30 finished');
+  assert.equal(drawn({rows,expected:null}),'Dec 21 CT · 30 shown · 30 retained');
+  assert.equal(drawn({rows:[],expected:0}),'0 shown · 0 retained of 0 finished');
+  assert.equal(drawn({rows,expected:30,unsupported:true}),'Dec 21 CT · History format unavailable');
 });
