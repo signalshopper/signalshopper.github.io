@@ -35,15 +35,15 @@ function open(address, { person = MEMBER, answer = 200 } = {}) {
     const node = { localName: tag, hidden: false, textContent: '', attrs: {}, children: [], gone: false,
       setAttribute(name, value) { node.attrs[name] = String(value); }, append(child) { node.children.push(child); child.parent = node; },
       remove() { node.gone = true; node.parent.children = node.parent.children.filter((child) => child !== node); } };
-    if (tag === 'iframe') node.contentWindow = { location: { replace: (to) => handed.push(String(to)) } };
+    if (tag === 'iframe') node.contentWindow = { location: { replace: (to) => handed.push(String(to)) }, postMessage: (data, to) => posted.push([data, to]) };
     return node;
   };
-  const handed = [], asked = [], replaced = [], listeners = {};
+  const handed = [], posted = [], asked = [], replaced = [], listeners = {};
   const ids = Object.fromEntries([...PAGE.matchAll(/<(\w+) id="(\w+)"( hidden)?/g)].map(([, tag, id, hidden]) => [id, Object.assign(element(tag), { hidden: !!hidden })]));
   ids.signin.href = /id="signin" hidden href="([^"]+)"/.exec(PAGE)[1];
   const main = element('main');
   const window = {
-    location: new URL(address), history: { state: { invented: 1 }, replaceState(state, title, to) { replaced.push([state, to]); window.location = new URL(to, window.location); } }, URL, URLSearchParams, AbortController, Error, encodeURIComponent,
+    location: new URL(address), history: { state: { invented: 1 }, replaceState(state, title, to) { const next = new URL(to, window.location); if (next.origin !== window.location.origin) throw Error('SecurityError: another origin'); replaced.push([state, to]); window.location = next; } }, URL, URLSearchParams, AbortController, Error, encodeURIComponent,
     document: { querySelector: (selector) => (selector === 'main' ? main : ids[selector.slice(1)] ?? assert.fail('the page has no ' + selector)), createElement: element },
     fetch: async (to, init) => { asked.push({ to: String(to), init }); return { ok: answer === 200, status: answer, json: async () => ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) }; },
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1,
@@ -57,9 +57,9 @@ function open(address, { person = MEMBER, answer = 200 } = {}) {
   /** The address in the bar changes after its # alone, as when a link is pasted there or the back button is pressed. */
   const goes = async (hash) => { window.location.hash = hash; for (const handler of listeners.hashchange || []) handler({ type: 'hashchange' }); await settle(); };
   /** The Lab's frame says that the Lab stands open, as frame.html does once it has written the page. */
-  const mounts = () => { const [frame] = main.children.filter((child) => child.localName === 'iframe'); for (const handler of listeners.message) handler({ origin: LAB.slice(0, -1), source: frame.contentWindow, data: 'signal-lab-mounted' }); };
+  const mounts = (other) => { const [frame] = main.children.filter((child) => child.localName === 'iframe'); for (const handler of listeners.message) handler({ origin: LAB.slice(0, -1), source: frame.contentWindow, data: 'signal-lab-mounted', ...other }); };
   const says = async (type, event = { type }) => { for (const handler of listeners[type] || []) handler(event); await settle(); };
-  return { ran, window, main, ids, handed, asked, replaced, goes, mounts, says, frames: () => main.children.filter((child) => child.localName === 'iframe') };
+  return { ran, window, main, ids, handed, posted, asked, replaced, goes, mounts, says, frames: () => main.children.filter((child) => child.localName === 'iframe') };
 }
 async function opened(address, how) { const page = open(address, how); await page.ran; await settle(); return page; }
 /** The address the Lab is opened at, for a member who is let in. */
@@ -176,7 +176,7 @@ test('a view is read once: when the Lab stands open with it, it leaves the addre
   assert.equal(page.frames()[0].src, LAB + '?symbol=SPY#view=' + ONE);
   assert.deepEqual([page.window.location.hash, page.replaced.length], ['#view=' + ONE, 0], 'it stays until the Lab stands open');
   page.mounts();
-  assert.deepEqual(page.replaced, [[{ invented: 1 }, PATH + '?symbol=SPY']], 'one entry is written over, and none is added');
+  assert.deepEqual(page.replaced, [[{ invented: 1 }, SITE + PATH + '?symbol=SPY']], 'one entry is written over, and none is added');
   assert.equal(page.window.location.href, SITE + PATH + '?symbol=SPY');
   assert.equal(page.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH + '?symbol=SPY'));
   assert.deepEqual([page.frames().length, page.handed.length, page.asked.length], [1, 0, 1], 'the Lab is not touched by it');
@@ -184,6 +184,28 @@ test('a view is read once: when the Lab stands open with it, it leaves the addre
   assert.equal(await frameAt(page.window.location.href), LAB + '?symbol=SPY');
   await page.says('pagehide'); await page.says('pageshow', { persisted: true });
   assert.equal(page.frames()[0].src, LAB + '?symbol=SPY');
+});
+
+test('a path that begins with two slashes loses its view too, and stays on this site', async () => {
+  const page = await opened(SITE + '/' + PATH + '?symbol=SPY#view=' + ONE);
+  page.mounts();
+  assert.equal(page.window.location.href, SITE + '/' + PATH + '?symbol=SPY');
+  assert.equal(page.ids.message.hidden, true); assert.equal(page.frames()[0].hidden, false);
+});
+
+test('only the Lab\'s own frame, at the Lab\'s own address, is listened to', async () => {
+  const page = await opened(SITE + PATH + '#view=' + ONE), [frame] = page.frames(), sent = [];
+  const stranger = { postMessage: (data, to) => sent.push([data, to]) };
+  const wrong = [{ origin: SITE }, { origin: 'https://other.invalid' }, { origin: 'https://lab.signalshopper.com.other.invalid' }, { origin: 'http://lab.signalshopper.com' }, { origin: 'null' },
+    { source: stranger }, { source: page.window }, { source: null }, { origin: 'https://other.invalid', source: stranger }];
+  for (const other of wrong) for (const data of ['signal-lab-ready', 'signal-lab-mounted']) page.mounts({ ...other, data });
+  assert.deepEqual([page.posted, sent], [[], []], 'the workspace is given to nobody');
+  assert.deepEqual([frame.hidden, page.ids.message.hidden, page.window.location.hash, page.replaced.length], [true, false, '#view=' + ONE, 0], 'and nothing is opened');
+  // The Lab's own word is taken: the workspace goes to the Lab's address alone and once, and then the Lab stands open.
+  page.mounts({ data: 'signal-lab-ready' }); page.mounts({ data: 'signal-lab-ready' });
+  assert.deepEqual(page.posted.map(([data, to]) => [{ ...data }, to]), [[{ type: 'lab-document', html: '<!doctype html><title>invented</title>', scope: 'a'.repeat(64) }, LAB.slice(0, -1)]]);
+  page.mounts();
+  assert.deepEqual([frame.hidden, page.ids.message.hidden, page.window.location.hash], [false, true, '']);
 });
 
 test('a view that is put into the address of an open Lab leaves it at once, and the same link can be opened again', async () => {

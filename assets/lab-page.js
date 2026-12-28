@@ -25,7 +25,8 @@ handOn(known(location.hash));
 // reload, or the Lab opened again on this page, then shows what the reader has made of it since. A Lab that did not open keeps it.
 function viewTaken() {
   if (!VIEW.test(lab.hash)) return;
-  if (location.hash === lab.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  // The whole address, not its path: a path that begins with "//" would be read as another host, and refused.
+  if (location.hash === lab.hash) history.replaceState(history.state, '', location.href.split('#')[0]);
   handOn('');
 }
 if (location.hostname === 'www.signalshopper.com') lab.searchParams.set('site','www');
