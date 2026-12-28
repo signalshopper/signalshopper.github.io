@@ -195,7 +195,7 @@ export function differWords(sides, symbol, { zone, waiting = 0, ...options } = {
     return {
       says: [
         `Only one model prices ${symbol} options on this page.`,
-        `This panel lists the contracts two models price furthest apart, once a second model prices ${symbol} options too. Until then it has nothing to show.`,
+        `This panel lists the contracts two models price furthest apart, once a second model's prices of ${symbol} are on this page. Until then it has nothing to show.`,
       ],
       table: null,
       foot: [],
