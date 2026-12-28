@@ -256,6 +256,7 @@ document.addEventListener('ss-loaded', (event) => {
   const live = liveFor(now.house);
   live?.forget();
   live?.shown(HOUSE).catch(() => {}); // not had: the views show what they have, and look again
+  line?.renew?.(); // the line over the cards says which run it is: it reads the same answer
 }, true);
 
 // Someone signed in or out, here or in another tab: the page is loaded again for whoever is looking now.

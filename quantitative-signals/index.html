@@ -109,11 +109,11 @@
         .short .signal-header { padding: 10px 12px 0; }
         .short .signal-title { flex-wrap: nowrap; } /* a long name takes a second line beside its mark, not under it */
         .short .signal-words { margin-top: 2px; }
-        .short .signal-body { padding: 0 12px 2px; }
+        .short .signal-body { padding: 0 12px 6px; } /* the card cuts what is outside it: room for the link's ring, 4px */
         @container cards (width >= 480px) {
             .short .signal-card { flex-direction: row; align-items: center; justify-content: space-between; }
             .short .signal-header { padding: 10px 12px; }
-            .short .signal-body { flex: none; padding: 0 12px; }
+            .short .signal-body { flex: none; padding: 0 12px; column-gap: 0; }
         }
         .card-note { margin: 0 0 8px; color: #9CA3AF; font-size: 0.8rem; }
         /* The watch list, under the page's heading. */

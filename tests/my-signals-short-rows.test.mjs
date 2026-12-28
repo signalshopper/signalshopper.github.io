@@ -152,11 +152,17 @@ test('a view that finds the run by itself is in sight at once, and the run is th
   assert.equal(isShort(shown), true);
   said.symbols = listed.find((one) => one.id === HOUSE).symbols;
   said.row = { run: 'invented-run', shown_at: '2026-12-28T09:00:00Z' };
+  // The line over the cards heard of no run either: it is told to read, once, after the page has asked for the run.
+  const line = shown.state.querySelector('signal-run-line');
+  const renewed = [];
+  line.renew = () => renewed.push(said.asked);
   for (const view of shown.views) await loads(view); // no answer about the run was told to the page
   assert.equal(isShort(shown), false);
   assert.equal(shown.why.hidden, true, 'and the line that says there is none is gone');
   assert.equal(shown.state.hidden, false);
   assert.equal(said.asked, 1);
+  assert.deepEqual(renewed, [1]);
+  assert.equal(shown.state.querySelector('signal-run-line'), line);
   shown.cards.forEach((card, i) => assert.equal(card.querySelector('.clip').children[0], shown.views[i]));
 });
 
@@ -226,4 +232,8 @@ test('the styles take the box away whole, so no control in it can be reached, an
   assert.match(styles, /\n\s*\.signal-grid\.short \{ grid-template-columns: minmax\(0, 1fr\);/);
   assert.match(styles, /\.signal-body > \.live-link:not\(\[hidden\]\) \{[^}]*min-height: 44px;/);
   assert.ok(!/\.short \.live-link|\.short \.visually-hidden/.test(styles));
+  // The card cuts what is outside it. The keyboard's ring stands around the link, so there is room for it under a stacked row.
+  const [, width, offset] = styles.match(/\.live-link:focus-visible \{ outline: (\d+)px solid #60A5FA; outline-offset: (\d+)px; \}/).map(Number);
+  const [, under] = styles.match(/\n {8}\.short \.signal-body \{ padding: 0 12px (\d+)px; \}/).map(Number);
+  assert.ok(under > width + offset, `${under}px under the link, for a ring of ${width + offset}px`);
 });
