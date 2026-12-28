@@ -32,8 +32,14 @@ ${FIGURES_CSS}
    the same wherever it stands: it has no margin and is moved nowhere, so two values never read as one box. A value
    stays on one line, so its box is never in two pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+.stop { margin-left: -3px; }
 .figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
 .figures .n .slot, .levels small .slot, .fact .s .slot { color: var(--_text); }
+/* The one mark of what a new feed can change, where it stands among words that never do: a quiet tinted box behind the
+   value, the same on every card. It is no underline, takes no press and no focus, and tells a screen reader nothing new.
+   The value is one box: where the line has no room for it, the whole of it goes to the next line, and it is never cut in two. */
+.sub .v { color: var(--_text); background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .buy { color: var(--_buy); }
@@ -103,6 +109,8 @@ const px = (value) => Math.round(value * 10) / 10;
 
 /** Something a new feed can change, marked as such. `tag` is "b" where the value is the line's heavy word. */
 const slot = (text, { tag = 'span', tone = '' } = {}) => el(tag, { class: tone ? `slot ${tone}` : 'slot', text });
+/** A mark that stands right after a value: a comma, a colon, a closing bracket. */
+const stop = (text) => el('span', { class: 'stop', text });
 /** A sentence's parts with each of these pieces of it marked. They stand in it in this order; one it does not hold is left out. */
 function slotted(text, pieces) {
   const parts = [];
@@ -136,6 +144,36 @@ function ticks(low, high, most) {
   const out = [];
   for (let tick = Math.ceil(low / step) * step; tick <= high + step * 1e-9; tick += step) out.push(Math.round(tick / step) * step);
   return out;
+}
+
+// The card's line of whose figures these are and as of when. A page whose own head names the provider or the symbol
+// tells the card so ("page-says", src/app.js). What the head has said is then out of sight here and kept, in its
+// place, for a screen reader: the line's words, read out, are the ones it had. The time is a value a new feed changes,
+// and carries the cards' one mark for that. A card that stands alone, on another site or as a small card, is told
+// nothing, and says all of it in sight. Each part is { is, text } or, for a value after fixed words, { lead, value }.
+function sourceLine(node, host, parts) {
+  const said = new Set((host.getAttribute('page-says') || '').split(/\s+/).filter(Boolean));
+  const out = [];
+  let kept = null; // the words now being kept for a screen reader alone
+  let shown = 0;
+  const keep = (text) => {
+    if (!kept) out.push(kept = el('span', { class: 'sr' }));
+    kept.textContent += text;
+  };
+  parts.filter((part) => part.text || part.value).forEach((part, index) => {
+    const dot = index ? ' · ' : '';
+    if (said.has(part.is)) return keep(dot + part.text);
+    // A dot stands between two parts in sight, never before the first of them.
+    if (dot && !shown) keep(dot);
+    kept = null;
+    shown += 1;
+    if (part.value) out.push((shown > 1 ? dot : '') + part.lead, el('span', { class: 'v', text: part.value }));
+    else out.push((shown > 1 ? dot : '') + part.text);
+  });
+  node.replaceChildren(...out);
+  // With nothing of it left in sight the line takes no room, and is still read.
+  const own = node.className.split(' ').filter((name) => name && name !== 'sr').join(' ');
+  node.className = out.length && !shown ? `${own} sr` : own;
 }
 
 /** The points with one added wherever the curve crosses zero, so each side of zero can be filled on its own. */
@@ -251,6 +289,7 @@ export class SignalProfile extends HTMLElement {
     if (!quiet) {
       refreshIssue(this.#body);
       this.#feed = null;
+      this.#note.className = 'sub'; // in sight again, if the line before had nothing in sight
       this.#note.textContent = symbol;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
     }
@@ -261,7 +300,7 @@ export class SignalProfile extends HTMLElement {
       if (request !== this.#request) return;
       this.#feed = feed;
       this.#title.textContent = profileName(feed.valueName);
-      this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+      sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
       say(this.#says, readProfile(feed, { named: !this.hasAttribute('headed') }));
       this.#body.replaceChildren(this.#says, this.#figures, this.#named, this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
       this.#draw();
@@ -296,7 +335,7 @@ export class SignalProfile extends HTMLElement {
     const { last, value, tone, meaning } = this.#atLast();
     if (value === null) return [el('span', { class: 'why', text: 'Point at the chart for the value at a level.' })];
     if (meaning) return [el('span', { class: `swatch dot ${tone}` }), ...marked(meaning)];
-    return [`${last.label} `, slot(levelText(last.level)), ': ', slot(this.#value(value), { tag: 'b', tone })];
+    return [`${last.label} `, slot(levelText(last.level)), stop(':'), ' ', slot(this.#value(value), { tag: 'b', tone })];
   }
 
   // The value at the last price, and what its sign means in the provider's own words, where the feed says.
@@ -494,9 +533,10 @@ export class SignalProfile extends HTMLElement {
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
       ...(feed.legend ? [swatch('--_buy-rgb', plainText(feed.legend.positive)), swatch('--_sell-rgb', plainText(feed.legend.negative))] : []),
-      // Each move's range is in its line over the chart. The key names the band, and tells a screen reader the range as it did.
+      // Each move's range is in its line over the chart. The key names the band, and tells a screen reader the range as it did:
+      // in one piece, since a piece kept for it alone is read with a space before it, and that stood before the comma.
       ...moves.map((move) => el('span', {}, el('span', { class: move.source === 'model' ? 'swatch forecast' : 'swatch move' }),
-        move.name, el('span', { class: 'sr', text: `, ${levelText(move.low)} to ${levelText(move.high)}` }))),
+        el('span', { 'aria-hidden': 'true', text: move.name }), el('span', { class: 'sr', text: `${move.name}, ${levelText(move.low)} to ${levelText(move.high)}` }))),
     );
     this.#foot.hidden = !this.#foot.childElementCount || compact;
   }
@@ -517,7 +557,7 @@ export class SignalProfile extends HTMLElement {
     const size = reach.moves.toFixed(1);
     const says = size === '0.0' ? [`${marker.label} is at the last price`]
       : [`${marker.label} is `, slot(size), ` ${move.unit} ${size === '1.0' ? 'move' : 'moves'} ${reach.side}`];
-    return this.#fact(move.against, says, [`${reach.inside ? 'Inside' : 'Outside'} the coming session's `, slot(expected), ', ', slot(low), ' to ', slot(high)]);
+    return this.#fact(move.against, says, [`${reach.inside ? 'Inside' : 'Outside'} the coming session's `, slot(expected), stop(','), ' ', slot(low), ' to ', slot(high)]);
   }
 
   // How much of the value at the last price goes when the nearest expiry does.
@@ -562,7 +602,7 @@ export class SignalProfile extends HTMLElement {
     const tone = value > 0 ? 'buy' : value < 0 ? 'sell' : '';
     // Hold the line's height so the chart does not shift under the pointer when a shorter reading replaces the summary.
     if (!this.#read.style.minHeight) this.#read.style.minHeight = `${this.#read.offsetHeight}px`;
-    this.#read.replaceChildren(`${this.#feed.levelLabel || 'Level'} `, slot(levelText(level)), ': ', slot(this.#value(value), { tag: 'b', tone }));
+    this.#read.replaceChildren(`${this.#feed.levelLabel || 'Level'} `, slot(levelText(level)), stop(':'), ' ', slot(this.#value(value), { tag: 'b', tone }));
   }
 
   #point(event) {

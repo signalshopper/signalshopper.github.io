@@ -317,12 +317,18 @@ test('a day pointed at: its day, its numbers and how it closed, each on a box', 
   const chart = root(view).querySelector('.chart');
   const read = root(view).querySelector('.read');
   const press = (key) => chart.dispatchEvent(Object.assign(new Event('keydown'), { key }));
+  const marks = () => read.querySelectorAll('.stop').map((one) => [one.className, one.textContent]);
   press('ArrowLeft'); // the coming session
   assert.equal(read.textContent, 'Dec 3, the coming session: expected ±5.67 · 0.96% of 590.42 · 584.75 to 596.09');
   assert.deepEqual(slots(read), ['Dec 3', '±5.67', '0.96%', '590.42', '584.75', '596.09']);
+  assert.deepEqual(marks(), [['stop', ',']]);
   press('ArrowLeft'); // the newest day
   assert.equal(read.textContent, 'Dec 2: closed 590.42, moved -4.58 (-0.77%) · expected ±5.74 · inside');
   assert.deepEqual(slots(read), ['Dec 2', '590.42', '-4.58', '-0.77%', '±5.74', 'inside']);
+  // A comma, a colon or a bracket beside a value is drawn close to it: over the room in the box, which is as wide as it was.
+  assert.deepEqual(marks(), [['stop', ':'], ['stop', ','], ['stop open', '('], ['stop', ')']]);
+  // The opening bracket comes before its box, so without a place of its own the box is drawn over it and hides it.
+  assert.match(SOURCE, /\n\.stop \{ margin-left: -3px; \}\n\.stop\.open \{ margin: 0 -3px 0 0; position: relative; \}\n/);
 });
 
 // ---- A finger lets go ----------------------------------------------------------------------------------------------

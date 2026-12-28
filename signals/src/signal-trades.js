@@ -32,9 +32,15 @@ ${FIGURES_CSS}
    wherever it stands: it has no margin and is moved nowhere. A value stays on one line, so its box is never in two
    pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+.stop { margin-left: -3px; }
 .figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
 /* A value that is words around its numbers: the numbers have the box, the words do not. */
 .figures .v.worded { background: none; border-radius: 0; padding: 0; }
+/* The one mark of what a new feed can change, where it stands among words that never do: a quiet tinted box behind the
+   value, the same on every card. It is no underline, takes no press and no focus, and tells a screen reader nothing new.
+   The value is one box: where the line has no room for it, the whole of it goes to the next line, and it is never cut in two. */
+.sub .v { color: var(--_text); background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .buy { color: var(--_buy); }
@@ -91,7 +97,8 @@ summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 /* How the trades were chosen, folded away. 44 pixels to tap, and all 44 answer: the room over its words is the foot's
    own, the room under them is its own, and nothing is drawn over any of it. */
 .foot .how { margin: -8px 0 0; }
-.how summary { min-height: 44px; box-sizing: border-box; line-height: 18px; padding: 13px 8px 13px 0; color: var(--_muted); }
+.how summary { min-height: 44px; box-sizing: border-box; line-height: 18px; padding: 13px 8px 13px 4px; margin-left: -4px; color: var(--_muted); }
+.how summary:focus-visible { outline-offset: -2px; } /* its room reaches over the line above: the ring stays inside it, clear of the triangle */
 .how p { max-width: 78ch; }
 @media (max-width: 640px) {
   :host(:not([compact])) { padding: 12px 12px; }
@@ -108,9 +115,41 @@ summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 
 const TYPE_NAMES = { call: 'Calls', put: 'Puts', stock: 'Stock', future: 'Futures' };
 
+// The card's line of whose figures these are and as of when. A page whose own head names the provider or the symbol
+// tells the card so ("page-says", src/app.js). What the head has said is then out of sight here and kept, in its
+// place, for a screen reader: the line's words, read out, are the ones it had. The time is a value a new feed changes,
+// and carries the cards' one mark for that. A card that stands alone, on another site or as a small card, is told
+// nothing, and says all of it in sight. Each part is { is, text } or, for a value after fixed words, { lead, value }.
+function sourceLine(node, host, parts) {
+  const said = new Set((host.getAttribute('page-says') || '').split(/\s+/).filter(Boolean));
+  const out = [];
+  let kept = null; // the words now being kept for a screen reader alone
+  let shown = 0;
+  const keep = (text) => {
+    if (!kept) out.push(kept = el('span', { class: 'sr' }));
+    kept.textContent += text;
+  };
+  parts.filter((part) => part.text || part.value).forEach((part, index) => {
+    const dot = index ? ' · ' : '';
+    if (said.has(part.is)) return keep(dot + part.text);
+    // A dot stands between two parts in sight, never before the first of them.
+    if (dot && !shown) keep(dot);
+    kept = null;
+    shown += 1;
+    if (part.value) out.push((shown > 1 ? dot : '') + part.lead, el('span', { class: 'v', text: part.value }));
+    else out.push((shown > 1 ? dot : '') + part.text);
+  });
+  node.replaceChildren(...out);
+  // With nothing of it left in sight the line takes no room, and is still read.
+  const own = node.className.split(' ').filter((name) => name && name !== 'sr').join(' ');
+  node.className = out.length && !shown ? `${own} sr` : own;
+}
+
 const tone = (value) => (value > 0 ? 'buy' : value < 0 ? 'sell' : '');
 /** Something a new feed can change, marked as such. A sum keeps the colour of its sign. */
 const slot = (text, more = '') => el('span', { class: more ? `slot ${more}` : 'slot', text });
+/** A mark that stands right after a value: a comma, a colon, a closing bracket. */
+const stop = (text) => el('span', { class: 'stop', text });
 const signed = (value, text) => el('b', { class: `slot ${tone(value)}`.trim(), text });
 // Where the running total stands, as the card's sentence and its figure word it (readTrades, tradesFigures).
 const BELOW = ' below its high of ';
@@ -239,6 +278,7 @@ export class SignalTrades extends HTMLElement {
     if (!quiet) {
       refreshIssue(this.#body);
       this.#feed = null;
+      this.#note.className = 'sub'; // in sight again, if the line before had nothing in sight
       this.#note.textContent = symbol;
       this.#modes.hidden = true;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
@@ -255,7 +295,7 @@ export class SignalTrades extends HTMLElement {
       const sums = new Map(tradesByMonth(feed.trades).map((sum) => [sum.month, sum]));
       const closed = feed.trades.map((trade) => trade.exited.slice(0, 7));
       this.#months = monthsBetween(closed[0], closed[closed.length - 1]).map((month) => sums.get(month) || { month, total: 0, count: 0 });
-      this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
+      sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
       this.#modes.hidden = false;
       const wasOpen = this.#every.open;
       // The list is shut until it is asked for, so its name says when there are notes to read in it.
@@ -306,7 +346,7 @@ export class SignalTrades extends HTMLElement {
     return [named, slot(count), ` ${word.join(' ')} · `, slot(`${Math.round((all.won / all.count) * 100)}%`), ' gained · ',
       'normalized profit ', signed(all.total, sumText(all.total)),
       stands ? el('span', { class: 'stands', 'aria-hidden': 'true' }, high ? ' · running total ' : ' · ', ...standing(stands.value),
-        ...(stands.note ? [', ', slot(stands.note)] : [])) : null].filter(Boolean);
+        ...(stands.note ? [stop(','), ' ', slot(stands.note)] : [])) : null].filter(Boolean);
   }
 
   // The marks of what can change, on the figures and on the small card's sentence. The figures are drawn by the piece
@@ -450,9 +490,10 @@ export class SignalTrades extends HTMLElement {
     const head = ['', 'Trades', 'Gained', 'Bought', 'Sold', 'Total'].map((text, i) => el('th', { scope: 'col', class: i === 1 || i === 2 ? 'count' : undefined, text }));
     const trades = this.#feed.trades;
     this.#table.replaceChildren(el('table', {},
-      // The days are under the first figure and at the two ends of the chart: here they are for a screen reader, to
-      // which the table's name is what it was.
-      el('caption', {}, 'Normalized profit', el('span', { class: 'sr', text: `, ${longDate(trades[0].entered)} to ${longDate(trades[trades.length - 1].exited)}` })),
+      // The days are under the first figure and at the two ends of the chart: here they are for a screen reader. It is
+      // given the table's name in one piece: a piece kept for it alone is read with a space before it, and that stood
+      // before the comma.
+      el('caption', {}, el('span', { 'aria-hidden': 'true', text: 'Normalized profit' }), el('span', { class: 'sr', text: `Normalized profit, ${longDate(trades[0].entered)} to ${longDate(trades[trades.length - 1].exited)}` })),
       el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows)));
   }
 

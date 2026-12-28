@@ -198,7 +198,9 @@ test('the key names its four marks, and gives the two ranges to a screen reader 
   const view = await card(SPY);
   const key = root(view).querySelector('.foot').children;
   assert.deepEqual(key.map(inSight), [plainText(SPY.legend.positive), plainText(SPY.legend.negative), "Market's expected move", "Model's forecast"]);
-  assert.deepEqual(key.slice(2).map((one) => one.textContent), ["Market's expected move, 584.75 to 596.09", "Model's forecast, 586.1 to 594.74"]);
+  // In one piece: a piece kept for a screen reader alone is read with a space before it, and that stood before the comma.
+  assert.deepEqual(key.slice(2).map(told), ["Market's expected move, 584.75 to 596.09", "Model's forecast, 586.1 to 594.74"]);
+  assert.deepEqual(key.slice(2).map((one) => one.querySelector('.sr').textContent), key.slice(2).map(told));
   // Each range is in sight in its own line over the chart.
   const lines = facts(view).map((fact) => fact.textContent);
   assert.ok(lines[0].includes('584.75 to 596.09') && lines[1].includes('586.1 to 594.74'));
@@ -289,6 +291,15 @@ test('a small card that would not show all its sentence keeps the sentence in si
   assert.deepEqual(slots(root(plain).querySelector('.read')), ['590.42', '+667 $M']);
 });
 
+test('a small card whose feed marks where the sign changes, and says nothing of what a sign means, keeps its sentence in sight', async () => {
+  const { legend, ...silent } = copy(SPY);
+  assert.ok(legend.positive && silent.markers.some((marker) => marker.kind !== 'last'));
+  const view = await card(silent, { compact: '' });
+  assert.equal(root(view).querySelector('.says').className, 'says');
+  assert.equal(root(view).querySelector('.named').hidden, true);
+  assert.equal(root(view).querySelector('.read').textContent, 'Last 590.42: +667 $M');
+});
+
 test('where the sentence is short it stays on show, on the small card as on the full one', async () => {
   for (const more of [{}, { compact: '' }]) {
     const view = await card(OUTSIDE, more);
@@ -297,6 +308,30 @@ test('where the sentence is short it stays on show, on the small card as on the 
     assert.ok(levels(view).children.every((one) => one.getAttribute('aria-hidden') !== 'true'), 'the line is as it was');
     assert.equal(root(view).querySelector('.named').hidden, true);
   }
+});
+
+// ---- A mark after a value ----------------------------------------------------------------------------------------
+
+/** Every value's box in a node with the mark right after it, "584.75" and ",": a mark is a comma, a colon or a closing bracket. */
+const followed = (node) => node.querySelectorAll('.slot').flatMap((one) => {
+  let at = one;
+  while (at !== node && at.parentNode.childNodes.at(-1) === at) at = at.parentNode;
+  const next = at === node ? null : at.parentNode.childNodes[at.parentNode.childNodes.indexOf(at) + 1];
+  const mark = next?.textContent.match(/^[,:;.)]/)?.[0];
+  return mark ? [[one.textContent, next.querySelector?.('.stop') ?? next]] : [];
+});
+
+test('a comma or a colon after a value stands close to it, with no word changed', async () => {
+  const view = await card(SPY);
+  const fact = facts(view)[0];
+  assert.match(fact.textContent, /the coming session's ±5\.67, 584\.75 to 596\.09$/);
+  const plain = await card(PLAIN, { compact: '' });
+  root(view).querySelector('.chart').dispatchEvent(Object.assign(new Event('keydown'), { key: 'ArrowLeft', preventDefault() {} }));
+  const marks = [fact, root(plain).querySelector('.read'), root(view).querySelector('.read')].flatMap(followed);
+  assert.equal(marks.length, 3);
+  for (const [value, mark] of marks) assert.equal(mark.className, 'stop', `${value}: the mark after it is drawn close to it`);
+  // The mark goes over the room in the box, which is as wide as it was.
+  assert.equal(rule(view, '.stop'), 'margin-left: -3px;');
 });
 
 // ---- A finger on the chart ---------------------------------------------------------------------------------------
