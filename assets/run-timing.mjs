@@ -223,8 +223,8 @@ export function matchTiming(report,run){
     (report.saved?r.due===run.due:validId(run.id)&&r.id===run.id));
   return matches.length===1?matches[0]:null;
 }
-export function timingLine(row){
-  return keys.map((k,i)=>labels[i]+' '+value(row,k)).join(' · ');
+export function timingLine(row,only=keys){
+  return only.map(k=>labels[keys.indexOf(k)]+' '+value(row,k)).join(' · ');
 }
 export function stats(rows,key){
   const v=rows.map(r=>r[key]).filter(finite).sort((a,b)=>a-b),n=v.length;
@@ -464,15 +464,19 @@ export function timingPanel(){
     const missing=known&&report.expected!==total;
     const dayInfo=mode==='night'?null:report?.sessionInfo;
     const planned=dayInfo?.regular?78:42;
-    const status=dayInfo?.partial?' · Partial session'+(known&&report.expected<=planned?
+    const status=dayInfo?.partial?'Partial session'+(known&&report.expected<=planned?
       ' · '+report.expected+' of '+planned+' regular slots complete':''):'';
     const title='<div class="rt-head"><h2>Run timing</h2>'+group('Run type',Object.entries(modes),mode)+'</div>';
     const options='<div class="rt-options">'+group('Timing range',[[12,'12 runs'],[24,'24 runs'],[Infinity,'All']],range)+
       '<label><input type="checkbox" data-rt="ref" '+(ref?'checked':'')+'>60 s line</label></div>';
-    const coverage='<p class="rt-coverage">'+(report?.saved?'Saved · ':'')+(rows.length?ct(rows.at(-1).start,'date')+' CT · ':'')+
-      rows.length+' shown · '+total+' retained'+(known?' of '+report.expected+' finished':'')+
-      status+(missing?' · Partial history':'')+(omitted?' · '+omitted+' excluded from '+(mode==='night'?'night':'day')+' source':'')+
-      (report?.unsupported&&mode!=='night'?' · History format unavailable':'')+'</p>';
+    // The three counts are one number while every finished run is kept and shown, and the card says that number
+    // twice more. They are given when they differ, and when the number of finished runs is not known.
+    const same=rows.length>0&&rows.length===total&&!missing&&(known||mode!=='day');
+    const line=[report?.saved?'Saved':'',rows.length?ct(rows.at(-1).start,'date')+' CT':'',
+      same?'':rows.length+' shown · '+total+' retained'+(known?' of '+report.expected+' finished':''),
+      status,missing?'Partial history':'',omitted?omitted+' excluded from '+(mode==='night'?'night':'day')+' source':'',
+      report?.unsupported&&mode!=='night'?'History format unavailable':''].filter(Boolean).join(' · ');
+    const coverage='<p class="rt-coverage">'+line+'</p>';
     const empty=known&&report.expected===0&&dayInfo?.partial?
       'No completed intraday runs for '+dayInfo.anchor+' CT yet.':
       'No verified '+modes[mode].toLowerCase()+' timings for this session. Check report coverage.';
