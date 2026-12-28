@@ -710,7 +710,7 @@ for (const [name, person] of Object.entries(PEOPLE)) {
 
 test('Signal Lab page: a failing Worker shows fixed words, never its own error or the token', async () => {
   const page = await labPage(PEOPLE.team, () => 500);
-  assert.equal(page.status, 'Signal Lab unavailable. Check your connection and try again in this browser.');
+  assert.equal(page.status, 'Signal Lab is down right now. That is on our side, not your connection or your account. Try again in a few minutes.');
   assert.equal(page.retry.hidden, false);
   assert.equal(page.signin.hidden, true);
 });

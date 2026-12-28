@@ -30,7 +30,7 @@ const LINKS = each(SYMBOLS, STEPS, CANDLES, ['volume', ''], [...STUDIES.map((stu
 const ONE = 'v1/QQQ/15m/heikin-ashi/volume+study.model-edge+book';
 
 // A window with the page's own elements, an address, and a person or nobody. Timers are held and never run.
-function open(address, { person = MEMBER, answer = 200, said } = {}) {
+function open(address, { person = MEMBER, answer = 200, said, page = PAGE } = {}) {
   const element = (tag) => {
     const node = { localName: tag, hidden: false, textContent: '', attrs: {}, children: [], gone: false,
       setAttribute(name, value) { node.attrs[name] = String(value); }, append(child) { node.children.push(child); child.parent = node; },
@@ -39,12 +39,12 @@ function open(address, { person = MEMBER, answer = 200, said } = {}) {
     return node;
   };
   const handed = [], posted = [], asked = [], replaced = [], listeners = {};
-  const ids = Object.fromEntries([...PAGE.matchAll(/<(\w+) id="(\w+)"( hidden)?/g)].map(([, tag, id, hidden]) => [id, Object.assign(element(tag), { hidden: !!hidden })]));
+  const ids = Object.fromEntries([...page.matchAll(/<(\w+) id="(\w+)"( hidden)?/g)].map(([, tag, id, hidden]) => [id, Object.assign(element(tag), { hidden: !!hidden })]));
   ids.signin.href = /id="signin" hidden href="([^"]+)"/.exec(PAGE)[1];
   const main = element('main');
   const window = {
     location: new URL(address), history: { state: { invented: 1 }, replaceState(state, title, to) { const next = new URL(to, window.location); if (next.origin !== window.location.origin) throw Error('SecurityError: another origin'); replaced.push([state, to]); window.location = next; } }, URL, URLSearchParams, AbortController, Error, encodeURIComponent,
-    document: { querySelector: (selector) => (selector === 'main' ? main : ids[selector.slice(1)] ?? assert.fail('the page has no ' + selector)), createElement: element },
+    document: { querySelector: (selector) => (selector === 'main' ? main : ids[selector.slice(1)] ?? (page === PAGE ? assert.fail('the page has no ' + selector) : null)), createElement: element },
     fetch: async (to, init) => { asked.push({ to: String(to), init }); return { ok: answer === 200, status: answer, json: async () => said ?? ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) }; },
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1,
     addEventListener: (type, handler) => { (listeners[type] ||= []).push(handler); },
@@ -123,7 +123,7 @@ test('a visitor who is not signed in meets the same words and nothing is asked, 
   const [plain, linked] = [await opened(SITE + PATH, { person: null }), await opened(SITE + PATH + '#view=' + ONE, { person: null })];
   for (const page of [plain, linked]) {
     assert.equal(page.ids.status.textContent, 'Signal Lab is for the SignalShopper team for now. Sign in with an account that is on the team.');
-    assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.ids.message.hidden], [false, true, false]);
+    assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.ids.back.hidden, page.ids.message.hidden], [false, true, true, false]);
     assert.deepEqual([page.asked.length, page.frames().length], [0, 0]);
   }
   assert.equal(plain.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH));
@@ -134,21 +134,52 @@ test('a visitor who is not signed in meets the same words and nothing is asked, 
   assert.equal(await frameAt(SITE + next), LAB + '#view=' + ONE);
 });
 
-test('a refusal and a failure say what they said, with a view in the address or without', async () => {
+const DOWN = 'Signal Lab is down right now. That is on our side, not your connection or your account. Try again in a few minutes.';
+test('a refusal says what it said, and an answer that is not the Lab says that the Lab is down, with a view in the address or without', async () => {
   for (const [answer, words, signIn] of [
     [403, 'Sign in with a verified SignalShopper account to use this simulated workspace.', true],
-    [500, 'Signal Lab unavailable. Check your connection and try again in this browser.', false],
+    [500, DOWN, false], [503, DOWN, false], [404, DOWN, false],
   ]) for (const hash of ['', '#view=' + ONE]) {
     const page = await opened(SITE + PATH + hash, { answer });
     assert.equal(page.ids.status.textContent, words);
-    assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.frames().length], [!signIn, signIn, 0]);
+    assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.ids.back.hidden, page.frames().length], [!signIn, signIn, signIn, 0]);
   }
 });
 
+test('only when no answer comes does the page speak of the connection, and an outage is told as one while the Lab stands open too', async () => {
+  const page = await opened(SITE + PATH, { answer: 503 });
+  assert.equal(page.ids.status.textContent, DOWN);
+  page.window.fetch = async () => { throw new TypeError('Failed to fetch'); };
+  page.ids.retry.onclick();
+  // While it asks again, neither button nor the way back is there.
+  assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.ids.back.hidden], [true, true, true]);
+  await settle();
+  assert.equal(page.ids.status.textContent, 'Signal Lab unavailable. Check your connection and try again in this browser.');
+  assert.deepEqual([page.ids.retry.hidden, page.ids.back.hidden], [false, true]);
+  const open = await opened(SITE + PATH);
+  open.mounts();
+  open.window.fetch = async () => ({ ok: false, status: 503, json: async () => { throw new SyntaxError('empty'); } });
+  await open.says('pageshow', { type: 'pageshow', persisted: true });
+  assert.deepEqual([open.ids.status.textContent, open.ids.message.hidden, open.frames().length], [DOWN, false, 0]);
+});
+
+test('the way back goes to My Signals, by the name and the address the site\u2019s own menu gives it', () => {
+  const [, href, words] = /<a id="back" hidden class="quiet" href="([^"]+)">([^<]+)<\/a>/.exec(PAGE);
+  assert.deepEqual([words, read('assets/site-header.js').includes(`text: 'My Signals', href: '${href}'`)], ['Back to My Signals', true]);
+});
+
+test('the page as it was before the way back, still held by a browser, works with this script', async () => {
+  const before = PAGE.replace(/^.*id="back".*\n/m, '');
+  assert.notEqual(before, PAGE);
+  const away = await opened(SITE + PATH, { page: before, answer: 403, said: { only: 'team' } });
+  assert.match(away.ids.status.textContent, /this account is not on the team\.$/);
+  assert.equal((await opened(SITE + PATH, { page: before })).frames().length, 1);
+});
+
 test('a person who is signed in and is not on the team is told so, and is not asked to sign in once more', async () => {
-  const words = 'Signal Lab is for the SignalShopper team for now. You are signed in, but this account is not on the team. Ask an owner to add it, then try again.';
+  const words = 'Signal Lab is for the SignalShopper team for now. You are signed in, but this account is not on the team.';
   const refuse = (body) => async () => ({ ok: false, status: 403, json: body });
-  const told = (page) => assert.deepEqual([page.ids.status.textContent, page.ids.signin.hidden, page.ids.retry.hidden, page.ids.message.hidden, page.frames().length], [words, true, false, false, 0]);
+  const told = (page) => assert.deepEqual([page.ids.status.textContent, page.ids.signin.hidden, page.ids.retry.hidden, page.ids.back.hidden, page.ids.message.hidden, page.frames().length], [words, true, false, false, false, 0]);
   // The Worker's answer to an account without the role. Then the role is given, and "Try again" opens the Lab.
   const page = await opened(SITE + PATH + '#view=' + ONE, { answer: 403, said: { only: 'team' } });
   told(page);
@@ -328,11 +359,11 @@ test('the Lab\'s frame may write to the clipboard and nothing more: the list is 
 
 // A browser may hold an older copy of the script beside the page, or the newer one beside an older page. They fit either way
 // while the script takes in the same two modules, gives nothing out, and touches only what the page has had all along.
-test('the script and the page fit each other as before: the same two modules in, nothing out, no element more', () => {
+test('the script and the page fit each other as before: the same two modules in, nothing out, one element more: the way back', () => {
   assert.deepEqual([...SCRIPT.matchAll(/^import .* from '([^']+)';$/gm)].map(([, from]) => from), ['./site-header.js', '/signals/src/desk-config.js']);
   assert.doesNotMatch(SCRIPT, /^\s*export\s/m);
   assert.doesNotMatch(SCRIPT, /\bimport\(/);
-  assert.deepEqual([...SCRIPT.matchAll(/querySelector\('([^']+)'\)/g)].map(([, selector]) => selector).sort(), ['#message', '#retry', '#signin', '#status', 'main']);
-  for (const id of ['message', 'retry', 'signin', 'status']) assert.match(PAGE, new RegExp(`<\\w+ id="${id}"`));
+  assert.deepEqual([...SCRIPT.matchAll(/querySelector\('([^']+)'\)/g)].map(([, selector]) => selector).sort(), ['#back', '#message', '#retry', '#signin', '#status', 'main']);
+  for (const id of ['back', 'message', 'retry', 'signin', 'status']) assert.match(PAGE, new RegExp(`<\\w+ id="${id}"`));
   assert.deepEqual([...SCRIPT.matchAll(/createElement\('(\w+)'\)/g)].map(([, tag]) => tag), ['iframe']);
 });

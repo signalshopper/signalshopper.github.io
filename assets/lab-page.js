@@ -4,6 +4,8 @@ import { DESK } from '/signals/src/desk-config.js';
 const host = 'https://lab.signalshopper.com';
 const message = document.querySelector('#message'), status = document.querySelector('#status');
 const signin = document.querySelector('#signin'), retry = document.querySelector('#retry');
+// For a few minutes after a publication a browser may still hold the page as it was, without this link. It then does without.
+const back = document.querySelector('#back') || {};
 const params = new URLSearchParams(location.search), lab = new URL('/', host);
 const symbol = params.get('symbol'), example = params.get('sl-example');
 if (['SPY','QQQ'].includes(symbol)) lab.searchParams.set('symbol', symbol);
@@ -40,11 +42,13 @@ function close() {
   frame = scope = member = null;
   message.hidden = false;
 }
-function unavailable(text, signIn = false) {
+// "Back to My Signals" is there for a person who is signed in and whom no sign-in and no second try may let in now.
+function unavailable(text, signIn = false, wayBack = false) {
   close();
   status.textContent = text;
   signin.hidden = !signIn;
   retry.hidden = signIn;
+  back.hidden = !wayBack;
 }
 window.addEventListener('message', event => {
   if (!frame || event.origin !== host || event.source !== frame.contentWindow) return;
@@ -64,7 +68,7 @@ async function openLab() {
   pending = new AbortController();
   const signal = pending.signal;
   if (!frame) {
-    signin.hidden = retry.hidden = true;
+    signin.hidden = retry.hidden = back.hidden = true;
     status.textContent = 'Opening your simulated workspace…';
   }
   try {
@@ -83,11 +87,12 @@ async function openLab() {
     if (response.status === 403) {
       const said = await response.json().catch(() => null);
       if (attempt !== version) return;
-      if (said?.only === 'team') return unavailable('Signal Lab is for the SignalShopper team for now. You are signed in, but this account is not on the team. Ask an owner to add it, then try again.');
+      if (said?.only === 'team') return unavailable('Signal Lab is for the SignalShopper team for now. You are signed in, but this account is not on the team.',false,true);
     }
     if (response.status === 401 || response.status === 403)
       return unavailable('Sign in with a verified SignalShopper account to use this simulated workspace.',true);
-    if (!response.ok) throw Error();
+    // The Lab answered, and not with the Lab: something is down there. The person's connection and account are not at fault.
+    if (!response.ok) return unavailable('Signal Lab is down right now. That is on our side, not your connection or your account. Try again in a few minutes.',false,true);
     const data = await response.json();
     if (attempt !== version) return;
     if (!/^[a-f0-9]{64}$/.test(data.scope)) throw Error();
