@@ -25,7 +25,7 @@
 
 import '/signals/src/embed.js';
 import '/signals/src/signal-run-line.js';
-import { DEFAULT_PROVIDERS_URL, listedProviders, lockedOut, readerSignedIn, runSymbols, onShown } from '/signals/src/source.js';
+import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, lockedOut, readerSignedIn, runSymbols, onShown } from '/signals/src/source.js';
 import { providerGaps, gapDrawer, signInLink } from '/signals/src/page-states.js';
 import { FeedHeld } from '/signals/src/feed.js';
 import { readWatch } from '/signals/src/watch.js';
@@ -242,6 +242,21 @@ onShown(async (id, row) => {
   drawState();
   why();
 });
+
+// A view that looked again by itself has a feed, while the page still says that no run is open: no new run is told to a
+// page without its socket. What it shows must be in sight at once, so the line goes and the cards are whole again. The
+// run is then asked for, once, and its answer goes the way of every other one. The event does not bubble, so it is
+// heard on its way down.
+document.addEventListener('ss-loaded', (event) => {
+  if (now?.mode !== 'real' || run !== 'none' || !event.target.closest?.('[data-card]')) return;
+  run = 'shown';
+  observed = undefined;
+  drawState();
+  why();
+  const live = liveFor(now.house);
+  live?.forget();
+  live?.shown(HOUSE).catch(() => {}); // not had: the views show what they have, and look again
+}, true);
 
 // Someone signed in or out, here or in another tab: the page is loaded again for whoever is looking now.
 const changed = () => { if (readerSignedIn() !== signedIn) location.reload(); };

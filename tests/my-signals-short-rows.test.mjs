@@ -21,7 +21,7 @@ const TOP = 'No run of SignalShopper is open to this account. Either none is pub
 const CARD = 'Nothing is published here for this account right now. This view will look again by itself.';
 
 // What stands for the database and the reader, for one test at a time.
-const said = { signedIn: true, tell: null, providers: listed, symbols: [] };
+const said = { signedIn: true, tell: null, providers: listed, symbols: [], row: null, asked: 0 };
 globalThis.shortRowsTest = said;
 const STAND = {
   'source.js': `const said = globalThis.shortRowsTest;
@@ -30,7 +30,8 @@ const STAND = {
     export const lockedOut = () => !said.signedIn;
     export const readerSignedIn = () => said.signedIn;
     export const runSymbols = async () => said.symbols;
-    export const onShown = (tell) => { said.tell = tell; };`,
+    export const onShown = (tell) => { said.tell = tell; };
+    export const liveFor = () => ({ forget() {}, shown: async (id) => { said.asked += 1; if (said.row === 'fault') throw new Error('invented fault'); said.tell(id, said.row); } });`,
   'desk.js': `export const SIGN_IN_EVENT = 'invented'; export const createDesk = () => ({ signedIn: () => globalThis.shortRowsTest.signedIn });`,
   'my-signals-email.js': 'export const mountEmail = () => ({ symbol() {} });',
 };
@@ -54,8 +55,13 @@ function body() {
 }
 
 const settle = () => new Promise((resolve) => { setTimeout(resolve, 5); });
+// What the page listens for, as [type, run, on the way down]. A view's own event does not bubble, as in a browser.
+const heard = [];
+document.addEventListener = (type, run, down) => { heard.push([type, run, down === true]); };
+const loads = async (view) => { for (const [type, run, down] of heard) if (type === 'ss-loaded' && down) run({ type, target: view }); await settle(); };
 let count = 0;
 async function open() {
+  heard.length = 0;
   const root = body();
   const all = (selector) => root.querySelectorAll(selector);
   Object.assign(document, { getElementById: (id) => all(`[id="${id}"]`)[0] ?? null, querySelector: (one) => all(one.replace(/^#(.*)$/, '[id="$1"]'))[0] ?? null, querySelectorAll: all });
@@ -87,7 +93,7 @@ const answer = async (run, at) => { said.tell(HOUSE, run ? { run, shown_at: at }
 const kept = (card) => card.querySelector('[data-unpublished]');
 const isShort = ({ grids, cards }) => { const now = grids.map((grid) => grid.classList.contains('short')); assert.equal(new Set(now).size, 1, 'the two groups are drawn alike'); assert.ok(cards.every((card) => Boolean(kept(card)) === now[0])); return now[0]; };
 
-beforeEach(() => { Object.assign(said, { signedIn: true, tell: null, providers: listed, symbols: [] }); });
+beforeEach(() => { Object.assign(said, { signedIn: true, tell: null, providers: listed, symbols: [], row: null, asked: 0 }); });
 
 test('no run is open: the top says why once, and each of the eight cards is a short row with its name, its line and its link', async () => {
   const shown = await open();
@@ -132,6 +138,43 @@ test('a run that opens while the page is up brings the cards back, with the same
   shown.cards.forEach((card, i) => assert.equal(card.querySelector('.clip').children[0], shown.views[i], 'the view was kept, so it went on looking'));
   await answer(null);
   assert.equal(isShort(shown), true, 'and a run that is taken down makes them short again');
+});
+
+test('a view that finds the run by itself is in sight at once, and the run is then asked for once', async () => {
+  const shown = await open();
+  await answer(null);
+  assert.equal(isShort(shown), true);
+  said.symbols = listed.find((one) => one.id === HOUSE).symbols;
+  said.row = { run: 'invented-run', shown_at: '2026-12-28T09:00:00Z' };
+  for (const view of shown.views) await loads(view); // no answer about the run was told to the page
+  assert.equal(isShort(shown), false);
+  assert.equal(shown.why.hidden, true, 'and the line that says there is none is gone');
+  assert.equal(shown.state.hidden, false);
+  assert.equal(said.asked, 1);
+  shown.cards.forEach((card, i) => assert.equal(card.querySelector('.clip').children[0], shown.views[i]));
+});
+
+test('a view that has its feed stays in sight when the run cannot be asked for; an answer that there is none makes the cards short', async () => {
+  const shown = await open();
+  await answer(null);
+  said.row = 'fault';
+  await loads(shown.views[0]);
+  assert.equal(isShort(shown), false);
+  await answer(null);
+  assert.equal(isShort(shown), true, 'the same answer as before is heard again');
+  // The run was taken down between the view's look and the page's: the answer has the last word.
+  said.row = null;
+  await loads(shown.views[0]);
+  assert.equal(isShort(shown), true);
+});
+
+test('a feed that comes while a run is open, or to something that is no card, changes nothing', async () => {
+  const shown = await open();
+  await loads(shown.views[0]);
+  assert.equal(said.asked, 0);
+  await answer(null);
+  await loads(new Element('signal-watchlist'));
+  assert.deepEqual([said.asked, isShort(shown)], [0, true]);
 });
 
 test('a visitor\'s samples are never short, whatever is said of the run', async () => {
