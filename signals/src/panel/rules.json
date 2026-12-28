@@ -37,7 +37,7 @@
    "if": {"all": [{"fact": "stage.state", "is": "done"}, {"fact": "stage.newest", "missing": true}]},
    "because": "It finished and does not say how new its data is, so this page will not call it healthy. If it stays so, tell whoever looks after the engine."},
   {"light": "ok", "when": "It finished, and nothing worse holds.",
-   "if": {"fact": "stage.state", "is": "done"},
+   "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.key", "isNot": "calibrate"}, {"fact": "run.state", "isNot": "finished"}, {"fact": "run.asOf", "missing": false}]}]},
    "because": "It finished {stage.finishedAt}, after {stage.seconds} seconds of work."}
  ],
 
@@ -49,7 +49,7 @@
     {"label": "Symbols", "value": "{stage.symbols.length}"},
     {"label": "Bars", "value": "{stage.counts.bars}", "about": ["stage.counts.bars"]},
     {"label": "Newest data", "value": "{stage.newest}", "about": ["stage.newest", "stage.daysBehind"]},
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "watch", "word": "Made-up data", "when": "The run says its data is made up.",
      "if": {"fact": "run.madeUp", "is": true},
@@ -99,7 +99,7 @@
     {"label": "Symbols", "value": "{stage.symbols.length} of {run.symbolCount}", "about": ["stage.symbolsLeft"], "done": true},
     {"label": "Fits", "value": "{stage.counts.fits}"},
     {"label": "Time taken", "value": "{stage.seconds} s"},
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "stopped", "word": "Nothing calibrated", "when": "It finished and calibrated nothing.",
      "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.calibrations", "missing": true}, {"fact": "stage.counts.calibrations", "is": 0}]}]},
@@ -122,7 +122,7 @@
      {"label": "Refused today", "value": "{stage.counts.expiriesRefused} expiries", "about": ["stage.counts.expiriesRefused"]}],
     [{"label": "Refused in the record", "value": "{stage.counts.recordExpiriesRefused} expiry", "needs": {"fact": "stage.counts.recordExpiriesRefused", "is": 1}, "about": ["stage.counts.recordExpiriesRefused"]},
      {"label": "Refused in the record", "value": "{stage.counts.recordExpiriesRefused} expiries", "about": ["stage.counts.recordExpiriesRefused"]}],
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "stopped", "word": "Nothing priced", "when": "It finished and priced nothing today.",
      "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.contracts", "missing": true}, {"fact": "stage.counts.contracts", "is": 0}]}]},
@@ -153,7 +153,7 @@
     {"label": "Files written", "value": "{stage.counts.files}", "about": ["stage.counts.files"]},
     {"label": "Contracts listed", "value": "{stage.counts.listed}"},
     {"label": "Trades", "value": "{stage.counts.trades}"},
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "stopped", "word": "No file written", "when": "The run is over, and it wrote no file.",
      "if": {"all": [{"fact": "run.state", "isNot": "running"}, {"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.files", "missing": true}, {"fact": "stage.counts.files", "is": 0}]}]},
@@ -164,11 +164,11 @@
    "lines": ["{site.providerCount} providers listed", ["{sender.cardSay}", "Files last changed {site.changedAt}"]],
    "rows": [
     {"label": "Providers listed", "value": "{site.providerCount}"},
-    [{"label": "Database shows", "value": "{sender.cardShows}", "about": ["sender.said", "sender.minutesSilent"]},
+    [{"label": "Database shows", "value": "{sender.cardShows}", "needs": {"any": [{"fact": "site.reads", "missing": true}, {"fact": "site.reads", "is": "database"}]}, "about": ["sender.said", "sender.minutesSilent"]},
      {"label": "Its files changed", "moment": "site.changed", "about": ["site.filesBehind"]}],
     {"label": "Last run", "value": "Refused", "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "refused"}, {"fact": "site.minutesSinceProbed", "above": 15}]}},
     {"label": "Database", "value": "Not reached", "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "not-reached"}, {"fact": "site.minutesSinceProbed", "above": 15}]}},
-    {"label": "That run finished", "moment": "sender.shownFinished", "needs": {"fact": "site.reads", "is": "database"}, "if": {"any": [{"fact": "site.reads", "is": "database"}, {"fact": "site.changed", "missing": true}]}}],
+    {"label": "That run finished", "moment": "sender.shownFinished", "needs": {"fact": "site.reads", "is": "database"}, "if": {"any": [{"fact": "site.reads", "is": "database"}, {"all": [{"fact": "site.reads", "missing": true}, {"fact": "site.changed", "missing": true}]}]}}],
    "fedWhen": {"fact": "site.listed", "is": true},
    "rules": [
     {"light": "none", "word": "Not looked at yet", "when": "This page has not looked at the live site yet.",
@@ -248,7 +248,9 @@
    "if": {"fact": "run.madeUp", "is": true},
    "because": "The last run used made-up data, not the market's. Nothing it wrote is for a desk. Nothing to do if a trial was meant."},
   {"light": "watch", "title": "Old figures", "when": "The runs through the day need a look.",
-   "if": {"fact": "through.light", "is": "watch"},
+   "if": {"any": [{"fact": "through.light", "is": "watch"},
+                  {"all": [{"fact": "session", "missing": false}, {"fact": "through.light", "is": "none"},
+                           {"any": [{"fact": "session.state", "isNot": "waiting"}, {"fact": "session.runsLeft", "missing": true}, {"fact": "session.runsLeft", "isNot": 0}]}]}]},
    "because": "Runs through the day: {through.say}"},
   {"light": "watch", "title": "Not whole", "when": "A part of the line reports nothing.",
    "if": {"fact": "line.none", "above": 0},
@@ -419,7 +421,9 @@
     "if": {"fact": "through.light", "is": "busy"},
     "because": "Runs through the day: {through.say}"},
    {"light": "watch", "word": "Day's runs need a look", "when": "The runs through the day need a look.",
-    "if": {"fact": "through.light", "is": "watch"},
+    "if": {"any": [{"fact": "through.light", "is": "watch"},
+                   {"all": [{"fact": "session", "missing": false}, {"fact": "through.light", "is": "none"},
+                            {"any": [{"fact": "session.state", "isNot": "waiting"}, {"fact": "session.runsLeft", "missing": true}, {"fact": "session.runsLeft", "isNot": 0}]}]}]},
     "because": "Runs through the day: {through.say}"},
    {"light": "watch", "word": "Something to look at", "when": "The run's full panel is drawn on this page, and its headline is a watch.",
     "if": {"fact": "panel.light", "is": "watch"},

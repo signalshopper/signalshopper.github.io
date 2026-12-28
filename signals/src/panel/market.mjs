@@ -4,6 +4,17 @@
 
 const DAY = 86400000;
 
+// An hour of the day as these files write it, "17:00", and a zone the clock knows. With one that is none, every moment worked out from it
+// is none either, and drawing it would stop the page: the file is then passed over, as one that is not there.
+const isHour = (text) => typeof text === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
+function isZone(zone) {
+  try {
+    return Boolean(zone && new Intl.DateTimeFormat("en-US", { timeZone: zone }));
+  } catch {
+    return false;
+  }
+}
+
 // The calendar day it is in a zone, as "2026-12-11".
 export function wallDay(now, zone) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" })
@@ -34,11 +45,11 @@ export function instant(day, clock, zone) {
 
 // The next run the schedule file names after `now`: { at, what, every } or null. `every` says the rhythm in words.
 export function nextRun(schedule, now) {
-  if (!schedule || !Array.isArray(schedule.runs) || !schedule.zone) return null;
+  if (!schedule || !Array.isArray(schedule.runs) || !isZone(schedule.zone)) return null;
   const today = wallDay(now, schedule.zone);
   let found = null;
   for (const run of schedule.runs) {
-    if (!Array.isArray(run.weekdays) || !/^\d\d:\d\d$/.test(run.at || "")) continue;
+    if (!run || !Array.isArray(run.weekdays) || !isHour(run.at)) continue;
     for (let ahead = 0; ahead <= 7; ahead += 1) {
       const day = addDays(today, ahead);
       if (!run.weekdays.includes(weekday(day))) continue;
@@ -69,11 +80,11 @@ export function sessionOn(calendar, day) {
 // Where the market stands at `now`: open or closed, when that changes, and why it is closed.
 // `known` is false past the last day the calendar's list of holidays covers: the hours are then the usual ones, unchecked.
 export function marketAt(calendar, now) {
-  if (!calendar || !calendar.zone || !calendar.open || !calendar.close) return null;
+  if (!calendar || !isZone(calendar.zone) || ![calendar.open, calendar.close, ...Object.values(calendar.early || {})].every(isHour)) return null;
   const at = new Date(now).getTime();
   const today = wallDay(now, calendar.zone);
   const session = sessionOn(calendar, today);
-  const known = !calendar.through || today <= calendar.through;
+  const known = !calendar.through || (/^\d{4}-\d\d-\d\d$/.test(calendar.through) && today <= calendar.through);
   if (session && at >= session.opens.getTime() && at < session.closes.getTime()) {
     return { open: true, known, closes: session.closes.toISOString(), early: session.early, today: span(session) };
   }

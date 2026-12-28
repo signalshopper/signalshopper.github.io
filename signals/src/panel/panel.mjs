@@ -50,6 +50,9 @@ function datesWhole(text) {
   return esc(text).replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<span class="whole">$&</span>');
 }
 
+// What stands where a value is not there: a dash, which a screen reader hears as "No report".
+const GAP = '<span aria-hidden="true">\u2013</span><span class="unseen">No report</span>';
+
 function mark(light, size = 10) {
   return `<svg class="mark ${light}" aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 10 10">${SHAPES[light]}</svg>`;
 }
@@ -104,14 +107,36 @@ function lines(text) {
   return out;
 }
 
+// The files' own names for a moment, and for a day. One written there that is none stopped the whole page: every drawing of a
+// time threw, and with it the headline and each card. So each file is read through `timesOnly`, which hands on null in such a
+// place, as the engine writes where it has no time, and the page shows its gap there and draws the rest. The two kinds are held
+// apart: what works with a day puts midnight behind it, so a moment in a day's place is no day, and a day alone is no moment.
+// Each is tried by its whole shape and by the calendar, since what `Date.parse` takes differs from one browser to the next.
+const MOMENTS = new Set(["updated", "started", "finished", "ended", "asOf", "at", "due", "first", "last", "next", "began", "firstChain", "newestChain"]);
+const DAYS = new Set(["from", "to", "newest", "lastFit"]);
+const isDay = (value) => {
+  const day = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value; // a day alone, and one there is: to some browsers 30 February is in March
+};
+const isMoment = (value) => /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?$/.test(value)
+  && isDay(value.slice(0, 10)) && !Number.isNaN(Date.parse(value));
+const COUNTED = new Set(["counts", "runs"]); // here the same names stand for numbers
+
+function timesOnly(found) {
+  if (Array.isArray(found)) return found.map(timesOnly);
+  if (!found || typeof found !== "object") return found;
+  return Object.fromEntries(Object.entries(found).map(([name, value]) => [name, COUNTED.has(name) ? value
+    : MOMENTS.has(name) ? (isMoment(value) ? value : null) : DAYS.has(name) ? (isDay(value) ? value : null) : timesOnly(value)]));
+}
+
 async function read() {
   try {
     if (!kept.rules) kept.rules = await get("rules.json", true);
     if (!kept.rules) throw new Error("rules.json is missing");
-    const status = await get("status/status.json", true);
-    const ledger = lines(await get("status/runs.jsonl", false));
-    const session = await get("status/session.json", true); // there only when runs are made through the day
-    const progress = await get("status/progress.json", true); // there once a run has kept one
+    const status = timesOnly(await get("status/status.json", true));
+    const ledger = timesOnly(lines(await get("status/runs.jsonl", false)));
+    const session = timesOnly(await get("status/session.json", true)); // there only when runs are made through the day
+    const progress = await get("status/progress.json", true); // there once a run has kept one. No time of it is drawn
     // An older server has no dial. A newer one's answer also carries what the dividend job found, as `dividends`.
     const control = await get("control", true).catch(() => null);
     // A page left open is an old page once its files change on the machine: it loads itself again.
@@ -124,7 +149,7 @@ async function read() {
     }
     const schedule = await get("status/schedule.json", true).catch(() => null); // there when someone wrote the machine's hours
     if (kept.market === undefined) kept.market = await get("market.json", true).catch(() => null); // the exchange's hours
-    const pull = await get("status/pull.json", true).catch(() => null); // there when a pull of data is watched
+    const pull = timesOnly(await get("status/pull.json", true).catch(() => null)); // there when a pull of data is watched
     Object.assign(kept, { status, ledger, session, progress, control, schedule, pull, trouble: null, readAt: new Date() });
     // A page on the site is sent more than one status folder, and hands them all in for the row at the top.
     kept.folders = outside && outside.engines ? await (async () => outside.engines())().catch(() => null) : null; // with none, the row is this page's own folder
@@ -266,7 +291,8 @@ function header() {
 function running() {
   if (!engines || !kept.rules || !kept.rules.engines) return "";
   const mine = { status: kept.status, ledger: kept.ledger, session: kept.session, panel: kept.verdict, here: true };
-  const folders = Array.isArray(kept.folders) && kept.folders.length ? kept.folders.map((one) => (one && one.here ? { ...one, ...mine } : one)) : [mine];
+  const folders = Array.isArray(kept.folders) && kept.folders.length ? kept.folders.map((one) => (one && one.here ? { ...one, ...mine }
+    : one ? { ...one, status: timesOnly(one.status), ledger: timesOnly(one.ledger), session: timesOnly(one.session) } : one)) : [mine];
   const said = (words) => `<b>${esc(words)}</b>`;
   const cell = (label, value, ...notes) => `<span class="cell"><span class="eyebrow">${esc(label)}</span>${value}${
     notes.filter(Boolean).map((note) => `<span class="muted small">${note}</span>`).join("")}</span>`;
@@ -300,11 +326,12 @@ function hero(seen) {
   const run = kept.status ? kept.status.run : null;
   const running = run && run.state === "running";
   const took = run && run.seconds !== null && run.seconds !== undefined ? `took ${esc(span(run.seconds * 1000))}` : "not finished";
+  const when = run && (running ? run.started : run.finished); // a run that is over and gives no finish does not give its start here
   const last = run
-    ? `<div><span class="eyebrow">${running ? "Running since" : "Last run"}</span>${at(running ? run.started : run.finished || run.started, { split: true })}<span class="muted">${running ? "" : took}</span></div>`
+    ? `<div><span class="eyebrow">${running ? "Running since" : "Last run"}</span>${when ? at(when, { split: true }) : "<b>Not known</b>"}<span class="muted">${running ? "" : took}</span></div>`
     : `<div><span class="eyebrow">Last run</span><b>None on record</b><span class="muted">no status file has reached this page</span></div>`;
   // Why the moment of the figures is not known. With no session it is the latest run's own moment, and only once that run has finished.
-  const noFigures = kept.session ? "no run of this session has finished yet" : !run ? "no status file has reached this page"
+  const noFigures = kept.session ? (kept.session.shown ? "the last run does not say" : "no run of this session has finished yet") : !run ? "no status file has reached this page"
     : run.state === "running" ? "a run is under way: known when it finishes" : run.state === "failed" ? "the last run failed before it could say" : "the last run does not say";
   const figures = seen.figures
     ? `<div><span class="eyebrow">Figures are of</span>${at(seen.figures.asOf, { split: true })}</div>`
@@ -419,7 +446,7 @@ function theLine(seen) {
     const why = part.light === "ok" ? "" : `<p class="why" id="why-${esc(part.key)}">${datesWhole(part.say || part.because)}</p>`;
     const rows = (part.rows || []).map((row) => {
       const value = row.moment ? at(row.moment, { pieces: true })
-        : row.value === null ? '<span aria-hidden="true">\u2013</span><span class="unseen">No report</span>'
+        : row.value === null ? GAP
           : datesWhole(row.value.replace(/\/Users\/[^/\s]+\//, "~/")); // a home folder is said the short way
       // The value behind the light has the light's shape before it, and a screen reader hears the light's own word there. Not before a value
       // that says what was done: "Symbols missed: 18 of 20" would say that 18 were missed. The card's button says the word and the sentence.
@@ -557,7 +584,7 @@ function dividendsRead() {
     ? `<p class="muted small">Not named for ${found.notNamed.length === 1 ? "its" : "their"} dividends: ${esc(found.notNamed.join(", "))}.</p>` : "";
   return `<section class="card held dividends" aria-label="Dividends">
     <div class="heading"><h2>Dividends</h2><span class="muted small">Read off each share's chains. ${esc(found.said)}</span>
-      ${found.updated ? `<span class="muted small nums ends">Read ${at(found.updated)}</span>` : ""}</div>
+      ${isMoment(found.updated) ? `<span class="muted small nums ends">Read ${at(found.updated)}</span>` : ""}</div>
     ${rows ? `<div class="nofiles">${rows}</div>` : ""}${notNamed}
   </section>`;
 }
@@ -603,7 +630,7 @@ async function pullGlance() {
   if (!kept.pull || kept.pull.state !== "running" || kept.reading) return;
   let pull;
   try {
-    pull = await get("status/pull.json", true);
+    pull = timesOnly(await get("status/pull.json", true));
   } catch {
     return;
   }
@@ -642,7 +669,7 @@ function symbols(seen, runs) {
   for (const symbol of status) {
     if (all.some((one) => one.symbol === symbol.symbol)) continue;
     const run = kept.status.run || {};
-    all.push({ symbol: symbol.symbol, last: run.finished || run.started || null, run: run.id, times: 1, latest: true });
+    all.push({ symbol: symbol.symbol, last: (run.state === "running" ? run.started : run.finished) || null, run: run.id, times: 1, latest: true });
   }
   if (!all.length) {
     return `<section aria-label="The symbols">
@@ -751,8 +778,8 @@ function detail(seen) {
   if (stage) {
     const rows = [
       ["State", stage.state + (stage.on ? ` on ${stage.on}` : "")],
-      ["Started", stage.started ? both(stage.started) : "not yet"],
-      ["Finished", stage.finished ? both(stage.finished) : "not yet"],
+      ["Started", stage.started ? both(stage.started) : stage.state === "waiting" ? "not yet" : null], // null is a gap: it did, and the file gives no time
+      ["Finished", stage.finished ? both(stage.finished) : ["done", "failed"].includes(stage.state) ? null : "not yet"],
       ["Time spent", `${stage.seconds} s`],
       ["Symbols done", stage.symbols.length ? stage.symbols.join(", ") : "none"],
       ["Newest data", stage.newest || "not said"],
@@ -760,7 +787,7 @@ function detail(seen) {
       ["Warnings", stage.warnings],
       ...(stage.error ? [["Error", stage.error]] : []),
     ];
-    reported = `<dl class="nums">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join("")}</dl>`;
+    reported = `<dl class="nums">${rows.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${value === null ? GAP : esc(value)}</dd>`).join("")}</dl>`;
   }
   return `<section class="card" aria-label="Detail of the chosen part" aria-live="polite">
     <div class="detail">
@@ -847,7 +874,7 @@ function both(stamp) {
 function activity(seen) {
   const rows = seen.activity.map((event) => {
     const [word, kind] = KINDS[event.kind] || [event.kind, ""];
-    return `<div class="event"><span class="at wide nums">${esc(both(event.at))}</span><span class="kind ${kind}">${esc(word)}</span><span class="text">${esc(event.text)}</span></div>`;
+    return `<div class="event"><span class="at wide nums">${event.at ? esc(both(event.at)) : GAP}</span><span class="kind ${kind}">${esc(word)}</span><span class="text">${esc(event.text)}</span></div>`;
   });
   return `<section class="card narrow" aria-label="Recent activity">
     <div class="heading"><h2>The ledger</h2><span class="muted small">Every line the runs and the sender wrote, newest first, on this clock and in UTC.</span></div>
@@ -936,6 +963,14 @@ async function turn(step) {
   if (again && !again.disabled) again.focus();
 }
 
+// What is chosen on the page with the mouse, as its two ends, or null.
+function drawnOver() {
+  const words = document.getSelection && document.getSelection();
+  return words && !words.isCollapsed ? [words.anchorNode, words.anchorOffset, words.focusNode, words.focusOffset] : null;
+}
+let atPress = null; // the same as a press begins: a press on words that were chosen before it lets go of them only after its click
+app.addEventListener("mousedown", () => { atPress = drawnOver(); });
+
 app.addEventListener("click", (event) => {
   const dial = event.target.closest("[data-turn]");
   if (dial) {
@@ -951,9 +986,10 @@ app.addEventListener("click", (event) => {
   }
   const part = event.target.closest("[data-part]");
   if (!part) return;
-  // A value drawn over with the mouse is being copied: that opens nothing. The button always does.
-  const drawnOver = document.getSelection && document.getSelection();
-  if (drawnOver && !drawnOver.isCollapsed && part.contains(drawnOver.anchorNode) && !event.target.closest("button")) return;
+  // A value drawn over with this press is being copied: that opens nothing. The button always does.
+  const over = drawnOver();
+  const before = over && atPress && over.every((end, index) => end === atPress[index]);
+  if (over && !before && part.contains(over[0]) && !event.target.closest("button")) return;
   kept.chosen = kept.chosen === part.dataset.part ? null : part.dataset.part; // a second press puts it away again
   draw();
 });

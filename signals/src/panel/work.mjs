@@ -92,14 +92,15 @@ export function dayWords(text) {
 // Null when no symbol of the run says. A row's `left` and `width` are shares of the line, from the earliest day any
 // symbol reaches back to, to the latest any holds. `shorter` names what the symbol holds less of than its daily bars.
 export function heldOf(symbols) {
-  const said = (symbols || []).filter((one) => one.data && one.data.daily && one.data.daily.from && one.data.daily.to);
+  // A symbol whose first or last day is no day, or whose last is before its first, has no stretch to draw: it is left out as one that does not say.
+  const said = (symbols || []).filter((one) => one.data && one.data.daily && one.data.daily.from && one.data.daily.to && stretch(one.data.daily.from, one.data.daily.to));
   if (!said.length) return null;
   const first = Math.min(...said.map((one) => dayOf(one.data.daily.from)));
   const last = Math.max(...said.map((one) => dayOf(one.data.daily.to)));
   const whole = Math.max(last - first, DAY);
   const rows = said.map((one) => {
     const { daily, bars, chains } = one.data;
-    const part = (kind, word) => (kind && kind.from && dayOf(kind.from) - dayOf(daily.from) > 7 * DAY
+    const part = (kind, word) => (kind && kind.from && stretch(kind.from, kind.to) && dayOf(kind.from) - dayOf(daily.from) > 7 * DAY
       ? [{ word, words: stretch(kind.from, kind.to), from: kind.from }] : []);
     return {
       symbol: one.symbol, from: daily.from, to: daily.to, words: stretch(daily.from, daily.to),
