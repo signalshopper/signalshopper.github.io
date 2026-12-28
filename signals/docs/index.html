@@ -147,7 +147,7 @@
     </tbody>
   </table></div>
   <p>A call is named as the format names its feed. The view it fills has one name of its own, the same on every page: on its card, on its chip on the Symbols page, and in the form that adds a feed. A profile's card also says which profile it is, from your <code>valueName</code>: "Dealer gamma profile".</p>
-  <p>Each card says beside its name, in a few fixed words, what the view is. Under that it reads your numbers in one plain sentence: what they show now, never what to do with them and never what comes next. Where your feed cannot carry a reading, the sentence says what is shown and no more.</p>
+  <p>Each card says beside its name, in a few fixed words, what the view is. Under that it reads your numbers in one plain sentence: what they show now, never what to do with them and never what comes next. Where your feed cannot carry a reading, the sentence says what is shown and no more. Model health has no sentence: a row for each measure says it.</p>
   <div class="table"><table>
     <thead><tr><th>View</th><th>What its card says it is</th><th>What the sentence under it reads</th></tr></thead>
     <tbody>
@@ -156,7 +156,7 @@
       <tr><td>Profile</td><td data-what="profile">One value at each level of a price axis</td><td>The value at the last price, and the nearest two levels between which the curve changes sign.</td></tr>
       <tr><td>Probability zones</td><td data-what="zones">The chance of ending above each price, by expiry</td><td>On the furthest expiry your model reaches: its even-odds price against the market's, and whether the last price is inside the market's outer levels.</td></tr>
       <tr><td>Historical trade performance</td><td data-what="trades">The signal's record: each trade's return, added up as the trades close</td><td>How many trades over what dates, what they add up to, the share that gained, and the running total against its own high.</td></tr>
-      <tr><td>Model health</td><td data-what="health">How well the model is holding up on one symbol</td><td>How many measures are inside your healthy range at their newest reading, with each value and range.</td></tr>
+      <tr><td>Model health</td><td data-what="health">How well the model is holding up on one symbol</td><td>No sentence. A row for each measure gives its newest reading, its healthy range, and how many of its readings were inside it.</td></tr>
       <tr><td>Expected move</td><td data-what="moves">One standard deviation of the session's close-to-close move</td><td>The coming session's move and its range, and how often past closes stayed inside the expected move, against 68%.</td></tr>
       <tr><td>Symbol notes</td><td data-what="notes">What the provider has written about one symbol, newest first</td><td>How many notes there are, how long ago the newest was written, and how many are from the last 30 days.</td></tr>
       <tr><td>Contract history</td><td data-what="contracts">The market's price and the model's price for one contract, over time</td><td>At the newest point with both prices, your price against the market's, and that gap against the first such point. This card shows it as one line of numbers over its chart, with the gap against the first point under "More about this contract", and keeps the sentence for a screen reader.</td></tr>
@@ -514,14 +514,14 @@
       <tr><td><code>measures[].points</code></td><td>yes</td><td>One to 500 readings, oldest first, each a <code>date</code> and a <code>value</code>. One reading a date.</td></tr>
       <tr><td><code>measures[].healthyBelow</code></td><td>no</td><td>The measure is healthy while it stays under this value.</td></tr>
       <tr><td><code>measures[].healthyAbove</code></td><td>no</td><td>The measure is healthy while it stays over this value. Give both for a healthy range between the two. Give neither and the line is drawn plain, with no judgement.</td></tr>
-      <tr><td><code>measures[].meaning</code></td><td>no</td><td>A sentence on what it measures, shown under the label.</td></tr>
+      <tr><td><code>measures[].meaning</code></td><td>no</td><td>A sentence on what it measures, shown under "What these measures mean".</td></tr>
       <tr><td><code>measures[].valueFormat</code>, <code>valueUnit</code></td><td>no</td><td><code>percent</code> for a fraction to show as a percentage (<code>0.124</code> is 12.4%), or <code>number</code>, the default, with an optional unit after it. <code>check</code> is for a measure that is only in range or out of range: each value is <code>1</code> for in range or <code>0</code> for out of range, the card writes "In range" or "Out of range" and draws no number, and the measure gives no limit and no unit.</td></tr>
       <tr><td><code>asOf</code>, <code>refreshSeconds</code></td><td>no</td><td>As in the ranked list.</td></tr>
       <tr><td><code>facts</code></td><td>no</td><td>Single readings as of the feed's own moment, which are not measures over time: how one night's fit of your model went, say. Give a <code>title</code>, up to 80 characters, and one to twelve <code>items</code>, each a <code>label</code> and a <code>value</code> that is a number, with the optional <code>meaning</code>, <code>valueFormat</code> and <code>valueUnit</code> of a measure. <code>facts.meaning</code> is a sentence on what they are readings of. They are listed under the charts and are not judged: a reading with a healthy range is a measure.</td></tr>
       <tr><td><code>notice</code></td><td>no</td><td>A sentence or two a reader should know before trusting these measures, up to 600 characters: that tonight's fit failed, say. It is shown over the charts. Leave it out when there is nothing to say.</td></tr>
     </tbody>
   </table></div>
-  <p>Pointing at a day reads every measure on that day. The table under the charts gives each measure's newest reading, its healthy range, and how many of its readings were inside it. The sample <a href="../providers/demo-symbol-health/health-SPY.json">health</a> file is a complete one.</p>
+  <p>Pointing at a day reads every measure on that day. Each measure's row gives its newest reading, its healthy range, and how many of its readings were inside it. The sample <a href="../providers/demo-symbol-health/health-SPY.json">health</a> file is a complete one.</p>
 </section>
 
 <section id="moves">

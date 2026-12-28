@@ -104,7 +104,7 @@ test('on a phone and on a tablet: no month stands beside a date as if it were on
   for (const [at, width] of [[0, 281], [0, 333], [1, 300], [2, 333], [2, 702], [2, 1194]]) rows.push(`${CHARTS[at][0]} ${width}: ${said((await drawn(CHARTS[at], width)).words)}`);
   assert.deepEqual(rows, [
     'health 281: Jul 30 Oct Dec 2', // it was "Jul 30 Sep Oct Nov Dec 2"
-    'health 333: Jul 30 Sep Oct Nov Dec 2',
+    'health 333: Jul 30 Oct Nov Dec 2', // the limit is named at the right end of its line, which takes 32 px of the axis
     'moves 300: Jul 31 Oct Nov Next', // it was "Jul 31 Sep"
     'trades 333: Feb 6 Apr May Jun Jul Aug Sep Nov 27', // the months stand 9 px apart, and April as far from the date
     'trades 702: Feb 6 Apr May Jun Jul Aug Sep Oct Nov 27', // it was "Feb 6 Mar" and "Nov Nov 27"
