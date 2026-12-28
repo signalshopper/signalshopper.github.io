@@ -114,6 +114,36 @@ const RANGE_CHECK = 'range';
 const CHECK_SAYS = { true: 'behaving as the model expects', false: 'not as the model expects' };
 const NO_RANGE = 'the provider gives no healthy range';
 
+// The card's line of whose figures these are and as of when. A page whose own head names the provider or the symbol
+// tells the card so ("page-says", src/app.js). What the head has said is then out of sight here and kept, in its
+// place, for a screen reader: the line's words, read out, are the ones it had. The time is a value a new feed changes,
+// and carries the cards' one mark for that. A card that stands alone, on another site or as a small card, is told
+// nothing, and says all of it in sight. Each part is { is, text } or, for a value after fixed words, { lead, value }.
+function sourceLine(node, host, parts) {
+  const said = new Set((host.getAttribute('page-says') || '').split(/\s+/).filter(Boolean));
+  const out = [];
+  let kept = null; // the words now being kept for a screen reader alone
+  let shown = 0;
+  const keep = (text) => {
+    if (!kept) out.push(kept = el('span', { class: 'sr' }));
+    kept.textContent += text;
+  };
+  parts.filter((part) => part.text || part.value).forEach((part, index) => {
+    const dot = index ? ' · ' : '';
+    if (said.has(part.is)) return keep(dot + part.text);
+    // A dot stands between two parts in sight, never before the first of them.
+    if (dot && !shown) keep(dot);
+    kept = null;
+    shown += 1;
+    if (part.value) out.push((shown > 1 ? dot : '') + part.lead, el('span', { class: 'v', text: part.value }));
+    else out.push((shown > 1 ? dot : '') + part.text);
+  });
+  node.replaceChildren(...out);
+  // With nothing of it left in sight the line takes no room, and is still read.
+  const own = node.className.split(' ').filter((name) => name && name !== 'sr').join(' ');
+  node.className = out.length && !shown ? `${own} sr` : own;
+}
+
 /** Something a new feed can change, marked as such. */
 const v = (text) => el('span', { class: 'v', text });
 /** A sentence's parts, with each of these pieces of it marked: they stand in it in this order. */
@@ -236,6 +266,7 @@ export class SignalHealth extends HTMLElement {
     if (!quiet) {
       refreshIssue(this.#body);
       this.#feed = null;
+      this.#note.className = 'sub'; // in sight again, if the line before had nothing in sight
       this.#note.textContent = symbol;
       this.#now.hidden = true;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
@@ -249,7 +280,9 @@ export class SignalHealth extends HTMLElement {
       drawModelLine(this.#note, feed);
       this.#dates = [...new Set(feed.measures.flatMap((measure) => measure.points.map((point) => point.date)))].sort();
       // A small card has no title and no source, and still says which symbol it is of.
-      this.#note.replaceChildren(feed.symbol, el('span', { class: 'source-name', text: source.name ? ` · ${source.name}` : '' }));
+      // Under a page's head that says both, neither is in sight here; the day is beside the badge.
+      if (this.hasAttribute('page-says')) sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }]);
+      else this.#note.replaceChildren(feed.symbol, el('span', { class: 'source-name', text: source.name ? ` · ${source.name}` : '' }));
       this.#body.replaceChildren(this.#notice, this.#read, this.#charts, this.#facts, this.#mean);
       this.#draw();
       refreshIssue(this.#body);

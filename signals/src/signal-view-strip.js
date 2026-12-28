@@ -139,6 +139,13 @@ export class SignalViewStrip extends HTMLElement {
     super();
     this.#root.append(el('style', { text: CSS }), el('nav', { 'aria-label': 'On this page' }, this.#rail, this.#back, this.#on));
     this.#rail.addEventListener('scroll', () => this.#ends());
+    // A tile the keyboard comes to stands whole. A browser can leave the tiles where they are once a part of it shows.
+    // At once, and also where it stands already: that ends a slide under way, which would carry it off. A pointer's press
+    // moves nothing, since the tile would go from under it.
+    this.#rail.addEventListener('focusin', (event) => {
+      const tile = this.#tiles.find((one) => one.node === event.target);
+      if (tile?.node.matches(':focus-visible')) this.#rail.scrollTo({ left: this.#clear(tile.node) ?? this.#rail.scrollLeft, behavior: 'instant' });
+    });
     this.#back.addEventListener('click', () => this.#slide(-1));
     this.#on.addEventListener('click', () => this.#slide(1));
   }
@@ -206,10 +213,15 @@ export class SignalViewStrip extends HTMLElement {
     const tile = this.#tiles.find((one) => one.key === next);
     if (!tile) return;
     // Along the strip only: the page itself is not moved.
-    const { offsetLeft: left, offsetWidth: wide } = tile.node;
+    const to = this.#clear(tile.node);
+    if (to !== null) this.#rail.scrollTo({ left: to, behavior: 'smooth' });
+  }
+
+  // Where the tiles are slid to for one of them to stand whole, clear of the arrows. Nothing where it does already.
+  #clear({ offsetLeft: left, offsetWidth: wide }) {
     const { scrollLeft: from, clientWidth: room } = this.#rail;
-    if (left < from + 44) this.#rail.scrollTo({ left: left - 44, behavior: 'smooth' });
-    else if (left + wide > from + room - 44) this.#rail.scrollTo({ left: left + wide - room + 44, behavior: 'smooth' });
+    if (left < from + 44) return left - 44;
+    return left + wide > from + room - 44 ? left + wide - room + 44 : null;
   }
 
   // A tile's words: its card's name and, where two tiles have one name, whose card it is. A screen reader hears
