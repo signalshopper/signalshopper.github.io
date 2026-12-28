@@ -13,6 +13,9 @@
 //
 // This file names no provider itself. A view is made only from a card of the plan.
 //
+// When no run is open to the account, the line over the cards says so once, and each card is a short row: its
+// name, its own line and its link. The views stay on the page, out of sight, and go on looking.
+//
 // The page gives: #state (the line over the cards), #why, #symbol (a select), and for each card an element
 // with data-card, holding .clip (where the view goes), [data-sample] (the "Sample data" mark),
 // [data-note] and a.live-link.
@@ -22,8 +25,9 @@
 
 import '/signals/src/embed.js';
 import '/signals/src/signal-run-line.js';
-import { DEFAULT_PROVIDERS_URL, listedProviders, lockedOut, readerSignedIn, runSymbols, onShown } from '/signals/src/source.js';
+import { DEFAULT_PROVIDERS_URL, liveFor, listedProviders, lockedOut, readerSignedIn, runSymbols, onShown } from '/signals/src/source.js';
 import { providerGaps, gapDrawer, signInLink } from '/signals/src/page-states.js';
+import { FeedHeld } from '/signals/src/feed.js';
 import { readWatch } from '/signals/src/watch.js';
 import { SIGN_IN_EVENT, createDesk } from '/signals/src/desk.js';
 import { DESK } from '/signals/src/desk-config.js';
@@ -140,6 +144,23 @@ const SAID = ['none', 'asked', 'unheld'];
 function why() {
   const gaps = now.mode === 'real' ? providerGaps(now.house, { asked: now.missed, shown: now.symbol, run }) : [];
   drawWhy(gaps.filter((gap) => SAID.includes(gap.gap)));
+  shorten(gaps.some((gap) => gap.gap === 'none'));
+}
+
+// The cards as short rows, only while the line over them says that no run is open to this account. A view then has
+// nothing to show but that same sentence, so its box is out of sight, with any control in it. A screen reader is
+// still told it at each card, in the view's own words.
+function shorten(short) {
+  for (const box of boxes.values()) {
+    box.closest('.signal-grid').classList.toggle('short', short);
+    const said = box.querySelector('[data-unpublished]');
+    if (!short) said?.remove();
+    else if (!said) {
+      const words = make('p', { className: 'visually-hidden', textContent: new FeedHeld('none', { gone: true }).message });
+      words.dataset.unpublished = '';
+      box.querySelector('.signal-header').append(words);
+    }
+  }
 }
 
 function fillPicker() {
@@ -221,6 +242,22 @@ onShown(async (id, row) => {
   drawState();
   why();
 });
+
+// A view that looked again by itself has a feed, while the page still says that no run is open: no new run is told to a
+// page without its socket. What it shows must be in sight at once, so the line goes and the cards are whole again. The
+// run is then asked for, once. What was heard last is kept, to be heard again: so an answer that is the same counts, and
+// one of another run brings that run's symbols to the picker. The event does not bubble, so it is heard on its way down.
+document.addEventListener('ss-loaded', (event) => {
+  if (now?.mode !== 'real' || run !== 'none' || !event.target.closest?.('[data-card]')) return;
+  run = 'shown';
+  if (observed) observed.retry = true;
+  drawState();
+  why();
+  const live = liveFor(now.house);
+  live?.forget();
+  live?.shown(HOUSE).catch(() => {}); // not had: the views show what they have, and look again
+  line?.renew?.(); // the line over the cards says which run it is: it reads the same answer
+}, true);
 
 // Someone signed in or out, here or in another tab: the page is loaded again for whoever is looking now.
 const changed = () => { if (readerSignedIn() !== signedIn) location.reload(); };
