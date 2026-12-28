@@ -94,3 +94,5 @@ test('a press on words that were chosen before it is a press, and words the pres
   heard.mousedown(event); heard.click(event);
   assert.equal(open(), true, 'chosen before');
 });
+
+process.once('beforeExit', () => process.on('exit', () => process.exit()));
