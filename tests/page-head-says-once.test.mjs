@@ -10,9 +10,9 @@
 // says all of it, as before. A sample provider's name is not said whole by the picker, which leaves out its
 // "(made-up numbers)", so its cards keep the name, with that mark, in sight.
 //
-// This is the Top 10, the Contract history and the Symbol notes, and the Heat map on its own branch. The five chart
-// cards (Dealer gamma, Probability zones, Historical trade performance, Expected move, Model health) are told the same
-// by the page and do not act on it yet: their own files are another builder's.
+// This is the Top 10, the Contract history and the Symbol notes; the Heat map has a test of its own. The five chart
+// cards (Dealer gamma, Probability zones, Historical trade performance, Expected move, Model health) follow the same
+// rule and are at the end. Model health has the day of its newest reading beside its badge, and no time in this line.
 //
 // The real views are drawn in the stand-in for a browser's document, from invented feeds.
 //
@@ -35,6 +35,7 @@ const { SignalContracts } = await load('signal-contracts.js');
 const { SignalNotes } = await load('signal-notes.js');
 const { formatAsOf } = await load('feed.js');
 const { providerLabel } = await load('page-states.js');
+const charts = Object.fromEntries(await Promise.all(['moves', 'zones', 'profile', 'trades', 'health'].map(async (key) => [key, await load(`signal-${key}.js`)])));
 rmSync(scripts, { recursive: true, force: true });
 
 const text = (path) => readFileSync(new URL(`../signals/${path}`, import.meta.url), 'utf8');
@@ -216,4 +217,82 @@ test('the page\'s script names nothing new from another file, so it is safe besi
     assert.ok(imports(source).length > 0);
   }
   assert.ok(!/^export /m.test(APP), 'the page\'s script gives nothing out');
+});
+
+// ---- The five chart cards ----------------------------------------------------------------------------------------
+
+const CHARTS = {
+  'Expected move': ['moves', 'demo-expected-move/moves-SPY.json'],
+  'Probability zones': ['zones', 'demo-probability-zones/zones-SPY.json'],
+  'Dealer gamma': ['profile', 'demo-dealer-gamma/profile-SPY.json'],
+  'Historical trade performance': ['trades', 'demo-normalized-profit/trades-SPY.json'],
+  'Model health': ['health', 'demo-symbol-health/health-SPY.json'],
+};
+
+async function chart(name, more = {}, change = () => {}) {
+  const [key, path] = CHARTS[name];
+  const feed = JSON.parse(text(`providers/${path}`));
+  change(feed);
+  world.answers = { 'chart-SPY.json': feed };
+  const made = Object.values(charts[key]).find((one) => typeof one === 'function' && /^Signal/.test(one.name));
+  const view = new made();
+  drawn.push(view);
+  for (const [attribute, value] of Object.entries({ ...more, src: 'chart-{symbol}.json', 'provider-name': 'Invented', symbol: 'SPY' })) view.setAttribute(attribute, value);
+  const loaded = new Promise((resolve) => { view.addEventListener('ss-loaded', resolve); });
+  view.connected = true;
+  view.connectedCallback();
+  await loaded;
+  return { view, sub: line(view.shadowRoot), time: name === 'Model health' ? '' : `as of ${formatAsOf(feed.asOf)}` };
+}
+const joined = (...parts) => parts.filter(Boolean).join(' · ');
+
+test('a chart card that stands alone says the symbol and the provider in sight, as before', async () => {
+  for (const name of Object.keys(CHARTS)) {
+    const { sub, time } = await chart(name);
+    assert.equal(seen(sub), joined('SPY', 'Invented', time), name);
+    assert.equal(sub.querySelector('.sr'), null, name);
+  }
+});
+
+test('under a head that names both, a chart card says neither in sight, and a screen reader is read the same line', async () => {
+  for (const name of Object.keys(CHARTS)) {
+    const { sub, time } = await chart(name, { 'page-says': 'symbol provider' });
+    assert.equal(seen(sub), time, name);
+    assert.equal(sub.textContent, joined('SPY', 'Invented', time), name);
+    // A line with nothing left in sight takes no room.
+    assert.equal(sub.className, time ? 'sub' : 'sub sr', name);
+  }
+});
+
+test('under a head that names the symbol alone, a chart card keeps the provider, so a sample keeps its mark', async () => {
+  for (const name of Object.keys(CHARTS)) {
+    const { sub, time } = await chart(name, { 'page-says': 'symbol' });
+    assert.equal(seen(sub), joined('Invented', time), name);
+    assert.equal(sub.textContent, joined('SPY', 'Invented', time), name);
+  }
+});
+
+test('a chart card that is loading, or whose feed fails, names its symbol in sight, whatever the head says', async () => {
+  for (const name of Object.keys(CHARTS)) {
+    // The first feed gives no time, so nothing of the line was in sight.
+    const { view, sub } = await chart(name, { 'page-says': 'symbol provider' }, (feed) => { delete feed.asOf; });
+    assert.equal(seen(sub), '', name);
+    assert.equal(sub.className, 'sub sr', name);
+    world.answers = {};
+    const failed = new Promise((resolve) => { setTimeout(resolve, 20); });
+    view.setAttribute('symbol', 'NONE');
+    view.attributeChangedCallback?.('symbol', 'SPY', 'NONE');
+    await failed;
+    assert.equal(seen(sub), 'NONE', name);
+    assert.equal(sub.className, 'sub', name);
+  }
+});
+
+test('every card that is told carries the one rule, the same to the letter', () => {
+  const rule = (file) => text(`src/signal-${file}.js`).match(/\nfunction sourceLine\(node, host, parts\) \{\n[\s\S]*?\n\}\n/)?.[0];
+  const one = rule('notes');
+  assert.ok(one);
+  for (const file of ['top10', 'contracts', 'heatmap', ...Object.values(CHARTS).map(([key]) => key)]) assert.equal(rule(file), one, file);
+  // The mark of the time is one box here too. Model health has no time in this line.
+  for (const file of ['moves', 'zones', 'profile', 'trades']) assert.match(text(`src/signal-${file}.js`), /\n\.sub \.v \{[^}]*white-space: nowrap;/, file);
 });
