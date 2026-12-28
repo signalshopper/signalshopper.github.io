@@ -23,6 +23,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { world, focus } from './stand-in-document.mjs';
 
+// A card gives its times in the reader's own time zone. Here that is Chicago's, wherever this runs.
+process.env.TZ = 'America/Chicago';
 const scripts = mkdtempSync(join(tmpdir(), 'each-fact-once-profile-'));
 const load = (name) => import(pathToFileURL(join(scripts, name)));
 cpSync(new URL('../signals/src/', import.meta.url), scripts, { recursive: true });
