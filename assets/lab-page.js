@@ -72,13 +72,19 @@ async function openLab() {
     const user = await desk.who();
     const token = user && await desk.token();
     if (attempt !== version) return;
-    if (!token) return unavailable('Sign in to explore SPY and QQQ charts, test saved rules and replay simulated trades.',true);
+    if (!token) return unavailable('Signal Lab is for the SignalShopper team for now. Sign in with an account that is on the team.',true);
     if (frame && member !== user.id) { close(); return openLab(); }
     const response = await fetch(host + (frame ? '/access' : '/workspace'), {
       headers:{ Authorization:'Bearer '+token, apikey:DESK.key }, cache:'no-store',
       credentials:'omit', redirect:'error', referrerPolicy:'no-referrer', signal
     });
     if (attempt !== version) return;
+    // The Lab is for the team. A person who is signed in and is not on it is told so, and not to sign in once more.
+    if (response.status === 403) {
+      const said = await response.json().catch(() => null);
+      if (attempt !== version) return;
+      if (said?.only === 'team') return unavailable('Signal Lab is for the SignalShopper team for now. You are signed in, but this account is not on the team. Ask an owner to add it, then try again.');
+    }
     if (response.status === 401 || response.status === 403)
       return unavailable('Sign in with a verified SignalShopper account to use this simulated workspace.',true);
     if (!response.ok) throw Error();

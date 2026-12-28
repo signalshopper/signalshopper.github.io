@@ -30,7 +30,7 @@ const LINKS = each(SYMBOLS, STEPS, CANDLES, ['volume', ''], [...STUDIES.map((stu
 const ONE = 'v1/QQQ/15m/heikin-ashi/volume+study.model-edge+book';
 
 // A window with the page's own elements, an address, and a person or nobody. Timers are held and never run.
-function open(address, { person = MEMBER, answer = 200 } = {}) {
+function open(address, { person = MEMBER, answer = 200, said } = {}) {
   const element = (tag) => {
     const node = { localName: tag, hidden: false, textContent: '', attrs: {}, children: [], gone: false,
       setAttribute(name, value) { node.attrs[name] = String(value); }, append(child) { node.children.push(child); child.parent = node; },
@@ -45,7 +45,7 @@ function open(address, { person = MEMBER, answer = 200 } = {}) {
   const window = {
     location: new URL(address), history: { state: { invented: 1 }, replaceState(state, title, to) { const next = new URL(to, window.location); if (next.origin !== window.location.origin) throw Error('SecurityError: another origin'); replaced.push([state, to]); window.location = next; } }, URL, URLSearchParams, AbortController, Error, encodeURIComponent,
     document: { querySelector: (selector) => (selector === 'main' ? main : ids[selector.slice(1)] ?? assert.fail('the page has no ' + selector)), createElement: element },
-    fetch: async (to, init) => { asked.push({ to: String(to), init }); return { ok: answer === 200, status: answer, json: async () => ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) }; },
+    fetch: async (to, init) => { asked.push({ to: String(to), init }); return { ok: answer === 200, status: answer, json: async () => said ?? ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) }; },
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1,
     addEventListener: (type, handler) => { (listeners[type] ||= []).push(handler); },
   };
@@ -122,7 +122,7 @@ test('what the page handed on before, it hands on as before', async () => {
 test('a visitor who is not signed in meets the same words and nothing is asked, and the way back from signing in keeps the view', async () => {
   const [plain, linked] = [await opened(SITE + PATH, { person: null }), await opened(SITE + PATH + '#view=' + ONE, { person: null })];
   for (const page of [plain, linked]) {
-    assert.equal(page.ids.status.textContent, 'Sign in to explore SPY and QQQ charts, test saved rules and replay simulated trades.');
+    assert.equal(page.ids.status.textContent, 'Signal Lab is for the SignalShopper team for now. Sign in with an account that is on the team.');
     assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.ids.message.hidden], [false, true, false]);
     assert.deepEqual([page.asked.length, page.frames().length], [0, 0]);
   }
@@ -142,6 +142,33 @@ test('a refusal and a failure say what they said, with a view in the address or 
     const page = await opened(SITE + PATH + hash, { answer });
     assert.equal(page.ids.status.textContent, words);
     assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.frames().length], [!signIn, signIn, 0]);
+  }
+});
+
+test('a person who is signed in and is not on the team is told so, and is not asked to sign in once more', async () => {
+  const words = 'Signal Lab is for the SignalShopper team for now. You are signed in, but this account is not on the team. Ask an owner to add it, then try again.';
+  const refuse = (body) => async () => ({ ok: false, status: 403, json: body });
+  const told = (page) => assert.deepEqual([page.ids.status.textContent, page.ids.signin.hidden, page.ids.retry.hidden, page.ids.message.hidden, page.frames().length], [words, true, false, false, 0]);
+  // The Worker's answer to an account without the role. Then the role is given, and "Try again" opens the Lab.
+  const page = await opened(SITE + PATH + '#view=' + ONE, { answer: 403, said: { only: 'team' } });
+  told(page);
+  page.window.fetch = async () => ({ ok: true, status: 200, json: async () => ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) });
+  page.ids.retry.onclick();
+  await settle();
+  assert.deepEqual([page.frames().length, page.frames()[0].src], [1, LAB + '#view=' + ONE]);
+  // The role is taken away while the Lab stands open: the next time the page asks, the Lab is gone and the words are there.
+  page.mounts();
+  await settle();
+  assert.deepEqual([page.ids.message.hidden, page.frames().length], [true, 1]);
+  page.window.fetch = refuse(async () => ({ only: 'team' }));
+  await page.says('pageshow', { type: 'pageshow', persisted: true });
+  told(page);
+  // A refusal that says nothing, or something else, keeps the words it had.
+  for (const body of [async () => { throw new SyntaxError('empty'); }, async () => null, async () => ({}), async () => ({ only: 'owner' }), async () => 'team']) {
+    page.window.fetch = refuse(body);
+    page.ids.retry.onclick();
+    await settle();
+    assert.equal(page.ids.status.textContent, 'Sign in with a verified SignalShopper account to use this simulated workspace.');
   }
 });
 

@@ -680,7 +680,7 @@ for (const [name, person] of Object.entries(PEOPLE)) {
     const page = await labPage(person);
     if (!person) {
       assert.equal(page.calls.length, 0, 'signed out: nothing is asked of the Worker');
-      assert.equal(page.status, 'Sign in to explore SPY and QQQ charts, test saved rules and replay simulated trades.');
+      assert.equal(page.status, 'Signal Lab is for the SignalShopper team for now. Sign in with an account that is on the team.');
       assert.equal(page.signin.hidden, false);
       assert.equal(page.signin.href, '/sign-in.html?next=' + encodeURIComponent('/quantitative-signals/lab.html?symbol=SPY'));
       return;
@@ -761,7 +761,7 @@ test('Signal Lab page: signing out in another tab takes the Lab down and asks th
   page.window.dispatch('storage', { key: 'signalshopper.desk', newValue: null });
   await settle();
   assert.equal(page.main.querySelector('iframe'), null, 'the Lab is gone from the page');
-  assert.equal(page.body.querySelector('#status').textContent, 'Sign in to explore SPY and QQQ charts, test saved rules and replay simulated trades.');
+  assert.equal(page.body.querySelector('#status').textContent, 'Signal Lab is for the SignalShopper team for now. Sign in with an account that is on the team.');
   assert.equal(page.calls.length, 1, 'and nothing more is asked of the Worker');
 });
 
