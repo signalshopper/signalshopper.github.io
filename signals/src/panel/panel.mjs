@@ -421,8 +421,9 @@ function theLine(seen) {
       const value = row.moment ? at(row.moment, { pieces: true })
         : row.value === null ? '<span aria-hidden="true">\u2013</span><span class="unseen">No report</span>'
           : datesWhole(row.value.replace(/\/Users\/[^/\s]+\//, "~/")); // a home folder is said the short way
-      // The value behind the light has the light's shape before it, and a screen reader hears the light's own word there.
-      return `<div><dt>${esc(row.label)}</dt>${row.marked ? `<dd class="marked">${mark(part.light)}<span class="unseen">${esc(part.word)}: </span>${value}</dd>` : `<dd>${value}</dd>`}</div>`;
+      // The value behind the light has the light's shape before it, and a screen reader hears the light's own word there. Not before a value
+      // that says what was done: "Symbols missed: 18 of 20" would say that 18 were missed. The card's button says the word and the sentence.
+      return `<div><dt>${esc(row.label)}</dt>${row.marked ? `<dd class="marked">${mark(part.light)}${row.done ? "" : `<span class="unseen">${esc(part.word)}: </span>`}${value}</dd>` : `<dd>${value}</dd>`}</div>`;
     });
     // No rows beside an older judge.mjs or rules.json, which a browser may hold for some minutes: then the older lines, as they are.
     // A line that carries a UTC time is left to the moment under them, which says what it is of, as it was.

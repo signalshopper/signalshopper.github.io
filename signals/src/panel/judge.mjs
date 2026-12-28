@@ -326,7 +326,7 @@ function asks(condition) {
 // The rows of a part's card: a label that never changes, and beside it a value filled from the facts, or a moment as its stamp.
 // A row given as a list is the first of its ways that can be filled, or its first way. A value that is not there is null, and
 // the row stays, so a gap is seen as a gap. So is one whose `needs` does not hold. `marked` is the value behind an amber or a red light: the row that says, in
-// `about`, one of the facts asked by the rule that set the light.
+// `about`, one of the facts asked by the rule that set the light. `done` is there where that value says what was done, not what went wrong.
 export function rowsFor(part, verdict, facts) {
   const reported = !part.reports || (facts.stage !== undefined && facts.stage.state !== "waiting");
   const filled = (way) => reported && holds(way.needs, facts) && (way.moment ? Boolean(lookup(facts, way.moment)) : fillable(way.value, facts));
@@ -337,7 +337,7 @@ export function rowsFor(part, verdict, facts) {
     const way = ways.find(filled) || ways[0];
     const there = filled(way);
     return { label: way.label, value: there && way.value ? fill(way.value, facts) : null, moment: there && way.moment ? lookup(facts, way.moment) : null,
-             marked: (way.about || []).some((fact) => behind.includes(fact)) };
+             marked: (way.about || []).some((fact) => behind.includes(fact)), ...(way.done ? { done: true } : {}) };
   });
 }
 

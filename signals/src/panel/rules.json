@@ -46,7 +46,7 @@
    "what": "The bars, option chains and volatility indexes that everything else is worked out from.",
    "lines": ["{stage.symbols.length} symbols, {stage.counts.bars} bars", "Newest data {stage.newest}"],
    "rows": [
-    {"label": "Symbols", "value": "{stage.symbols.length}", "about": ["stage.symbolsLeft", "stage.counts.symbolsNotRead"]},
+    {"label": "Symbols", "value": "{stage.symbols.length}"},
     {"label": "Bars", "value": "{stage.counts.bars}", "about": ["stage.counts.bars"]},
     {"label": "Newest data", "value": "{stage.newest}", "about": ["stage.newest", "stage.daysBehind"]},
     [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
@@ -64,8 +64,8 @@
      "say": "Past days left out because their stored option chain cannot be read: {stage.counts.pastChainsNotRead}. Tell whoever looks after the engine."},
     {"light": "stopped", "word": "A bad file", "when": "A symbol was left out because a file of its own cannot be read.",
      "if": {"fact": "stage.counts.symbolsNotRead", "above": 0},
-     "because": "Symbols left out because a file of theirs cannot be read: {stage.counts.symbolsNotRead}. The run went on without them. The run's row under Lately names each one, the kind of file and the line. Tell whoever looks after the engine: each stays out until its file is mended, and a night sent without it shows none of its figures.",
-     "say": "Symbols left out because a stored file of theirs cannot be read: {stage.counts.symbolsNotRead}. The run went on without them. Tell whoever looks after the engine: each stays out until its file is mended, and a night sent without it shows none of its figures."},
+     "because": "Symbols left out because a file of theirs cannot be read: {stage.counts.symbolsNotRead}. The run went on without them. The run's row under Lately names each one, the kind of file and the line. Tell whoever looks after the engine: each stays out until its file is mended, and a night sent without a symbol shows no figures for that symbol.",
+     "say": "Symbols left out because a file of theirs cannot be read: {stage.counts.symbolsNotRead}. The run went on without. Tell whoever looks after the engine: each stays out until its file is mended, and a night sent without a symbol shows no figures for that symbol."},
     {"light": "stopped", "word": "A chain set aside", "when": "The newest day's chain of a symbol was half a chain, and the pull set it aside.",
      "if": {"fact": "stage.counts.chainsSetAside", "above": 0},
      "because": "Symbols whose newest chain the download set aside as half a chain: {stage.counts.chainsSetAside}. The night is of the newest day with a whole chain, or leaves the symbol out, and its files say so to a visitor. The run's row under Lately names each one. Wait: the next download asks the vendor again.",
@@ -96,7 +96,7 @@
    "what": "Realized volatility, the state of the market, the 30-day volatility forecast, and the model's settings for each expiry.",
    "lines": ["{stage.symbols.length} of {run.symbolCount} symbols", "{stage.counts.fits} fits, {stage.seconds} s"],
    "rows": [
-    {"label": "Symbols", "value": "{stage.symbols.length} of {run.symbolCount}", "about": ["stage.symbolsLeft"]},
+    {"label": "Symbols", "value": "{stage.symbols.length} of {run.symbolCount}", "about": ["stage.symbolsLeft"], "done": true},
     {"label": "Fits", "value": "{stage.counts.fits}"},
     {"label": "Time taken", "value": "{stage.seconds} s"},
     [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
