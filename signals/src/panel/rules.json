@@ -49,7 +49,7 @@
     {"label": "Symbols", "value": "{stage.symbols.length}"},
     {"label": "Bars", "value": "{stage.counts.bars}", "about": ["stage.counts.bars"]},
     {"label": "Newest data", "value": "{stage.newest}", "about": ["stage.newest", "stage.daysBehind"]},
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "watch", "word": "Made-up data", "when": "The run says its data is made up.",
      "if": {"fact": "run.madeUp", "is": true},
@@ -99,7 +99,7 @@
     {"label": "Symbols", "value": "{stage.symbols.length} of {run.symbolCount}", "about": ["stage.symbolsLeft"], "done": true},
     {"label": "Fits", "value": "{stage.counts.fits}"},
     {"label": "Time taken", "value": "{stage.seconds} s"},
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "stopped", "word": "Nothing calibrated", "when": "It finished and calibrated nothing.",
      "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.calibrations", "missing": true}, {"fact": "stage.counts.calibrations", "is": 0}]}]},
@@ -122,7 +122,7 @@
      {"label": "Refused today", "value": "{stage.counts.expiriesRefused} expiries", "about": ["stage.counts.expiriesRefused"]}],
     [{"label": "Refused in the record", "value": "{stage.counts.recordExpiriesRefused} expiry", "needs": {"fact": "stage.counts.recordExpiriesRefused", "is": 1}, "about": ["stage.counts.recordExpiriesRefused"]},
      {"label": "Refused in the record", "value": "{stage.counts.recordExpiriesRefused} expiries", "about": ["stage.counts.recordExpiriesRefused"]}],
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "stopped", "word": "Nothing priced", "when": "It finished and priced nothing today.",
      "if": {"all": [{"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.contracts", "missing": true}, {"fact": "stage.counts.contracts", "is": 0}]}]},
@@ -153,7 +153,7 @@
     {"label": "Files written", "value": "{stage.counts.files}", "about": ["stage.counts.files"]},
     {"label": "Contracts listed", "value": "{stage.counts.listed}"},
     {"label": "Trades", "value": "{stage.counts.trades}"},
-    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started"}]],
+    [{"label": "Finished", "moment": "stage.finished"}, {"label": "Started", "moment": "stage.started", "needs": {"all": [{"fact": "stage.state", "isNot": "done"}, {"fact": "stage.state", "isNot": "failed"}]}}]],
    "rules": [
     {"light": "stopped", "word": "No file written", "when": "The run is over, and it wrote no file.",
      "if": {"all": [{"fact": "run.state", "isNot": "running"}, {"fact": "stage.state", "is": "done"}, {"any": [{"fact": "stage.counts.files", "missing": true}, {"fact": "stage.counts.files", "is": 0}]}]},
@@ -164,7 +164,7 @@
    "lines": ["{site.providerCount} providers listed", ["{sender.cardSay}", "Files last changed {site.changedAt}"]],
    "rows": [
     {"label": "Providers listed", "value": "{site.providerCount}"},
-    [{"label": "Database shows", "value": "{sender.cardShows}", "about": ["sender.said", "sender.minutesSilent"]},
+    [{"label": "Database shows", "value": "{sender.cardShows}", "needs": {"any": [{"fact": "site.reads", "missing": true}, {"fact": "site.reads", "is": "database"}]}, "about": ["sender.said", "sender.minutesSilent"]},
      {"label": "Its files changed", "moment": "site.changed", "about": ["site.filesBehind"]}],
     {"label": "Last run", "value": "Refused", "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "refused"}, {"fact": "site.minutesSinceProbed", "above": 15}]}},
     {"label": "Database", "value": "Not reached", "if": {"all": [{"fact": "site.reads", "is": "database"}, {"fact": "sender.said", "is": "not-reached"}, {"fact": "site.minutesSinceProbed", "above": 15}]}},

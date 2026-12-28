@@ -103,6 +103,7 @@ export function short(stamp) {
 }
 
 export function ago(minutes) {
+  if (Number.isNaN(minutes)) return undefined; // of a moment the file does not give: said as "?", as any fact that is not there
   if (minutes < 1) return "under a minute ago";
   if (minutes < 90) return `${minutes} min ago`;
   if (minutes < 48 * 60) return `${Math.round(minutes / 60)} hours ago`;
@@ -250,10 +251,10 @@ export function sessionFacts(session, now) {
     figuresAt: short(shown && shown.asOf),
     figuresAgeMinutes: age,
     // Always there, so a rule's words never have a gap in them where no run has finished yet.
-    figuresSay: shown ? `of ${short(shown.asOf)}, ${ago(age)}` : "none yet: no run of this session has finished",
+    figuresSay: shown ? `of ${show(short(shown.asOf))}, ${show(ago(age))}` : "none yet: no run of this session has finished",
     // The same for the front of the page, as a sentence with no UTC in it, and the session's reason with no gap where it gave none.
     // A reason is the engine's own words, which may end with no full stop: a rule puts it last.
-    figuresBrief: shown ? `The figures on show are from ${ago(age)}.` : "No run of this session has finished, so it has no figures on show.",
+    figuresBrief: shown ? `The figures on show are from ${show(ago(age))}.` : "No run of this session has finished, so it has no figures on show.",
     whySay: session.why ? `It said: ${session.why}` : "It gave no reason.",
     shutSay: session.why || "The exchanges were shut on the session's day, so no run was made.",
     runsLeft: [runs.due, runs.finished, runs.failed, runs.skipped].every((count) => typeof count === "number")
@@ -324,7 +325,7 @@ function asks(condition) {
 }
 
 // The rows of a part's card: a label that never changes, and beside it a value filled from the facts, or a moment as its stamp.
-// A row given as a list is the first of its ways that can be filled, or its first way. A value that is not there is null, and
+// A row given as a list is the first of its ways that can be filled, or the first whose `needs` holds. A value that is not there is null, and
 // the row stays, so a gap is seen as a gap. So is one whose `needs` does not hold. `marked` is the value behind an amber or a red light: the row that says, in
 // `about`, one of the facts asked by the rule that set the light. `done` is there where that value says what was done, not what went wrong.
 export function rowsFor(part, verdict, facts) {
@@ -334,7 +335,7 @@ export function rowsFor(part, verdict, facts) {
   const behind = set && (verdict.light === "watch" || verdict.light === "stopped") ? asks(set.if) : [];
   return (part.rows || []).filter((row) => Array.isArray(row) || holds(row.if, facts)).map((row) => {
     const ways = Array.isArray(row) ? row : [row];
-    const way = ways.find(filled) || ways[0];
+    const way = ways.find(filled) || ways.find((one) => holds(one.needs, facts)) || ways[0];
     const there = filled(way);
     return { label: way.label, value: there && way.value ? fill(way.value, facts) : null, moment: there && way.moment ? lookup(facts, way.moment) : null,
              marked: (way.about || []).some((fact) => behind.includes(fact)), ...(way.done ? { done: true } : {}) };
