@@ -198,6 +198,14 @@ footer{text-align:center;margin-top:22px}
  #history .switch{display:flex}
  #history .switch button{flex:auto;min-height:34px}
 }
+/* A finished run with nothing to report is one line: its time and its total. */
+#history .entry .run-line.clean{display:flex;justify-content:space-between;position:relative;min-height:44px;padding-block:8px}
+#history .clean .outcome{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;flex:1;min-width:0}
+#history .clean .outcome>span{font-size:14px;color:var(--ink)}
+#history .clean .outcome>.rt-run{color:#aebfd9}
+#history .clean .drill{min-height:0}
+@media(max-width:760px){#history .clean .outcome{justify-content:space-between}#history .clean .outcome>span{font-size:13px}}
+@media(max-width:380px){#history .clean .outcome{gap:4px 6px}#history .clean .outcome b{font-size:13px;gap:4px}#history .clean .outcome svg{width:14px;height:14px}#history .clean .outcome>span{font-size:12px}#history .entry .run-line.clean{gap:8px}}
 #history .at-check{display:none}
 #history.as-observed .outcome .ok{color:#bac9de}
 #history.as-observed .outcome .ok svg{display:none}

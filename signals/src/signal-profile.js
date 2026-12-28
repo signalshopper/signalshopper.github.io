@@ -8,14 +8,17 @@
 // price sits in the nearest expiry; and how the values were worked out. The last three show when the feed gives them.
 // A feed that gives the provider's own forecast of the move as well gets two bands: the market's filled, the
 // model's outlined, each named as the market's or the model's, with the first marked level counted in each.
-//   compact   a small version for a card: no frame, no title, a shorter chart, and none of those additions
+// Each fact is in sight once. What a new feed can change (a value, a level, a share, a day) stands on a quiet box, by
+// one rule (.slot); the words that never change are plain. The words in the chart have no mark.
+//   compact   a small version for a card: no frame, no title, a shorter chart, and none of those additions. Its
+//             sentence is kept for a screen reader, and the card's first line says what only the sentence said.
 //   headed    the page has said what this is, whose it is and which symbol: the view says none of them again.
 //             Set it before the view is put on the page.
 
 import { loadProfile, profileValueAt, profilePeaks, profileMoves, profileReach, profileRollOff, refreshDelay, formatValue, formatAsOf, shortDate } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js';
-import { plainText, mark } from './emphasis.js';
+import { plainText } from './emphasis.js';
 import { kindName, kindWords, kindWhat, profileName } from './kinds.js';
 import { readProfile, levelText } from './readings.js';
 import { FIGURES_CSS, profileFigures, drawFigures } from './figures.js';
@@ -24,16 +27,26 @@ import { labelSpot } from './chart.js';
 const CSS = `
 ${BASE_CSS}
 ${FIGURES_CSS}
+/* The one mark of what a new feed can change: a quiet box behind it. A dotted line is this site's sign for "press me" and
+   a solid one a sentence's subject and action, so a value has neither. The words in the chart have no mark. The box is
+   the same wherever it stands: it has no margin and is moved nowhere, so two values never read as one box. A value
+   stays on one line, so its box is never in two pieces. */
+.slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+.figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
+.figures .n .slot, .levels small .slot, .fact .s .slot { color: var(--_text); }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .buy { color: var(--_buy); }
 .read .sell { color: var(--_sell); }
 .read .why { color: var(--_muted); }
-.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 6px 0 10px; font-variant-numeric: tabular-nums; }
-.fact { border: 1px solid var(--_line); border-radius: 8px; padding: 8px 10px; }
-.fact .k { font-size: 12px; color: var(--_muted); }
-.fact .v { font-size: 15px; font-weight: 600; margin-top: 2px; }
-.fact .s { font-size: 12.5px; color: var(--_muted); }
+/* What each move and the nearest expiry say about today: its name, and one line under it. Side by side where there is
+   room, as they were; with no frame of their own, between two rules. */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 24px; margin: 6px 0 10px; padding: 6px 0; border-top: 1px solid var(--_line); border-bottom: 1px solid var(--_line); font-variant-numeric: tabular-nums; }
+.fact { min-width: 0; }
+.fact .k { display: block; font-size: 12px; color: var(--_muted); }
+.fact .t { display: block; font-size: 12.5px; }
+.fact .v { font-size: 13.5px; font-weight: 600; }
+.fact .s { color: var(--_muted); }
 .chart { border-radius: 6px; }
 .chart:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; font-variant-numeric: tabular-nums; cursor: crosshair; }
@@ -70,6 +83,9 @@ svg { display: block; width: 100%; height: auto; overflow: visible; touch-action
 :host([compact]) .title, :host([compact]) .sub, :host([compact]) .head { display: none; }
 :host([compact]) .read { font-size: 12px; line-height: 1.4; min-height: 34px; }
 :host([compact]) .levels { font-size: 12px; gap: 2px 12px; margin-top: 4px; }
+/* A small card's first line, where its sentence is out of sight: whose values these are and the value at the last price. */
+.named { font-size: 12px; line-height: 1.4; margin: 0 0 2px; font-variant-numeric: tabular-nums; }
+.named b { font-weight: 600; }
 :host([compact]) .foot { font-size: 11px; gap: 4px 10px; margin-top: 4px; }
 `;
 
@@ -84,6 +100,21 @@ function svg(tag, attrs = {}, text) {
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const px = (value) => Math.round(value * 10) / 10;
+
+/** Something a new feed can change, marked as such. `tag` is "b" where the value is the line's heavy word. */
+const slot = (text, { tag = 'span', tone = '' } = {}) => el(tag, { class: tone ? `slot ${tone}` : 'slot', text });
+/** A sentence's parts with each of these pieces of it marked. They stand in it in this order; one it does not hold is left out. */
+function slotted(text, pieces) {
+  const parts = [];
+  let rest = text;
+  for (const piece of pieces) {
+    const at = piece ? rest.indexOf(piece) : -1;
+    if (at < 0) continue;
+    parts.push(rest.slice(0, at), slot(piece));
+    rest = rest.slice(at + piece.length);
+  }
+  return [...parts, rest].filter((part) => part !== '');
+}
 
 /**
  * What each move is called and counted in. A feed with one expected move keeps the plain name; with the
@@ -129,6 +160,7 @@ export class SignalProfile extends HTMLElement {
   #note = el('span', { class: 'sub' });
   #says = el('p', { class: 'says' });
   #figures = el('div', { class: 'figures', 'aria-hidden': 'true', hidden: '' }); // the sentence, drawn as labelled figures
+  #named = el('div', { class: 'named', 'aria-hidden': 'true', hidden: '' }); // a small card's first line, for the eye alone
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #facts = el('div', { class: 'facts' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
@@ -144,9 +176,6 @@ export class SignalProfile extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
-  #outside = (event) => {
-    if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
-  };
   #sizes = new ResizeObserver(() => {
     const width = Math.round(this.#chart.clientWidth);
     if (this.#feed && width && width !== this.#width) this.#draw();
@@ -161,23 +190,20 @@ export class SignalProfile extends HTMLElement {
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
     this.#chart.addEventListener('pointerdown', (event) => this.#point(event));
-    // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
-    this.#chart.addEventListener('pointerleave', (event) => {
-      if (event.pointerType !== 'touch') this.#show(null);
-    });
+    // A finger leaves as it lifts, and as the page takes its move for a scroll. The line at rest is back at once then:
+    // a tap or a scroll that starts on the chart must not leave another level's value on show.
+    for (const type of ['pointerleave', 'pointercancel']) this.#chart.addEventListener(type, () => this.#show(null));
     this.#chart.addEventListener('blur', () => this.#show(null));
     this.#chart.addEventListener('keydown', (event) => this.#key(event));
   }
 
   connectedCallback() {
     this.#sizes.observe(this.#chart);
-    document.addEventListener('pointerdown', this.#outside);
     this.#schedule();
   }
 
   disconnectedCallback() {
     this.#sizes.disconnect();
-    document.removeEventListener('pointerdown', this.#outside);
     clearTimeout(this.#timer);
   }
 
@@ -202,10 +228,11 @@ export class SignalProfile extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
   // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more.
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   #schedule() {
@@ -236,9 +263,7 @@ export class SignalProfile extends HTMLElement {
       this.#title.textContent = profileName(feed.valueName);
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readProfile(feed, { named: !this.hasAttribute('headed') }));
-      // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
-      drawFigures(this.#figures, this.hasAttribute('compact') ? null : profileFigures(feed), this.#says);
-      this.#body.replaceChildren(this.#says, this.#figures, this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
+      this.#body.replaceChildren(this.#says, this.#figures, this.#named, this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
       this.#draw();
       refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'profile', feeds: [feed] } }));
@@ -268,14 +293,57 @@ export class SignalProfile extends HTMLElement {
   // price means, in the provider's own words, underlined where the provider marked them. The value itself is
   // in the sentence over this line. A feed that says nothing of its signs gets the value here, as before.
   #summary() {
+    const { last, value, tone, meaning } = this.#atLast();
+    if (value === null) return [el('span', { class: 'why', text: 'Point at the chart for the value at a level.' })];
+    if (meaning) return [el('span', { class: `swatch dot ${tone}` }), ...marked(meaning)];
+    return [`${last.label} `, slot(levelText(last.level)), ': ', slot(this.#value(value), { tag: 'b', tone })];
+  }
+
+  // The value at the last price, and what its sign means in the provider's own words, where the feed says.
+  #atLast() {
     const feed = this.#feed;
     const last = this.#last();
     const value = last ? profileValueAt(feed.points, last.level) : null;
-    if (value === null) return [el('span', { class: 'why', text: 'Point at the chart for the value at a level.' })];
     const tone = value > 0 ? 'buy' : value < 0 ? 'sell' : '';
     const meaning = value > 0 ? feed.legend?.positive : value < 0 ? feed.legend?.negative : '';
-    if (meaning) return [el('span', { class: `swatch dot ${tone}` }), ...marked(meaning)];
-    return [`${last.label} ${levelText(last.level)}: `, el('b', { class: tone, text: this.#value(value) })];
+    return { last, value, tone, meaning: meaning || '' };
+  }
+
+  // The sentence's own figures, or null where the sentence is short and stays (profileFigures of src/figures.js).
+  #told() {
+    return this.#feed ? profileFigures(this.#feed) : null;
+  }
+
+  // Whether a small card can do without its sentence in sight: the chart and the two lines beside it must show all of
+  // it. So the feed says what the value's sign means (the line over the chart), and a level the provider marks stands
+  // where the value changes sign (Zero GEX, say: it is in the line under the chart, with how far it is from the last
+  // price). In any other case the small card is as it was, sentence and all.
+  #shown() {
+    const told = this.#told();
+    const turn = told?.[1];
+    if (!this.hasAttribute('compact') || !turn || !this.#atLast().meaning || !/^Changes|^Is zero/.test(turn.label)) return false;
+    const number = (text) => Number(text.replace(/,/g, ''));
+    const [low, high] = turn.range ? [number(turn.range.low), number(turn.range.high)] : [number(turn.value), number(turn.value)];
+    const points = this.#feed.points;
+    return (this.#feed.markers || []).some((marker) => marker.kind !== 'last' && marker.level >= Math.max(low, points[0].level) && marker.level <= Math.min(high, points[points.length - 1].level));
+  }
+
+  // After the figures are drawn: the price in the first figure's line is marked as a value, and on a small card the
+  // sentence goes from sight where the card shows what it said. It is still first for a screen reader.
+  #mark() {
+    if (this.#shown()) this.#says.className = 'says sr';
+    const last = this.#last();
+    const note = this.#figures.querySelector('.fig .n');
+    if (note && last) note.replaceChildren(...slotted(note.textContent, [levelText(last.level)]));
+  }
+
+  // On a small card, what only the sentence said, for the card's first line, over the chart, in the sentence's own
+  // words: whose values these are (unless the page has said), and the value at the last price. The symbol heads the
+  // line, plain. A screen reader is told both by the sentence, so the line is for the eye alone.
+  #onlySaid() {
+    const [at] = this.#told();
+    const symbol = this.hasAttribute('headed') ? '' : `${this.#feed.symbol} · `;
+    return [`${symbol}${at.label} `, slot(at.value, { tag: 'b' }), ` ${at.note.replace(/ of \S+$/, '')}`];
   }
 
   #draw() {
@@ -286,6 +354,9 @@ export class SignalProfile extends HTMLElement {
     const last = this.#last();
     const width = Math.max(220, Math.round(this.#chart.clientWidth) || 640);
     this.#width = Math.round(this.#chart.clientWidth);
+    // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
+    drawFigures(this.#figures, this.hasAttribute('compact') ? null : profileFigures(feed), this.#says);
+    this.#mark();
 
     // The levels to watch: the largest value each side of zero, marked like the provider's own levels.
     // One the provider already marks is left to the provider's name for it.
@@ -401,10 +472,17 @@ export class SignalProfile extends HTMLElement {
       const away = last && last.level ? (marker.level - last.level) / last.level : null;
       const where = away === null ? '' : away === 0 ? `at ${last.label.toLowerCase()}`
         : `${Math.abs(away * 100).toFixed(1)}% ${away > 0 ? 'above' : 'below'} ${last.label.toLowerCase()}`;
-      const said = [marker.kind === 'peak' ? this.#value(marker.value) : '', where].filter(Boolean).join(' · ');
-      return el('span', {}, `${marker.name || marker.label} `, el('b', { text: levelText(marker.level) }), said ? el('small', { text: ` ${said}` }) : null);
+      const value = marker.kind === 'peak' ? this.#value(marker.value) : '';
+      const said = [value, where].filter(Boolean).join(' · ');
+      const share = where.match(/^[\d.]+%/)?.[0];
+      return el('span', {}, `${marker.name || marker.label} `, slot(levelText(marker.level), { tag: 'b' }),
+        said ? el('small', {}, ' ', ...slotted(said, [value, share])) : null);
     }));
     this.#levels.hidden = !this.#levels.childElementCount;
+    // The small card's first line says what its sentence said and the card does not: the sentence is out of sight there.
+    const shown = this.#shown();
+    this.#named.replaceChildren(...(shown ? this.#onlySaid() : []));
+    this.#named.hidden = !shown;
 
     // Above the chart: what each move and the nearest expiry say about today.
     this.#facts.replaceChildren(...[...moves.map((move) => this.#moveFact(move)), this.#rollFact(roll)].filter(Boolean));
@@ -416,35 +494,40 @@ export class SignalProfile extends HTMLElement {
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
       ...(feed.legend ? [swatch('--_buy-rgb', plainText(feed.legend.positive)), swatch('--_sell-rgb', plainText(feed.legend.negative))] : []),
+      // Each move's range is in its line over the chart. The key names the band, and tells a screen reader the range as it did.
       ...moves.map((move) => el('span', {}, el('span', { class: move.source === 'model' ? 'swatch forecast' : 'swatch move' }),
-        `${move.name}, ${levelText(move.low)} to ${levelText(move.high)}`)),
+        move.name, el('span', { class: 'sr', text: `, ${levelText(move.low)} to ${levelText(move.high)}` }))),
     );
     this.#foot.hidden = !this.#foot.childElementCount || compact;
   }
 
-  // One of the facts above the chart: what it is about, what it says, and the detail under that.
+  // One of the facts above the chart, as one line: what it is about, what it says, and the detail after that. `says` and
+  // `detail` are each the parts of a sentence, with what a new feed can change in it marked.
   #fact(about, says, detail) {
-    return el('div', { class: 'fact' }, el('div', { class: 'k', text: about }), el('div', { class: 'v' }, ...marked(says)), el('div', { class: 's', text: detail }));
+    return el('div', { class: 'fact' }, el('span', { class: 'k', text: about }),
+      el('span', { class: 't' }, el('span', { class: 'v' }, ...says), ' ', el('span', { class: 's' }, ...detail)));
   }
 
   // The provider's first marked level, measured in one of the moves from the last price: is it in reach this session?
   #moveFact(move) {
-    const range = `±${levelText(move.expected)}, ${levelText(move.low)} to ${levelText(move.high)}`;
+    const [expected, low, high] = [`±${levelText(move.expected)}`, levelText(move.low), levelText(move.high)];
     const marker = (this.#feed.markers || []).find((entry) => entry.kind !== 'last');
-    if (!marker) return this.#fact(move.name, `±${levelText(move.expected)}`, `${levelText(move.low)} to ${levelText(move.high)} for the coming session`);
+    if (!marker) return this.#fact(move.name, [slot(expected)], [slot(low), ' to ', slot(high), ' for the coming session']);
     const reach = profileReach(move, marker.level);
     const size = reach.moves.toFixed(1);
-    const says = size === '0.0' ? `${marker.label} is at the last price`
-      : `${marker.label} is ${size} ${move.unit} ${size === '1.0' ? 'move' : 'moves'} ${reach.side}`;
-    return this.#fact(move.against, says, `${reach.inside ? 'Inside' : 'Outside'} the coming session's ${range}`);
+    const says = size === '0.0' ? [`${marker.label} is at the last price`]
+      : [`${marker.label} is `, slot(size), ` ${move.unit} ${size === '1.0' ? 'move' : 'moves'} ${reach.side}`];
+    return this.#fact(move.against, says, [`${reach.inside ? 'Inside' : 'Outside'} the coming session's `, slot(expected), ', ', slot(low), ' to ', slot(high)]);
   }
 
   // How much of the value at the last price goes when the nearest expiry does.
   #rollFact(roll) {
     if (!roll) return null;
     const name = this.#feed.valueName || 'value';
-    const rest = roll.count === 1 ? 'the only expiry' : `the nearest of ${roll.count} expiries`;
-    return this.#fact('Rolling off', `${mark(`${Math.round(roll.share * 100)}%`)} ${mark(`expires ${shortDate(roll.date)}`)}`, `of the ${name} at the last price, ${rest}`);
+    // The share and the day are values, so each is on a slot. They carry no underline: that is a sentence's subject and action.
+    const [share, date] = [`${Math.round(roll.share * 100)}%`, shortDate(roll.date)];
+    const others = roll.count === 1 ? ['the only expiry'] : ['the nearest of ', slot(String(roll.count)), ' expiries'];
+    return this.#fact('Rolling off', [slot(share), ' expires ', slot(date)], [`of the ${name} at the last price, `, ...others]);
   }
 
   // The chart in words, for a screen reader.
@@ -479,7 +562,7 @@ export class SignalProfile extends HTMLElement {
     const tone = value > 0 ? 'buy' : value < 0 ? 'sell' : '';
     // Hold the line's height so the chart does not shift under the pointer when a shorter reading replaces the summary.
     if (!this.#read.style.minHeight) this.#read.style.minHeight = `${this.#read.offsetHeight}px`;
-    this.#read.replaceChildren(`${this.#feed.levelLabel || 'Level'} ${levelText(level)}: `, el('b', { class: tone, text: this.#value(value) }));
+    this.#read.replaceChildren(`${this.#feed.levelLabel || 'Level'} `, slot(levelText(level)), ': ', slot(this.#value(value), { tag: 'b', tone }));
   }
 
   #point(event) {

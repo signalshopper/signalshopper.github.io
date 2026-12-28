@@ -62,6 +62,11 @@ export function triage(r) {
 }
 
 const hasIssue=r=>['failed','unknown','skipped'].includes(r.state)||r.warnings>0;
+// A finished run with nothing to report is one line in Run history: its time and its total. It says that it has
+// no warning, that its total is known, and that the feed was read. Without one of these the row keeps all its lines.
+export function oneLine(r,match,timing) {
+  return r.state==='finished' && r.warnings===0 && !r.simulated && match!=='Unknown' && Number.isFinite(timing?.total);
+}
 const warningCount=n=>n+' warning'+(n===1?'':'s');
 const feedNote={
   Published:'This run matches the observed feed.',
@@ -110,7 +115,7 @@ export function details(r,match,data) {
   const meta=[r.simulated?'Simulated input':'',run,r.state==='skipped'?'':timing,Number.isFinite(r.end)?'Ended '+precise(r.end):''].filter(Boolean).join(' · ');
   const feed=r.state==='finished'?feedNote[match]:'';
   const symbols=r.symbols?.length?'Completed symbols · '+esc(r.symbols.join(' · ')):'';
-  if(!hasIssue(r))return `<div class="more">${meta}. ${feed}<br>${symbols}</div>`;
+  if(!hasIssue(r))return `<div class="more">${meta}. ${r.state==='finished'&&r.warnings===0?'No warnings recorded. ':''}${feed}<br>${symbols}</div>`;
   const stop=stops[r.state],s=r.warningSummary;
   const title=[stop?.[0],r.warnings?warningCount(r.warnings):''].filter(Boolean).join(' · ');
   const problem=[stop?.[1],feed,r.warnings&&!s?'The report omits the cause and impact of these warnings.':''].filter(Boolean).join(' ');
@@ -206,12 +211,22 @@ export function dashboard(root,refresh) {
         const scopes=impact.scopes;
         const scope=scopes?`<span class="scope">${scopes.slice(0,3).join(' / ')}${scopes.length>3?
           '<span class="scope-more"> · Show all '+scopes.length+'</span><span class="scope-rest"> / '+scopes.slice(3).join(' / ')+'</span>':''}</span>`:'';
+        const timing=matchTiming(data.timing,r);
+        // What leaves sight is still read out, and is in the opened run.
+        if(oneLine(r,match,timing))return `<details class="entry ${impact.kind}${focused?' featured':''}" data-key="${esc(id)}">
+          <summary class="run-line clean">
+            <span class="outcome"><b class="${older?'op-sr':tone}">${published?icon('check'):''}${outcome}${published?'<span class="at-check">at check</span>':''}</b>
+              <span>${precise(r.start)}<span class="op-sr"> · Finished</span></span>
+              <span class="rt-run"><span class="op-sr">${timingLine(timing,['prep','compute'])} · </span>${timingLine(timing,['total'])}</span></span>
+            <span class="op-sr">${heading}</span>
+            <span class="drill"><span class="op-sr">Run details</span>${icon('down')}</span>
+          </summary>${details(r,match,data)}</details>`;
         const showTime=r.state==='skipped'?'Scheduled ':'';
         return `<details class="entry ${impact.kind}${focused?' featured':''}" data-key="${esc(id)}">
           <summary class="run-line">
             <span class="outcome"><b class="${tone}">${published?icon('check'):''}${outcome}${published?'<span class="at-check">at check</span>':''}</b>
               <span>${r.simulated?'Simulated · ':''}${showTime}${precise(r.start)}${finished?' · Finished':''}</span>
-              ${finished?'<span class="rt-run">'+timingLine(matchTiming(data.timing,r))+'</span>':''}</span>
+              ${finished?'<span class="rt-run">'+timingLine(timing)+'</span>':''}</span>
             <span class="effect"><strong>${heading}</strong>${scope}${hint?'<span>'+hint+'</span>':''}</span>
             <span class="drill"><span>${impact.audit||'Run details'}</span>${icon('down')}</span>
           </summary>${details(r,match,data)}</details>`;

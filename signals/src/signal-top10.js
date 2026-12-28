@@ -6,6 +6,9 @@
 //   limit="5"     how many entries to show (10 unless set)
 //   fixed         no Buys / Sells switch: the list stays on the side given
 //   compact       a small version for a card: no frame, no title, no price columns
+//   page-says     what the page's own head names for this view, set by the page before it points the view at a provider
+//                 (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//                 in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 //
 // A feed can rename its lists ("Long gamma" in place of "Buys") and say what its values are,
 // so the same element shows signals that are not a price gap.
@@ -18,6 +21,8 @@
 // A note that every entry of a list carries, word for word, is said once, in a line of its own under the list's
 // name, and left off the rows: one sentence on how tonight's fit went was the same words on twenty
 // rows. A list where an entry has no note, or another one, keeps each note on its row.
+// What the provider puts first is said once in sight: by the first line of each list. The card's sentence, which
+// says it too, is out of sight and kept whole for a screen reader. It is on show only where no first line says it.
 
 import { loadRanked, itemEdge, itemAge, rankedLargest, sharedNote, barShare, refreshDelay, shortDate, longDate, formatMoney, formatValue, formatAge, formatAsOf, valueHeading } from './feed.js';
 import { drawModelLine } from './model-line.js';
@@ -25,11 +30,9 @@ import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
 import { BASE_CSS, el, errorBlock, refreshIssue, clearRefreshIssue, heldFocus, putFocusBack, say } from './styles.js';
 import { topName, kindWhat } from './kinds.js';
 import { readRanked } from './readings.js';
-import { FIGURES_CSS, rankedFigures, drawFigures } from './figures.js';
 
 const CSS = `
 ${BASE_CSS}
-${FIGURES_CSS}
 .head > .seg button:focus-visible { outline-offset: -2px; }
 table:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
 .lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 10px 28px; }
@@ -85,6 +88,10 @@ td.age { color: var(--_muted); font-size: 12px; }
 @media (max-width: 480px) {
   :host(:not([compact])) { padding: 12px 12px; }
 }
+/* The one mark of what a new feed can change, where it stands among words that never do: a quiet tinted box behind the
+   value, the same on every card. It is no underline, takes no press and no focus, and tells a screen reader nothing new.
+   The value is one box: where the line has no room for it, the whole of it goes to the next line, and it is never cut in two. */
+.sub .v { color: var(--_text); background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 tr.link { cursor: pointer; }
 tr.link:hover td, tr.link:focus-visible td { background: var(--_soft); }
 tr.link:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; }
@@ -98,6 +105,36 @@ tr.link:focus-visible { outline: 2px solid var(--_focus); outline-offset: -2px; 
 `;
 
 const SIDES = { buy: ['Buys', 'model above market'], sell: ['Sells', 'model below market'] };
+
+// The card's line of whose figures these are and as of when. A page whose own head names the provider or the symbol
+// tells the card so ("page-says", src/app.js). What the head has said is then out of sight here and kept, in its
+// place, for a screen reader: the line's words, read out, are the ones it had. The time is a value a new feed changes,
+// and carries the cards' one mark for that. A card that stands alone, on another site or as a small card, is told
+// nothing, and says all of it in sight. Each part is { is, text } or, for a value after fixed words, { lead, value }.
+function sourceLine(node, host, parts) {
+  const said = new Set((host.getAttribute('page-says') || '').split(/\s+/).filter(Boolean));
+  const out = [];
+  let kept = null; // the words now being kept for a screen reader alone
+  let shown = 0;
+  const keep = (text) => {
+    if (!kept) out.push(kept = el('span', { class: 'sr' }));
+    kept.textContent += text;
+  };
+  parts.filter((part) => part.text || part.value).forEach((part, index) => {
+    const dot = index ? ' · ' : '';
+    if (said.has(part.is)) return keep(dot + part.text);
+    // A dot stands between two parts in sight, never before the first of them.
+    if (dot && !shown) keep(dot);
+    kept = null;
+    shown += 1;
+    if (part.value) out.push((shown > 1 ? dot : '') + part.lead, el('span', { class: 'v', text: part.value }));
+    else out.push((shown > 1 ? dot : '') + part.text);
+  });
+  node.replaceChildren(...out);
+  // With nothing of it left in sight the line takes no room, and is still read.
+  const own = node.className.split(' ').filter((name) => name && name !== 'sr').join(' ');
+  node.className = out.length && !shown ? `${own} sr` : own;
+}
 
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const hasContract = (item) => item.strike !== undefined || Boolean(item.type) || Boolean(item.expiry);
@@ -119,6 +156,14 @@ function gridTarget(item) {
   if (item.grid) return item.grid;
   if (item.strike === undefined || !item.expiry) return null;
   return { symbol: item.symbol, panel: item.type, row: item.strike, column: item.expiry };
+}
+
+// Whether the first line of each list on show says what the card's sentence says (readRanked in src/readings.js):
+// there is a list that loaded, and every list that loaded has a first line. The sentence then names those entries and
+// their values and nothing else but how many the feed lists. With a list that is empty the sentence says so, and stays.
+function firstLinesSay(feeds) {
+  const lists = (feeds || []).filter(Boolean);
+  return lists.length > 0 && lists.length <= 2 && lists.every((feed) => feed.items.length > 0);
 }
 
 export class SignalTop10 extends HTMLElement {
@@ -213,10 +258,11 @@ export class SignalTop10 extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The list on screen stays up
   // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more.
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   // Several attributes often change together; wait a tick so they cause one load, not one each.
@@ -261,7 +307,7 @@ export class SignalTop10 extends HTMLElement {
         error: result.status === 'rejected' ? result.reason : null,
       }));
       const asOf = this.#feeds.map((f) => f.feed?.asOf).filter(Boolean).sort().pop();
-      this.#note.textContent = [source.name, asOf ? `as of ${formatAsOf(asOf)}` : ''].filter(Boolean).join(' · ');
+      sourceLine(this.#note, this, [{ is: 'provider', text: source.name }, { lead: 'as of ', value: asOf ? formatAsOf(asOf) : '' }]);
       drawModelLine(this.#note, this.#feeds.map((one) => one.feed));
       this.#render();
       // With one list on show and a feed that names its side, ask the other side for its name too,
@@ -309,11 +355,11 @@ export class SignalTop10 extends HTMLElement {
     // The sentence reads the lists that loaded. A list that failed says so in its own place.
     const says = el('p', { class: 'says' });
     say(says, readRanked(this.#feeds.map((entry) => entry.feed)));
-    // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader. A list that
-    // failed has no feed here: the figures are of the lists that loaded, as the sentence is.
-    const figures = el('div', { class: 'figures', 'aria-hidden': 'true', hidden: '' });
-    drawFigures(figures, this.hasAttribute('compact') ? null : rankedFigures(this.#feeds.map((entry) => entry.feed)), says);
-    this.#body.replaceChildren(says, figures, el('div', { class: 'lists' }, ...lists));
+    // What the sentence says, the first line of each list says right under it: what the provider puts first, and
+    // with what. So the sentence is out of sight, on a small card too, and kept whole for a screen reader, in its
+    // place before the lists. It stays on show where no first line says it: a list that is empty.
+    if (firstLinesSay(this.#feeds.map((entry) => entry.feed))) says.className = 'says sr';
+    this.#body.replaceChildren(says, el('div', { class: 'lists' }, ...lists));
     putFocusBack(this.#root, held);
     // The switch carries the feeds' own names for the two sides once they are known.
     for (const [key, button] of this.#buttons) {
