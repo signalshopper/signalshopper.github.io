@@ -102,6 +102,19 @@
             --ss-soft: rgba(255, 255, 255, 0.07); --ss-focus: #60A5FA; --ss-font: 'Inter', sans-serif;
         }
         .live-preview .nothing { margin: 0; color: #9CA3AF; font-size: 0.875rem; }
+        /* No run is open to this account: the line over the cards says so once, and each card is a short row of its name, its own
+           line and its link (shorten() in the page's script). Where the row has room, the link stands at its end. */
+        .signal-grid.short { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+        .short .live-preview { display: none; }
+        .short .signal-header { padding: 10px 12px 0; }
+        .short .signal-title { flex-wrap: nowrap; } /* a long name takes a second line beside its mark, not under it */
+        .short .signal-words { margin-top: 2px; }
+        .short .signal-body { padding: 0 12px 6px; } /* the card cuts what is outside it: room for the link's ring, 4px */
+        @container cards (width >= 480px) {
+            .short .signal-card { flex-direction: row; align-items: center; justify-content: space-between; }
+            .short .signal-header { padding: 10px 12px; }
+            .short .signal-body { flex: none; padding: 0 12px; column-gap: 0; }
+        }
         .card-note { margin: 0 0 8px; color: #9CA3AF; font-size: 0.8rem; }
         /* The watch list, under the page's heading. */
         signal-watchlist.watching {
