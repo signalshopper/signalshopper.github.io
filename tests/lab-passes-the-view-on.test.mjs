@@ -38,12 +38,12 @@ function open(address, { person = MEMBER, answer = 200 } = {}) {
     if (tag === 'iframe') node.contentWindow = { location: { replace: (to) => handed.push(String(to)) } };
     return node;
   };
-  const handed = [], asked = [], listeners = {};
+  const handed = [], asked = [], replaced = [], listeners = {};
   const ids = Object.fromEntries([...PAGE.matchAll(/<(\w+) id="(\w+)"( hidden)?/g)].map(([, tag, id, hidden]) => [id, Object.assign(element(tag), { hidden: !!hidden })]));
   ids.signin.href = /id="signin" hidden href="([^"]+)"/.exec(PAGE)[1];
   const main = element('main');
   const window = {
-    location: new URL(address), URL, URLSearchParams, AbortController, Error, encodeURIComponent,
+    location: new URL(address), history: { state: { invented: 1 }, replaceState(state, title, to) { replaced.push([state, to]); window.location = new URL(to, window.location); } }, URL, URLSearchParams, AbortController, Error, encodeURIComponent,
     document: { querySelector: (selector) => (selector === 'main' ? main : ids[selector.slice(1)] ?? assert.fail('the page has no ' + selector)), createElement: element },
     fetch: async (to, init) => { asked.push({ to: String(to), init }); return { ok: answer === 200, status: answer, json: async () => ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) }; },
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1,
@@ -56,7 +56,10 @@ function open(address, { person = MEMBER, answer = 200 } = {}) {
   const ran = vm.runInContext(`(async (theDesk, DESK) => {\n${source}\n})`, vm.createContext(window))(async () => desk, { key: KEY });
   /** The address in the bar changes after its # alone, as when a link is pasted there or the back button is pressed. */
   const goes = async (hash) => { window.location.hash = hash; for (const handler of listeners.hashchange || []) handler({ type: 'hashchange' }); await settle(); };
-  return { ran, window, main, ids, handed, asked, goes, frames: () => main.children.filter((child) => child.localName === 'iframe') };
+  /** The Lab's frame says that the Lab stands open, as frame.html does once it has written the page. */
+  const mounts = () => { const [frame] = main.children.filter((child) => child.localName === 'iframe'); for (const handler of listeners.message) handler({ origin: LAB.slice(0, -1), source: frame.contentWindow, data: 'signal-lab-mounted' }); };
+  const says = async (type, event = { type }) => { for (const handler of listeners[type] || []) handler(event); await settle(); };
+  return { ran, window, main, ids, handed, asked, replaced, goes, mounts, says, frames: () => main.children.filter((child) => child.localName === 'iframe') };
 }
 async function opened(address, how) { const page = open(address, how); await page.ran; await settle(); return page; }
 /** The address the Lab is opened at, for a member who is let in. */
@@ -148,7 +151,7 @@ test('a link put into the address of the open page goes to the open Lab in place
   assert.equal(frame.src, LAB + '?symbol=SPY');
   await page.goes('#view=' + ONE);
   assert.deepEqual(page.handed, [LAB + '?symbol=SPY#view=' + ONE]);
-  // Another link, and then the back button: each is handed on as the address names it.
+  // Another link, and then the first again: each is handed on as the address names it.
   await page.goes('#view=v1/SPY/30m/candles/none');
   await page.goes('#view=' + ONE);
   assert.deepEqual(page.handed.slice(1), [LAB + '?symbol=SPY#view=v1/SPY/30m/candles/none', LAB + '?symbol=SPY#view=' + ONE]);
@@ -159,13 +162,81 @@ test('a link put into the address of the open page goes to the open Lab in place
 
 test('anything else put into the address of the open page changes nothing', async () => {
   const page = await opened(SITE + PATH + '#view=' + ONE);
-  for (const hash of [...NOT_VIEWS, '', '#lab-03']) await page.goes(hash);
+  for (const hash of [...NOT_VIEWS, '']) await page.goes(hash);
   assert.deepEqual(page.handed, []);
   assert.equal(page.frames().length, 1);
   assert.equal(page.asked.length, 1);
   const visitor = await opened(SITE + PATH, { person: null });
   for (const hash of NOT_VIEWS) await visitor.goes(hash);
   assert.equal(visitor.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH));
+});
+
+test('a view is read once: when the Lab stands open with it, it leaves the address and the way back, and a reload does not open it again', async () => {
+  const page = await opened(SITE + PATH + '?symbol=SPY#view=' + ONE);
+  assert.equal(page.frames()[0].src, LAB + '?symbol=SPY#view=' + ONE);
+  assert.deepEqual([page.window.location.hash, page.replaced.length], ['#view=' + ONE, 0], 'it stays until the Lab stands open');
+  page.mounts();
+  assert.deepEqual(page.replaced, [[{ invented: 1 }, PATH + '?symbol=SPY']], 'one entry is written over, and none is added');
+  assert.equal(page.window.location.href, SITE + PATH + '?symbol=SPY');
+  assert.equal(page.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH + '?symbol=SPY'));
+  assert.deepEqual([page.frames().length, page.handed.length, page.asked.length], [1, 0, 1], 'the Lab is not touched by it');
+  // A reload is the page at the address that is left. A page that comes back whole makes its frame anew.
+  assert.equal(await frameAt(page.window.location.href), LAB + '?symbol=SPY');
+  await page.says('pagehide'); await page.says('pageshow', { persisted: true });
+  assert.equal(page.frames()[0].src, LAB + '?symbol=SPY');
+});
+
+test('a view that is put into the address of an open Lab leaves it at once, and the same link can be opened again', async () => {
+  const page = await opened(SITE + PATH);
+  page.mounts();
+  assert.equal(page.replaced.length, 0, 'with no view there is nothing to take out');
+  for (let time = 1; time <= 2; time += 1) {
+    await page.goes('#view=' + ONE);
+    assert.deepEqual([page.handed.length, page.handed.at(-1)], [time, LAB + '#view=' + ONE]);
+    assert.equal(page.window.location.href, SITE + PATH);
+    assert.equal(page.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH));
+  }
+});
+
+test('an address that changes in the moment the Lab stands open is not wiped: what it names now is handed on next', async () => {
+  const page = await opened(SITE + PATH + '#view=' + ONE);
+  // The bar has changed, and the browser has not yet told the page.
+  page.window.location.hash = '#lab-03';
+  page.mounts();
+  assert.deepEqual([page.window.location.hash, page.replaced.length], ['#lab-03', 0]);
+  await page.goes('#lab-03');
+  assert.deepEqual(page.handed, [LAB + '#lab-03']);
+});
+
+test('a Lab that did not open keeps the view, so trying again and signing in still lead to it', async () => {
+  const page = await opened(SITE + PATH + '#view=' + ONE, { answer: 500 });
+  assert.equal(page.window.location.hash, '#view=' + ONE);
+  await page.ids.retry.onclick(); await settle();
+  assert.deepEqual([page.window.location.hash, page.replaced.length], ['#view=' + ONE, 0]);
+  const barred = await opened(SITE + PATH + '#view=' + ONE, { answer: 403 });
+  assert.equal(barred.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH + '#view=' + ONE));
+});
+
+test('the mark of a tool, put into the address after a view, goes to the open Lab and stays in the address', async () => {
+  const page = await opened(SITE + PATH + '#view=' + ONE);
+  page.mounts();
+  await page.goes('#lab-03');
+  assert.deepEqual(page.handed, [LAB + '#lab-03']);
+  assert.equal(page.window.location.hash, '#lab-03');
+  assert.equal(page.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH + '#lab-03'), 'the way back names the tool, not the view');
+  assert.equal(page.replaced.length, 1, 'the view alone was taken out');
+  // Before the Lab stands open, the address that is named last is the one that goes.
+  const early = await opened(SITE + PATH + '#view=' + ONE);
+  await early.goes('#lab-03'); early.mounts();
+  assert.deepEqual([early.handed, early.window.location.hash, early.replaced.length], [[LAB + '#lab-03'], '#lab-03', 0]);
+});
+
+test('a view that waits for somebody to sign in waits no longer when the address names something else', async () => {
+  for (const [hash, back] of [['', ''], ['#other', ''], ['#lab-03', '#lab-03']]) {
+    const visitor = await opened(SITE + PATH + '#view=' + ONE, { person: null });
+    await visitor.goes(hash);
+    assert.equal(visitor.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH + back), hash);
+  }
 });
 
 test('a link put into the address while nobody is signed in waits in the way back from signing in', async () => {

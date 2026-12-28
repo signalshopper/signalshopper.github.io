@@ -10,6 +10,7 @@ if (['SPY','QQQ'].includes(symbol)) lab.searchParams.set('symbol', symbol);
 if (example && /^[a-zA-Z0-9.-]{1,120}$/.test(example)) lab.searchParams.set('sl-example',example);
 // A link to a view, as the Lab's "Copy link" writes it after the # and as the Lab reads it (v1): a symbol, a step, a kind of candle and the
 // open panes, each from the Lab's own list and in the Lab's own order. Only such a text is handed on. It names no person and gives no access.
+// The lists are a copy: the Lab's VIEW-LINK.md holds this very pattern, and says that this one is changed first.
 const VIEW = /^#view=v1\/(?:SPY|QQQ)\/(?:1|5|15|30)m\/(?:candles|heikin-ashi)\/(?:none|(?=.)(?:volume(?:\+(?=.)|$))?(?:study\.(?:model-edge|rsi-14|macd|atr-14|option-premium|spread-cost|persistence|model-agreement)(?:\+(?=.)|$))?(?:option(?:\+(?=.)|$))?(?:book|quote)?)$/;
 const asked = location.pathname + lab.search;
 // What the address names after its # goes to the Lab, and the way back from signing in keeps it.
@@ -17,7 +18,16 @@ function handOn(hash) {
   lab.hash = hash;
   signin.href = '/sign-in.html?next=' + encodeURIComponent(asked + lab.hash);
 }
-handOn(/^#lab-0[1-9]$/.test(location.hash) || VIEW.test(location.hash) ? location.hash : '');
+// A mark of one of the Lab's tools, or a view. Any other text stays here.
+const known = hash => /^#lab-0[1-9]$/.test(hash) || VIEW.test(hash) ? hash : '';
+handOn(known(location.hash));
+// A view is read once, as the Lab itself reads it: when the Lab stands open with it, it leaves the address and the way back. A
+// reload, or the Lab opened again on this page, then shows what the reader has made of it since. A Lab that did not open keeps it.
+function viewTaken() {
+  if (!VIEW.test(lab.hash)) return;
+  if (location.hash === lab.hash) history.replaceState(history.state, '', location.pathname + location.search);
+  handOn('');
+}
 if (location.hostname === 'www.signalshopper.com') lab.searchParams.set('site','www');
 const desk = await theDesk();
 let frame, scope, pending, timer, version = 0, member;
@@ -44,6 +54,7 @@ window.addEventListener('message', event => {
     clearTimeout(timer);
     message.hidden = true;
     frame.hidden = false;
+    viewTaken();
   }
 });
 async function openLab() {
@@ -99,12 +110,14 @@ addEventListener('signalshopper:sign-in', accountChanged);
 addEventListener('storage', e => { if (e.key && e.key !== 'signalshopper.desk') return;
   if (!e.newValue) return accountChanged();
   desk?.who().then(user => { if (!frame || user?.id !== member) accountChanged(); }).catch(accountChanged); });
-// A link to a view that is put into the address of the open page. The Lab reads it in place, as it does by itself. The frame's
-// address is replaced, so the back button gets no step more.
+// What is put into the address of the open page: a view, or the mark of a tool. The Lab reads it in place, as it does by itself. The
+// frame's address is replaced, so the back button gets no step more. Any other text leaves the Lab as it is, and what waited to be
+// handed on waits no longer: the address does not name it now.
 addEventListener('hashchange', () => {
-  if (!VIEW.test(location.hash)) return;
-  handOn(location.hash);
+  handOn(known(location.hash));
+  if (!lab.hash) return;
   frame?.contentWindow?.location.replace(lab.href);
+  if (frame && !frame.hidden) viewTaken();
 });
 addEventListener('pagehide', close);
 addEventListener('pageshow', e => { if (e.persisted) openLab(); });
