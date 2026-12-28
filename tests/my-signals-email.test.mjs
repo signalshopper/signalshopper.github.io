@@ -146,7 +146,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
   const location = { hash, reload() {} };
   const mountEmail = ui.runInNewContext({
     Date:Clock,
-    Option:class { constructor(label,value) { this.value=value; } },
+    Option:class { constructor(label,value) { this.value=value; this.label=label; } },
     crypto:{ randomUUID:() => 'fixture-' + (++ids) },
     document,
     setTimeout(fn, ms) { timers.set(fn, now + ms); return fn; },
@@ -183,6 +183,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
   return { root, title, body, status, calls, actions, button, click, reply, timers, advance,
     finishReader:lookup.resolve, lookup, deferReader, document, shortcut:slot.querySelector('button'),
     symbol:api.symbol, restore:(persisted=true)=>events.pageshow({persisted}), storage:events.storage,
+    now:() => now,
     suspend(ms) { now += ms; },
     go(to) { location.hash = to; events.hashchange(); },
     async loaded() { document.readyState = 'complete'; events.load?.(); await advance(0); },
@@ -1000,7 +1001,7 @@ for (const event of ['pageshow','storage']) {
   });
 }
 
-test('an uncertain one-time request keeps its ID until an explicit timely receipt', async () => {
+test('each press of Send now is a request of its own, after an uncertain one too', async () => {
   const available = {...off, ready:true};
   const ui = await mount(available);
   const oldButton = ui.button('Send now');
@@ -1027,10 +1028,10 @@ test('an uncertain one-time request keeps its ID until an explicit timely receip
   assert.equal(ui.status.textContent,'');
   assert.deepEqual(ui.actions(), ['state','now','state','state','state']);
   ui.click('Send now');
-  assert.deepEqual(ui.calls[5].data,ui.calls[1].data);
+  assert.deepEqual(ui.calls[5].data,{request:'fixture-2',confirm:true});
   await ui.reply(available);
   ui.click('Send now');
-  assert.deepEqual(ui.calls[6].data,{request:'fixture-2',confirm:true});
+  assert.deepEqual(ui.calls[6].data,{request:'fixture-3',confirm:true});
   await ui.reply(available);
   assert.deepEqual(ui.actions(), ['state','now','state','state','state','now','now']);
 });
@@ -1421,6 +1422,11 @@ async function follow(reply = asked(), start = free) {
   await ui.reply(reply);
   return ui;
 }
+// A refusal by the database, and the answer to the read that follows it.
+async function refuse(ui, read = free) {
+  await ui.reply({limited:true});
+  await ui.reply(read);
+}
 
 test('a press of Send now is answered in the same moment, beside the button, and cannot be pressed twice', async () => {
   const ui = await mount(free);
@@ -1488,10 +1494,219 @@ test('three one-time requests in 24 hours hold the next until the first of them 
 test('a refusal by the database is said beside the button, and the panel stays', async () => {
   const ui = await mount(free);
   ui.click('Send now');
-  await ui.reply({limited:true});
+  await refuse(ui);
   assert.match(beside(ui), /^Send now is on hold/);
   assert.equal(ui.title.textContent, 'Email updates · Off');
   assert.ok(!ui.button('Send now').disabled);
+});
+
+test('a refusal is said at once, and then the request that holds the button is shown, until its hold ends', async () => {
+  const ui = await mount(free);
+  ui.click('Send now');
+  await ui.reply({limited:true});
+  assert.match(beside(ui), /^Send now is on hold/);
+  assert.deepEqual(ui.actions(), ['state','now','state']);
+  assert.ok(ui.button('Send now').disabled && ui.button(refresh).disabled, 'nothing else is asked meanwhile');
+  assert.equal(ui.title.textContent, 'Email updates · Off', 'the title is as it was before the press');
+  assert.ok(!ui.body.querySelector('.mail-progress').hidden, 'the steps stay in their place');
+  assert.deepEqual(steps(ui), ['later Requested','later Sending','later Service accepted','later Mail server receipt'], 'and none is lit: nothing was requested');
+  // Made two minutes earlier, on another device or by a press whose answer was lost.
+  await ui.reply(asked('sending',{due:'2026-03-06T23:12:59Z'}));
+  assert.match(beside(ui), /^Send now is on hold\..+ 24 hours\.Next request possible at \d+:18 [AP]M\.$/);
+  assert.equal(steps(ui)[1], 'now Sending *');
+  assert.equal(ui.title.textContent, 'Email updates · Email pending');
+  assert.match(foot(ui), / · Checks every 20 seconds$/);
+  assert.ok(held(ui) && !ui.button('Send now').disabled);
+  await ui.advance(180_000);
+  assert.ok(!held(ui));
+  assert.equal(beside(ui), CAPTION, 'the sentence of the hold went with it');
+});
+
+test('while the page reads why a press was refused, it says nothing of a request on its way, whatever it said before', async () => {
+  for (const [start, said] of [[{...saved,ready:true}, 'Email updates · 1 scheduled'], [{...saved,ready:true,history:history('queued')}, 'Email updates · 1 scheduled'],
+    [asked('delivered',{due:'2026-03-06T22:14:59Z'}), 'Email updates · Off']]) {
+    const ui = await mount(start), card = ui.body.querySelector('.mail-part mail-once'), send = ui.button('Send now');
+    assert.equal(ui.title.textContent, said);
+    ui.click('Send now');
+    assert.equal(ui.title.textContent, 'Email updates · Requesting');
+    assert.equal(steps(ui)[0], 'asked Requested');
+    await ui.reply({limited:true});
+    assert.equal(ui.title.textContent, said);
+    assert.ok(steps(ui).every(step => /^later /.test(step)), steps(ui).join(', '));
+    assert.ok(ui.body.querySelectorAll('li').every(item => !item.attributes['aria-current'] && item.dataset.happened === 'no'));
+    // The page is still asking, and the steps keep the room they have.
+    assert.equal(send.dataset.busy, 'yes');
+    assert.deepEqual([card.dataset.request,card.dataset.live], ['yes','yes']);
+    assert.equal(ui.body.querySelector('.mail-outcome').querySelector('p').textContent, '');
+  }
+});
+
+for (const [why, read, gone] of [
+  ['requests are not ready', {...free,ready:false}, false],
+  ['requests are switched off', {...saved,enabled:false}, false],
+  ['the reader is not allowed email', {...free,allowed:false}, true],
+]) {
+  test('the sentence of the hold goes with Send now, when the read after a refusal says that ' + why, async () => {
+    const ui = await mount(free);
+    ui.click('Send now');
+    await ui.reply({limited:true});
+    assert.match(beside(ui), /^Send now is on hold/);
+    await ui.reply(read);
+    assert.equal(ui.button('Send now'), undefined);
+    assert.equal(ui.status.textContent, '');
+    assert.doesNotMatch([ui.title,ui.body].map(node => node.textContent).join(' '), /on hold/);
+    assert.equal(ui.root.hidden, gone, 'a reader with no such part sees none');
+  });
+}
+
+test('the sentence of the hold stays beside Send now, when the read after a refusal brings a choice made elsewhere', async () => {
+  const ui = await mount(free);
+  ui.click('Send now');
+  await ui.reply({limited:true});
+  await ui.reply({...saved,ready:true});
+  assert.equal(ui.title.textContent, 'Email updates · 1 scheduled', 'the part was drawn anew');
+  assert.ok(ui.button('Send now'));
+  assert.match(beside(ui), /^Send now is on hold\. .+ 24 hours\.$/);
+  assert.match(ui.status.textContent, /^Send now is on hold/);
+});
+
+test('while a request is unsettled no second change goes out, whatever asks for it', async () => {
+  const ui = await mount({...saved,ready:true});
+  const controls = ['Send now','Remove',stop].map(label => ui.button(label));
+  assert.ok(controls.every(Boolean));
+  ui.click('Send now');
+  await ui.advance(20_000); // its wait is over, and its own answer still out
+  assert.ok(ui.button('Check again') && !ui.button('Send now'));
+  // The controls from before are off the page by then, and disabled. Were one pressed all the same, nothing would go out.
+  for (const control of controls) {
+    control.disabled = false;
+    control.events.click();
+  }
+  assert.deepEqual(ui.actions(), ['state','now']);
+  // Once it is settled the page is read again, and a change can go out.
+  ui.calls[1].resolve(asked());
+  await settle();
+  ui.click('Check again');
+  await ui.reply({...saved,ready:true});
+  ui.click(stop);
+  assert.deepEqual(ui.actions(), ['state','now','state','stop']);
+});
+
+const lacking = name => Object.fromEntries(Object.entries(free).filter(([key]) => key !== name));
+for (const [how, end] of [
+  ['is lost', ui => ui.calls.at(-1).reject(new Error('Unreached'))],
+  ['runs out of time', ui => ui.advance(20_000)],
+  ['is not whole', ui => ui.reply({enabled:true})],
+  ...['enabled','ready','allowed','saved'].map(name => ['lacks "' + name + '" alone', ui => ui.reply(lacking(name))]),
+  ['holds a row that cannot be read', ui => ui.reply({...free,history:[null]})],
+]) {
+  test('a refusal still stands when the read that follows it ' + how, async () => {
+    // The hold of an older request ended while the tab was away, and its timer has not run yet.
+    const ui = await mount(asked('delivered',{due:'2026-03-06T23:10:00Z'}));
+    assert.ok(held(ui));
+    ui.suspend(1000);
+    ui.click('Send now');
+    await ui.reply({limited:true});
+    await end(ui);
+    await settle();
+    assert.deepEqual(ui.actions(), ['state','now','state']);
+    assert.match(beside(ui), /^Send now is on hold/);
+    assert.equal(steps(ui).at(-1), 'done Mail server receipt *', 'the panel is as it was');
+    assert.ok(!ui.button('Send now').disabled && !ui.button(refresh).disabled);
+  });
+}
+
+test('a sign-in that changes while a refusal is read has the last word', async () => {
+  const ui = await mount(free), other = await mount(free);
+  for (const one of [ui,other]) {
+    one.click('Send now');
+    await one.reply({limited:true});
+  }
+  await ui.storage();
+  await ui.reply(asked());
+  assert.equal(ui.status.textContent, 'Email settings not confirmed. Check again.');
+  assert.ok(ui.button('Check again') && !ui.button('Send now'));
+  await other.switchReader();
+  await other.reply(asked());
+  concealed(other);
+});
+
+// The database's rules for Send now, as its recorded function has them. A number it has taken before adds nothing.
+// Otherwise it takes one request in five minutes and three in 24 hours. Each one it takes is one email, on its way within
+// a second.
+function database(ui, then = 'delivered') {
+  const sent = [];
+  function answer({action, data}) {
+    const at = ui.now(), within = ms => sent.filter(one => at - one.at < ms).length;
+    if (action === 'now' && !sent.some(one => one.request === data.request)) {
+      if (within(300_000) || within(86_400_000) > 2) return {limited:true};
+      sent.unshift({request:data.request,at});
+    }
+    return {...free,history:sent.map(one => once(at - one.at < 1000 ? 'queued' : then,{due:new Date(one.at).toISOString()}))};
+  }
+  // Answers the newest call, and each one that an answer brings.
+  async function serve() {
+    for (let n = 0; n < ui.calls.length;) {
+      n = ui.calls.length;
+      await ui.reply(answer(ui.calls.at(-1)));
+    }
+  }
+  return {sent, answer, serve};
+}
+
+const HOLD = 'Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.';
+for (const [first, arrives, wait, emails, says, minute] of [
+  ['got through, and its hold is over', 'before', 300_000, 2, CAPTION, 19],
+  ['got through, and it still holds', 'before', 299_999, 1, HOLD, 14],
+  ['never arrived', 'never', 0, 1, CAPTION, 14],
+  ['arrived after the page had looked, just now', 'after', 299_999, 1, HOLD, 14],
+  ['arrived after the page had looked, five minutes ago', 'after', 300_000, 2, CAPTION, 19],
+]) {
+  test('after a lost answer the next press says truly whether it asked for an email: the first request ' + first, async () => {
+    // The first email may have its receipt by then, or still wait for it.
+    for (const then of ['delivered','accepted']) {
+      const ui = await mount(free), mail = database(ui,then);
+      ui.click('Send now');
+      const lost = ui.calls.at(-1);
+      if (arrives === 'before') mail.answer(lost);
+      lost.reject(new Error('Unreached'));
+      await settle();
+      assert.equal(ui.status.textContent, 'One-time request not confirmed. Check again before retrying.');
+      ui.click('Check again');
+      await mail.serve();
+      if (arrives === 'after') mail.answer(lost);
+      assert.equal(held(ui), arrives === 'before');
+      let asks = ui.calls.length;
+      await ui.advance(wait);
+      if (ui.calls.length > asks) await mail.serve();
+      const before = mail.sent.length;
+      asks = ui.calls.length;
+      ui.click('Send now');
+      if (ui.calls.length > asks) await mail.serve();
+      assert.equal(mail.sent.length, emails);
+      assert.equal(ui.status.textContent, says);
+      assert.equal(says === CAPTION, mail.sent.length === before + 1, 'said to be requested when it was, and only then');
+      // The steps are those of the newest request, whichever press made it.
+      assert.match(ui.body.querySelector('li').querySelector('small').textContent, new RegExp(':' + minute + ' '));
+    }
+  });
+}
+
+test('one press is one email, however often its call arrives and however long after', async () => {
+  const ui = await mount(free), mail = database(ui), send = ui.button('Send now');
+  ui.click('Send now');
+  send.events.click();
+  assert.deepEqual(ui.actions(), ['state','now']);
+  const [, press] = ui.calls;
+  mail.answer(press);
+  await ui.reply(mail.answer(press));
+  assert.equal(ui.status.textContent, CAPTION);
+  await ui.advance(300_000);
+  mail.answer(press);
+  assert.equal(mail.sent.length, 1);
+  ui.click('Send now');
+  await mail.serve();
+  assert.equal(mail.sent.length, 2, 'and the next press is the next email');
 });
 
 test('a request is read again every 20 seconds, one read at a time, until the mail server has it', async () => {
@@ -1849,7 +2064,7 @@ test('the control with the keyboard keeps its place when Send now is out of sigh
 
 test('a reader who is past the panel does not see the page under it move', async () => {
   const ui = await mount(asked(),{scroll:0});
-  view.scroll = 60 + place(ui.root).bottom - 100;
+  view.scroll = 80 + place(ui.root).bottom - 100; // under the recent emails, whose newest line has nothing folded
   const below = place(ui.root).bottom;
   await ui.advance(20_000);
   await ui.reply({...accepted,history:[...accepted.history,other]});
@@ -1907,12 +2122,12 @@ test('from the press to the end the same four items change in their place', asyn
 test('a refused press takes the steps away again, or gives back the request before it', async () => {
   const none = await mount(free);
   none.click('Send now');
-  await none.reply({limited:true});
+  await refuse(none);
   assert.equal(none.body.querySelector('.mail-progress').hidden, true);
-  const before = await mount(asked('delivered',{due:'2026-03-06T22:14:59Z'}));
+  const earlier = asked('delivered',{due:'2026-03-06T22:14:59Z'}), before = await mount(earlier);
   before.click('Send now');
   assert.equal(steps(before)[0], 'asked Requested');
-  await before.reply({limited:true});
+  await refuse(before,earlier);
   assert.equal(steps(before).at(-1), 'done Mail server receipt *');
 });
 
@@ -1959,11 +2174,16 @@ for (const [status, more, under, full] of [
   ['suppressed', {}, 'Email to this address was stopped. Contact support to review it.', 'Email to this address was stopped. Contact support to review it.'],
   ['something-new', {}, 'Check your inbox before trying again.', 'Refresh status. Check your inbox before trying again.'],
 ]) {
-  test('the sentence under the steps at ' + status + (more.due ? ', overdue' : '') + ', and the full one in Recent emails', async () => {
+  test('the sentence under the steps at ' + status + (more.due ? ', overdue' : '') + ', and the full one in Recent emails where no steps are drawn', async () => {
     const ui = await mount(asked(status,more)), said = ui.body.querySelector('.mail-outcome').querySelector('p');
     assert.equal(said.textContent, under);
     assert.doesNotMatch(under, /Refresh status|My Signals/);
-    assert.ok(ui.body.querySelector('.mail-recent').querySelectorAll('p').some(line => line.textContent === full));
+    const recent = one => one.body.querySelector('.mail-recent');
+    assert.equal(recent(ui).querySelectorAll('details').length, 0, 'the steps say it, so its line in Recent emails does not open');
+    assert.match(recent(ui).querySelector('.mail-one').textContent, /^One-time · .+ · Mar 6, 2026, /);
+    const shut = await mount({...asked(status,more),saved:1,choices:[choice],ready:false});
+    assert.equal(shut.body.querySelector('.mail-progress'), undefined);
+    assert.ok(recent(shut).querySelectorAll('p').some(line => line.textContent === full));
     const stopped = steps(ui).some(step => step.startsWith('stopped'));
     assert.equal(said.dataset.kind, stopped ? 'review' : status === 'delivered' ? 'good' : '');
     assert.equal(ui.body.querySelector('.mail-review').hidden, true, 'a failure of this request is said once, by the steps');
@@ -2051,7 +2271,7 @@ test('the last check and Refresh status stand under the steps, or at the foot of
   assert.ok(inside('.mail-end') && !inside('.mail-under'));
   ui.click('Send now');
   assert.ok(inside('.mail-under') && !ui.body.querySelector('.mail-end').children.length);
-  await ui.reply({limited:true});
+  await refuse(ui);
   assert.ok(inside('.mail-end') && !ui.body.querySelector('.mail-under').children.length);
   assert.equal(ui.button(refresh), again);
 });
@@ -2281,6 +2501,35 @@ test('the limits, what an email never holds, and what saving replaces are said i
   assert.equal(ui.button(stop).textContent, 'Unsubscribe and cancel pending emails');
 });
 
+test('the schedule of an update for one symbol says when it is sent, and no other schedule does', async () => {
+  const words = 'An update for one symbol is sent only when the latest run holds it.';
+  const ui = await mount(free);
+  const beside = () => ui.body.querySelector('.schedule-preview').querySelectorAll('small').filter(node => node.textContent === words).length;
+  const [signal, , at] = ui.body.querySelector('fieldset').querySelectorAll('select');
+  const pick = (control, value) => { control.value = value; control.onchange(); };
+  for (const id of ['dealer-gamma','probability-zones','normalized-profit','symbol-health','heatmap']) {
+    pick(signal, id);
+    for (const time of ['update','0830']) {
+      pick(at, time);
+      assert.equal(beside(), 1, id + ' at ' + time);
+    }
+  }
+  for (const id of ['top-10','buys','sells']) {
+    pick(signal, id);
+    assert.equal(beside(), 0, id + ' covers every symbol');
+  }
+  // Once in the panel, however many choices are saved, and where the reader edits a choice for one symbol.
+  const one = {...choice,id:'one',signal:'heatmap',symbol:'DEMO'};
+  const kept = await mount({...plain,saved:2,choices:[one,{...one,id:'two',at:'0830'}]});
+  kept.click('Edit');
+  assert.equal(kept.body.textContent.split(words).length - 1, 1);
+  // On a line of its own, and no line of the fine print runs the panel's whole width.
+  assert.match(read('assets/my-signals-email.css'), /\.schedule-preview small \{ display:block; max-width:80ch;/);
+  // Nothing is promised where no schedule can be made.
+  const shut = await mount(blocked);
+  assert.equal(shut.body.textContent.includes(words), false);
+});
+
 test('every control of the panel is at least 44 px high', () => {
   const rules = [...read('assets/my-signals-email.css').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([,on,rule]) => [on.trim(),rule]);
   const heights = kind => rules.filter(([on]) => kind.test(on)).flatMap(([on,rule]) =>
@@ -2290,4 +2539,61 @@ test('every control of the panel is at least 44 px high', () => {
     assert.ok(found.length, String(kind));
     for (const [on,px] of found) assert.ok(px >= 44, on + ' is ' + px);
   }
+});
+
+// ---------- Each time is said once ----------
+/** Draws in another time zone than this computer's. */
+async function inZone(zone, draw) {
+  const own = process.env.TZ;
+  process.env.TZ = zone;
+  try { return await draw(); } finally {
+    if (own === undefined) delete process.env.TZ;
+    else process.env.TZ = own;
+  }
+}
+
+test('a saved time is given in the reader\'s own time alone, and in New York\'s too only where the day is another', async () => {
+  const kept = {...free,saved:2,choices:[second,{...choice,confirmed:false}]};
+  const row = async zone => inZone(zone, async () => {
+    const ui = await mount(kept), said = ui.body.querySelectorAll('.mail-line').map(node => node.children[0].textContent);
+    assert.equal(said[1], 'Pricing Engine 5 Buys · After evening publication · Off until confirmed');
+    ui.click('Edit');
+    assert.equal(ui.body.querySelector('legend').textContent, 'Edit ' + said[0]);
+    return said[0];
+  });
+  assert.equal(await row('America/Chicago'), 'Pricing Engine 5 Sells · Weekdays, 7:30 AM CDT'); // the next is Monday, after the clocks change
+  assert.equal(await row('America/New_York'), 'Pricing Engine 5 Sells · Weekdays, 8:30 AM EDT');
+  assert.match(await row('Pacific/Auckland'), /^Pricing Engine 5 Sells · Weekdays, 8:30 AM ET · 1:30 AM /, 'Tuesday to Saturday there');
+});
+
+test('both times stay in the list of times, and the next one is given once, with its day', async () => {
+  await inZone('America/Chicago', async () => {
+    const ui = await mount(free), [, , at] = ui.body.querySelector('fieldset').querySelectorAll('select');
+    assert.equal(at.children[1].label, '7:30 AM CDT · 8:30 AM ET');
+    at.value = '0830';
+    at.onchange();
+    assert.equal(ui.body.querySelector('.schedule-preview').querySelector('b').textContent, 'Next weekday slot · Mon, Mar 9, 7:30 AM CDT');
+  });
+});
+
+test('Recent emails names no zone in its heading, gives the minute, and opens every email but the one with steps', async () => {
+  await inZone('America/Chicago', async () => {
+    const older = once('delivered',{due:'2026-03-06T21:14:59Z',accepted_at:'2026-03-06T21:15:30Z',delivered_at:'2026-03-06T21:16:30Z'});
+    const ui = await mount({...accepted,history:[...accepted.history,older,other]}), recent = ui.body.querySelector('.mail-recent');
+    assert.equal(recent.querySelector('summary').textContent, 'Recent emails');
+    assert.deepEqual(recent.querySelectorAll('.mail-one').map(line => line.textContent), ['One-time · Awaiting delivery receipt · Mar 6, 2026, 5:14 PM CST']);
+    assert.deepEqual(recent.querySelectorAll('details').map(fold => fold.querySelector('summary').textContent),
+      ['One-time · Delivered to mail server · Mar 6, 2026, 3:14 PM CST','Scheduled · Bounced · Mar 6, 2026, 2:15 PM CST']);
+    assert.match(recent.textContent, /Service accepted Mar 6, 2026, 3:15 PM CST/);
+    assert.equal(ui.body.querySelector('.mail-review').querySelector('small').textContent, 'Due Mar 6, 2026, 2:15 PM CST');
+    // A day later the page draws no steps for it, so its line opens like the rest.
+    await ui.advance(86_400_000);
+    ui.click(refresh);
+    await ui.reply({...accepted,history:[...accepted.history,older,other]});
+    assert.equal(recent.querySelectorAll('.mail-one').length, 0);
+    assert.equal(ui.body.querySelector('.mail-recent').querySelectorAll('details').length, 3);
+  });
+  // The owners compare the ledger's times with other records, so there the second stays.
+  assert.match(read('assets/email-ledger.js'), /stamp as date/);
+  assert.match(read('assets/notice-ui.js'), /stamp\(value, seconds = true\)/);
 });

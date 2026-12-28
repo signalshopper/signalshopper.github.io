@@ -1,7 +1,7 @@
 import { notice } from './email-notice.js';
 import { ledger } from './email-ledger.js';
 import { groupHistory, lastRequest, longest, nextRequest, progress, stamp, statuses, unconfirmed, watchUntil } from './notice-ui.js';
-import { DELIVERY_SIGNALS, DELIVERY_TIMES, deliveryName, whenWords, dayLine, nextDelivery, timeWords } from '/signals/src/deliveries.js';
+import { DELIVERY_SIGNALS, DELIVERY_TIMES, DELIVERY_ZONE, deliveryName, whenWords, dayLine, nextDelivery, timeWords } from '/signals/src/deliveries.js';
 import { SIGN_IN_EVENT } from '/signals/src/desk.js';
 
 function element(tag, ...children) {
@@ -36,10 +36,19 @@ const guide = {
   buys:'See the five contracts priced furthest below the model estimate.',
   sells:'See the five contracts priced furthest above the model estimate.'
 };
+// Said beside the schedule of an update for one symbol, and not of one that covers every symbol.
+const ONE_SYMBOL='An update for one symbol is sent only when the latest run holds it.';
 function localSlot(at,full=false){
   if(at==='update')return 'After evening publication';
   return nextDelivery(at).toLocaleString('en-US',{...(full?{weekday:'short',month:'short',day:'numeric'}:{}),
     hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+}
+// When a saved choice is sent, in the reader's own time alone. "Weekdays" are New York's: where the reader's day is
+// another by then, New York's time is said too, as in the list of times.
+function savedSlot(at){
+  if(at==='update')return 'After evening publication';
+  const day=zone=>nextDelivery(at).toLocaleString('en-US',{weekday:'short',...zone});
+  return day()===day({timeZone:DELIVERY_ZONE}) ? 'Weekdays, '+localSlot(at) : whenWords(at)+' · '+localSlot(at);
 }
 
 function timeline(choices) {
@@ -69,7 +78,7 @@ export function mountEmail(root, desk) {
   const title = root.querySelector('summary');
   const body = root.querySelector('.email-body');
   const status = root.querySelector('[role=status]');
-  let reader, state, current = '', busy = false, stale = false, request;
+  let reader, state, current = '', busy = false, stale = false;
   let stopOffered = false;
   let writePending = false, checkDeadline;
   const timeout = new Error('Email request timed out');
@@ -487,6 +496,7 @@ export function mountEmail(root, desk) {
     if (pressed) pressed.dataset.busy = 'yes';
     body.setAttribute('aria-busy','true');
     const cancelling = action === 'stop' || action === 'remove';
+    const titled = title.textContent;
     // The press is answered in the same moment, before the database is. Amber is for what takes something away.
     if (writing) steady(() => {
       title.textContent = 'Email updates · ' + (action === 'now' ? 'Requesting' : 'Change pending');
@@ -517,16 +527,32 @@ export function mountEmail(root, desk) {
         // permits the next manual status check to restore normal controls.
         work = Promise.resolve(work).finally(() => { writePending = false; });
       }
-      const next = await Promise.race([work, deadline]);
+      let next = await Promise.race([work, deadline]);
       if (stale) return;
       if (Date.now() >= expires) throw timeout;
       if (turn !== revision) return checkAgain('Email settings not confirmed. Check again.');
       if (duringWrite) return checkAgain('The previous request was still pending when this check began. Its outcome is not confirmed. Check again later.');
       if (!next || (cancelling && next.limited) || (!next.limited && !complete(next))) throw new Error('Email settings incomplete');
-      if (action === 'now') request = null;
+      const {limited} = next;
+      if (limited) {
+        // No request was made, so the page stops saying that one is on its way: the title is as it was before the press, and
+        // no step is lit. The four keep their room until the status is read.
+        steady(() => {
+          title.textContent = titled;
+          report(onHold,'review',where);
+          if (action === 'now') drawRequest(refused);
+        });
+        // While the page knows of the request that holds Send now, it answers a press by itself. So this one it doesn't
+        // know: an earlier press whose answer was lost, or one made elsewhere. The refusal doesn't name it. Read it, and
+        // show its steps. Without an answer to that read the refusal still stands.
+        next = await Promise.race([desk.deliveryEmail(reader, 'state', {}), deadline]).catch(() => null);
+        if (stale) return;
+        if (turn !== revision) return checkAgain('Email settings not confirmed. Check again.');
+      }
       steady(() => {
-        if (next.limited) report(onHold,'review',where);
-        else {
+        if (limited) {
+          if (complete(next) && identifiable(next)) took(next);
+        } else {
           if (!identifiable(next) || (action === 'remove' && !matchesRemoval(next, data.id))) return recover();
           const before = shown();
           took(next);
@@ -567,9 +593,16 @@ export function mountEmail(root, desk) {
     }
   }
 
-  // Refill a list of details in place, so one the reader has opened stays open and keeps the keyboard's place.
+  // Refill a list of details in place, so one the reader has opened stays open and keeps the keyboard's place. An entry
+  // with nothing more to say is a line and does not open.
   function refill(box, kept, entries, before = [], after = []) {
     const nodes = entries.map(([name,label,...content]) => {
+      if (!content.length) {
+        if (!kept.has(name)) kept.set(name,{node:Object.assign(element('p'),{className:'mail-one'})});
+        const {node} = kept.get(name);
+        if (node.textContent !== label) node.textContent = label;
+        return node;
+      }
       if (!kept.has(name)) {
         const line = element('summary'), inside = element('div');
         kept.set(name,{line,inside,node:element('details',line,inside)});
@@ -622,7 +655,7 @@ export function mountEmail(root, desk) {
     parts.review.hidden = !issues.length;
     refill(parts.review, parts.issues, issues.map(issue => [issue.scope+' '+issue.title,
       issue.scope+' · '+issue.title+(issue.rows.length>1?' × '+issue.rows.length:''),
-      element('p',issue.detail),...issue.rows.map(r=>element('small','Due '+stamp(r.due)))]),
+      element('p',issue.detail),...issue.rows.map(r=>element('small','Due '+stamp(r.due,false)))]),
       [parts.reviewTitle], [parts.reviewNote]);
 
     parts.recent.hidden = !history.length;
@@ -631,10 +664,13 @@ export function mountEmail(root, desk) {
       const group=groups.find(g=>g.rows.includes(item));
       const name=item.count+' '+item.due;
       seen[name]=(seen[name] || 0)+1;
-      return [name+' '+seen[name],group.scope+' · '+group.title+' · '+stamp(item.due),element('p',group.detail),
+      const line = group.scope+' · '+group.title+' · '+stamp(item.due,false);
+      // Its steps say the rest, under "Just once".
+      if (parts.steps && item===latest) return ['steps '+name+' '+seen[name],line];
+      return [name+' '+seen[name],line,element('p',group.detail),
         ...(item.count>1 ? [element('p',item.count+' choices grouped.')] : []),
-        ...(item.accepted_at ? [element('p','Service accepted '+stamp(item.accepted_at))] : []),
-        ...(item.delivered_at ? [element('p','Mail server receipt '+stamp(item.delivered_at))] : [])];
+        ...(item.accepted_at ? [element('p','Service accepted '+stamp(item.accepted_at,false))] : []),
+        ...(item.delivered_at ? [element('p','Mail server receipt '+stamp(item.delivered_at,false))] : [])];
     }), [parts.emailsTitle]);
 
     const lately = checked ? 'Last checked '+clock(checked,true) : '';
@@ -650,10 +686,8 @@ export function mountEmail(root, desk) {
     if (next) parts.send.setAttribute('aria-disabled','true');
     else parts.send.removeAttribute('aria-disabled');
     // A hold that is over is not left standing beside a button that works again.
-    if (!next && parts.onHold) {
-      parts.onHold = false;
-      if (status.textContent === onHold) report('');
-    }
+    if (!next && parts.onHold && status.textContent === onHold) report('');
+    parts.onHold = next > 0;
   }
 
   // The request's four steps. The same four items stay for as long as the panel does, so that a change of step is a
@@ -730,6 +764,7 @@ export function mountEmail(root, desk) {
     // Keep cancellation reachable without exposing history or new scheduling controls.
     if (minimal) {
       body.append(refreshStatus());
+      unsaid();
       drawHistory();
       showReport();
       return;
@@ -750,7 +785,7 @@ export function mountEmail(root, desk) {
     if (choices.length || (ready && current)) body.append(plan);
     if (count) plan.append(timeline(choices));
     for (const item of choices) {
-      const label = deliveryName(item) + ' · ' + (item.at==='update'?'After evening publication':whenWords(item.at)+' · '+localSlot(item.at)) +
+      const label = deliveryName(item) + ' · ' + savedSlot(item.at) +
         (!item.confirmed ? ' · Off until confirmed' : item.combine ? ' · Combined' : '');
       const actions = element('span');
       if (ready && current && !item.confirmed) {
@@ -815,20 +850,21 @@ export function mountEmail(root, desk) {
         const heading=subject+' · '+choice.title;
         const peers=choices.filter(c=>c.id!==edit?.id && c.confirmed && c.at===at.value && c.combine);
         const next=evening ? 'Weekdays after a new evening publication, from 5 PM Central. No fixed send time.'
-          : 'Next weekday slot · '+localSlot(at.value,true)+' ('+timeWords(at.value)+')';
+          : 'Next weekday slot · '+localSlot(at.value,true);
         const group=combine.checked ? (peers.length ? 'Grouped with '+peers.length+' other selected reminder'+(peers.length===1?'':'s')+' at this time.' : 'Sent separately until another reminder shares this time and grouping.') : 'One separate email per eligible weekday.';
         const message=notice(combine.checked && peers.length ? 'combined' : evening ? 'evening' : 'morning');
         const previewCopy=element('details',element('summary','Preview email'),element('article',element('b',message.subject),element('pre',message.text)));
         previewCopy.className='email-sample';
         preview.replaceChildren(element('strong',heading),element('p',guide[signal.value]),
-          element('b',next),element('small',group+' Delivery requires a current publication and access.'),previewCopy);
+          element('b',next),element('small',group+' Delivery requires a current publication and access.'),
+          ...(choice.perSymbol?[element('small',ONE_SYMBOL)]:[]),previewCopy);
       }
       let touched=!!edit;
       for(const control of [signal,ticker,at,combine])control.onchange=()=>{touched=true;explain();};
       explain();
       const picks=element('section',element('label','Signal',signal),tickerLabel,element('label','When',at));
       picks.className='schedule-picks';
-      const form=element('fieldset',element('legend',edit?'Edit '+deliveryName(edit)+' · '+whenWords(edit.at):'Schedule a weekday email'),picks,preview,
+      const form=element('fieldset',element('legend',edit?'Edit '+deliveryName(edit)+' · '+savedSlot(edit.at):'Schedule a weekday email'),picks,preview,
         element('label',combine,' Combine with other choices marked for the same time'),
         element('label',consent,' Email me on this schedule'),press(save,'mail-press mail-save',said('form')));
       unfinished=()=>touched || consent.checked || !!form.contains?.(document.activeElement);
@@ -839,17 +875,23 @@ export function mountEmail(root, desk) {
       }
       plan.append(form);
     }
-    parts.emailsTitle=element('summary','Recent emails · local time');
+    parts.emailsTitle=element('summary','Recent emails');
     parts.emails=element('details');
     parts.emails.className='mail-recent';
     parts.recent=part('mail-emails',parts.emails);
     body.append(parts.recent,parts.end);
     if(state.owner===true)body.append(ledger(data=>desk.deliveryEmail(reader,'ledger',data)));
+    unsaid();
     drawHistory();
     showReport();
     watch();
   }
+  // The sentence of the hold names Send now. With no such button in the panel any more, it goes too.
+  function unsaid() {
+    if (!parts.send && status.textContent === onHold) report('');
+  }
 
+  const refused = {...unconfirmed,steps:unconfirmed.steps.map(step => ({...step,state:'later'}))};
   const onHold = 'Send now is on hold. Wait five minutes between requests. The limit is three in 24 hours.';
   const REQUESTED = 'One-time email requested. Progress updates below.';
   function justOnce(answered) {
@@ -858,12 +900,12 @@ export function mountEmail(root, desk) {
     one.className='email-sample';
     parts.send=button('Send now', pressed => {
       // The limits are the database's. This only answers without asking it while they are known to refuse.
-      if (nextRequest(state?.history || [],now())) {
-        parts.onHold = true;
-        return report(onHold,'review','once');
-      }
-      request ||= crypto.randomUUID();
-      act('now', {request,confirm:true}, REQUESTED, {pressed,where:'once'});
+      parts.onHold = nextRequest(state?.history || [],now()) > 0;
+      if (parts.onHold) return report(onHold,'review','once');
+      // Each press is a request of its own, also after one whose answer was lost: with that one's number the database would
+      // find the earlier request, send nothing and answer as if it had. One press stays one email however often its call
+      // arrives, and the database takes no second request within five minutes.
+      act('now', {request:crypto.randomUUID(),confirm:true}, REQUESTED, {pressed,where:'once'});
     });
     parts.send.className='mail-send';
     parts.send.setAttribute('aria-describedby','mail-next');

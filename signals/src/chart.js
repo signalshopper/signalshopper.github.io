@@ -68,17 +68,36 @@ export function monthText(month, withYear = false) {
   return withYear ? `${MONTHS[m - 1]} ${year}` : MONTHS[m - 1];
 }
 
+/** How wide one letter of a label along the bottom of a chart is taken to be, in px. It is an estimate: nothing is measured. */
+const LETTER = 6.2;
+
+/** What two labels along the bottom of a chart keep free between them, in px, at the least. */
+const BETWEEN = 8;
+
+/**
+ * What a date with its day, such as "Dec 21", keeps free on each side of it from a month's name, in px: a month's own width.
+ * Nearer, the two read as one: "Dec Dec 21". But where the months' names stand closer together than that among themselves,
+ * a date is one more of a close row, and keeps no more than they do.
+ * @param {number[]} months  where the chart marks the first of each month, in px, from left to right
+ */
+export function dateRoom(months) {
+  const name = 3 * LETTER;
+  const apart = Math.min(...months.slice(1).map((x, i) => x - months[i])); // Infinity where there are no two
+  return apart - name < name ? BETWEEN : name;
+}
+
 /**
  * Writes labels along the bottom of a chart and leaves out any that would run into one already written.
- * Call it for the labels that matter most first.
+ * Call it for the labels that matter most first. `room` is what a label keeps free on each side of it, in px, from
+ * the ones that come after it.
  */
 export function stamper(group, y) {
   const taken = [];
-  return (x, text, anchor = 'middle') => {
-    const size = text.length * 6.2;
+  return (x, text, anchor = 'middle', room = BETWEEN) => {
+    const size = text.length * LETTER;
     const from = anchor === 'middle' ? x - size / 2 : anchor === 'end' ? x - size : x;
-    if (taken.some((other) => from < other.to + 8 && from + size > other.from - 8)) return false;
-    taken.push({ from, to: from + size });
+    if (taken.some((other) => from < other.to + other.room && from + size > other.from - other.room)) return false;
+    taken.push({ from, to: from + size, room });
     group.append(svg('text', { x: px(x), y, 'text-anchor': anchor }, text));
     return true;
   };

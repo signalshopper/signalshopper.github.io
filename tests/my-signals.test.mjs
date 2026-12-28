@@ -115,6 +115,17 @@ test('the page has a place for each card, and each sample card can say it is one
   }
 });
 
+test('Model Health is cut only where a card can stand beside it', () => {
+  // A card's view is cut so that the cards of a row stand level. The rule that leaves Model Health whole asks the grid of
+  // cards for its room, and its number comes from the grid's own two: a second card of the least width, and the gap.
+  const grid = page.match(/\.signal-grid \{([^}]*)\}/)[1];
+  const least = Number(grid.match(/minmax\(min\(100%, (\d+)px\), 1fr\)/)[1]);
+  const gap = Number(grid.match(/\bgap: (\d+)px;/)[1]);
+  assert.match(grid, /container: cards \/ inline-size;/);
+  const rules = [...page.matchAll(/@container cards \(width < (\d+)px\) \{ ([^\n]*) \}\n/g)].map((found) => found.slice(1));
+  assert.deepEqual(rules, [[String(2 * least + gap), '.live-preview .clip:has(signal-health) { max-height: none; }']]);
+});
+
 test('the page itself points no view at the house provider and names no database', () => {
   assert.ok(!/<signal-(?!watchlist)/.test(shown), 'a view is written into the page: views are made by the script, from the plan');
   assert.ok(!shown.includes(`provider="${HOUSE}"`));

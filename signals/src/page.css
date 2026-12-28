@@ -152,7 +152,8 @@ signal-heatmap[empty], body.has-chart signal-heatmap[empty] { flex: none; min-he
 /* The stamp is a button: a press shows the exact time in place of the age. It looks like the words it is. */
 button.panel-stamp { font: inherit; color: inherit; background: none; border: 0; border-radius: 3px; padding: 0; text-align: left; cursor: pointer; text-decoration: underline dotted var(--line); text-underline-offset: 3px; }
 button.panel-stamp:hover { background: none; color: var(--text); }
-button.panel-stamp[disabled] { cursor: default; opacity: 1; text-decoration: none; }
+/* With no time to press, the head's words are plain, in the button's own type (drawStamp in symbol-page.js). */
+span.panel-stamp { font: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* A link keeps a link's colour, so it is not taken for the underlined words of a sentence. */
 .panel-link { flex: 0 1 auto; padding-top: 5px; }

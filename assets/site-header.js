@@ -66,6 +66,10 @@ const ADMIN = { id: 'admin', text: 'Admin', href: '/admin/' };
 // SignalShopper's own signals. From any other page, signing in comes back to that page.
 const AFTER_HOME = '/quantitative-signals/index.html';
 const SLOW = 300; // milliseconds to wait for the session before drawing the header as a visitor's
+// Milliseconds the database is given to say whether the Engine is the person's. Nine seconds, as the pages give a
+// question of their own. Then the header says that it has not been answered; the question stays open, and an answer
+// that comes later still brings its word.
+const LIMIT = 9000;
 
 const header = document.querySelector('[data-site-header]');
 let desk = null; // the account (signals/src/desk.js), once it has loaded. Without it, everybody is a visitor.
@@ -76,17 +80,24 @@ const slot = header?.querySelector('[data-slot]') || null;
 let shown; // the email the header shows now: '' for a visitor, undefined before the first drawing
 let listed = false; // true once the database has said this person is on the Engine's list
 let ownerIs = ''; // the email the database has said is an owner's. Anyone else shown is not one.
+let open = null; // the first question about the person shown, while the database has not answered it: whether the Engine is theirs
 
 /**
  * What the header knows of the person, for a page that wants to draw by it (the account page):
  * `email` is '' for a visitor, `listed` is true for a person on the Engine's list, and `known` turns true
  * once both have been found out. `email` is set as soon as the session has been read, before the database
  * has answered about the Engine, so a page need not wait for that answer to know somebody is signed in. The header says so each time, by a "signalshopper:account" event on the document.
+ * When somebody else is shown, `known` is false again and `listed` with it, until the database has answered about them:
+ * a page that reads this between two words never reads of one person what was found out of another.
+ * `unanswered` turns true, with `known` still false, when the database has been asked about the person shown and has
+ * not answered within LIMIT. The header says that once, by the same event, so that a page which waits for its word
+ * need not wait for ever. Whatever is found out later is said as before, and `unanswered` is false again.
  */
-export const account = { email: '', listed: false, known: false };
+export const account = { email: '', listed: false, known: false, unanswered: false };
+const say = () => document.dispatchEvent(new CustomEvent('signalshopper:account', { detail: { ...account } }));
 function tell() {
-  Object.assign(account, { email: shown || '', listed, known: true });
-  document.dispatchEvent(new CustomEvent('signalshopper:account', { detail: { ...account } }));
+  Object.assign(account, { email: shown || '', listed, known: true, unanswered: false });
+  say();
 }
 
 function el(tag, attrs = {}, children = []) {
@@ -202,11 +213,24 @@ async function who() {
 
 async function look() {
   const email = await who();
-  if (email === shown) return tell();
+  // The same person as is shown. While the first question about them is open, the header does not know yet
+  // whether they are on the list, and says nothing of them: the answer brings its word.
+  if (email === shown) return open ? undefined : tell();
   listed = false;
+  clearTimeout(open?.limit);
+  open = null; // whoever was being asked about is no longer shown
   draw(email);
   if (!email) return tell();
-  account.email = email; // somebody is signed in. Whether the Engine is theirs is still being asked.
+  // Somebody is signed in, and whether the Engine is theirs is still being asked. The record says so at once: their
+  // address, and nothing known of them yet. What it held of the person shown before was said of that person, not of them.
+  Object.assign(account, { email, listed: false, known: false, unanswered: false });
+  const mine = open = {};
+  // The limit. The question is still this person's and still open: the record says so, and the header says it once.
+  mine.limit = setTimeout(() => {
+    if (open !== mine) return;
+    account.unanswered = true;
+    say();
+  }, LIMIT);
   let role = null;
   try {
     // Whether the person is an owner is asked beside the Engine, and not waited for.
@@ -220,14 +244,23 @@ async function look() {
       draw('');
       desk.signOut().catch(() => {});
     }
-    return tell();
+    return answered(mine);
   }
   // Only for a person on the panel's list, and only if nobody signed out or changed while the database was asked.
   if ((role === 'reader' || role === 'sender') && shown === email) {
     listed = true;
     draw(email);
   }
-  return tell();
+  return answered(mine);
+}
+
+// An answer brings the header's word. One that comes after somebody else was shown, or nobody, says nothing:
+// a visitor has been said already, and of another person their own question's answer will say.
+function answered(mine) {
+  clearTimeout(mine.limit);
+  if (open !== mine) return;
+  open = null;
+  tell();
 }
 
 // Whether this person is one of SignalShopper's owners. The database answers (ss_access_role), asked by desk.js.

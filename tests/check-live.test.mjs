@@ -152,3 +152,6 @@ test('the whole check fails on a file that stays wrong, unless a newer deploymen
   assert.ok(lines.some((line) => line.startsWith('Superseded by a newer deployment:')));
   assert.ok(lines.includes('  index.html: CHANGED, not the published file (13 bytes)'));
 });
+
+// On an older Node this file's process could stay for ever after its last test: end-at-exit.test.mjs tells why, and holds this line.
+process.once('beforeExit', () => process.on('exit', () => process.exit()));

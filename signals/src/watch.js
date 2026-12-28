@@ -238,22 +238,41 @@ export function figuresAge(asOf, now) {
   return { state: 'age', words: `As of ${agoOf(age)}`, exact };
 }
 
+const draws = (provider) => SECTIONS.some(({ key }) => provider[key]);
+// A provider with real numbers that draws a view of a symbol: not a sample, and not a feed the reader added.
+const real = (provider) => !provider.sample && !provider.custom && draws(provider);
+// Whether the symbol is on the provider's own list. A provider is given `listed` when the run shown holds
+// other symbols than its list names (withListed, src/source.js): `symbols` is then the run's.
+const lists = (provider, symbol) => Array.isArray(provider.listed) && provider.listed.includes(symbol);
+
 /**
  * The providers whose views of one symbol are shown, in the list's order. Where a listed provider with real
  * numbers draws a view of the symbol, the sample providers are left out for it, so no invented panel or
- * figure sits beside a real one. A symbol only samples serve keeps them all. A feed the reader added in
- * their own browser (`custom`) always stays, and it does not send the samples away: the page cannot tell
- * what its numbers are.
+ * figure sits beside a real one. They are left out too where such a provider keeps the symbol on its own list
+ * and the run shown has nothing for it: the symbol stays that provider's, and no invented panel or figure
+ * stands where its own stood in the run before. A symbol only samples serve keeps them all. A feed the reader
+ * added in their own browser (`custom`) always stays, and it does not send the samples away: the page cannot
+ * tell what its numbers are.
  */
 export function providersFor(providers, symbol) {
   const serving = providers.filter((provider) => serves(provider, symbol));
-  const real = serving.some((provider) => !provider.sample && !provider.custom && SECTIONS.some(({ key }) => provider[key]));
-  return real ? serving.filter((provider) => !provider.sample) : serving;
+  const owned = providers.some((provider) => real(provider) && (serves(provider, symbol) || lists(provider, symbol)));
+  return owned ? serving.filter((provider) => !provider.sample) : serving;
+}
+
+/**
+ * The providers that draw a view of a symbol and are not shown for it (`providersFor`): the samples, where a
+ * provider with real numbers has the symbol. The Symbols page reads it where no view at all is shown, so
+ * that it does not say that no listed provider has one.
+ */
+export function leftOutFor(providers, symbol) {
+  const shown = providersFor(providers, symbol);
+  return providers.filter((provider) => serves(provider, symbol) && draws(provider) && !shown.includes(provider));
 }
 
 /**
  * The first provider that gives an expected move for a symbol, or null when none does. A sample's move is
- * not given for a symbol a provider with real numbers serves (`providersFor`).
+ * not given for a symbol a provider with real numbers serves, or keeps on its own list (`providersFor`).
  */
 export function movesProvider(providers, symbol) {
   return providersFor(providers, symbol).find((provider) => provider.moves) || null;

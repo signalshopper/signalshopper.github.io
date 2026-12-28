@@ -1,37 +1,57 @@
 // <signal-health provider="acme" symbol="SPY"></signal-health>
-// Draws a provider's health feed: how well its model is holding up on one symbol. Each measure (the model's
-// pricing error, say) gets its own small chart over time, with the range the provider calls healthy shaded
-// and the line turning red where it leaves that range. The charts share one time axis, so pointing at a
-// day reads every measure on that day. A feed can also carry single readings of its own moment ("facts": how
-// tonight's fit went, say), listed under the charts, and a notice, a sentence a reader should know before
-// trusting the measures, shown over them. A measure can be a check, in range or out of range on each day: it is
+// Draws a provider's health feed: how well its model is holding up on one symbol. The top line has one badge, whether
+// every measure is inside its healthy range now, and the day the readings are of. Each measure (the model's pricing
+// error, say) is one row: its newest value, the range the provider calls healthy, how many of its readings were inside
+// it, and its own small chart over time, with that range shaded and the line turning red where it leaves it. Each fact
+// is there once. What can change with a new feed (a value, a count, a day, a status) is marked, by one rule (.v); words
+// that never change are plain, and what the measures mean is folded away under them. The charts share one time axis, so
+// pointing at a day puts every measure's value of that day in its row. A feed can also carry single readings of its own
+// moment ("facts": how tonight's fit went, say), listed under the charts, and a notice, a sentence a reader should know
+// before trusting the measures, shown over them. A measure can be a check, in range or out of range on each day: it is
 // drawn as a strip of days in the two colours and as words, with no number and no scale.
-//   compact   a small version for a card: no frame, no title, shorter charts, no table and no facts
+//   compact   a small version for a card: no frame, no title, shorter charts, no explanations and no facts
 
 import { loadHealth, measureHealthy, measureLatest, healthNow, isCheck, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { drawModelLine } from './model-line.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
-import { BASE_CSS, el, errorBlock, refreshIssue, say } from './styles.js';
+import { BASE_CSS, el, errorBlock, refreshIssue } from './styles.js';
 import { kindName, kindWhat } from './kinds.js';
-import { readHealth, measureText as valueText, measureWords, rangeText } from './readings.js';
-import { svg, px, day, ticks, monthsBetween, monthText, stamper } from './chart.js';
+import { measureText as valueText, measureWords, rangeText } from './readings.js';
+import { svg, px, day, ticks, monthsBetween, monthText, stamper, dateRoom } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
-.read { font-size: 13px; min-height: 20px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
-.read b { font-weight: 600; }
+/* The one mark of what a new feed can change: a quiet box behind it. A dotted line is this site's sign for "press me", so
+   nothing here has one. The words in a chart have no mark, and a badge is a box already. */
+.v { color: var(--_text); background: var(--_soft); border-radius: 3px; padding: 0 3px; }
+.now { display: inline-flex; min-height: 21px; align-items: baseline; gap: 4px 6px; flex-wrap: wrap; margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.when { color: var(--_muted); }
+.past :is(.badge, .newest) { visibility: hidden; }
+:host(:is([compact], [headed])) .now { margin-left: 0; }
+:host([headed]) .now { margin-bottom: 8px; }
+.kept { visibility: hidden; }
 .buy { color: var(--_buy); }
 .sell { color: var(--_sell); }
 .why { color: var(--_muted); }
 .charts { border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
 .charts:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
-.measure + .measure { margin-top: 12px; }
-.name { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 13px; font-variant-numeric: tabular-nums; }
-.name h3 { font-size: 13px; font-weight: 600; margin: 0; }
-.chip { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 0 8px; }
+.measure + .measure { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--_line); }
+.name, .told { display: flex; align-items: baseline; justify-content: space-between; gap: 0 12px; flex-wrap: wrap; font-size: 13px; font-variant-numeric: tabular-nums; }
+.name h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.value { display: inline-flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; margin-left: auto; }
+.value b { font-size: 17px; line-height: 1.3; font-weight: 600; }
+.told { color: var(--_muted); font-size: 12px; gap: 0 4px; margin-bottom: 4px; }
+.told > :last-child:not(:first-child) { margin-left: auto; }
+/* What is said in a place changes with the day that is read. Each thing that can be said there keeps its room, one over
+   the other, so no line wraps for one day and not for the next, and no chart moves. */
+.means, .stack { display: inline-grid; justify-items: start; }
+.means { display: grid; }
+.num { justify-items: end; }
+:is(.means, .stack) > * { grid-area: 1 / 1; }
+.chip { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 1px 9px; }
+.chip .v { color: inherit; background: none; padding: 0; }
 .chip.buy { background: rgba(var(--_buy-rgb), 0.16); }
 .chip.sell { background: rgba(var(--_sell-rgb), 0.16); }
-.meaning { color: var(--_muted); font-size: 12px; margin: 1px 0 2px; max-width: 78ch; }
 svg { display: block; width: 100%; height: auto; overflow: visible; font-variant-numeric: tabular-nums; }
 .axis text { fill: var(--_muted); font-size: 11px; }
 .axis line { stroke: var(--_line); }
@@ -49,19 +69,22 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 .strip.out { fill: var(--_sell); }
 .guide { stroke: var(--_focus); stroke-width: 1; }
 .dot { fill: var(--_bg); stroke: var(--_text); stroke-width: 1.5; }
-.tablewrap { margin-top: 12px; overflow-x: auto; }
 table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; min-width: 100%; }
 caption { text-align: left; color: var(--_muted); font-size: 12px; padding-bottom: 4px; }
 th, td { text-align: right; padding: 3px 0 3px 16px; border-top: 1px solid var(--_line); white-space: nowrap; }
 th:first-child, td:first-child { text-align: left; padding-left: 0; white-space: normal; }
-.tablewrap th:last-child, .tablewrap td:last-child { white-space: normal; }
-thead th { border-top: 0; color: var(--_muted); font-weight: 500; font-size: 12px; }
-td.buy { color: var(--_buy); }
-td.sell { color: var(--_sell); }
 .swatch { display: inline-block; width: 12px; height: 0; vertical-align: 3px; margin-right: 6px; border-top: 2px solid var(--_buy); }
 .swatch.out { border-top-color: var(--_sell); }
 .swatch.dash { border-top: 1px dashed var(--_muted); }
-.foot { margin-top: 8px; }
+.mean { margin-top: 2px; font-size: 13px; }
+/* 44 pixels to tap. The room it takes over and under the words is the card's own, so the card is no taller for it. */
+.mean summary { width: fit-content; min-height: 44px; box-sizing: border-box; line-height: 18px; color: var(--_muted); cursor: pointer; padding: 13px 8px 13px 0; }
+.mean:not([open]) summary { margin-bottom: -10px; }
+.mean summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; border-radius: 4px; }
+.mean p { margin: 6px 0 0; max-width: 78ch; }
+.mean .what { display: block; margin-top: 6px; }
+.mean .foot { margin-top: 8px; }
+:host([headed]) .mean .what, :host([headed]) .mean .exact { display: none; }
 .notice { margin: 0 0 8px; padding: 8px 10px; border-left: 3px solid var(--_sell); border-radius: 4px; background: var(--_soft); color: var(--_text); font-size: 12.5px; line-height: 1.45; max-width: 90ch; }
 .notice[hidden], .facts[hidden] { display: none; }
 .facts { margin-top: 14px; overflow-x: auto; }
@@ -75,14 +98,37 @@ td.sell { color: var(--_sell); }
   th, td { padding-left: 10px; }
 }
 :host([compact]) { border: 0; border-radius: 0; padding: 0; background: transparent; }
-:host([compact]) .head, :host([compact]) .tablewrap, :host([compact]) .foot, :host([compact]) .meaning, :host([compact]) .chip, :host([compact]) .facts { display: none; }
+:host([compact]) .title, :host([compact]) .source-name, :host([compact]) .mean, :host([compact]) .facts { display: none; }
 :host([compact]) .notice { font-size: 12px; padding: 6px 8px; margin-bottom: 6px; }
-:host([compact]) .read { font-size: 12px; line-height: 1.4; min-height: 34px; margin-bottom: 2px; }
-:host([compact]) .name, :host([compact]) .name h3 { font-size: 12px; }
-:host([compact]) .name .why { font-size: 11px; }
-:host([compact]) .measure + .measure { margin-top: 6px; }
+:host([compact]) .now, :host([compact]) .name h3 { font-size: 12px; }
+:host([compact]) :is(.name, .value) { column-gap: 5px; }
+:host([compact]) .told { font-size: 11px; margin-bottom: 2px; }
+:host([compact]) .chip { font-size: 11px; }
+:host([compact]) .value b { font-size: 14px; }
+:host([compact]) .measure + .measure { margin-top: 6px; padding-top: 6px; }
 `;
 
+// A check says how it went in its value. This is what being in range means for the model's own check of its range: a check
+// of anything else is left at its value.
+const RANGE_CHECK = 'range';
+const CHECK_SAYS = { true: 'behaving as the model expects', false: 'not as the model expects' };
+const NO_RANGE = 'the provider gives no healthy range';
+
+/** Something a new feed can change, marked as such. */
+const v = (text) => el('span', { class: 'v', text });
+/** A sentence's parts, with each of these pieces of it marked: they stand in it in this order. */
+function marked(text, pieces) {
+  const parts = [];
+  let rest = text;
+  for (const piece of pieces) {
+    const at = rest.indexOf(piece);
+    parts.push(rest.slice(0, at), v(piece));
+    rest = rest.slice(at + piece.length);
+  }
+  return [...parts, rest].filter((part) => part !== '');
+}
+/** A value with each digit as 0. Every digit is as wide as another here, so two values of one shape take the same room. */
+const shapeOf = (text) => text.replace(/\d/g, '0');
 const tone = (state) => (state === null ? '' : state ? 'buy' : 'sell');
 
 export class SignalHealth extends HTMLElement {
@@ -91,13 +137,20 @@ export class SignalHealth extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #title = el('h2', { class: 'title', text: kindName('health') });
   #note = el('span', { class: 'sub' });
-  #says = el('p', { class: 'says' });
-  #read = el('div', { class: 'read', 'aria-live': 'polite' });
+  #now = el('span', { class: 'now', hidden: '' }); // the badge, and the day the values in the rows are of
+  #when = el('span', { class: 'when kept' }); // the day that is pointed at, in the place of the words it stands for
+  #read = el('div', { class: 'read sr', 'aria-live': 'polite' }); // the day pointed at, for a screen reader: the rows show it
+  #saying = []; // and the words under a check's value, which are of the same day as it is
+  #rows = []; // each measure's value in its row, to put a day's own there while it is pointed at
+  #rooms = []; // and what that place has to have room for, on whichever day
   #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the charts
   #facts = el('section', { class: 'facts', hidden: '' }); // single readings of the feed's own moment, under the charts
   #charts = el('div', { class: 'charts', tabindex: '0' });
-  #table = el('div', { class: 'tablewrap' });
   #foot = el('div', { class: 'foot' });
+  #what = el('span', { class: 'what', text: kindWhat('health') });
+  #means = el('div');
+  #exact = el('p', { class: 'exact why' });
+  #mean = el('details', { class: 'mean' }, el('summary', { text: 'What these measures mean' }), this.#what, this.#means, this.#foot, this.#exact);
   #body = el('div');
   #feed = null;
   #dates = []; // every date any measure has a reading on, oldest first
@@ -108,9 +161,6 @@ export class SignalHealth extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
-  #outside = (event) => {
-    if (event.pointerType === 'touch' && !event.composedPath().includes(this.#charts)) this.#show(null);
-  };
   #sizes = new ResizeObserver(() => {
     const width = Math.round(this.#charts.clientWidth);
     if (this.#feed && width && width !== this.#width) this.#draw();
@@ -120,28 +170,25 @@ export class SignalHealth extends HTMLElement {
     super();
     this.#root.append(
       el('style', { text: CSS }),
-      el('div', { class: 'head' }, this.#title, el('span', { class: 'what', text: kindWhat('health') }), this.#note),
+      el('div', { class: 'head' }, this.#title, this.#note, this.#now),
       this.#body,
     );
     this.#charts.addEventListener('pointermove', (event) => this.#point(event));
     this.#charts.addEventListener('pointerdown', (event) => this.#point(event));
-    // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
-    this.#charts.addEventListener('pointerleave', (event) => {
-      if (event.pointerType !== 'touch') this.#show(null);
-    });
+    // A finger leaves as it lifts, and as the page takes its move for a scroll. The newest readings and the badge are back
+    // at once then: a scroll that starts on the card must not leave an older day on show.
+    for (const type of ['pointerleave', 'pointercancel']) this.#charts.addEventListener(type, () => this.#show(null));
     this.#charts.addEventListener('blur', () => this.#show(null));
     this.#charts.addEventListener('keydown', (event) => this.#key(event));
   }
 
   connectedCallback() {
     this.#sizes.observe(this.#charts);
-    document.addEventListener('pointerdown', this.#outside);
     this.#schedule();
   }
 
   disconnectedCallback() {
     this.#sizes.disconnect();
-    document.removeEventListener('pointerdown', this.#outside);
     clearTimeout(this.#timer);
   }
 
@@ -166,10 +213,11 @@ export class SignalHealth extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The charts on screen stay up
   // while the new ones load, and stay if that fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more.
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   #schedule() {
@@ -189,6 +237,7 @@ export class SignalHealth extends HTMLElement {
       refreshIssue(this.#body);
       this.#feed = null;
       this.#note.textContent = symbol;
+      this.#now.hidden = true;
       this.#body.replaceChildren(el('div', { class: 'state', text: 'Loading…' }));
     }
     try {
@@ -199,9 +248,9 @@ export class SignalHealth extends HTMLElement {
       this.#feed = feed;
       drawModelLine(this.#note, feed);
       this.#dates = [...new Set(feed.measures.flatMap((measure) => measure.points.map((point) => point.date)))].sort();
-      this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
-      say(this.#says, readHealth(feed, { named: !this.hasAttribute('headed') }));
-      this.#body.replaceChildren(this.#says, this.#notice, this.#read, this.#charts, this.#facts, this.#table, this.#foot);
+      // A small card has no title and no source, and still says which symbol it is of.
+      this.#note.replaceChildren(feed.symbol, el('span', { class: 'source-name', text: source.name ? ` · ${source.name}` : '' }));
+      this.#body.replaceChildren(this.#notice, this.#read, this.#charts, this.#facts, this.#mean);
       this.#draw();
       refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'health', feeds: [feed] } }));
@@ -219,22 +268,94 @@ export class SignalHealth extends HTMLElement {
     }
   }
 
-  // What the line above the charts says when nothing is pointed at: whether the model is inside its healthy ranges now.
-  #summary() {
-    const feed = this.#feed;
-    // The whole card's sentence, over this line, says which measures are inside their ranges and which are
-    // not. The line is then left for the day that is pointed at.
-    if (!this.hasAttribute('compact')) return [];
-    const { judged, healthy } = healthNow(feed);
+  // The top line: one badge for all the measures the provider gives a range for, and the day of the newest reading.
+  #fillNow() {
+    const { judged, healthy } = healthNow(this.#feed);
+    const well = healthy === judged;
+    // Where the provider gives a range for some of the measures alone, the badge names those it speaks for.
+    const { measures } = this.#feed;
+    const ranged = measures.filter((measure) => measureHealthy(measure, measureLatest(measure).value) !== null).map((measure) => measure.label);
+    const some = ranged.length < measures.length;
+    const badge = well ? [some ? `Healthy: ${ranged.join(', ')}` : 'Healthy']
+      : judged === 1 ? [some ? `${ranged[0]} outside its range` : 'Outside its range']
+        : [`${judged - healthy} of ${judged} outside`, ' the healthy range'];
+    // On the small card there is room for the count alone. A screen reader is given the rest.
+    if (badge[1] && this.hasAttribute('compact')) badge[1] = el('span', { class: 'sr', text: badge[1] });
+    const chip = judged ? el('span', { class: `chip badge ${tone(well)}` }, el('span', { class: 'v' }, ...badge)) : null;
+    // A page that heads the card itself says when the feed is of, so the newest day is said here only where it is another.
+    // The day that is pointed at stands where the newest day does, or where the badge does when the newest is not said.
     const newest = this.#dates[this.#dates.length - 1];
-    if (!judged) return [`${feed.measures.length} measure${feed.measures.length === 1 ? '' : 's'}, newest reading ${shortDate(newest)}`];
-    if (healthy === judged) {
-      const which = judged === 1 ? 'the measure is' : judged === 2 ? 'both measures are' : `all ${judged} measures are`;
-      return [el('b', { class: 'buy', text: 'Healthy' }), ` · ${which} inside the healthy range on ${shortDate(newest)}`];
-    }
-    const out = feed.measures.filter((measure) => measureHealthy(measure, measureLatest(measure).value) === false);
-    return [el('b', { class: 'sell', text: `${out.length} of ${judged} outside the healthy range` }),
-      ` · ${out.map((measure) => `${measure.label} ${measureWords(measure, measureLatest(measure).value)}${rangeText(measure) ? `, healthy ${rangeText(measure)}` : ''}`).join(' · ')}`];
+    const { asOf } = this.#feed;
+    const exact = asOf ? formatAsOf(asOf) : '';
+    const same = exact.startsWith(`${longDate(newest)},`);
+    const over = (one) => el('span', { class: 'stack' }, one, this.#when);
+    this.#now.replaceChildren(...(chip && same && this.hasAttribute('headed') ? [over(chip)]
+      : [chip, over(el('span', { class: 'when newest' }, el('span', { 'aria-hidden': 'true' }, 'as of ', v(shortDate(newest))),
+        el('span', { class: 'sr', text: `as of ${same ? exact : longDate(newest)}` })))].filter(Boolean)));
+    this.#now.hidden = false;
+    this.#dated(null);
+  }
+
+  // The day the values in the rows are of, when it is one that is pointed at. The badge and the newest day are not shown then.
+  #dated(date) {
+    this.#now.classList.toggle('past', date !== null);
+    this.#when.classList.toggle('kept', date === null);
+    this.#when.replaceChildren(...(date === null ? [] : ['on ', v(shortDate(date))]));
+  }
+
+  // A measure's value in its row: its newest, or the one it had on the day that is pointed at.
+  #fillValue(m, date = null) {
+    const measure = this.#feed.measures[m];
+    const latest = measureLatest(measure);
+    const value = date === null ? latest.value : this.#scale.scales[m].values.get(date) ?? null;
+    const state = measureHealthy(measure, value);
+    const early = latest.date !== this.#dates[this.#dates.length - 1];
+    // What is said of the newest reading only keeps its room while a day is pointed at, so that no chart moves.
+    const kept = date === null ? '' : ' kept';
+    // A check says so in its value. A number outside its range on that day says it in words too, and not by its colour
+    // alone: here, or in the badge when it is the only measure there is and its newest reading is the one shown.
+    const alone = this.#feed.measures.length === 1;
+    const said = !isCheck(measure) && state === false && !(alone && date === null);
+    const { outside, shapes } = this.#rooms[m];
+    const text = valueText(measure, value);
+    if (isCheck(measure) && measure.key === RANGE_CHECK) this.#say(m, state);
+    this.#rows[m].replaceChildren(...[
+      early ? el('span', { class: `why${kept}` }, 'on ', v(shortDate(latest.date))) : null,
+      said || outside ? el('span', { class: `chip sell${said ? '' : ' kept'}` }, v('Outside its range')) : null,
+      el('span', { class: 'stack num' }, el('b', { class: `v ${tone(state)}`.trim(), text }),
+        ...shapes.filter((shape) => shape !== shapeOf(text)).map((shape) => el('b', { class: 'v kept', 'aria-hidden': 'true', text: shape }))),
+    ].filter(Boolean));
+  }
+
+  // What a row's place for its value has to have room for: the words for a number outside its range, if it ever was, and
+  // each length its values are written in, a day with no reading among them.
+  #roomOf(measure) {
+    const texts = [...measure.points.map((point) => point.value), ...(measure.points.length < this.#dates.length ? [null] : [])].map((value) => valueText(measure, value));
+    return { outside: !isCheck(measure) && measure.points.some((point) => measureHealthy(measure, point.value) === false), shapes: [...new Set(texts.map(shapeOf))] };
+  }
+
+  // What a check's value of the day that is read means. The other way of saying it is there unseen, and keeps its room.
+  #say(m, state) {
+    this.#saying[m].className = 'means';
+    this.#saying[m].replaceChildren(...[true, false].map((one) => {
+      const words = v(CHECK_SAYS[one]);
+      if (one !== state) { words.classList.add('kept'); words.setAttribute('aria-hidden', 'true'); }
+      return words;
+    }));
+  }
+
+  // The quieter line of a row: the range the provider calls healthy, and how many of the readings were inside it.
+  #told(measure, m) {
+    const state = measureHealthy(measure, measureLatest(measure).value);
+    const limits = [measure.healthyAbove, measure.healthyBelow].filter((limit) => limit !== undefined).map((limit) => valueText(measure, limit));
+    const inside = measure.points.filter((point) => measureHealthy(measure, point.value)).length;
+    const left = isCheck(measure) ? []
+      : limits.length ? marked(`healthy ${rangeText(measure)}`, limits) : [NO_RANGE];
+    this.#saying[m] = el('span', {}, ...left);
+    return el('div', { class: 'told' }, this.#saying[m],
+      state === null ? null : el('span', {}, v(`${inside} of ${measure.points.length}`), ' ',
+        // The small card has no room for the word, and a screen reader is given it.
+        el('span', { class: this.hasAttribute('compact') ? 'sr' : null, text: 'readings ' }), 'inside'));
   }
 
   #draw() {
@@ -243,7 +364,8 @@ export class SignalHealth extends HTMLElement {
     const width = Math.max(220, Math.round(this.#charts.clientWidth) || 640);
     this.#width = Math.round(this.#charts.clientWidth);
     const left = 46;
-    const right = 14;
+    // The provider's limits are named at the right end of their lines, so they have room there.
+    const right = feed.measures.some((measure) => rangeText(measure)) ? 46 : 14;
     const top = 6;
     const dates = this.#dates;
     const start = day(dates[0]);
@@ -252,6 +374,8 @@ export class SignalHealth extends HTMLElement {
     const months = monthsBetween(dates[0].slice(0, 7), dates[dates.length - 1].slice(0, 7)).filter((month) => day(`${month}-01`) >= start);
 
     this.#cursors = [];
+    this.#rows = feed.measures.map(() => el('span', { class: 'value' }));
+    this.#rooms = feed.measures.map((measure) => this.#roomOf(measure));
     const scales = [];
     const blocks = feed.measures.map((measure, m) => {
       const lastOne = m === feed.measures.length - 1;
@@ -274,19 +398,24 @@ export class SignalHealth extends HTMLElement {
       const state = measureHealthy(measure, latest.value);
       const chart = svg('svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', 'aria-label': this.#describe(measure) });
       const axis = svg('g', { class: 'axis' });
-      // The provider's limits are named on the axis, and a round value that would sit on top of one is left out.
+      // The provider's limits are named at the right end of their lines. Two that lie close keep a line's height apart.
       const limits = [below, above].filter((limit) => limit !== undefined);
       for (const tick of check ? [] : ticks(low, high, compact ? 2 : 3)) {
+        if (limits.some((limit) => Math.abs(y(limit) - y(tick)) < 1)) continue; // said once, at the line's other end
         axis.append(svg('line', { x1: left, x2: width - right, y1: px(y(tick)), y2: px(y(tick)) }));
-        if (limits.some((limit) => Math.abs(y(limit) - y(tick)) < 13)) continue;
         axis.append(svg('text', { x: left - 6, y: px(y(tick)) + 4, 'text-anchor': 'end' }, valueText({ valueFormat: measure.valueFormat }, tick)));
       }
-      for (const limit of limits) axis.append(svg('text', { class: 'limit-text', x: left - 6, y: px(y(limit)) + 4, 'text-anchor': 'end' }, valueText({ valueFormat: measure.valueFormat }, limit)));
+      const close = limits.length === 2 ? Math.max(0, 13 - (y(above) - y(below))) / 2 : 0;
+      for (const limit of limits) {
+        const at = y(limit) + (limit === below ? -close : close);
+        axis.append(svg('text', { class: 'limit-text', x: width - right + 6, y: px(at) + 4 }, valueText({ valueFormat: measure.valueFormat }, limit)));
+      }
       for (const month of months) axis.append(svg('line', { x1: px(x(`${month}-01`)), x2: px(x(`${month}-01`)), y1: floor, y2: floor + 4 }));
       if (lastOne) {
         const stamp = stamper(axis, height - 5);
-        stamp(left, shortDate(dates[0]), 'start');
-        stamp(width - right, shortDate(dates[dates.length - 1]), 'end');
+        const room = dateRoom(months.map((month) => x(`${month}-01`)));
+        stamp(left, shortDate(dates[0]), 'start', room);
+        stamp(width - right, shortDate(dates[dates.length - 1]), 'end', room);
         for (const month of months) stamp(x(`${month}-01`), monthText(month, month.endsWith('-01')));
       }
 
@@ -325,23 +454,21 @@ export class SignalHealth extends HTMLElement {
       this.#cursors.push(cursor);
       chart.append(axis, marks, cursor);
       return el('div', { class: 'measure' },
-        el('div', { class: 'name' }, el('h3', { text: measure.label }), el('b', { class: tone(state), text: valueText(measure, latest.value) }),
-          state === null || check ? null : el('span', { class: `chip ${tone(state)}`, text: state ? 'Healthy' : 'Outside its range' }),
-          ranged ? el('span', { class: 'why', text: `healthy ${rangeText(measure)}` }) : null),
-        measure.meaning ? el('p', { class: 'meaning', text: measure.meaning }) : null,
+        el('div', { class: 'name' }, el('h3', { text: measure.label }), this.#rows[m]),
+        this.#told(measure, m),
         chart);
     });
     this.#scale = { width, left, right, x, scales };
     this.#charts.replaceChildren(...blocks);
     this.#charts.setAttribute('aria-label', `${kindName('health')} for ${feed.symbol}: how the model is holding up. Use the left and right arrow keys to move between days.`);
     this.#picked = null;
-    this.#read.style.minHeight = '';
-    this.#read.replaceChildren(...this.#summary());
+    this.#read.replaceChildren();
+    feed.measures.forEach((_, m) => this.#fillValue(m));
+    this.#fillNow();
     // What the provider says a reader should know before trusting these measures. It is shown on the small card too.
     this.#notice.textContent = feed.notice || '';
     this.#notice.hidden = !feed.notice;
     this.#fillFacts();
-    this.#fillTable();
 
     const ranged = feed.measures.some((measure) => rangeText(measure));
     this.#foot.replaceChildren(...(ranged ? [
@@ -349,7 +476,12 @@ export class SignalHealth extends HTMLElement {
       el('span', {}, el('span', { class: 'swatch out' }), 'Outside'),
       el('span', {}, el('span', { class: 'swatch dash' }), 'The provider’s limit'),
     ] : []));
-    this.#foot.hidden = compact || !ranged;
+    this.#foot.hidden = !ranged;
+    // What never changes is folded away: each measure's meaning, and the key. The exact time is with them.
+    const meant = feed.measures.filter((measure) => measure.meaning);
+    this.#means.replaceChildren(...meant.map((measure) => el('p', {}, el('b', { text: measure.label }), ` ${measure.meaning}`)));
+    this.#exact.replaceChildren(...(feed.asOf ? ['as of ', v(formatAsOf(feed.asOf))] : []));
+    this.#mean.hidden = !meant.length && !ranged;
   }
 
   // Under the charts: the feed's single readings of its own moment, each with its value and what it is. They are
@@ -360,28 +492,10 @@ export class SignalHealth extends HTMLElement {
     if (!facts) return this.#facts.replaceChildren();
     const rows = facts.items.map((fact) => el('tr', {},
       el('th', { scope: 'row' }, fact.label, fact.meaning ? el('span', { class: 'about', text: fact.meaning }) : null),
-      el('td', { text: valueText(fact, fact.value) })));
+      el('td', {}, v(valueText(fact, fact.value)))));
     this.#facts.setAttribute('aria-label', facts.title);
     this.#facts.replaceChildren(el('h3', { text: facts.title }),
       el('table', {}, facts.meaning ? el('caption', { text: facts.meaning }) : null, el('tbody', {}, ...rows)));
-  }
-
-  // Under the facts: each measure's newest reading, its healthy range, and how often it has been inside it.
-  #fillTable() {
-    const feed = this.#feed;
-    const rows = feed.measures.map((measure) => {
-      const latest = measureLatest(measure);
-      const state = measureHealthy(measure, latest.value);
-      const inside = measure.points.filter((point) => measureHealthy(measure, point.value)).length;
-      return el('tr', {}, el('th', { scope: 'row', text: measure.label }),
-        el('td', { class: tone(state), text: valueText(measure, latest.value) }),
-        el('td', { text: rangeText(measure) || '–' }),
-        el('td', { text: state === null ? '–' : `${inside} of ${measure.points.length} readings` }));
-    });
-    const head = ['Measure', 'Newest', 'Healthy', 'Inside the range'].map((text) => el('th', { scope: 'col', text }));
-    this.#table.replaceChildren(el('table', {},
-      el('caption', { text: `${longDate(this.#dates[0])} to ${longDate(this.#dates[this.#dates.length - 1])}` }),
-      el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows)));
   }
 
   // One measure's chart in words, for a screen reader.
@@ -400,18 +514,15 @@ export class SignalHealth extends HTMLElement {
       + `Between ${valueText(measure, Math.min(...values))} and ${valueText(measure, Math.max(...values))} since ${longDate(measure.points[0].date)}.`;
   }
 
-  // Read every measure on one day (an index into the dates), or go back to the summary (null).
+  // Read every measure on one day (an index into the dates), or go back to the newest (null).
   #show(index) {
     if (!this.#feed || !this.#scale) return;
     const { x, scales } = this.#scale;
     for (const cursor of this.#cursors) cursor.replaceChildren();
     this.#picked = index;
-    if (index === null) {
-      this.#read.style.minHeight = '';
-      this.#read.replaceChildren(...this.#summary());
-      return;
-    }
-    if (!this.#read.style.minHeight) this.#read.style.minHeight = `${this.#read.offsetHeight}px`;
+    this.#feed.measures.forEach((_, m) => this.#fillValue(m, index === null ? null : this.#dates[index]));
+    this.#dated(index === null ? null : this.#dates[index]);
+    if (index === null) return this.#read.replaceChildren();
     const date = this.#dates[index];
     const at = px(x(date));
     const words = [`${shortDate(date)}: `];

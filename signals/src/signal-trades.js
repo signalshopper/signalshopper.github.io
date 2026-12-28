@@ -8,6 +8,10 @@
 // the trade in the list of every trade, at the end of the trade's reading over the chart, and in the CSV file. The
 // list's name says how many trades carry one. A note every trade carries, word for word, is said once over the list
 // and left off its rows, as the top 10 does. A feed where no trade has a note is drawn as it was before the view drew notes.
+// Each fact is in sight once. What a new feed can change (a count, a sum, a share, a day) stands on a quiet box (.slot);
+// words that never change are plain. How the trades were chosen, and what a return is, are folded away under the
+// first of them; that past trades do not say what comes next stays in sight. A small card keeps its sentence for a
+// screen reader only: the line over its chart says the same, and where the running total stands.
 //   by="month"   open on the month-by-month bars and not on the running total
 //   compact      a small version for a card: no frame, no title, a shorter chart, no tables
 
@@ -18,11 +22,19 @@ import { BASE_CSS, el, errorBlock, refreshIssue, say, marked } from './styles.js
 import { kindName, kindWhat } from './kinds.js';
 import { readTrades, sumText, gainText, priceText, plural } from './readings.js';
 import { FIGURES_CSS, tradesFigures, drawFigures } from './figures.js';
-import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, csvCell } from './chart.js';
+import { svg, px, day, DAY, ticks, monthsBetween, monthText, stamper, dateRoom, csvCell } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
 ${FIGURES_CSS}
+/* The one mark of what a new feed can change: a quiet box behind it. A dotted line is this site's sign for "press me", so
+   nothing here has one. The words in a chart have no mark, and a table is its values already. The box is the same
+   wherever it stands: it has no margin and is moved nowhere. A value stays on one line, so its box is never in two
+   pieces. */
+.slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+.figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
+/* A value that is words around its numbers: the numbers have the box, the words do not. */
+.figures .v.worded { background: none; border-radius: 0; padding: 0; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .buy { color: var(--_buy); }
@@ -76,6 +88,11 @@ summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 .tools button:hover { background: var(--_soft); }
 .foot { margin-top: 8px; display: block; }
 .foot p { margin: 0 0 4px; }
+/* How the trades were chosen, folded away. 44 pixels to tap, and all 44 answer: the room over its words is the foot's
+   own, the room under them is its own, and nothing is drawn over any of it. */
+.foot .how { margin: -8px 0 0; }
+.how summary { min-height: 44px; box-sizing: border-box; line-height: 18px; padding: 13px 8px 13px 0; color: var(--_muted); }
+.how p { max-width: 78ch; }
 @media (max-width: 640px) {
   :host(:not([compact])) { padding: 12px 12px; }
   th, td { padding-left: 10px; }
@@ -92,6 +109,16 @@ summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 const TYPE_NAMES = { call: 'Calls', put: 'Puts', stock: 'Stock', future: 'Futures' };
 
 const tone = (value) => (value > 0 ? 'buy' : value < 0 ? 'sell' : '');
+/** Something a new feed can change, marked as such. A sum keeps the colour of its sign. */
+const slot = (text, more = '') => el('span', { class: more ? `slot ${more}` : 'slot', text });
+const signed = (value, text) => el('b', { class: `slot ${tone(value)}`.trim(), text });
+// Where the running total stands, as the card's sentence and its figure word it (readTrades, tradesFigures).
+const BELOW = ' below its high of ';
+/** Those words with their numbers marked: "5.24 below its high of +16.89", or the words alone ("at its highest"). */
+function standing(words) {
+  const [gap, high, ...more] = words.split(BELOW);
+  return high === undefined || more.length ? [slot(words)] : [slot(gap), BELOW, slot(high)];
+}
 const typeName = (type) => TYPE_NAMES[type.toLowerCase()] || `${type.charAt(0).toUpperCase()}${type.slice(1)}`;
 
 export class SignalTrades extends HTMLElement {
@@ -107,6 +134,12 @@ export class SignalTrades extends HTMLElement {
   #chart = el('div', { class: 'chart', tabindex: '0' });
   #table = el('div', { class: 'tablewrap' });
   #every = el('details');
+  // How the trades were chosen, and what a return is: fixed words, folded away under the first of them. The nodes are kept
+  // from one drawing to the next, so the fold stays as the reader left it and the keyboard stays on it.
+  #method = el('p');
+  #whatReturn = el('p', { text: 'A return is a trade\'s profit over what it cost to enter, so 1.00 is one trade\'s stake. Normalized profit adds the returns up.' });
+  #how = el('details', { class: 'how' }, el('summary', { text: 'How the trades were chosen' }), this.#method);
+  #past = el('p', {}, ...marked('__Past trades__, real or worked out afterwards, __do not say__ what comes next.'));
   #foot = el('div', { class: 'foot' });
   #body = el('div');
   #feed = null;
@@ -120,9 +153,6 @@ export class SignalTrades extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
-  #outside = (event) => {
-    if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
-  };
   #sizes = new ResizeObserver(() => {
     const width = Math.round(this.#chart.clientWidth);
     if (this.#feed && width && width !== this.#width) this.#draw();
@@ -142,10 +172,9 @@ export class SignalTrades extends HTMLElement {
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
     this.#chart.addEventListener('pointerdown', (event) => this.#point(event));
-    // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
-    this.#chart.addEventListener('pointerleave', (event) => {
-      if (event.pointerType !== 'touch') this.#show(null);
-    });
+    // A finger leaves as it lifts, and as the page takes its move for a scroll. The line over the chart is the record's
+    // own again at once then: a tap or a scroll that starts on the chart must not leave one trade's reading on show.
+    for (const type of ['pointerleave', 'pointercancel']) this.#chart.addEventListener(type, () => this.#show(null));
     this.#chart.addEventListener('blur', () => this.#show(null));
     this.#chart.addEventListener('keydown', (event) => this.#key(event));
     // The list of every trade can be long, so it is only built when it is opened.
@@ -156,13 +185,11 @@ export class SignalTrades extends HTMLElement {
 
   connectedCallback() {
     this.#sizes.observe(this.#chart);
-    document.addEventListener('pointerdown', this.#outside);
     this.#schedule();
   }
 
   disconnectedCallback() {
     this.#sizes.disconnect();
-    document.removeEventListener('pointerdown', this.#outside);
     clearTimeout(this.#timer);
   }
 
@@ -189,10 +216,11 @@ export class SignalTrades extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
   // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more.
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   #schedule() {
@@ -236,7 +264,12 @@ export class SignalTrades extends HTMLElement {
       say(this.#says, readTrades(feed, { named: !this.hasAttribute('headed') }));
       // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
       drawFigures(this.#figures, this.hasAttribute('compact') ? null : tradesFigures(feed), this.#says);
-      this.#body.replaceChildren(this.#says, this.#figures, this.#read, this.#chart, this.#table, this.#every, this.#foot);
+      this.#mark(feed);
+      // The parts are put in only when they are not already there: taking out a part that holds the keyboard, the fold
+      // or the chart, drops the keyboard's place, even when the part is put straight back.
+      const parts = [this.#says, this.#figures, this.#read, this.#chart, this.#table, this.#every, this.#foot];
+      const body = this.#body.children;
+      if (body.length !== parts.length || parts.some((part, at) => body[at] !== part)) this.#body.replaceChildren(...parts);
       this.#draw();
       this.#fillSummary();
       if (wasOpen) this.#fillEvery();
@@ -258,12 +291,46 @@ export class SignalTrades extends HTMLElement {
 
   // What the line above the chart says when nothing is pointed at.
   #summary() {
-    const sum = tradesSummary(this.#feed.trades);
-    // The whole card's sentence, over this line, gives the count, the total and the share that gained.
-    // Under it the line says only what the sentence does not: the average trade.
-    if (!this.hasAttribute('compact')) return ['Average ', el('b', { class: tone(sum.average), text: gainText(sum.average) }), ' a trade'];
-    return [`${plural(sum.count, 'trade')} · ${Math.round((sum.won / sum.count) * 100)}% gained · `,
-      'normalized profit ', el('b', { class: tone(sum.total), text: sumText(sum.total) })];
+    const all = tradesSummary(this.#feed.trades);
+    // The figures over this line give the count, the total and the share that gained.
+    // Under them the line says only what they do not: the average trade.
+    if (!this.hasAttribute('compact')) return ['Average ', signed(all.average, gainText(all.average)), ' a trade'];
+    // A small card has no figures: this line is where its numbers are. Where the running total stands was said by the
+    // card's sentence alone, which a small card now keeps for a screen reader only, so it is said here, for the eye.
+    const [count, ...word] = plural(all.count, 'trade').split(' ');
+    const told = tradesFigures(this.#feed);
+    const stands = (told || []).find((one) => one.label === 'Running total');
+    const high = stands?.value === 'at its highest';
+    // Whose record it is was said by the sentence too: so the line names the symbol, unless the page has (headed).
+    const named = told && !this.hasAttribute('headed') ? el('span', { class: 'named', 'aria-hidden': 'true', text: `${this.#feed.symbol} · ` }) : null;
+    return [named, slot(count), ` ${word.join(' ')} · `, slot(`${Math.round((all.won / all.count) * 100)}%`), ' gained · ',
+      'normalized profit ', signed(all.total, sumText(all.total)),
+      stands ? el('span', { class: 'stands', 'aria-hidden': 'true' }, high ? ' · running total ' : ' · ', ...standing(stands.value),
+        ...(stands.note ? [', ', slot(stands.note)] : [])) : null].filter(Boolean);
+  }
+
+  // The marks of what can change, on the figures and on the small card's sentence. The figures are drawn by the piece
+  // every card shares (src/figures.js), which marks nothing: the tiles' values have the box by this card's own style,
+  // and here the two days under the first tile get it, and the numbers of a value that is words around them.
+  #mark(feed) {
+    const figures = this.hasAttribute('compact') ? null : tradesFigures(feed);
+    // A small card whose sentence would be drawn as figures on any other card says it in the line over its chart.
+    if (this.hasAttribute('compact')) this.#says.className = tradesFigures(feed) ? 'says sr' : 'says';
+    if (!figures) return;
+    const drawn = this.#figures.querySelectorAll('.fig');
+    const first = longDate(feed.trades[0].entered);
+    const end = longDate(feed.trades[feed.trades.length - 1].exited);
+    figures.forEach((one, at) => {
+      const value = drawn[at]?.querySelector('.v');
+      const note = drawn[at]?.querySelector('.n');
+      if (value && one.value?.includes(BELOW) && value.textContent === one.value) {
+        value.classList.add('worded');
+        value.replaceChildren(...standing(one.value));
+      }
+      if (!note || note.textContent !== one.note) return;
+      if (one.note === `${first} to ${end}`) note.replaceChildren(slot(first), ' to ', slot(end));
+      else if (one.label === 'Running total') note.replaceChildren(slot(one.note));
+    });
   }
 
   #draw() {
@@ -340,8 +407,9 @@ export class SignalTrades extends HTMLElement {
       const first = new Date(start).toISOString().slice(0, 7);
       const last = trades[trades.length - 1].exited.slice(0, 7);
       const starts = monthsBetween(first, last).filter((month) => day(`${month}-01`) >= start);
-      stamp(left, shortDate(new Date(start).toISOString().slice(0, 10)), 'start');
-      stamp(x(end), shortDate(trades[trades.length - 1].exited), 'end');
+      const room = dateRoom(starts.map((month) => x(day(`${month}-01`))));
+      stamp(left, shortDate(new Date(start).toISOString().slice(0, 10)), 'start', room);
+      stamp(x(end), shortDate(trades[trades.length - 1].exited), 'end', room);
       for (const month of starts) {
         const at = x(day(`${month}-01`));
         axis.append(svg('line', { x1: px(at), x2: px(at), y1: floor, y2: floor + 4 }));
@@ -358,12 +426,14 @@ export class SignalTrades extends HTMLElement {
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
 
-    this.#foot.replaceChildren(
-      el('p', { text: 'A return is a trade\'s profit over what it cost to enter, so 1.00 is one trade\'s stake. Normalized profit adds the returns up.' }),
-      // replaceChildren writes a null as the word "null": a feed with no method gives nothing here.
-      ...(feed.method ? [el('p', {}, ...marked(`How the trades were chosen: ${feed.method}`))] : []),
-      el('p', {}, ...marked('__Past trades__, real or worked out afterwards, __do not say__ what comes next.')),
-    );
+    // Under everything: how the trades were chosen and what a return is, folded under the first of them, and what
+    // past trades do not say, in sight. A feed with no method has no name for a fold, so what a return is stays in
+    // sight for it, as it was, and nothing is written in the method's place.
+    this.#method.replaceChildren(...marked(feed.method || ''));
+    if (feed.method && this.#whatReturn.parentNode !== this.#how) this.#how.append(this.#whatReturn);
+    const foot = feed.method ? [this.#how, this.#past] : [this.#whatReturn, this.#past];
+    const now = this.#foot.children;
+    if (now.length !== foot.length || foot.some((part, at) => now[at] !== part)) this.#foot.replaceChildren(...foot);
   }
 
   // Under the chart: the totals by kind of trade and by side.
@@ -380,7 +450,9 @@ export class SignalTrades extends HTMLElement {
     const head = ['', 'Trades', 'Gained', 'Bought', 'Sold', 'Total'].map((text, i) => el('th', { scope: 'col', class: i === 1 || i === 2 ? 'count' : undefined, text }));
     const trades = this.#feed.trades;
     this.#table.replaceChildren(el('table', {},
-      el('caption', { text: `Normalized profit, ${longDate(trades[0].entered)} to ${longDate(trades[trades.length - 1].exited)}` }),
+      // The days are under the first figure and at the two ends of the chart: here they are for a screen reader, to
+      // which the table's name is what it was.
+      el('caption', {}, 'Normalized profit', el('span', { class: 'sr', text: `, ${longDate(trades[0].entered)} to ${longDate(trades[trades.length - 1].exited)}` })),
       el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows)));
   }
 
@@ -462,7 +534,7 @@ export class SignalTrades extends HTMLElement {
         this.#cursor.append(svg('rect', { class: 'pick', x: px(at - body / 2), y: px(from), width: px(body), height: px(Math.max(1, Math.abs(y(sum.total) - zero))), rx: 1.5 }));
       }
       this.#read.replaceChildren(`${monthText(sum.month, true)}: ${sum.count ? `${plural(sum.count, 'trade')} closed · ` : 'no trades closed'}`,
-        sum.count ? el('b', { class: tone(sum.total), text: sumText(sum.total) }) : '');
+        sum.count ? signed(sum.total, sumText(sum.total)) : '');
       return;
     }
     const trade = this.#feed.trades[index];
@@ -476,8 +548,8 @@ export class SignalTrades extends HTMLElement {
     // The trade's note ends its reading. The card has no room for it: there the reading stays as short as it was.
     const note = trade.note && !this.hasAttribute('compact') ? trade.note : '';
     this.#read.replaceChildren(...[`${shortDate(trade.exited)}: ${trade.side === 'buy' ? 'bought' : 'sold'} ${what}${prices} · `,
-      el('b', { class: tone(gain), text: gainText(gain) }), el('span', { class: 'why', text: ' · total ' }),
-      el('b', { class: tone(this.#running[index]), text: sumText(this.#running[index]) }),
+      signed(gain, gainText(gain)), el('span', { class: 'why', text: ' · total ' }),
+      signed(this.#running[index], sumText(this.#running[index])),
       note ? el('span', { class: 'why', text: ` · ${note}` }) : null].filter(Boolean));
     // A reading with a note can take a line more. The room it took is kept while the chart is pointed at, so the
     // chart does not move up and down under the pointer between a trade with a note and one without.

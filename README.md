@@ -14,6 +14,12 @@ The command runs the Tailwind 3.4.17 command line through `npx`. It needs Node a
 
 `node --test tests/` fails if `index.html` uses a class that none of its stylesheets holds.
 
+## What a script needs is published first
+
+A browser may keep a script of this site for ten minutes, so after a publish it can run the older copy of one beside the newer copy of another. A script that imports a name the other copy does not give is refused whole. So a new name goes first in the script that gives it, and the script that uses it is published more than ten minutes later. A name to be taken out goes the other way round.
+
+`tests/older-script.test.mjs` fails when a change holds both at once, and names the two files and the name.
+
 ## The icons, the share picture, and what a search engine is told
 
 `favicon.ico`, the `assets/icon-*.png` files and `assets/share.png` are drawn by `.github/make-icons.mjs` from the logo's own shapes, and committed. To draw them again:

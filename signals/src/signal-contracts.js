@@ -1,9 +1,13 @@
 // <signal-contracts provider="acme" symbol="SPY" type="call" strike="595" expiry="2026-12-11"></signal-contracts>
 // Draws one contract from a provider's contracts feed: the market's price and the model's price over time,
-// with the room between them shaded green where the model is above the market and red where it is below.
+// with the room between them shaded green where the model is above the market and red where it is below. The red also
+// carries fine lines that fall to the right, so that the two can be told apart without their colours.
 //   type, strike, expiry   the contract to open on. Without them the view opens on the contract whose newest
 //                          gap is the largest. A contract the feed does not hold is said so, with the picker
 //                          still there.
+//   page-says              what the page's own head names for this view, set by the page before it points the view at a provider
+//                          (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//                          in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 // Where the feed holds more than one contract, three pickers (calls or puts, the expiry, the strike) choose
 // among them. Choosing one fires "ss-pick", so a page can show the same contract on its heat map.
 // Top to bottom the card is: its heading, the pickers, one line of numbers, the chart. The line reads the newest
@@ -36,6 +40,10 @@ import { svg, px, ticks, stamper } from './chart.js';
 
 const CSS = `
 ${BASE_CSS}
+/* The one mark of what a new feed can change, where it stands among words that never do: a quiet tinted box behind the
+   value, the same on every card. It is no underline, takes no press and no focus, and tells a screen reader nothing new.
+   The value is one box: where the line has no room for it, the whole of it goes to the next line, and it is never cut in two. */
+.sub .v { color: var(--_text); background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
 .picks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 2px 0 10px; font-size: 13px; }
 .picks label { display: inline-flex; align-items: center; gap: 6px; color: var(--_muted); }
 .picks select {
@@ -60,6 +68,9 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 .axis line { stroke: var(--_line); }
 .above { fill: rgba(var(--_buy-rgb), 0.22); }
 .below { fill: rgba(var(--_sell-rgb), 0.22); }
+/* The sign of "below" that needs no colour. They fall to the right: the heat map's lines for a gap of zero rise. */
+.falling { fill: url(#falling) none; }
+.falling-line { fill: rgba(var(--_sell-rgb), 0.85); }
 .market { fill: none; stroke: var(--_muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .model { fill: none; stroke: var(--_focus); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .dot.market { fill: var(--_muted); stroke: none; }
@@ -68,7 +79,7 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 .key { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--_muted); vertical-align: middle; margin-right: 6px; }
 .key.model { border-top-color: var(--_focus); }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin-right: 6px; background: rgba(var(--_buy-rgb), 0.4); }
-.swatch.below { background: rgba(var(--_sell-rgb), 0.4); }
+.swatch.below { background: repeating-linear-gradient(45deg, rgb(var(--_sell-rgb)) 0 1px, rgba(var(--_sell-rgb), 0.4) 1px 4px); }
 .foot { margin-top: 8px; }
 .more { margin: 8px 0 0; font-size: 13px; color: var(--_muted); }
 .more summary { cursor: pointer; color: var(--_text); width: fit-content; }
@@ -81,10 +92,59 @@ svg { display: block; width: 100%; height: auto; overflow: visible; font-variant
 `;
 
 const TYPE_NAMES = { call: 'Calls', put: 'Puts' };
+
+// The card's line of whose figures these are and as of when. A page whose own head names the provider or the symbol
+// tells the card so ("page-says", src/app.js). What the head has said is then out of sight here and kept, in its
+// place, for a screen reader: the line's words, read out, are the ones it had. The time is a value a new feed changes,
+// and carries the cards' one mark for that. A card that stands alone, on another site or as a small card, is told
+// nothing, and says all of it in sight. Each part is { is, text } or, for a value after fixed words, { lead, value }.
+function sourceLine(node, host, parts) {
+  const said = new Set((host.getAttribute('page-says') || '').split(/\s+/).filter(Boolean));
+  const out = [];
+  let kept = null; // the words now being kept for a screen reader alone
+  let shown = 0;
+  const keep = (text) => {
+    if (!kept) out.push(kept = el('span', { class: 'sr' }));
+    kept.textContent += text;
+  };
+  parts.filter((part) => part.text || part.value).forEach((part, index) => {
+    const dot = index ? ' · ' : '';
+    if (said.has(part.is)) return keep(dot + part.text);
+    // A dot stands between two parts in sight, never before the first of them.
+    if (dot && !shown) keep(dot);
+    kept = null;
+    shown += 1;
+    if (part.value) out.push((shown > 1 ? dot : '') + part.lead, el('span', { class: 'v', text: part.value }));
+    else out.push((shown > 1 ? dot : '') + part.text);
+  });
+  node.replaceChildren(...out);
+  // With nothing of it left in sight the line takes no room, and is still read.
+  const own = node.className.split(' ').filter((name) => name && name !== 'sr').join(' ');
+  node.className = out.length && !shown ? `${own} sr` : own;
+}
 const axisPrice = (v) => `$${v.toLocaleString('en-US', { minimumFractionDigits: v < 10 && !Number.isInteger(v) ? 2 : 0, maximumFractionDigits: 2 })}`;
 const tone = (n) => (n > 0 ? 'buy' : n < 0 ? 'sell' : '');
 const nearest = (list, value) => list.reduce((best, one) => (Math.abs(one - value) < Math.abs(best - value) ? one : best), list[0]);
 const isDay = (text) => /^\d{4}-\d{2}-\d{2}$/.test(text);
+
+// One picker with its label, made once: a picker that stays in its place keeps the keyboard. Its list is written
+// again only when it is another list, so one that is open stays open.
+function picker(label) {
+  const box = el('select', { 'aria-label': label });
+  let list = '';
+  let chosen;
+  box.addEventListener('change', () => chosen(box.value));
+  return {
+    whole: el('label', {}, label, box),
+    fill(options, value, then) {
+      const next = JSON.stringify(options);
+      if (next !== list) box.replaceChildren(...options.map(([key, text]) => Object.assign(document.createElement('option'), { value: String(key), textContent: text })));
+      list = next;
+      box.value = String(value ?? '');
+      chosen = then;
+    },
+  };
+}
 
 export class SignalContracts extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'type', 'strike', 'expiry'];
@@ -92,6 +152,7 @@ export class SignalContracts extends HTMLElement {
   #root = this.attachShadow({ mode: 'open' });
   #note = el('span', { class: 'sub' });
   #picks = el('div', { class: 'picks' });
+  #pickers = { type: picker('Type'), expiry: picker('Expiry'), strike: picker('Strike') };
   #says = el('p', { class: 'says' });
   #read = el('div', { class: 'read', 'aria-live': 'polite' });
   #chart = el('div', { class: 'chart', tabindex: '0' });
@@ -112,6 +173,7 @@ export class SignalContracts extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
+  #due = null; // the clock last asked for, [key, delay]: kept while the view is off the page, and set again when it is put back
   #outside = (event) => {
     if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
   };
@@ -143,6 +205,10 @@ export class SignalContracts extends HTMLElement {
     this.#sizes.observe(this.#chart);
     document.addEventListener('pointerdown', this.#outside);
     this.#schedule();
+    // Put back on the page with its feed in, this view keeps what it holds and does not load again. So the clock it
+    // had when it was taken off, or was owed by a feed that came while it was off, is set again here: an open view
+    // does not stop reading. A view whose address changed meanwhile loads afresh, and that load sets its own.
+    if (this.#due) this.#again(...this.#due);
   }
 
   disconnectedCallback() {
@@ -182,10 +248,13 @@ export class SignalContracts extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
   // while the new one loads, and stays if that fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more. The clock it
+  // would have set is kept (#due), for the view may be put back.
   #again(key, delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(key, delay) : this.#load(key, delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(key, delay) : this.#load(key, delay)), delay);
+    this.#due = delay ? [key, delay] : null;
   }
 
   #schedule() {
@@ -207,6 +276,7 @@ export class SignalContracts extends HTMLElement {
   async #load(key, quiet = 0) {
     const request = ++this.#request;
     clearTimeout(this.#timer);
+    this.#due = null; // a load is on the way, and sets the clock when it ends
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
       refreshIssue(this.#body);
@@ -230,10 +300,10 @@ export class SignalContracts extends HTMLElement {
       drawModelLine(this.#note, feed);
       this.#providerName = source.name;
       this.#loadedKey = key;
-      this.#note.textContent = [
-        feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : '',
-        contractsNewestOnGrid(feed) ? 'to the last day that is over' : '',
-      ].filter(Boolean).join(' · ');
+      sourceLine(this.#note, this, [
+        { is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' },
+        { text: contractsNewestOnGrid(feed) ? 'to the last day that is over' : '' },
+      ]);
       this.#render();
       refreshIssue(this.#body);
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'contracts', feeds: [feed] } }));
@@ -270,7 +340,7 @@ export class SignalContracts extends HTMLElement {
     if (!this.#contract) {
       this.#points = [];
       this.#scale = null;
-      this.#body.replaceChildren(this.#picks, el('div', { class: 'state', text: `This feed has no history for the ${this.#name(want)}.${feed.contracts.length > 1 ? ' Pick another contract above.' : ''}` }));
+      this.#put([this.#picks, el('div', { class: 'state', text: `This feed has no history for the ${this.#name(want)}.${feed.contracts.length > 1 ? ' Pick another contract above.' : ''}` })]);
       return;
     }
     this.#points = contractPoints(feed, this.#contract);
@@ -280,32 +350,43 @@ export class SignalContracts extends HTMLElement {
     // The sentence is for a screen reader, where it always was. In sight are the pickers, the line of numbers
     // and the chart; the rest is under "More about this contract".
     say(this.#says, readContracts(feed, this.#contract));
-    this.#body.replaceChildren(this.#says, this.#picks, this.#read, this.#chart, this.#foot, this.#more, this.#method);
+    const parts = [this.#says, this.#picks, this.#read, this.#chart, this.#foot, this.#more, this.#method];
+    this.#put(parts);
     this.#fillMore();
     this.#draw();
   }
 
-  // The pickers: calls or puts, then the expiries that kind has, then the strikes that expiry has.
+  // The card's parts, in their order. One that is there already is not taken out and put back: the picker or the chart
+  // that a reader is on would lose the keyboard.
+  #put(parts) {
+    for (const old of [...this.#body.children]) if (!parts.includes(old)) old.remove();
+    parts.forEach((part, i) => {
+      const at = this.#body.children[i];
+      if (!at) this.#body.append(part);
+      else if (at !== part) at.before(part);
+    });
+  }
+
+  // The pickers: calls or puts, then the expiries that kind has, then the strikes that expiry has. One stands empty
+  // where the feed has not got what was asked for. Set on the nearest, it would not answer a reader who chose just that.
   #fillPicks(shown) {
     const contracts = this.#feed.contracts;
-    this.#picks.replaceChildren();
     this.#picks.hidden = contracts.length < 2;
-    if (contracts.length < 2) return;
+    if (contracts.length < 2) return this.#picks.replaceChildren();
     const types = CONTRACT_TYPES.filter((type) => contracts.some((one) => one.type === type));
     const type = types.includes(shown?.type) ? shown.type : types[0];
     const expiries = [...new Set(contracts.filter((one) => one.type === type).map((one) => one.expiry))].sort();
     const expiry = expiries.includes(shown?.expiry) ? shown.expiry : expiries[0];
     const strikes = contracts.filter((one) => one.type === type && one.expiry === expiry).map((one) => one.strike).sort((a, b) => a - b);
-    const asked = Number(shown?.strike);
-    const strike = strikes.includes(asked) ? asked : Number.isFinite(asked) ? nearest(strikes, asked) : strikes[0];
 
-    // Each picker keeps what it can of the other two: the same expiry if the new kind has it, the nearest strike.
-    const go = (next) => {
+    // A choice keeps what it can of the rest that was asked for: the same expiry if the new kind has it, the nearest strike.
+    const go = (chosen) => {
+      const next = { ...shown, type, ...chosen };
       const ofType = contracts.filter((one) => one.type === next.type);
       const days = [...new Set(ofType.map((one) => one.expiry))].sort();
       const day = days.includes(next.expiry) ? next.expiry : days[0];
       const levels = ofType.filter((one) => one.expiry === day).map((one) => one.strike);
-      const target = { type: next.type, strike: nearest(levels, next.strike), expiry: day };
+      const target = { type: next.type, strike: nearest(levels, Number(next.strike)), expiry: day };
       this.show(target);
       this.dispatchEvent(new CustomEvent('ss-pick', {
         bubbles: true,
@@ -313,18 +394,12 @@ export class SignalContracts extends HTMLElement {
         detail: { symbol: this.#feed.symbol, ...target, target: { symbol: this.#feed.symbol, panel: target.type, row: target.strike, column: target.expiry } },
       }));
     };
-    const select = (label, options, value, onChange) => {
-      const box = el('select', { 'aria-label': label });
-      for (const [key, text] of options) box.append(Object.assign(document.createElement('option'), { value: String(key), textContent: text }));
-      box.value = String(value);
-      box.addEventListener('change', () => onChange(box.value));
-      return el('label', {}, label, box);
-    };
-    this.#picks.append(
-      select('Type', types.map((one) => [one, TYPE_NAMES[one]]), type, (value) => go({ type: value, strike, expiry })),
-      select('Expiry', expiries.map((one) => [one, shortDate(one)]), expiry, (value) => go({ type, strike, expiry: value })),
-      select('Strike', strikes.map((one) => [one, String(one)]), strike, (value) => go({ type, strike: Number(value), expiry })),
-    );
+    const { type: kind, expiry: day, strike: level } = this.#pickers;
+    const has = (list, one) => (list.includes(one) ? one : null);
+    kind.fill(types.map((one) => [one, TYPE_NAMES[one]]), has(types, shown?.type), (value) => go({ type: value }));
+    day.fill(expiries.map((one) => [one, shortDate(one)]), has(expiries, shown?.expiry), (value) => go({ expiry: value }));
+    level.fill(strikes.map((one) => [one, String(one)]), has(strikes, Number(shown?.strike)), (value) => go({ strike: Number(value) }));
+    if (!this.#picks.children.length) this.#picks.append(kind.whole, day.whole, level.whole);
   }
 
   #when(point, long = false) {
@@ -430,25 +505,41 @@ export class SignalContracts extends HTMLElement {
       if (stamp(x(i), label(point))) axis.append(svg('line', { x1: px(x(i)), x2: px(x(i)), y1: floor, y2: floor + 4 }));
     });
 
-    // The room between the two prices, a piece for each step from one point to the next that has both at each end. Where
-    // the lines cross inside a step, the piece is cut at the crossing, so that each side of it has its own colour.
+    // The room between the two prices, one shape for each stretch with the same line on top. A stretch ends where the
+    // lines cross, inside a step or at a point, and where a price is not given. One for each step would show: a browser
+    // leaves a hairline where two shapes meet.
     const marks = svg('g');
-    const shade = (gap, corners) => marks.append(svg('path', {
-      class: gap >= 0 ? 'above' : 'below', d: `M${corners.map(([at, value]) => `${px(x(at))} ${px(y(value))}`).join(' L')} Z`,
-    }));
+    const stretches = [];
+    const shade = (gap, from, to) => { // from and to: how far along the points, the market's price, the model's
+      const kind = gap >= 0 ? 'above' : 'below';
+      const last = stretches.at(-1);
+      if (last?.kind === kind && last.places.at(-1)[0] === from[0]) last.places.push(to);
+      else stretches.push({ kind, places: [from, to] });
+    };
     for (let i = 0; i < points.length - 1; i += 1) {
       const a = points[i];
       const b = points[i + 1];
       if (a.money === null || b.money === null) continue;
       const [from, to] = [a.model - a.market, b.model - b.market];
+      const [start, end] = [[i, a.market, a.model], [i + 1, b.market, b.model]];
       if (from * to >= 0) {
-        shade(from + to, [[i, a.market], [i + 1, b.market], [i + 1, b.model], [i, a.model]]);
+        shade(from + to, start, end);
       } else {
         const part = from / (from - to); // how much of the step lies before the crossing
-        const cross = [i + part, a.market + (b.market - a.market) * part];
-        shade(from, [[i, a.market], cross, [i, a.model]]);
-        shade(to, [[i + 1, b.market], cross, [i + 1, b.model]]);
+        const level = a.market + (b.market - a.market) * part;
+        shade(from, start, [i + part, level, level]);
+        shade(to, [i + part, level, level], end);
       }
+    }
+    // Along the market's prices, and back along the model's.
+    const outline = ({ places }) => `M${[...places.map(([at, market]) => [at, market]), ...places.map(([at, , model]) => [at, model]).reverse()]
+      .map(([at, value]) => `${px(x(at))} ${px(y(value))}`).join(' L')} Z`;
+    for (const stretch of stretches) marks.append(svg('path', { class: stretch.kind, d: outline(stretch) }));
+    const below = stretches.filter(({ kind }) => kind === 'below');
+    if (below.length) {
+      const tile = svg('pattern', { id: 'falling', width: 5, height: 5, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(-45)' });
+      tile.append(svg('rect', { class: 'falling-line', width: 1, height: 5 }));
+      marks.append(tile, svg('path', { class: 'falling', d: below.map(outline).join(' ') }));
     }
     const dots = points.length <= 60;
     for (const kind of ['market', 'model']) {
@@ -479,7 +570,9 @@ export class SignalContracts extends HTMLElement {
       el('span', {}, el('span', { class: 'swatch below' }), 'Model below market'),
       el('span', { class: 'grow' }),
       // replaceChildren writes a null as the word "null", so on the Symbols page nothing at all is given here.
-      ...(this.hasAttribute('data-symbol-panel') ? [] : [el('span', { text: source })]),
+      // Under a page's own head the card's first line, in sight above, says whose these are and as of when: they are
+      // not in sight a second time here, and a screen reader is still read them in this place.
+      ...(this.hasAttribute('data-symbol-panel') ? [] : [el('span', { class: this.hasAttribute('page-says') ? 'sr' : null, text: source })]),
     );
   }
 
