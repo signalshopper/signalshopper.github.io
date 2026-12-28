@@ -3,6 +3,13 @@
 // The line above the chart gives the coming session: the expected move, the range it makes around the last
 // price, and how often the close has stayed inside it. The chart is one bar a day for what the price did,
 // over the band that was expected for that day: grey where the close stayed inside, red where it broke out.
+// Each fact is in sight once. Where the record is in line, the tile of the record gives its count, its bar and its
+// share, and leaves the comparison to the table under the chart, which says it in a word; where it runs narrow or
+// wide the tile keeps its line, which says so near the top. What a new feed can change (a number, a day, a count, a
+// verdict) stands on a quiet box, by one rule (.slot); words that never change are plain. How to read the card, which
+// never changes, is put away under the small (i) the card has, with what an expected move is: shut at first, and read
+// once, by the eye and by a screen reader alike, when it is opened. What the range is and what the benchmark assumes
+// is a caution: it stays in sight under the table.
 //   compact   a small version for a card: no frame, no title, a shorter chart, no table
 
 import { loadMoves, movesDays, movesRecord, movesNext, movesVerdict, ONE_SIGMA_SHARE, yearlyRate, realizedVolatility, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
@@ -17,10 +24,23 @@ import { svg, px, ticks, monthText, stamper, dateRoom } from './chart.js';
 const CSS = `
 ${BASE_CSS}
 ${FIGURES_CSS}
+/* The one mark of what a new feed can change: a quiet box behind it. A dotted line is this site's sign for "press me", so
+   nothing here has one. The words in the chart have no mark, and a table's cells are values by their place. The box is
+   the same wherever it stands: it has no margin and is moved nowhere. A value stays on one line, so its box is
+   never in two pieces. */
+.slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+.figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
+/* A tile's value that holds fixed words too has the box behind its number alone. */
+.figures .v.worded { background: none; border-radius: 0; padding: 0; }
+.figures .n .slot, caption .slot, .why .slot { color: var(--_text); }
+/* 44 pixels to press, by 44, measured from inside the button's line: the room is over the tile's own label and value,
+   and over no other control. */
+.figures .i::after { inset: -9px -15px -21px; }
+.figures .info-line .more { display: block; margin-top: 4px; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .big { font-size: 17px; font-weight: 650; }
-.out { color: var(--_sell); }
+.out, .why .slot.out { color: var(--_sell); }
 .why { color: var(--_muted); }
 .chart { border-radius: 6px; cursor: crosshair; touch-action: pan-y; }
 .chart:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
@@ -69,6 +89,15 @@ const VERDICT = {
 };
 const SHOULD = `${Math.round(ONE_SIGMA_SHARE * 100)}%`;
 const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null);
+// How to read the card: the same for every provider and every day. With figures on show it is under their (i).
+const HOW_TO_READ = 'Compare the next session’s expected range with how often past closes fell outside it.';
+// What the range is and what the benchmark assumes: a caution on how far to trust the comparison. It is never folded.
+const CAUTION = `The range is one standard deviation of the close-to-close move. The ${SHOULD} benchmark assumes a normal distribution.`;
+/** Something a new feed can change, marked as such. */
+const slot = (text, more = '') => el('span', { class: more ? `slot ${more}` : 'slot', text });
+/** The same, where the value is heavier than the words about it. */
+const strong = (text, more = '') => el('b', { class: more ? `slot ${more}` : 'slot', text });
+const quiet = (text) => el('span', { class: 'why', text });
 
 export class SignalMoves extends HTMLElement {
   static observedAttributes = ['provider', 'providers', 'src', 'symbol', 'compact'];
@@ -87,6 +116,7 @@ export class SignalMoves extends HTMLElement {
   #feed = null;
   #days = []; // every day after the first, with its move and whether it stayed inside
   #next = null;
+  #folded = false; // how to read the card is under the (i), and so not under the table
   #scale = null;
   #cursor = null;
   #picked = null; // a slot while it is being read: an index into the days, or one past them for the coming session
@@ -94,9 +124,6 @@ export class SignalMoves extends HTMLElement {
   #request = 0;
   #queued = false;
   #timer = 0;
-  #outside = (event) => {
-    if (event.pointerType === 'touch' && !event.composedPath().includes(this.#chart)) this.#show(null);
-  };
   #sizes = new ResizeObserver(() => {
     const width = Math.round(this.#chart.clientWidth);
     if (this.#feed && width && width !== this.#width) this.#draw();
@@ -111,23 +138,20 @@ export class SignalMoves extends HTMLElement {
     );
     this.#chart.addEventListener('pointermove', (event) => this.#point(event));
     this.#chart.addEventListener('pointerdown', (event) => this.#point(event));
-    // A finger leaves as soon as it lifts, so a tapped reading stays until the next tap elsewhere.
-    this.#chart.addEventListener('pointerleave', (event) => {
-      if (event.pointerType !== 'touch') this.#show(null);
-    });
+    // A finger leaves as it lifts, and as the page takes its move for a scroll. The line of the coming session is back
+    // at once then: a tap or a scroll that starts on the chart must not leave an older day's numbers on show.
+    for (const type of ['pointerleave', 'pointercancel']) this.#chart.addEventListener(type, () => this.#show(null));
     this.#chart.addEventListener('blur', () => this.#show(null));
     this.#chart.addEventListener('keydown', (event) => this.#key(event));
   }
 
   connectedCallback() {
     this.#sizes.observe(this.#chart);
-    document.addEventListener('pointerdown', this.#outside);
     this.#schedule();
   }
 
   disconnectedCallback() {
     this.#sizes.disconnect();
-    document.removeEventListener('pointerdown', this.#outside);
     clearTimeout(this.#timer);
   }
 
@@ -152,10 +176,11 @@ export class SignalMoves extends HTMLElement {
 
   // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
   // while the new one loads, and stays if that fails; nothing is fetched while the page is hidden,
-  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js).
+  // and nothing by the clock while the provider's new runs are pushed to the page (src/runs.js). A view that is
+  // off the page sets no clock: a feed that was on the way when it was taken off asks for no more.
   #again(delay) {
     clearTimeout(this.#timer);
-    if (delay) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
+    if (delay && this.isConnected) this.#timer = setTimeout(() => (document.hidden || pushed(this) ? this.#again(delay) : this.#load(delay)), delay);
   }
 
   #schedule() {
@@ -189,7 +214,8 @@ export class SignalMoves extends HTMLElement {
       this.#note.textContent = [feed.symbol, source.name, feed.asOf ? `as of ${formatAsOf(feed.asOf)}` : ''].filter(Boolean).join(' · ');
       say(this.#says, readMoves(feed, { named: !this.hasAttribute('headed') }));
       // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
-      drawFigures(this.#figures, this.hasAttribute('compact') ? null : movesFigures(feed), this.#says);
+      drawFigures(this.#figures, this.hasAttribute('compact') ? null : this.#tiles(feed), this.#says);
+      this.#mark();
       // The parts are put in only when they are not already there: taking out a part that holds the keyboard, the
       // (i) or the chart, drops the keyboard's place, even when the part is put straight back.
       const parts = [this.#says, this.#figures, this.#read, this.#chart, this.#table, this.#meaning, this.#foot];
@@ -212,6 +238,48 @@ export class SignalMoves extends HTMLElement {
     }
   }
 
+  // The sentence's figures (movesFigures), each fact once: where the record is in line with one standard deviation, the
+  // table under the chart says so, in a word, and the tile's bar shows it. The tile then keeps its count, its bar and
+  // its share, and not the line that said the comparison again. Where the record runs narrow or wide, something is
+  // wrong, and the tile keeps its line: it says so in words near the top of the card, where the bar alone would not.
+  // With too few days to compare, the table has a dash there, and the tile keeps its line: it is the only place that
+  // says so.
+  #tiles(feed) {
+    const figures = movesFigures(feed);
+    const inLine = movesVerdict(movesRecord(movesDays(feed)))?.verdict === 'in line';
+    return figures && figures.map((one) => (one.meter && inLine ? { ...one, note: undefined } : one));
+  }
+
+  // The figures as drawn, marked: the day the move is for and the count of days each stand on a box of their own, apart
+  // from the fixed words beside them, and how to read the card is put under the (i), after what an expected move is.
+  // It is there once: shut, nobody is given it, and open, the eye and a screen reader are given it alike. No copy of
+  // it is kept out of sight. The figures are drawn anew with each feed, so this is done anew with each.
+  // On a small card there are no figures: its sentence goes from sight where its one line says all of it, which is
+  // where the record can be compared. With too few days, or none, the sentence says what the line does not, and stays.
+  #mark() {
+    const shown = !this.#figures.hidden;
+    this.#folded = false;
+    if (!shown) {
+      const told = this.hasAttribute('compact') && movesVerdict(movesRecord(this.#days)) !== null;
+      this.#says.className = told ? 'says sr' : 'says';
+      return;
+    }
+    const split = (node, pattern) => {
+      const found = node?.textContent.match(pattern);
+      if (found) node.replaceChildren(...[found[1], slot(found[2]), found[3]].filter(Boolean));
+      return Boolean(found);
+    };
+    for (const note of this.#figures.querySelectorAll('.n')) split(note, /^(for )(?!the coming session$)(.+)()$/);
+    for (const value of this.#figures.querySelectorAll('.v')) {
+      if (split(value, /^()(\d[\d,]* of \d[\d,]*)( past days?)$/)) value.classList.add('worded');
+    }
+    const line = this.#figures.querySelector('.info-line');
+    const button = this.#figures.querySelector('button.i');
+    if (!line || !button) return;
+    line.append(el('span', { class: 'more', text: HOW_TO_READ }));
+    this.#folded = true;
+  }
+
   // What the line above the chart says when nothing is pointed at: the coming session, then the record.
   #summary() {
     const next = this.#next;
@@ -222,28 +290,31 @@ export class SignalMoves extends HTMLElement {
     if (!compact) {
       const realized = realizedVolatility(this.#feed.days.map((one) => one.close));
       const rate = next ? yearlyRate(next.expected, next.last) : null;
-      const size = next ? [el('b', { text: share(next.share) }), ` of the last price, ${amount(next.last)}`] : [];
+      const size = next ? [strong(share(next.share)), ' of the last price, ', slot(amount(next.last))] : [];
       if (rate === null || realized === null) return size;
-      return [...size, el('span', { class: 'why', text: ' · ' }), el('b', { text: share(rate, 1) }), ' as a yearly rate',
-        el('span', { class: 'why', text: ' · ' }), 'the last 20 days realized ', el('b', { text: share(realized, 1) })];
+      return [...size, quiet(' · '), strong(share(rate, 1)), ' as a yearly rate',
+        quiet(' · '), 'the last 20 days realized ', strong(share(realized, 1))];
     }
-    const words = [];
+    // The small card: one line, which is all it has. Its sentence named the symbol, and is out of sight where this
+    // line says the rest of it: so the line names the symbol too, unless the page has (headed). A screen reader is
+    // given the sentence, whole, and so not the symbol a second time.
+    const words = this.#says.classList.contains('sr') && !this.hasAttribute('headed')
+      ? [el('span', { 'aria-hidden': 'true' }, this.#feed.symbol, quiet(' · '))] : [];
     if (next) {
-      words.push(el('b', { class: 'big', text: `±${amount(next.expected)}` }),
-        ` expected ${next.date ? `on ${shortDate(next.date)}` : 'in the coming session'}`,
-        el('span', { class: 'why', text: compact ? ' · ' : ` · ${share(next.share)} of ${amount(next.last)} · ` }),
-        `${amount(next.low)} to ${amount(next.high)}`);
+      words.push(strong(`±${amount(next.expected)}`, 'big'),
+        ...(next.date ? [' expected on ', slot(shortDate(next.date))] : [' expected in the coming session']),
+        quiet(' · '), slot(amount(next.low)), ' to ', slot(amount(next.high)));
     } else {
-      words.push(el('span', { class: 'why', text: 'No expected move given for the coming session' }));
+      words.push(quiet('No expected move given for the coming session'));
     }
     if (record.judged) {
-      words.push(el('span', { class: 'why', text: ' · ' }), compact ? 'inside on ' : 'closed inside the expected move on ',
-        el('b', { text: `${record.inside} of ${record.judged} days` }), el('span', { class: 'why', text: ` (${share(record.inside / record.judged, 0)})` }));
+      words.push(quiet(' · '), 'inside on ',
+        el('b', {}, slot(`${record.inside} of ${record.judged}`), ' days'), el('span', { class: 'why' }, ' (', slot(share(record.inside / record.judged, 0)), ')'));
       const judged = movesVerdict(record);
       if (judged) {
-        words.push(el('span', { class: 'why', text: ' · ' }),
-          el('b', { class: judged.verdict === 'narrow' ? 'out' : '', text: compact ? VERDICT[judged.verdict][1].toLowerCase() : VERDICT[judged.verdict][0] }),
-          el('span', { class: 'why', text: compact ? ` against ${SHOULD}` : ` (${SHOULD})` }));
+        words.push(quiet(' · '),
+          strong(VERDICT[judged.verdict][1].toLowerCase(), judged.verdict === 'narrow' ? 'out' : ''),
+          quiet(` against ${SHOULD}`));
       }
     }
     return words;
@@ -329,8 +400,11 @@ export class SignalMoves extends HTMLElement {
     this.#read.style.minHeight = '';
     this.#read.replaceChildren(...this.#summary());
     this.#fillTable();
-    // What the number is, the same for every provider, then the provider's own words on how it gets there.
-    this.#meaning.replaceChildren(...marked(`Compare the next session’s expected range with how often past closes fell outside it. The range is one standard deviation of the close-to-close move. The ${SHOULD} benchmark assumes a normal distribution.${feed.meaning ? ` ${feed.meaning}` : ''}`));
+    // How to read the card, the same for every provider, then what the range is and what the benchmark assumes, then
+    // the provider's own words on how it gets its number. Where the card has figures, how to read it is under their
+    // (i). The caution is in sight on every card, as it was: it is never under the (i).
+    const said = [this.#folded ? '' : HOW_TO_READ, CAUTION, feed.meaning || ''].filter(Boolean).join(' ');
+    this.#meaning.replaceChildren(...marked(said));
     this.#foot.replaceChildren(
       el('span', {}, el('span', { class: 'swatch band' }), kindName('moves')),
       el('span', {}, el('span', { class: 'swatch' }), 'Closed inside'),
@@ -367,7 +441,7 @@ export class SignalMoves extends HTMLElement {
       ...columns.map((column) => el('td', { text: column[index] }))));
     const head = ['', ...windows.map(([label]) => label)].map((text) => el('th', { scope: 'col', text }));
     this.#table.replaceChildren(el('table', {},
-      el('caption', { text: `${longDate(judged[0].date)} to ${longDate(judged[judged.length - 1].date)}` }),
+      el('caption', {}, slot(longDate(judged[0].date)), ' to ', slot(longDate(judged[judged.length - 1].date))),
       el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows)));
   }
 
@@ -396,17 +470,17 @@ export class SignalMoves extends HTMLElement {
     this.#cursor.append(svg('rect', { class: 'guide', fill: 'none', x: px(x(index) - span(index) / 2), y: top, width: px(Math.max(1, span(index))), height: floor - top }));
     if (index >= this.#days.length) {
       const next = this.#next;
-      this.#read.replaceChildren(`${next.date ? `${shortDate(next.date)}, the` : 'The'} coming session: expected `, el('b', { text: `±${amount(next.expected)}` }),
-        el('span', { class: 'why', text: ` · ${share(next.share)} of ${amount(next.last)} · ` }), `${amount(next.low)} to ${amount(next.high)}`);
+      this.#read.replaceChildren(...(next.date ? [slot(shortDate(next.date)), ', the'] : ['The']), ' coming session: expected ', strong(`±${amount(next.expected)}`),
+        el('span', { class: 'why' }, ' · ', slot(share(next.share)), ' of ', slot(amount(next.last)), ' · '), slot(amount(next.low)), ' to ', slot(amount(next.high)));
       return;
     }
     const one = this.#days[index];
-    const words = [`${shortDate(one.date)}: closed ${amount(one.close)}, moved `, el('b', { text: signed(one.move) }),
-      el('span', { class: 'why', text: ` (${one.move > 0 ? '+' : one.move < 0 ? '-' : ''}${share(Math.abs(one.move) / one.previous)})` })];
-    if (one.expected === null) words.push(el('span', { class: 'why', text: ' · no expected move given' }));
+    const words = [slot(shortDate(one.date)), ': closed ', slot(amount(one.close)), ', moved ', strong(signed(one.move)),
+      el('span', { class: 'why' }, ' (', slot(`${one.move > 0 ? '+' : one.move < 0 ? '-' : ''}${share(Math.abs(one.move) / one.previous)}`), ')')];
+    if (one.expected === null) words.push(quiet(' · no expected move given'));
     else {
-      words.push(el('span', { class: 'why', text: ' · ' }), `expected ±${amount(one.expected)}`, el('span', { class: 'why', text: ' · ' }),
-        el('b', { class: one.inside ? null : 'out', text: one.inside ? 'inside' : 'outside' }));
+      words.push(quiet(' · '), 'expected ', slot(`±${amount(one.expected)}`), quiet(' · '),
+        strong(one.inside ? 'inside' : 'outside', one.inside ? '' : 'out'));
     }
     this.#read.replaceChildren(...words);
   }
