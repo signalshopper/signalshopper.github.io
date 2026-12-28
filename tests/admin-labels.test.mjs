@@ -415,7 +415,7 @@ test('a model’s name and a word of the list go to their one question, and into
   assert.deepEqual(js.match(/import\([^)]*\)/g), ["import('/signals/src/model-labels.js')"]);
   assert.equal((js.match(/createElement/g) || []).length, 1);
   assert.deepEqual([...new Set(js.match(/el\('\w+'/g).map((made) => made.slice(4, -1)))].sort(),
-    ['a', 'aside', 'b', 'button', 'dd', 'div', 'dl', 'dt', 'fieldset', 'h1', 'h2', 'input', 'label', 'legend', 'li', 'option', 'p', 'section', 'select', 'small', 'span', 'textarea', 'ul']);
+    ['a', 'aside', 'b', 'button', 'dd', 'details', 'div', 'dl', 'dt', 'fieldset', 'h1', 'h2', 'input', 'label', 'legend', 'li', 'option', 'p', 'section', 'select', 'small', 'span', 'summary', 'textarea', 'ul']);
   assert.deepEqual(js.match(/href: [^,}]*/g), ['href: signInAddress()', "href: '/account.html'"]);
   // The page holds no list of letters and no words for a model without a label: both come from the views' file.
   assert.match(js, /state\.letters = state\.hasLabels \? lettering\.DEFAULT_LABELS\.map\(String\) : \[\];/);
