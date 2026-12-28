@@ -85,6 +85,8 @@ async function openLab() {
     frame.src = lab.href;
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox');
+    // The Lab's "Copy link" may write to the clipboard, and that is all: the frame may not read it, and it is given no other feature.
+    frame.setAttribute('allow','clipboard-write');
     document.querySelector('main').append(frame);
     timer = setTimeout(() => unavailable('Signal Lab timed out. Try again to open your workspace.'),15000);
   } catch {

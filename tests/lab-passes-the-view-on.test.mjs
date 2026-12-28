@@ -190,6 +190,22 @@ test('nothing of the person rides in what is handed to the Lab', async () => {
   assert.equal(page.frames()[0].attrs.sandbox, 'allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox');
 });
 
+// The owner's yes of 27 December 2026: the site's own Lab frame may write to the clipboard, so that "Copy link" copies in one press.
+// It may not read the clipboard, and it gets no other feature. The frame is made in one place, and the list is set there once.
+test('the Lab\'s frame may write to the clipboard and nothing more: the list is exactly clipboard-write', async () => {
+  for (const address of [SITE + PATH, SITE + PATH + '#view=' + ONE, 'https://www.signalshopper.com' + PATH + '?symbol=SPY#lab-03']) {
+    const [frame] = (await opened(address)).frames();
+    assert.equal(frame.attrs.allow, 'clipboard-write', address);
+    assert.deepEqual(Object.keys(frame.attrs).sort(), ['allow', 'sandbox']);
+    assert.equal(frame.attrs.sandbox, 'allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox');
+    assert.equal(new URL(frame.src).origin + '/', LAB, 'the frame it is given to is the Lab\'s own');
+  }
+  // As the script writes it: one list, set once as an attribute, with no other origin, no star and no second feature in it.
+  assert.deepEqual([...SCRIPT.matchAll(/setAttribute\('allow',\s*([^)]*)\)/g)].map(([, list]) => list), ["'clipboard-write'"]);
+  assert.doesNotMatch(SCRIPT, /\.allow\w*\s*=[^=]|clipboard-read|allowFullscreen|allowPaymentRequest|permissions?[-.]policy/i);
+  assert.equal(SCRIPT.match(/clipboard/g).length, 2, 'the word stands in the list and in the line that explains it, and nowhere else');
+});
+
 // A browser may hold an older copy of the script beside the page, or the newer one beside an older page. They fit either way
 // while the script takes in the same two modules, gives nothing out, and touches only what the page has had all along.
 test('the script and the page fit each other as before: the same two modules in, nothing out, no element more', () => {
