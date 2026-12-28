@@ -438,8 +438,8 @@ function drawSaid() {
 
 function drawRule() {
   return el('section', { class: 'card rule' }, [el('div', {}, [
-    el('b', { text: state.hasLicences ? 'Roles and licences do not open anything yet.' : 'Roles do not open anything yet.' }),
-    el('p', { text: `During testing anyone signed in sees every signal, and the Engine keeps its own list. ${state.hasLicences ? 'Roles and licences' : 'Roles'} are kept from now on, so they are ready when those two follow them.` }),
+    el('b', { text: state.hasLicences ? 'Roles and licences open the signals.' : 'Roles open the signals.' }),
+    el('p', { text: `An account reads the signals, on the site and by email, only with a role${state.hasLicences ? ' or a licence' : ''}. The Engine does not follow roles yet: it keeps its own list.` }),
   ])]);
 }
 
@@ -569,7 +569,7 @@ function drawPanel() {
       el('b', { text: one.blocked ? 'This account is blocked' : 'Block this account' }),
       el('p', { text: one.blocked
         ? 'Its role does not count. Unblocking gives back what it held.'
-        : 'A blocked account’s role stops counting, and it can be undone. It does not yet stop the account signing in, or reading what anyone signed in can read.' }),
+        : `A blocked account’s ${state.hasLicences ? 'role and licences stop' : 'role stops'} counting, so it cannot read the signals. It can still sign in, open the Lab, and open the Engine if it is on the Engine’s list. You can unblock it at any time.` }),
       button(one.blocked ? 'Unblock' : 'Block', () => set({ box: { kind: one.blocked ? 'unblock' : 'block', note: '' }, said: null }), { disabled: state.busy, 'data-key': 'block' }),
     ]),
     el('div', { class: 'part' }, [
@@ -755,7 +755,7 @@ function drawRoles() {
         'A blocked account’s role does not count. Unblocking gives it back.',
         'Every change is in History, with who made it. Nobody can edit History.',
         'A person sees the larger of their role and their licences.',
-        'The table above is what each role is for. Until the signals and the Engine follow roles, a role changes nothing a person sees.',
+        'The table above is what each role is for. The signals follow it. The Engine does not yet: it keeps its own list.',
       ].map((text) => el('li', { text }))),
     ]),
   ]);
