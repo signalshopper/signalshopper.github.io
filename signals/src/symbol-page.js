@@ -6,9 +6,10 @@
 // the reader's watch list, and the watched symbols sit in the bar as chips. What is shown and what is watched
 // are kept in the reader's own browser.
 //
-// Real numbers and invented ones are kept apart. For a symbol a provider with real numbers serves, the sample
-// providers are left out (`providersFor` in watch.js). Where samples are shown, each of their panels carries
-// a "Sample data" mark in its head. A host page's own #sample mark is kept hidden.
+// Real numbers and invented ones are kept apart. For a symbol a provider with real numbers serves, or keeps on
+// its own list on a night its run has nothing for it, the sample providers are left out (`providersFor` in
+// watch.js). Where samples are shown, each of their panels carries a "Sample data" mark in its head. A host
+// page's own #sample mark is kept hidden.
 //
 // A provider whose signals are for signed-in people is not drawn for a visitor one locked panel a view. It
 // has one small card that says which views it has of the symbol, with one Sign in button, and no view is
@@ -77,6 +78,17 @@ if (!ui.why.isConnected) ui.locked.before(ui.why);
 ui.whyFoot = $('why-foot') || Object.assign(document.createElement('div'), { id: 'why-foot', hidden: true });
 if (!ui.whyFoot.isConnected) ui.panels.after(ui.whyFoot);
 for (const box of [ui.why, ui.whyFoot]) box.classList.add('why-list');
+// A line that comes while the page is open, as when a new run leaves the symbol out, is told to a screen reader
+// when it next pauses. The box of lines is hidden while it has none, and a place that appears with its words
+// already in it is told by some screen readers and not by others. So the lines are told through a place of their
+// own, which is always on the page and never seen, as the picker and the run line each have one; the box itself
+// is not marked. The lines under the views are not told: they say what was never there.
+ui.told = document.createElement('div');
+ui.told.setAttribute('role', 'status');
+ui.told.setAttribute('aria-live', 'polite');
+// Out of sight by its own style, as the class "sr" is inside a view (src/styles.js): a host page has no such class.
+Object.assign(ui.told.style, { position: 'absolute', width: '1px', height: '1px', overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' });
+ui.why.before(ui.told);
 const drawWhy = gapDrawer({ top: ui.why, foot: ui.whyFoot, engine: document.body.dataset.engine || 'panel.html' });
 const theme = document.body.dataset.theme || '';
 const live = document.body.dataset.live || '';
@@ -378,12 +390,14 @@ function buildDiffer() {
 
 // The panels of the views on show, in order. One already on the page stays where it is, so its view is not
 // loaded again; a new one goes in before the next panel that is there.
-function drawPanels() {
+function drawPanels({ byRun = false } = {}) {
   const wanted = sections.filter(({ key }) => !hidden.has(key));
   const ids = new Set(wanted.map(panelId));
+  let lost = false; // a panel that held the keyboard is taken away
   for (const panel of [...ui.panels.children]) {
     if (panel.dataset.id === DIFFER_KEY || ids.has(panel.dataset.id)) continue;
     gridFeeds.delete(panel.dataset.id);
+    lost = lost || panel.contains(document.activeElement);
     panel.remove();
   }
   const have = new Map([...ui.panels.children].map((panel) => [panel.dataset.id, panel]));
@@ -403,11 +417,26 @@ function drawPanels() {
   // side. The panel of where two models differ is not one of `wanted`, and goes under the pair (drawDiffer).
   ui.panels.classList.toggle('paired', wanted[0]?.key === 'grid' && wanted[1]?.key === 'zones');
   drawDiffer(); // it also writes the count of kinds on show
-  if (!sections.length) ui.empty.textContent = `No listed provider has a view of ${current}.`;
+  // A locked provider's card already says what there is of the symbol, so nothing is said beside it. Where the samples'
+  // views are left out for the symbol (providersFor, src/watch.js) a listed provider has a view of it, so "no listed
+  // provider has a view" would be untrue: the page says there that none is shown until a run holds the symbol again,
+  // and only where the line over the panels says that the run shown has nothing for it (symbolGaps, src/page-states.js).
+  // The samples are asked by themselves, with a name watch.js has always given, and not with a newer one: a
+  // browser may hold an older watch.js beside this script for a while after a publication, and a name that
+  // script does not give would stop this page. With an older watch.js nothing is left out, and this is as it was.
+  const leftOut = !sections.length && symbolSections(reader.open.filter((provider) => provider.sample), current).length > 0;
+  const unheld = leftOut && symbolGaps(providers, current, { reader, runs }).some(({ gap }) => gap === 'unheld');
+  if (unheld) ui.empty.textContent = `No view of ${current} is shown until a run holds it again.`;
+  else if (!sections.length) ui.empty.textContent = `No listed provider has a view of ${current}.`;
   else if (!wanted.length) ui.empty.textContent = `All ${current} views are hidden. Open Views to show a chart.`;
-  // A locked provider's card already says what there is of the symbol, so "no view" is not said beside it.
-  ui.empty.hidden = wanted.length > 0 || (!sections.length && ui.locked.childElementCount > 0);
+  ui.empty.hidden = wanted.length > 0 || (!sections.length && (ui.locked.childElementCount > 0 || (leftOut && !unheld)));
   drawStrip();
+  // The keyboard was in a panel that a new run took away with the symbol's views: it would be left on the page
+  // itself, at no control. It goes to the symbol's picker, the page's first control, and the page is not moved to
+  // it. Only a run does this. A reader who took the panel away themselves is put on that view's chip when the
+  // keyboard was on the × (setShown), and is otherwise left alone: a browser that does not put the keyboard on a
+  // pressed button puts it on the panel, and a press with a pointer must move nothing.
+  if (lost && byRun) ui.symbol.focus?.({ preventScroll: true });
 }
 
 // One small card for each provider that has views of the symbol and is for signed-in people, when nobody is.
@@ -544,12 +573,33 @@ function showMove(provider, next, request) {
 }
 
 function fillPicker() {
-  ui.symbol.symbols = symbols.includes(current) ? symbols : [current, ...symbols];
+  const listed = symbols.includes(current) ? symbols : [current, ...symbols];
+  ui.symbol.symbols = listed;
+  // A symbol the page would show no view of, because the run shown has nothing for it, is marked before the press:
+  // one that a provider read here keeps on its own list while its run does not hold it. A provider has `listed`
+  // only when its run's symbols were read from the database (src/source.js), so no sample has it and no feed of
+  // the reader's own. A symbol some other provider has a view of is not marked: its page is not empty. To a visitor
+  // none is: a provider locked to them is not among those read. The rule is written here with names watch.js has
+  // always given, since a browser can hold an older watch.js beside this script for a while.
+  // Only a provider that draws a view is asked, as the page's own line asks (symbolGaps, src/page-states.js): of a
+  // provider with the ranked lists alone the page says nothing about a run, so its symbol is not marked either.
+  const draws = (provider) => SECTIONS.some(({ key }) => provider[key]);
+  const keeps = (provider, symbol) => draws(provider) && Array.isArray(provider.listed) && provider.listed.includes(symbol) && !provider.symbols?.includes(symbol);
+  ui.symbol.missing = listed.filter((symbol) => reader.open.some((provider) => keeps(provider, symbol)) && !symbolSections(reader.open, symbol).length);
   ui.symbol.value = current;
 }
 
-// What is missing for the symbol on show, and why (src/page-states.js).
-const why = () => drawWhy(symbolGaps(providers, current, { asked: missed, reader, runs }));
+// What is missing for the symbol on show, and why (src/page-states.js). The lines over the views are then told: those
+// that are seen at once, not the ones folded away. The page's first drawing is not told, since a reader who has just
+// come to the page reads its lines with it; every later change is, and lines that go leave the place empty.
+let told = null; // the lines last drawn over the views, and null before the first drawing
+const why = () => {
+  drawWhy(symbolGaps(providers, current, { asked: missed, reader, runs }));
+  const lines = ui.why.hidden ? '' : [...ui.why.children].filter((one) => one.localName === 'p').map((one) => one.textContent).join(' ');
+  if (lines === told) return;
+  if (told !== null) ui.told.textContent = lines;
+  told = lines;
+};
 
 onShown(shown);
 
@@ -566,7 +616,7 @@ function refreshRun(_provider, different) {
     if (next.length !== sections.length || next.some((section, i) => panelId(section) !== panelId(sections[i]))) {
       sections = next;
       drawShow();
-      drawPanels();
+      drawPanels({ byRun: true });
       drawMove();
     }
     for (const notes of ui.panels.querySelectorAll('signal-notes')) notes.linkSymbols = symbols;
