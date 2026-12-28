@@ -21,7 +21,7 @@ const TOP = 'No run of SignalShopper is open to this account. Either none is pub
 const CARD = 'Nothing is published here for this account right now. This view will look again by itself.';
 
 // What stands for the database and the reader, for one test at a time.
-const said = { signedIn: true, tell: null, providers: listed, symbols: [], row: null, asked: 0 };
+const said = { signedIn: true, tell: null, providers: listed, symbols: [], row: null, asked: 0, fresh: false };
 globalThis.shortRowsTest = said;
 const STAND = {
   'source.js': `const said = globalThis.shortRowsTest;
@@ -31,7 +31,8 @@ const STAND = {
     export const readerSignedIn = () => said.signedIn;
     export const runSymbols = async () => said.symbols;
     export const onShown = (tell) => { said.tell = tell; };
-    export const liveFor = () => ({ forget() {}, shown: async (id) => { said.asked += 1; if (said.row === 'fault') throw new Error('invented fault'); said.tell(id, said.row); } });`,
+    // As in the real one, an answer a moment old is handed back and nobody is told, unless it was forgotten first.
+    export const liveFor = () => ({ forget() { said.fresh = true; }, shown: async (id) => { said.asked += 1; if (!said.fresh) return; said.fresh = false; if (said.row === 'fault') throw new Error('invented fault'); said.tell(id, said.row); } });`,
   'desk.js': `export const SIGN_IN_EVENT = 'invented'; export const createDesk = () => ({ signedIn: () => globalThis.shortRowsTest.signedIn });`,
   'my-signals-email.js': 'export const mountEmail = () => ({ symbol() {} });',
 };
@@ -87,13 +88,15 @@ async function open() {
   } finally { rmSync(folder, { recursive: true, force: true }); }
   const cards = all('.signal-card');
   assert.equal(cards.length, 8);
-  return { cards, grids: all('.signal-grid'), views: cards.map((card) => card.querySelector('.clip').children[0]), why: all('[id="why"]')[0], state: all('[id="state"]')[0] };
+  const picker = all('[id="symbol"]')[0];
+  return { cards, grids: all('.signal-grid'), views: cards.map((card) => card.querySelector('.clip').children[0]), why: all('[id="why"]')[0], state: all('[id="state"]')[0], picker,
+    pick: (symbol) => { picker.value = symbol; picker.dispatchEvent(new Event('change')); } };
 }
 const answer = async (run, at) => { said.tell(HOUSE, run ? { run, shown_at: at } : null); await settle(); };
 const kept = (card) => card.querySelector('[data-unpublished]');
 const isShort = ({ grids, cards }) => { const now = grids.map((grid) => grid.classList.contains('short')); assert.equal(new Set(now).size, 1, 'the two groups are drawn alike'); assert.ok(cards.every((card) => Boolean(kept(card)) === now[0])); return now[0]; };
 
-beforeEach(() => { Object.assign(said, { signedIn: true, tell: null, providers: listed, symbols: [], row: null, asked: 0 }); });
+beforeEach(() => { Object.assign(said, { signedIn: true, tell: null, providers: listed, symbols: [], row: null, asked: 0, fresh: false }); });
 
 test('no run is open: the top says why once, and each of the eight cards is a short row with its name, its line and its link', async () => {
   const shown = await open();
@@ -115,7 +118,10 @@ test('no run is open: the top says why once, and each of the eight cards is a sh
 test('a screen reader is told it at each card, in the view\'s own words, once', async () => {
   const shown = await open();
   await answer(null);
-  await answer(null);
+  // Another symbol picked while there is none draws the page again, and the sentence is still there once.
+  const other = listed.find((one) => one.id === HOUSE).symbols[1];
+  shown.pick(other);
+  assert.equal(shown.cards[0].querySelector('.clip').children[0].getAttribute('symbol'), other, 'the page was drawn again');
   for (const card of shown.cards) {
     assert.equal(card.querySelectorAll('[data-unpublished]').length, 1);
     assert.equal(kept(card).textContent, CARD);
@@ -160,12 +166,33 @@ test('a view that has its feed stays in sight when the run cannot be asked for; 
   said.row = 'fault';
   await loads(shown.views[0]);
   assert.equal(isShort(shown), false);
+  assert.equal(shown.state.hidden, false, 'the figures are said to be real, though the run itself was not read');
   await answer(null);
   assert.equal(isShort(shown), true, 'the same answer as before is heard again');
   // The run was taken down between the view's look and the page's: the answer has the last word.
   said.row = null;
   await loads(shown.views[0]);
   assert.equal(isShort(shown), true);
+});
+
+test('a view that finds another run, after one was taken down, brings that run\'s symbols to the picker', async () => {
+  // The page was opened with a run up, so its entry holds that run's symbols beside the whole list.
+  const all = listed.find((one) => one.id === HOUSE).symbols, [first, second] = [all.slice(0, 2), [all[0], all[2]]];
+  for (const found of ['told', 'by a view']) {
+    Object.assign(said, { providers: listed.map((one) => (one.id === HOUSE ? { ...one, symbols: first, listed: all } : one)), symbols: first });
+    const shown = await open();
+    const offered = () => shown.picker.children.map((one) => one.value);
+    await answer('first-run', '2026-12-28T09:00:00Z');
+    assert.deepEqual(offered(), first);
+    await answer(null);
+    assert.equal(isShort(shown), true);
+    said.symbols = second;
+    said.row = { run: 'second-run', shown_at: '2026-12-28T10:00:00Z' };
+    if (found === 'told') await answer('second-run', '2026-12-28T10:00:00Z');
+    else await loads(shown.views[0]);
+    assert.equal(isShort(shown), false, found);
+    assert.deepEqual(offered(), second, found);
+  }
 });
 
 test('a feed that comes while a run is open, or to something that is no card, changes nothing', async () => {

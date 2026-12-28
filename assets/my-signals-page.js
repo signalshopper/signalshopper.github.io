@@ -245,12 +245,12 @@ onShown(async (id, row) => {
 
 // A view that looked again by itself has a feed, while the page still says that no run is open: no new run is told to a
 // page without its socket. What it shows must be in sight at once, so the line goes and the cards are whole again. The
-// run is then asked for, once, and its answer goes the way of every other one. The event does not bubble, so it is
-// heard on its way down.
+// run is then asked for, once. What was heard last is kept, to be heard again: so an answer that is the same counts, and
+// one of another run brings that run's symbols to the picker. The event does not bubble, so it is heard on its way down.
 document.addEventListener('ss-loaded', (event) => {
   if (now?.mode !== 'real' || run !== 'none' || !event.target.closest?.('[data-card]')) return;
   run = 'shown';
-  observed = undefined;
+  if (observed) observed.retry = true;
   drawState();
   why();
   const live = liveFor(now.house);
