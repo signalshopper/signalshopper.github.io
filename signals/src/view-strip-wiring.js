@@ -11,6 +11,9 @@ import { stripTiles, tileInView } from './view-strip.js';
 /** How far under the strip a card is brought, in pixels. */
 export const UNDER = 12;
 
+// How far a control's focus ring reaches out of its box, in pixels: 2 of line and at most 2 between (src/styles.js).
+const RING = 4;
+
 // How long after the page last moved a jump is taken to have arrived, in milliseconds.
 const ARRIVED_MS = 150;
 
@@ -140,7 +143,28 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
     if (sliding.contains(event.target)) { goOn(sliding, event.composedPath?.()[0] ?? event.target); return; }
     sliding = null;
     scrollBy(0, 0);
+    if (!strip.contains(event.target)) keepInSight(event.composedPath?.()[0] ?? event.target);
   });
+  // Chrome can have the page further along than it tells the script: the slide ends where the page is, 63 and 187
+  // pixels on in two that were measured, and the control's top can be behind the strip there, or the whole of it behind
+  // what the page keeps over the strip. In a short window, a phone on its side, a slide can stop with the control under
+  // the window's foot. Two frames on, once the page has stopped, such a control is brought into sight with its ring,
+  // unless the focus has moved on. A new press moves it. Only for the keyboard's focus: a control that a pointer has
+  // pressed is where the reader saw it, and a page that moved before the release would take the press away from it.
+  function keepInSight(control) {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!control.matches(':focus-visible')) return;
+      const { top, bottom } = control.getBoundingClientRect(), under = strip.getBoundingClientRect();
+      const behindStrip = top - RING < under.bottom && bottom > under.top;
+      const unseen = top < place() && !onTop(control); // behind the page's own bar, or out of the window above
+      if (behindStrip || unseen || bottom > innerHeight) control.scrollIntoView({ behavior: 'auto', block: 'nearest' });
+    }));
+  }
+  // Whether the middle of a control is there to be seen: a control in the page's own bar is, and one behind the bar is not.
+  function onTop(control) {
+    const { left, top, width, height } = control.getBoundingClientRect();
+    return control.contains(control.getRootNode().elementFromPoint?.(left + width / 2, top + height / 2) ?? null);
+  }
   // A plain Tab on into the card's own controls while the page slides. The browser brings the control into view as the
   // focus moves, and that scroll of its own can end the slide where it is, short of the card. If the page has stopped
   // two frames on, the slide is asked for again from there, so the card arrives, but only when the control will
