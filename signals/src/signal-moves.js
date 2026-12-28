@@ -29,6 +29,9 @@ ${FIGURES_CSS}
    the same wherever it stands: it has no margin and is moved nowhere. A value stays on one line, so its box is
    never in two pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+.stop { margin-left: -3px; }
+.stop.open { margin: 0 -3px 0 0; }
 .figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
 /* A tile's value that holds fixed words too has the box behind its number alone. */
 .figures .v.worded { background: none; border-radius: 0; padding: 0; }
@@ -97,6 +100,8 @@ const CAUTION = `The range is one standard deviation of the close-to-close move.
 const slot = (text, more = '') => el('span', { class: more ? `slot ${more}` : 'slot', text });
 /** The same, where the value is heavier than the words about it. */
 const strong = (text, more = '') => el('b', { class: more ? `slot ${more}` : 'slot', text });
+/** A mark that stands right after a value: a comma, a colon, a closing bracket; or, `open`, the bracket right before one. */
+const stop = (text, more = '') => el('span', { class: more ? `stop ${more}` : 'stop', text });
 const quiet = (text) => el('span', { class: 'why', text });
 
 export class SignalMoves extends HTMLElement {
@@ -309,7 +314,7 @@ export class SignalMoves extends HTMLElement {
     }
     if (record.judged) {
       words.push(quiet(' · '), 'inside on ',
-        el('b', {}, slot(`${record.inside} of ${record.judged}`), ' days'), el('span', { class: 'why' }, ' (', slot(share(record.inside / record.judged, 0)), ')'));
+        el('b', {}, slot(`${record.inside} of ${record.judged}`), ' days'), el('span', { class: 'why' }, ' ', stop('(', 'open'), slot(share(record.inside / record.judged, 0)), stop(')')));
       const judged = movesVerdict(record);
       if (judged) {
         words.push(quiet(' · '),
@@ -470,13 +475,13 @@ export class SignalMoves extends HTMLElement {
     this.#cursor.append(svg('rect', { class: 'guide', fill: 'none', x: px(x(index) - span(index) / 2), y: top, width: px(Math.max(1, span(index))), height: floor - top }));
     if (index >= this.#days.length) {
       const next = this.#next;
-      this.#read.replaceChildren(...(next.date ? [slot(shortDate(next.date)), ', the'] : ['The']), ' coming session: expected ', strong(`±${amount(next.expected)}`),
+      this.#read.replaceChildren(...(next.date ? [slot(shortDate(next.date)), stop(','), ' the'] : ['The']), ' coming session: expected ', strong(`±${amount(next.expected)}`),
         el('span', { class: 'why' }, ' · ', slot(share(next.share)), ' of ', slot(amount(next.last)), ' · '), slot(amount(next.low)), ' to ', slot(amount(next.high)));
       return;
     }
     const one = this.#days[index];
-    const words = [slot(shortDate(one.date)), ': closed ', slot(amount(one.close)), ', moved ', strong(signed(one.move)),
-      el('span', { class: 'why' }, ' (', slot(`${one.move > 0 ? '+' : one.move < 0 ? '-' : ''}${share(Math.abs(one.move) / one.previous)}`), ')')];
+    const words = [slot(shortDate(one.date)), stop(':'), ' closed ', slot(amount(one.close)), stop(','), ' moved ', strong(signed(one.move)),
+      el('span', { class: 'why' }, ' ', stop('(', 'open'), slot(`${one.move > 0 ? '+' : one.move < 0 ? '-' : ''}${share(Math.abs(one.move) / one.previous)}`), stop(')'))];
     if (one.expected === null) words.push(quiet(' · no expected move given'));
     else {
       words.push(quiet(' · '), 'expected ', slot(`±${amount(one.expected)}`), quiet(' · '),

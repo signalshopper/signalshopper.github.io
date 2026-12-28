@@ -33,6 +33,9 @@ ${BASE_CSS}
    the price after it are two boxes, with the card between them. A value stays on one line, so its box is never in
    two pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+.stop { margin-left: -3px; }
+.stop.open { margin: 0 -3px 0 0; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .buy { color: var(--_buy); }
@@ -186,6 +189,8 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Something a new feed can change, marked as such. */
 const slot = (text, more = '') => el('span', { class: more ? `slot ${more}` : 'slot', text });
 /** The same, where the value is heavier than the words around it. */
+/** A mark that stands right after a value: a comma, a colon, a closing bracket; or, `open`, the bracket right before one. */
+const stop = (text, more = '') => el('span', { class: more ? `stop ${more}` : 'stop', text });
 const slotB = (text, more = '') => el('b', { class: more ? `slot ${more}` : 'slot', text });
 /** Words with each share in them marked: "Model 0.6% below market". */
 const numbered = (text) => text.split(/(\d+(?:\.\d+)?%)/).filter(Boolean).map((part) => (/^\d/.test(part) ? slot(part) : part));
@@ -450,11 +455,11 @@ export class SignalZones extends HTMLElement {
     if (!this.hasAttribute('compact')) {
       const widest = this.hasAttribute('data-symbol-panel') ? null : zonesLargestGap(feed);
       if (!widest || !widest.diff) return [];
-      return [el('span', { class: 'why', text: 'Largest gap: ' }), slot(shortDate(widest.date)), el('span', { class: 'why', text: ', ' }),
+      return [el('span', { class: 'why', text: 'Largest gap: ' }), slot(shortDate(widest.date)), el('span', { class: 'why' }, stop(','), ' '),
         slot(chanceText(widest.above)), el('span', { class: 'why', text: ' line, ' }),
         el('span', { class: 'model', text: `${this.#modelName()} ` }),
         el('b', {}, slot(sizeText(widest.diff, widest.market)), ` ${widest.diff > 0 ? 'above' : 'below'}`),
-        el('span', { class: 'why', text: ' the market (' }), slot(`${Math.abs(widest.share * 100).toFixed(1)}%`), el('span', { class: 'why', text: ')' })];
+        el('span', { class: 'why' }, ' the market ', stop('(', 'open')), slot(`${Math.abs(widest.share * 100).toFixed(1)}%`), el('span', { class: 'why' }, stop(')'))];
     }
     // A small card. Where the sentence is out of sight this line and the chart are all a reader sees of it, so each of
     // its facts is here once: the symbol, where the sentence named it; the last price only where the chart does not
@@ -467,7 +472,7 @@ export class SignalZones extends HTMLElement {
     if (last !== null && !this.hasAttribute('data-symbol-panel')) {
       parts.push(labelled ? el('span', { class: 'sr', text: `Last ${priceText(last)} · ` }) : el('span', {}, 'Last ', slot(priceText(last)), ' · '));
     }
-    parts.push(...(even.above === 0.5 ? ['Even odds'] : [slot(chanceText(even.above)), ' above']), ' on ', slot(shortDate(date)), ': ', slotB(priceText(even.price)));
+    parts.push(...(even.above === 0.5 ? ['Even odds'] : [slot(chanceText(even.above)), ' above']), ' on ', slot(shortDate(date)), stop(':'), ' ', slotB(priceText(even.price)));
     if (model) {
       const gap = (model.price - even.price) / even.price;
       parts.push(' · ', el('span', { class: 'model', text: `${this.#modelName()} ` }), slotB(priceText(model.price)), ' ',
@@ -1047,7 +1052,7 @@ export class SignalZones extends HTMLElement {
       const x = px(xBar(what.bar));
       this.#cursor.append(svg('line', { class: 'guide', x1: x, x2: x, y1: top, y2: floor }));
       const move = bar.close - bar.open;
-      this.#read.replaceChildren(slot(shortDate(bar.date)), ': open ', slot(priceText(bar.open)), ', high ', slot(priceText(bar.high)), ', low ', slot(priceText(bar.low)), ', close ',
+      this.#read.replaceChildren(slot(shortDate(bar.date)), stop(':'), ' open ', slot(priceText(bar.open)), stop(','), ' high ', slot(priceText(bar.high)), stop(','), ' low ', slot(priceText(bar.low)), stop(','), ' close ',
         slotB(priceText(bar.close), move > 0 ? 'buy' : move < 0 ? 'sell' : ''));
       return;
     }
@@ -1067,12 +1072,12 @@ export class SignalZones extends HTMLElement {
     let words;
     if (band.side > 0) {
       edge = expiry.levels[what.k];
-      words = [slot(shortDate(expiry.date)), ': about a ', slotB(chanceText(band.lo), 'buy'), ` chance ${symbol} ends above `, slotB(priceText(band.bottom))];
+      words = [slot(shortDate(expiry.date)), stop(':'), ' about a ', slotB(chanceText(band.lo), 'buy'), ` chance ${symbol} ends above `, slotB(priceText(band.bottom))];
     } else if (band.side < 0) {
       edge = expiry.levels[what.k - 1];
-      words = [slot(shortDate(expiry.date)), ': about a ', slotB(chanceText(1 - band.up), 'sell'), ` chance ${symbol} ends below `, slotB(priceText(band.top))];
+      words = [slot(shortDate(expiry.date)), stop(':'), ' about a ', slotB(chanceText(1 - band.up), 'sell'), ` chance ${symbol} ends below `, slotB(priceText(band.top))];
     } else {
-      words = [slot(shortDate(expiry.date)), ': about a ', slotB(chanceText(band.lo - band.up)), ` chance ${symbol} ends between `, slot(priceText(band.bottom)), ' and ', slot(priceText(band.top))];
+      words = [slot(shortDate(expiry.date)), stop(':'), ' about a ', slotB(chanceText(band.lo - band.up)), ` chance ${symbol} ends between `, slot(priceText(band.bottom)), ' and ', slot(priceText(band.top))];
     }
     const theirs = edge ? this.#modelAt(expiry.date).find((level) => level.above === edge.above) : null;
     if (theirs) {
