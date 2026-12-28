@@ -74,6 +74,11 @@ form[data-quiet] > textarea { min-height: 0; resize: none; }
 }
 `;
 
+// What tells the card that a press has begun or is over. A page does not always hear a press end: not when it opened a
+// menu, nor when another window came in front. Tab says so too: who goes on by the keys holds no press. Pressed while a
+// mouse button is held, it ends that press early, and a fold that waits happens under the button: rare, and nothing is
+// lost. `pointercancel` is not here, since a drag sends it as it begins.
+const PRESS = ['mousedown', 'mouseup', 'dragend', 'contextmenu', 'keydown'];
 const SIGNED_OUT = 'Sign in to read and write notes that only your desk sees.';
 
 export class SignalDeskNotes extends HTMLElement {
@@ -91,6 +96,8 @@ export class SignalDeskNotes extends HTMLElement {
   #request = 0;
   #started = false;
   #wasIn = null;
+  #pressed = false; // whether a press is held down, anywhere on the page
+  #folds = false; // whether the form is to fold when that press is over
 
   // The line every state shares.
   #sub = el('span', { class: 'sub' });
@@ -170,8 +177,14 @@ export class SignalDeskNotes extends HTMLElement {
     // While another window is in front the page keeps the focus where it was, so that is not leaving the form.
     this.#write.addEventListener('focusout', (event) => {
       const at = event.relatedTarget ?? this.#root.activeElement;
-      if (!this.#write.contains(at) && !this.#typed()) this.#fold(true);
+      if (this.#write.contains(at) || this.#typed()) return;
+      // A press takes the focus as it begins. Folded then, the form would pull what stands below it up from under the
+      // press, which would miss it. So it folds when the press is over.
+      if (this.#pressed) this.#folds = true;
+      else this.#fold(true);
     });
+    // Back in the form, a fold that still waits for the end of a press is off. That press was made before.
+    this.#write.addEventListener('focusin', () => { this.#folds = false; });
     this.#text.addEventListener('input', () => this.#ready());
     // Enter with Command or Control publishes, as it does in most places a person writes.
     this.#text.addEventListener('keydown', (event) => {
@@ -190,8 +203,25 @@ export class SignalDeskNotes extends HTMLElement {
   }
 
   connectedCallback() {
+    for (const type of PRESS) document.addEventListener(type, this.#press, true);
+    globalThis.addEventListener?.('blur', this.#press); // the window's own: with `true`, every field's would count
     if (!this.#started) this.#start();
   }
+
+  disconnectedCallback() {
+    for (const type of PRESS) document.removeEventListener(type, this.#press, true);
+    globalThis.removeEventListener?.('blur', this.#press);
+    this.#pressed = false; // its end would not be heard from here on
+  }
+
+  // A finger's tap has these too. The click comes after the last of them, so the fold waits for that as well.
+  #press = ({ type, key }) => {
+    if (type === 'keydown' && key !== 'Tab') return;
+    this.#pressed = type === 'mousedown';
+    if (this.#pressed || !this.#folds) return;
+    this.#folds = false;
+    setTimeout(() => { if (!this.#writing() && !this.#typed()) this.#fold(true); });
+  };
 
   attributeChangedCallback(name, before, after) {
     if (before === after) return;
