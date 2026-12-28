@@ -40,9 +40,10 @@ export function groupHistory(history,now=Date.now()) {
   }
   return [...grouped.values()].sort((a,b)=>Number(b.problem)-Number(a.problem));
 }
-export function stamp(value) {
+/** A moment in the reader's own time. A reader's page gives the minute, the owners' ledger the second too. */
+export function stamp(value, seconds = true) {
   return value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('en-US',{
-    year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'
+    year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',...(seconds ? { second:'2-digit' } : {}),timeZoneName:'short'
   }) : 'Time unavailable';
 }
 

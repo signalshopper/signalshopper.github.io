@@ -1,7 +1,7 @@
 import { notice } from './email-notice.js';
 import { ledger } from './email-ledger.js';
 import { groupHistory, lastRequest, longest, nextRequest, progress, stamp, statuses, unconfirmed, watchUntil } from './notice-ui.js';
-import { DELIVERY_SIGNALS, DELIVERY_TIMES, deliveryName, whenWords, dayLine, nextDelivery, timeWords } from '/signals/src/deliveries.js';
+import { DELIVERY_SIGNALS, DELIVERY_TIMES, DELIVERY_ZONE, deliveryName, whenWords, dayLine, nextDelivery, timeWords } from '/signals/src/deliveries.js';
 import { SIGN_IN_EVENT } from '/signals/src/desk.js';
 
 function element(tag, ...children) {
@@ -42,6 +42,13 @@ function localSlot(at,full=false){
   if(at==='update')return 'After evening publication';
   return nextDelivery(at).toLocaleString('en-US',{...(full?{weekday:'short',month:'short',day:'numeric'}:{}),
     hour:'numeric',minute:'2-digit',timeZoneName:'short'});
+}
+// When a saved choice is sent, in the reader's own time alone. "Weekdays" are New York's: where the reader's day is
+// another by then, New York's time is said too, as in the list of times.
+function savedSlot(at){
+  if(at==='update')return 'After evening publication';
+  const day=zone=>nextDelivery(at).toLocaleString('en-US',{weekday:'short',...zone});
+  return day()===day({timeZone:DELIVERY_ZONE}) ? 'Weekdays, '+localSlot(at) : whenWords(at)+' · '+localSlot(at);
 }
 
 function timeline(choices) {
@@ -579,9 +586,16 @@ export function mountEmail(root, desk) {
     }
   }
 
-  // Refill a list of details in place, so one the reader has opened stays open and keeps the keyboard's place.
+  // Refill a list of details in place, so one the reader has opened stays open and keeps the keyboard's place. An entry
+  // with nothing more to say is a line and does not open.
   function refill(box, kept, entries, before = [], after = []) {
     const nodes = entries.map(([name,label,...content]) => {
+      if (!content.length) {
+        if (!kept.has(name)) kept.set(name,{node:Object.assign(element('p'),{className:'mail-one'})});
+        const {node} = kept.get(name);
+        if (node.textContent !== label) node.textContent = label;
+        return node;
+      }
       if (!kept.has(name)) {
         const line = element('summary'), inside = element('div');
         kept.set(name,{line,inside,node:element('details',line,inside)});
@@ -634,7 +648,7 @@ export function mountEmail(root, desk) {
     parts.review.hidden = !issues.length;
     refill(parts.review, parts.issues, issues.map(issue => [issue.scope+' '+issue.title,
       issue.scope+' · '+issue.title+(issue.rows.length>1?' × '+issue.rows.length:''),
-      element('p',issue.detail),...issue.rows.map(r=>element('small','Due '+stamp(r.due)))]),
+      element('p',issue.detail),...issue.rows.map(r=>element('small','Due '+stamp(r.due,false)))]),
       [parts.reviewTitle], [parts.reviewNote]);
 
     parts.recent.hidden = !history.length;
@@ -643,10 +657,13 @@ export function mountEmail(root, desk) {
       const group=groups.find(g=>g.rows.includes(item));
       const name=item.count+' '+item.due;
       seen[name]=(seen[name] || 0)+1;
-      return [name+' '+seen[name],group.scope+' · '+group.title+' · '+stamp(item.due),element('p',group.detail),
+      const line = group.scope+' · '+group.title+' · '+stamp(item.due,false);
+      // Its steps say the rest, under "Just once".
+      if (parts.steps && item===latest) return ['steps '+name+' '+seen[name],line];
+      return [name+' '+seen[name],line,element('p',group.detail),
         ...(item.count>1 ? [element('p',item.count+' choices grouped.')] : []),
-        ...(item.accepted_at ? [element('p','Service accepted '+stamp(item.accepted_at))] : []),
-        ...(item.delivered_at ? [element('p','Mail server receipt '+stamp(item.delivered_at))] : [])];
+        ...(item.accepted_at ? [element('p','Service accepted '+stamp(item.accepted_at,false))] : []),
+        ...(item.delivered_at ? [element('p','Mail server receipt '+stamp(item.delivered_at,false))] : [])];
     }), [parts.emailsTitle]);
 
     const lately = checked ? 'Last checked '+clock(checked,true) : '';
@@ -761,7 +778,7 @@ export function mountEmail(root, desk) {
     if (choices.length || (ready && current)) body.append(plan);
     if (count) plan.append(timeline(choices));
     for (const item of choices) {
-      const label = deliveryName(item) + ' · ' + (item.at==='update'?'After evening publication':whenWords(item.at)+' · '+localSlot(item.at)) +
+      const label = deliveryName(item) + ' · ' + savedSlot(item.at) +
         (!item.confirmed ? ' · Off until confirmed' : item.combine ? ' · Combined' : '');
       const actions = element('span');
       if (ready && current && !item.confirmed) {
@@ -826,7 +843,7 @@ export function mountEmail(root, desk) {
         const heading=subject+' · '+choice.title;
         const peers=choices.filter(c=>c.id!==edit?.id && c.confirmed && c.at===at.value && c.combine);
         const next=evening ? 'Weekdays after a new evening publication, from 5 PM Central. No fixed send time.'
-          : 'Next weekday slot · '+localSlot(at.value,true)+' ('+timeWords(at.value)+')';
+          : 'Next weekday slot · '+localSlot(at.value,true);
         const group=combine.checked ? (peers.length ? 'Grouped with '+peers.length+' other selected reminder'+(peers.length===1?'':'s')+' at this time.' : 'Sent separately until another reminder shares this time and grouping.') : 'One separate email per eligible weekday.';
         const message=notice(combine.checked && peers.length ? 'combined' : evening ? 'evening' : 'morning');
         const previewCopy=element('details',element('summary','Preview email'),element('article',element('b',message.subject),element('pre',message.text)));
@@ -840,7 +857,7 @@ export function mountEmail(root, desk) {
       explain();
       const picks=element('section',element('label','Signal',signal),tickerLabel,element('label','When',at));
       picks.className='schedule-picks';
-      const form=element('fieldset',element('legend',edit?'Edit '+deliveryName(edit)+' · '+whenWords(edit.at):'Schedule a weekday email'),picks,preview,
+      const form=element('fieldset',element('legend',edit?'Edit '+deliveryName(edit)+' · '+savedSlot(edit.at):'Schedule a weekday email'),picks,preview,
         element('label',combine,' Combine with other choices marked for the same time'),
         element('label',consent,' Email me on this schedule'),press(save,'mail-press mail-save',said('form')));
       unfinished=()=>touched || consent.checked || !!form.contains?.(document.activeElement);
@@ -851,7 +868,7 @@ export function mountEmail(root, desk) {
       }
       plan.append(form);
     }
-    parts.emailsTitle=element('summary','Recent emails · local time');
+    parts.emailsTitle=element('summary','Recent emails');
     parts.emails=element('details');
     parts.emails.className='mail-recent';
     parts.recent=part('mail-emails',parts.emails);

@@ -146,7 +146,7 @@ async function mount(initial, { waitForLoad = false, waitForReader = false, rest
   const location = { hash, reload() {} };
   const mountEmail = ui.runInNewContext({
     Date:Clock,
-    Option:class { constructor(label,value) { this.value=value; } },
+    Option:class { constructor(label,value) { this.value=value; this.label=label; } },
     crypto:{ randomUUID:() => 'fixture-' + (++ids) },
     document,
     setTimeout(fn, ms) { timers.set(fn, now + ms); return fn; },
@@ -1998,7 +1998,7 @@ test('the control with the keyboard keeps its place when Send now is out of sigh
 
 test('a reader who is past the panel does not see the page under it move', async () => {
   const ui = await mount(asked(),{scroll:0});
-  view.scroll = 60 + place(ui.root).bottom - 100;
+  view.scroll = 80 + place(ui.root).bottom - 100; // under the recent emails, whose newest line has nothing folded
   const below = place(ui.root).bottom;
   await ui.advance(20_000);
   await ui.reply({...accepted,history:[...accepted.history,other]});
@@ -2108,11 +2108,16 @@ for (const [status, more, under, full] of [
   ['suppressed', {}, 'Email to this address was stopped. Contact support to review it.', 'Email to this address was stopped. Contact support to review it.'],
   ['something-new', {}, 'Check your inbox before trying again.', 'Refresh status. Check your inbox before trying again.'],
 ]) {
-  test('the sentence under the steps at ' + status + (more.due ? ', overdue' : '') + ', and the full one in Recent emails', async () => {
+  test('the sentence under the steps at ' + status + (more.due ? ', overdue' : '') + ', and the full one in Recent emails where no steps are drawn', async () => {
     const ui = await mount(asked(status,more)), said = ui.body.querySelector('.mail-outcome').querySelector('p');
     assert.equal(said.textContent, under);
     assert.doesNotMatch(under, /Refresh status|My Signals/);
-    assert.ok(ui.body.querySelector('.mail-recent').querySelectorAll('p').some(line => line.textContent === full));
+    const recent = one => one.body.querySelector('.mail-recent');
+    assert.equal(recent(ui).querySelectorAll('details').length, 0, 'the steps say it, so its line in Recent emails does not open');
+    assert.match(recent(ui).querySelector('.mail-one').textContent, /^One-time · .+ · Mar 6, 2026, /);
+    const shut = await mount({...asked(status,more),saved:1,choices:[choice],ready:false});
+    assert.equal(shut.body.querySelector('.mail-progress'), undefined);
+    assert.ok(recent(shut).querySelectorAll('p').some(line => line.textContent === full));
     const stopped = steps(ui).some(step => step.startsWith('stopped'));
     assert.equal(said.dataset.kind, stopped ? 'review' : status === 'delivered' ? 'good' : '');
     assert.equal(ui.body.querySelector('.mail-review').hidden, true, 'a failure of this request is said once, by the steps');
@@ -2468,4 +2473,61 @@ test('every control of the panel is at least 44 px high', () => {
     assert.ok(found.length, String(kind));
     for (const [on,px] of found) assert.ok(px >= 44, on + ' is ' + px);
   }
+});
+
+// ---------- Each time is said once ----------
+/** Draws in another time zone than this computer's. */
+async function inZone(zone, draw) {
+  const own = process.env.TZ;
+  process.env.TZ = zone;
+  try { return await draw(); } finally {
+    if (own === undefined) delete process.env.TZ;
+    else process.env.TZ = own;
+  }
+}
+
+test('a saved time is given in the reader\'s own time alone, and in New York\'s too only where the day is another', async () => {
+  const kept = {...free,saved:2,choices:[second,{...choice,confirmed:false}]};
+  const row = async zone => inZone(zone, async () => {
+    const ui = await mount(kept), said = ui.body.querySelectorAll('.mail-line').map(node => node.children[0].textContent);
+    assert.equal(said[1], 'Pricing Engine 5 Buys · After evening publication · Off until confirmed');
+    ui.click('Edit');
+    assert.equal(ui.body.querySelector('legend').textContent, 'Edit ' + said[0]);
+    return said[0];
+  });
+  assert.equal(await row('America/Chicago'), 'Pricing Engine 5 Sells · Weekdays, 7:30 AM CDT'); // the next is Monday, after the clocks change
+  assert.equal(await row('America/New_York'), 'Pricing Engine 5 Sells · Weekdays, 8:30 AM EDT');
+  assert.match(await row('Pacific/Auckland'), /^Pricing Engine 5 Sells · Weekdays, 8:30 AM ET · 1:30 AM /, 'Tuesday to Saturday there');
+});
+
+test('both times stay in the list of times, and the next one is given once, with its day', async () => {
+  await inZone('America/Chicago', async () => {
+    const ui = await mount(free), [, , at] = ui.body.querySelector('fieldset').querySelectorAll('select');
+    assert.equal(at.children[1].label, '7:30 AM CDT · 8:30 AM ET');
+    at.value = '0830';
+    at.onchange();
+    assert.equal(ui.body.querySelector('.schedule-preview').querySelector('b').textContent, 'Next weekday slot · Mon, Mar 9, 7:30 AM CDT');
+  });
+});
+
+test('Recent emails names no zone in its heading, gives the minute, and opens every email but the one with steps', async () => {
+  await inZone('America/Chicago', async () => {
+    const older = once('delivered',{due:'2026-03-06T21:14:59Z',accepted_at:'2026-03-06T21:15:30Z',delivered_at:'2026-03-06T21:16:30Z'});
+    const ui = await mount({...accepted,history:[...accepted.history,older,other]}), recent = ui.body.querySelector('.mail-recent');
+    assert.equal(recent.querySelector('summary').textContent, 'Recent emails');
+    assert.deepEqual(recent.querySelectorAll('.mail-one').map(line => line.textContent), ['One-time · Awaiting delivery receipt · Mar 6, 2026, 5:14 PM CST']);
+    assert.deepEqual(recent.querySelectorAll('details').map(fold => fold.querySelector('summary').textContent),
+      ['One-time · Delivered to mail server · Mar 6, 2026, 3:14 PM CST','Scheduled · Bounced · Mar 6, 2026, 2:15 PM CST']);
+    assert.match(recent.textContent, /Service accepted Mar 6, 2026, 3:15 PM CST/);
+    assert.equal(ui.body.querySelector('.mail-review').querySelector('small').textContent, 'Due Mar 6, 2026, 2:15 PM CST');
+    // A day later the page draws no steps for it, so its line opens like the rest.
+    await ui.advance(86_400_000);
+    ui.click(refresh);
+    await ui.reply({...accepted,history:[...accepted.history,older,other]});
+    assert.equal(recent.querySelectorAll('.mail-one').length, 0);
+    assert.equal(ui.body.querySelector('.mail-recent').querySelectorAll('details').length, 3);
+  });
+  // The owners compare the ledger's times with other records, so there the second stays.
+  assert.match(read('assets/email-ledger.js'), /stamp as date/);
+  assert.match(read('assets/notice-ui.js'), /stamp\(value, seconds = true\)/);
 });

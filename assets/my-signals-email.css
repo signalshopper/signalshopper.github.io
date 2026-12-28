@@ -143,6 +143,7 @@
 #signal-email .mail-emails summary, #signal-email .mail-ledger > summary { padding:11px 16px; min-height:46px }
 #signal-email .mail-recent details > div { padding:0 16px 10px }
 #signal-email .mail-recent details { border-top:1px solid #32475e }
+#signal-email .mail-recent .mail-one { margin:0; padding:11px 16px; border-top:1px solid #32475e; font-size:1rem; font-weight:500 }
 #signal-email .mail-ledger { border:1px dashed #475569; border-radius:10px }
 #signal-email .mail-ledger[open] { padding-bottom:16px }
 #signal-email .mail-ledger > :not(summary) { margin-left:16px; margin-right:16px }
@@ -232,7 +233,7 @@
   #signal-email .mail-part { padding:14px 12px }
   #signal-email .mail-emails { padding:0 }
   #signal-email .mail-emails summary, #signal-email .mail-ledger > summary { padding-inline:12px }
-  #signal-email .mail-recent details > div { padding-inline:12px }
+  #signal-email .mail-recent details > div, #signal-email .mail-recent .mail-one { padding-inline:12px }
   #signal-email .mail-ledger > :not(summary) { margin-left:12px; margin-right:12px }
   /* When the next request is possible stands beside the button, the answer under both. */
   #signal-email .mail-press { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 14px; align-items:center }
