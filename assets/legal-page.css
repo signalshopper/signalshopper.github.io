@@ -1,0 +1,78 @@
+/* The Terms page and the Privacy page (/terms.html, /privacy.html): long pages of plain words.
+
+   The look is the account page's: the same colours, the same card, the site's header above it
+   (site-header.css). Nothing here reaches into the header: every rule is for the page's own parts. */
+
+*, *::before, *::after { box-sizing: border-box; }
+/* Some iPhone browsers draw the page under the status bar and notch. Keep the content clear of them. */
+html { padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); scroll-padding-top: 1rem; }
+body { margin: 0; min-height: 100vh; font-family: 'Inter', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #111827; color: #F3F4F6; line-height: 1.6; color-scheme: dark; -webkit-text-size-adjust: 100%; }
+a { color: #60A5FA; }
+a:hover { color: #93C5FD; }
+:focus-visible { outline: 2px solid #93C5FD; outline-offset: 2px; }
+
+.wrap { max-width: 80rem; margin: 0 auto; padding: 0 1rem; }
+.page { max-width: 48rem; margin: 3rem auto; padding: 2.5rem; background: #1F2937; border: 1px solid #374151; border-radius: 0.5rem; }
+
+h1 { margin: 0 0 0.25rem; font-size: 1.875rem; line-height: 2.25rem; font-weight: 700; letter-spacing: -0.02em; color: #FFFFFF; }
+h2 { margin: 2.5rem 0 0.75rem; padding-top: 1.5rem; border-top: 1px solid #374151; font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; color: #FFFFFF; }
+h3 { margin: 1.5rem 0 0.5rem; font-size: 1rem; font-weight: 600; color: #E5E7EB; }
+p { margin: 0 0 0.875rem; color: #D1D5DB; }
+ul { margin: 0 0 0.875rem; padding-left: 1.25rem; color: #D1D5DB; }
+li { margin: 0 0 0.375rem; }
+li::marker { color: #6B7280; }
+b, strong { color: #FFFFFF; font-weight: 600; }
+/* A name as the browser keeps it, or an address. Long ones break and never widen the page. */
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.875em; color: #E5E7EB; background: #111827; border: 1px solid #374151; border-radius: 0.25rem; padding: 0.05rem 0.3rem; overflow-wrap: anywhere; }
+
+.when { margin: 0 0 1.25rem; color: #9CA3AF; font-size: 0.875rem; }
+.lead { color: #D1D5DB; font-size: 1.0625rem; }
+
+/* The short of it, first. */
+.short { margin: 1.5rem 0 0; padding: 1.25rem 1.25rem 0.5rem; background: #111827; border: 1px solid #374151; border-radius: 0.5rem; }
+.short h2 { margin: 0 0 0.625rem; padding: 0; border: 0; font-size: 0.8125rem; line-height: 1.25rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: #9CA3AF; }
+
+/* The page's parts, as links. */
+.parts { margin: 1.5rem 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.parts li { margin: 0; }
+.parts a { display: block; padding: 0.375rem 0.75rem; border: 1px solid #374151; border-radius: 999px; font-size: 0.875rem; color: #D1D5DB; text-decoration: none; }
+.parts a:hover { border-color: #6B7280; color: #FFFFFF; }
+
+/* A table of what is kept and where. Wide, it is a table. Narrow, each row is a block of its own, so
+   nothing runs off the side of a phone. */
+table { width: 100%; margin: 0 0 1rem; border-collapse: collapse; font-size: 0.9375rem; }
+th, td { padding: 0.625rem 0.75rem 0.625rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid #374151; color: #D1D5DB; overflow-wrap: anywhere; }
+th:last-child, td:last-child { padding-right: 0; }
+thead th { font-size: 0.8125rem; font-weight: 600; color: #9CA3AF; white-space: nowrap; }
+tbody th { font-weight: 600; color: #FFFFFF; width: 30%; }
+
+.foot { max-width: 48rem; margin: -1.5rem auto 3rem; padding: 0 0.25rem; color: #9CA3AF; font-size: 0.875rem; display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; }
+.foot a { color: #9CA3AF; }
+.foot a:hover { color: #FFFFFF; }
+.foot [aria-current] { color: #FFFFFF; text-decoration: none; }
+
+@media (max-width: 640px) {
+  .page { margin: 1.5rem auto; padding: 1.5rem 1.25rem; }
+  h1 { font-size: 1.5rem; line-height: 2rem; }
+  h2 { margin-top: 2rem; font-size: 1.125rem; }
+  .short { padding: 1rem 1rem 0.25rem; }
+  .foot { margin-top: -0.5rem; }
+
+  table, tbody, tr, th, td { display: block; width: auto; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  tr { padding: 0.75rem 0; border-bottom: 1px solid #374151; }
+  th, td { padding: 0; border: 0; }
+  tbody th { width: auto; margin-bottom: 0.25rem; }
+  td + td { margin-top: 0.25rem; }
+  /* Each cell says what it is, since the headings are out of sight. */
+  td[data-label]::before { content: attr(data-label) ": "; color: #9CA3AF; }
+}
+
+@media print {
+  body { background: #FFFFFF; color: #000000; }
+  .site-header, .parts, .foot { display: none; }
+  .page { margin: 0; padding: 0; max-width: none; border: 0; background: none; }
+  h1, h2, h3, p, ul, th, td, b, strong, .when, .lead { color: #000000 !important; }
+  .short, code { background: none; border-color: #999999; color: #000000; }
+  a { color: #000000; }
+}
