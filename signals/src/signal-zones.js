@@ -33,9 +33,10 @@ ${BASE_CSS}
    the price after it are two boxes, with the card between them. A value stays on one line, so its box is never in
    two pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
-/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays.
+   An opening bracket comes before its box, which would be drawn over it, so it has a place of its own on top. */
 .stop { margin-left: -3px; }
-.stop.open { margin: 0 -3px 0 0; }
+.stop.open { margin: 0 -3px 0 0; position: relative; }
 .read { font-size: 13px; min-height: 20px; margin: 0 0 4px; font-variant-numeric: tabular-nums; }
 .read b { font-weight: 600; }
 .read .buy { color: var(--_buy); }

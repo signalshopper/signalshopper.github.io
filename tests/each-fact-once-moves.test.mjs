@@ -327,7 +327,8 @@ test('a day pointed at: its day, its numbers and how it closed, each on a box', 
   assert.deepEqual(slots(read), ['Dec 2', '590.42', '-4.58', '-0.77%', '±5.74', 'inside']);
   // A comma, a colon or a bracket beside a value is drawn close to it: over the room in the box, which is as wide as it was.
   assert.deepEqual(marks(), [['stop', ':'], ['stop', ','], ['stop open', '('], ['stop', ')']]);
-  assert.match(SOURCE, /\n\.stop \{ margin-left: -3px; \}\n\.stop\.open \{ margin: 0 -3px 0 0; \}\n/);
+  // The opening bracket comes before its box, so without a place of its own the box is drawn over it and hides it.
+  assert.match(SOURCE, /\n\.stop \{ margin-left: -3px; \}\n\.stop\.open \{ margin: 0 -3px 0 0; position: relative; \}\n/);
 });
 
 // ---- A finger lets go ----------------------------------------------------------------------------------------------

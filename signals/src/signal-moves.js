@@ -29,9 +29,10 @@ ${FIGURES_CSS}
    the same wherever it stands: it has no margin and is moved nowhere. A value stays on one line, so its box is
    never in two pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
-/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays.
+   An opening bracket comes before its box, which would be drawn over it, so it has a place of its own on top. */
 .stop { margin-left: -3px; }
-.stop.open { margin: 0 -3px 0 0; }
+.stop.open { margin: 0 -3px 0 0; position: relative; }
 .figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
 /* A tile's value that holds fixed words too has the box behind its number alone. */
 .figures .v.worded { background: none; border-radius: 0; padding: 0; }

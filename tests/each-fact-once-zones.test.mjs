@@ -327,7 +327,8 @@ test('a comma, a colon or a bracket beside a value stands close to it, with no w
   assert.deepEqual(marks.map(([, mark]) => mark.textContent), [':', ',', ')']);
   for (const [value, mark] of marks) assert.equal(mark.className, 'stop', `${value}: the mark after it is drawn close to it`);
   assert.deepEqual(full.querySelectorAll('.stop').filter((one) => one.className === 'stop open').map((one) => one.textContent), ['(']);
-  assert.match(SOURCE, /\n\.stop \{ margin-left: -3px; \}\n\.stop\.open \{ margin: 0 -3px 0 0; \}\n/);
+  // The opening bracket comes before its box, so without a place of its own the box is drawn over it and hides it.
+  assert.match(SOURCE, /\n\.stop \{ margin-left: -3px; \}\n\.stop\.open \{ margin: 0 -3px 0 0; position: relative; \}\n/);
   // Every line the chart is read by: no value is followed by a mark written as plain words.
   assert.doesNotMatch(SOURCE, /slotB?\([^\n]*?\)\)?, (?:el\('span', \{ class: 'why', text: )?'[,:;.)]/);
 });
