@@ -19,6 +19,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { world, focus } from './stand-in-document.mjs';
 
+// A card gives its times in the reader's own time zone. Here that is Chicago's, wherever this runs.
+process.env.TZ = 'America/Chicago';
 const copy = mkdtempSync(join(tmpdir(), 'health-card-drawn-'));
 const load = (name) => import(pathToFileURL(join(copy, name)));
 cpSync(new URL('../signals/src/', import.meta.url), copy, { recursive: true });
