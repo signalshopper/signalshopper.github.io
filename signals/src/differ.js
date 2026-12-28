@@ -185,7 +185,7 @@ export function differWords(sides, symbol, { zone, waiting = 0, ...options } = {
     return {
       says: [
         waiting === 1 ? `One more heat map of ${symbol} has not loaded.` : `${waiting} more heat maps of ${symbol} have not loaded.`,
-        `Nothing is compared until ${waiting === 1 ? 'it has' : 'they have'}.`,
+        "A comparison needs two models' prices.", // that heat map may bring them or not, and it may have failed
       ],
       table: null,
       foot: [],
@@ -195,7 +195,7 @@ export function differWords(sides, symbol, { zone, waiting = 0, ...options } = {
     return {
       says: [
         `Only one model prices ${symbol} options on this page.`,
-        "This panel lists the contracts two models price furthest apart, once a second model's prices are on the site. Until then it has nothing to show.",
+        `This panel lists the contracts two models price furthest apart, once a second model prices ${symbol} options too. Until then it has nothing to show.`,
       ],
       table: null,
       foot: [],
