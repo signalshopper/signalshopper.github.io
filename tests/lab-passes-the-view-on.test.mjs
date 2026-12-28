@@ -1,0 +1,202 @@
+// The Lab's "Copy link" gives an address of this site, with the view after the #. The Signal Lab page hands that view on to the Lab.
+//   node --test tests/*.test.mjs
+//
+// A view is a symbol, a step, a kind of candle and the open panes, each from the Lab's own list. Only a text that the Lab
+// itself writes for a view is handed on, letter for letter. Everything else after the # stays here, as before.
+//
+// The page's script (assets/lab-page.js) runs here as it is in the repository, in a small stand-in for a window. The Lab is
+// not in this repository and nothing here reaches a network. Every person, token, key and answer is invented.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const SCRIPT = read('assets/lab-page.js'), PAGE = read('quantitative-signals/lab.html');
+const { sitePath } = await import(`data:text/javascript;base64,${Buffer.from(read('assets/sign-in-way-back.js')).toString('base64')}`);
+
+const SITE = 'https://signalshopper.com', LAB = 'https://lab.signalshopper.com/', PATH = '/quantitative-signals/lab.html';
+const MEMBER = { id: 'u-invented-member', email: ['member', 'example.invalid'].join('@'), token: 'invented-token-member' };
+const KEY = 'invented-publishable-key';
+const settle = async () => { for (let i = 0; i < 30; i += 1) await new Promise((done) => setImmediate(done)); };
+
+// The lists of the Lab's link to a view, version 1, as the Lab's own page on it gives them. Its studies are written small, with hyphens.
+const SYMBOLS = ['SPY', 'QQQ'], STEPS = ['1m', '5m', '15m', '30m'], CANDLES = ['candles', 'heikin-ashi'];
+const STUDIES = ['model-edge', 'rsi-14', 'macd', 'atr-14', 'option-premium', 'spread-cost', 'persistence', 'model-agreement'];
+const each = (...lists) => lists.reduce((rows, list) => rows.flatMap((row) => list.map((one) => [...row, one])), [[]]);
+/** Every link the Lab writes: volume, one study, option, and book or quote, joined by "+" in that order, or none. */
+const LINKS = each(SYMBOLS, STEPS, CANDLES, ['volume', ''], [...STUDIES.map((study) => 'study.' + study), ''], ['option', ''], ['book', 'quote', ''])
+  .map(([symbol, step, candles, ...panes]) => ['v1', symbol, step, candles, panes.filter(Boolean).join('+') || 'none'].join('/'));
+const ONE = 'v1/QQQ/15m/heikin-ashi/volume+study.model-edge+book';
+
+// A window with the page's own elements, an address, and a person or nobody. Timers are held and never run.
+function open(address, { person = MEMBER, answer = 200 } = {}) {
+  const element = (tag) => {
+    const node = { localName: tag, hidden: false, textContent: '', attrs: {}, children: [], gone: false,
+      setAttribute(name, value) { node.attrs[name] = String(value); }, append(child) { node.children.push(child); child.parent = node; },
+      remove() { node.gone = true; node.parent.children = node.parent.children.filter((child) => child !== node); } };
+    if (tag === 'iframe') node.contentWindow = { location: { replace: (to) => handed.push(String(to)) } };
+    return node;
+  };
+  const handed = [], asked = [], listeners = {};
+  const ids = Object.fromEntries([...PAGE.matchAll(/<(\w+) id="(\w+)"( hidden)?/g)].map(([, tag, id, hidden]) => [id, Object.assign(element(tag), { hidden: !!hidden })]));
+  ids.signin.href = /id="signin" hidden href="([^"]+)"/.exec(PAGE)[1];
+  const main = element('main');
+  const window = {
+    location: new URL(address), URL, URLSearchParams, AbortController, Error, encodeURIComponent,
+    document: { querySelector: (selector) => (selector === 'main' ? main : ids[selector.slice(1)] ?? assert.fail('the page has no ' + selector)), createElement: element },
+    fetch: async (to, init) => { asked.push({ to: String(to), init }); return { ok: answer === 200, status: answer, json: async () => ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) }; },
+    setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1,
+    addEventListener: (type, handler) => { (listeners[type] ||= []).push(handler); },
+  };
+  window.window = window;
+  const desk = { configured: true, who: async () => (person ? { id: person.id, email: person.email } : null), token: async () => person?.token ?? null };
+  const source = SCRIPT.replace(/^import \{[^}]*\} from '[^']+';$/gm, '');
+  assert.doesNotMatch(source, /^\s*(import|export)\s/m, 'the script has an import or an export that this test does not hand over');
+  const ran = vm.runInContext(`(async (theDesk, DESK) => {\n${source}\n})`, vm.createContext(window))(async () => desk, { key: KEY });
+  /** The address in the bar changes after its # alone, as when a link is pasted there or the back button is pressed. */
+  const goes = async (hash) => { window.location.hash = hash; for (const handler of listeners.hashchange || []) handler({ type: 'hashchange' }); await settle(); };
+  return { ran, window, main, ids, handed, asked, goes, frames: () => main.children.filter((child) => child.localName === 'iframe') };
+}
+async function opened(address, how) { const page = open(address, how); await page.ran; await settle(); return page; }
+/** The address the Lab is opened at, for a member who is let in. */
+async function frameAt(address) { const page = await opened(address); assert.equal(page.frames().length, 1, address); return page.frames()[0].src; }
+/** Where the sign-in link leads back to, for a visitor who is not signed in. */
+async function wayBackAt(address) { const page = await opened(address, { person: null }); return new URL(page.ids.signin.href, SITE).searchParams.get('next'); }
+
+// What somebody might put after the # to carry another address, a script or a word of their own through to the Lab.
+const LONG = '#view=v1/SPY/5m/candles/' + 'volume+'.repeat(200000);
+const NOT_VIEWS = [
+  '#javascript:alert(1)', '#view=javascript:alert(1)', '#view=//other.invalid/x', '#//other.invalid', '#view=https://other.invalid/v1/SPY/5m/candles/none',
+  '#view=v1/SPY/5m/candles/none#view=v1/QQQ/15m/candles/none', '#view=v1/QQQ/15m/candles/none#lab-08', '#lab-08#view=v1/QQQ/15m/candles/none',
+  '#view=v1%2FQQQ%2F15m%2Fcandles%2Fnone', '#view%3Dv1/QQQ/15m/candles/none', '#%23view=v1/QQQ/15m/candles/none', '#view=v1/QQQ/15m/candles/volume%2Bbook',
+  '#view=v1/QQQ/15m/candles/none%00', '#view=v1/QQQ/15m/candles/none%0A', '#view=v1/QQQ/15m/candles/none?site=app', '#view=v1/QQQ/15m/candles/none&site=app',
+  '#view=v1/QQQ/15m/candles/none/../../workspace', '#view=v1/QQQ/15m/candles/%3Cimg%20src=x%20onerror=alert(1)%3E', '#view=v1/QQQ/15m/candles/no%20ne',
+  '#view=v1/qqq/15m/candles/none', '#view=v1/QQQ/15m/candles/book+volume', '#view=v1/QQQ/15m/candles/volume+', '#view=v1/QQQ/15m/candles/+volume',
+  '#view=v1/QQQ/15m/candles/volume+volume', '#view=v1/QQQ/15m/candles/book+quote', '#view=v1/QQQ/15m/candles/study.my-own', '#view=v1/QQQ/15m/candles/study.macd+study.rsi-14',
+  '#view=v1/QQQ/15m/candles/', '#view=v1/QQQ/15m/candles', '#view=v1/QQQ/15m/candles/none/', '#view=/v1/QQQ/15m/candles/none', '#view=v1/QQQ/2m/candles/none',
+  '#view=v1/QQQ/15/candles/none', '#view=v1/IWM/15m/candles/none', '#view=v1/QQQ/15m/renko/none', '#view=v2/QQQ/15m/candles/none', '#VIEW=v1/QQQ/15m/candles/none',
+  '#view=v1/__proto__/5m/candles/none', '#view=', '#view', '#signal=v1/SPY/5m/x', '#' + MEMBER.token, '#lab-10', '#lab-00', '#lab-08x', LONG,
+];
+
+test('every link the Lab writes for a view is handed to the Lab, letter for letter: all 1,728', async () => {
+  assert.equal(LINKS.length, 1728);
+  assert.equal(new Set(LINKS).size, 1728);
+  assert.ok(LINKS.includes(ONE));
+  for (const link of LINKS) assert.equal(await frameAt(SITE + PATH + '#view=' + link), LAB + '#view=' + link);
+});
+
+test('a view goes beside what the address names before its #, and from the www site too', async () => {
+  assert.equal(await frameAt(SITE + PATH + '?symbol=QQQ#view=' + ONE), LAB + '?symbol=QQQ#view=' + ONE);
+  assert.equal(await frameAt('https://www.signalshopper.com' + PATH + '#view=' + ONE), LAB + '?site=www#view=' + ONE);
+});
+
+test('nothing else after the # is handed on: no address, no script, no other host, no encoded form, no long text', async () => {
+  for (const hash of NOT_VIEWS) {
+    const name = hash.length > 90 ? hash.length + ' letters' : hash;
+    assert.equal(await frameAt(SITE + PATH + hash), LAB, name);
+    assert.equal(await wayBackAt(SITE + PATH + hash), PATH, name);
+  }
+});
+
+test('a text of 1,400,000 letters is judged at once', async () => {
+  const start = Date.now();
+  assert.equal(await frameAt(SITE + PATH + LONG), LAB);
+  assert.ok(Date.now() - start < 2000);
+});
+
+test('what the page handed on before, it hands on as before', async () => {
+  assert.equal(await frameAt(SITE + PATH), LAB);
+  assert.equal(await frameAt(SITE + PATH + '?symbol=SPY'), LAB + '?symbol=SPY');
+  assert.equal(await frameAt(SITE + PATH + '?symbol=IWM'), LAB);
+  for (let tool = 1; tool <= 9; tool += 1) assert.equal(await frameAt(SITE + PATH + '#lab-0' + tool), LAB + '#lab-0' + tool);
+  assert.equal(await frameAt(SITE + PATH + '?sl-example=a1.SPY.0.12.mine.c3&symbol=QQQ#lab-08'), LAB + '?symbol=QQQ&sl-example=a1.SPY.0.12.mine.c3#lab-08');
+  assert.equal(await frameAt('https://www.signalshopper.com' + PATH + '?symbol=SPY#lab-03'), LAB + '?symbol=SPY&site=www#lab-03');
+  assert.equal(await wayBackAt(SITE + PATH + '?symbol=SPY#lab-03'), PATH + '?symbol=SPY#lab-03');
+  assert.equal(await wayBackAt('https://www.signalshopper.com' + PATH + '?symbol=SPY'), PATH + '?symbol=SPY');
+});
+
+test('a visitor who is not signed in meets the same words and nothing is asked, and the way back from signing in keeps the view', async () => {
+  const [plain, linked] = [await opened(SITE + PATH, { person: null }), await opened(SITE + PATH + '#view=' + ONE, { person: null })];
+  for (const page of [plain, linked]) {
+    assert.equal(page.ids.status.textContent, 'Sign in to explore SPY and QQQ charts, test saved rules and replay simulated trades.');
+    assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.ids.message.hidden], [false, true, false]);
+    assert.deepEqual([page.asked.length, page.frames().length], [0, 0]);
+  }
+  assert.equal(plain.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH));
+  assert.equal(linked.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH + '#view=' + ONE));
+  // The sign-in page reads the path so, and goes there.
+  const next = new URL(linked.ids.signin.href, SITE).searchParams.get('next');
+  assert.equal(sitePath(next, { origin: SITE, pathname: '/sign-in.html' }), PATH + '#view=' + ONE);
+  assert.equal(await frameAt(SITE + next), LAB + '#view=' + ONE);
+});
+
+test('a refusal and a failure say what they said, with a view in the address or without', async () => {
+  for (const [answer, words, signIn] of [
+    [403, 'Sign in with a verified SignalShopper account to use this simulated workspace.', true],
+    [500, 'Signal Lab unavailable. Check your connection and try again in this browser.', false],
+  ]) for (const hash of ['', '#view=' + ONE]) {
+    const page = await opened(SITE + PATH + hash, { answer });
+    assert.equal(page.ids.status.textContent, words);
+    assert.deepEqual([page.ids.signin.hidden, page.ids.retry.hidden, page.frames().length], [!signIn, signIn, 0]);
+  }
+});
+
+test('a link put into the address of the open page goes to the open Lab in place: no second frame, nothing asked again', async () => {
+  const page = await opened(SITE + PATH + '?symbol=SPY');
+  const [frame] = page.frames();
+  assert.equal(frame.src, LAB + '?symbol=SPY');
+  await page.goes('#view=' + ONE);
+  assert.deepEqual(page.handed, [LAB + '?symbol=SPY#view=' + ONE]);
+  // Another link, and then the back button: each is handed on as the address names it.
+  await page.goes('#view=v1/SPY/30m/candles/none');
+  await page.goes('#view=' + ONE);
+  assert.deepEqual(page.handed.slice(1), [LAB + '?symbol=SPY#view=v1/SPY/30m/candles/none', LAB + '?symbol=SPY#view=' + ONE]);
+  assert.deepEqual(page.frames(), [frame]);
+  assert.equal(frame.src, LAB + '?symbol=SPY', 'the frame is not loaded again');
+  assert.equal(page.asked.length, 1);
+});
+
+test('anything else put into the address of the open page changes nothing', async () => {
+  const page = await opened(SITE + PATH + '#view=' + ONE);
+  for (const hash of [...NOT_VIEWS, '', '#lab-03']) await page.goes(hash);
+  assert.deepEqual(page.handed, []);
+  assert.equal(page.frames().length, 1);
+  assert.equal(page.asked.length, 1);
+  const visitor = await opened(SITE + PATH, { person: null });
+  for (const hash of NOT_VIEWS) await visitor.goes(hash);
+  assert.equal(visitor.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH));
+});
+
+test('a link put into the address while nobody is signed in waits in the way back from signing in', async () => {
+  const visitor = await opened(SITE + PATH + '?symbol=QQQ', { person: null });
+  await visitor.goes('#view=' + ONE);
+  assert.deepEqual([visitor.handed.length, visitor.frames().length, visitor.asked.length], [0, 0, 0]);
+  assert.equal(visitor.ids.signin.href, '/sign-in.html?next=' + encodeURIComponent(PATH + '?symbol=QQQ#view=' + ONE));
+});
+
+test('nothing of the person rides in what is handed to the Lab', async () => {
+  const page = await opened(SITE + PATH + '?symbol=QQQ#view=' + ONE);
+  await page.goes('#view=v1/SPY/1m/candles/quote');
+  for (const address of [page.frames()[0].src, ...page.handed]) {
+    assert.match(address, /^https:\/\/lab\.signalshopper\.com\/\?symbol=QQQ#view=v1\/[A-Za-z0-9/.+-]+$/);
+    for (const own of [MEMBER.id, MEMBER.email, MEMBER.token, KEY]) assert.equal(address.includes(own), false);
+  }
+  // What is asked of the Lab's Worker is what was asked before: the one address, with no query and no view.
+  assert.deepEqual(page.asked.map((call) => call.to), [LAB + 'workspace']);
+  assert.deepEqual({ ...page.asked[0].init.headers }, { Authorization: 'Bearer ' + MEMBER.token, apikey: KEY });
+  assert.equal(page.asked[0].init.referrerPolicy, 'no-referrer');
+  assert.equal(page.frames()[0].referrerPolicy, 'no-referrer');
+  assert.equal(page.frames()[0].attrs.sandbox, 'allow-scripts allow-same-origin allow-downloads allow-popups allow-popups-to-escape-sandbox');
+});
+
+// A browser may hold an older copy of the script beside the page, or the newer one beside an older page. They fit either way
+// while the script takes in the same two modules, gives nothing out, and touches only what the page has had all along.
+test('the script and the page fit each other as before: the same two modules in, nothing out, no element more', () => {
+  assert.deepEqual([...SCRIPT.matchAll(/^import .* from '([^']+)';$/gm)].map(([, from]) => from), ['./site-header.js', '/signals/src/desk-config.js']);
+  assert.doesNotMatch(SCRIPT, /^\s*export\s/m);
+  assert.doesNotMatch(SCRIPT, /\bimport\(/);
+  assert.deepEqual([...SCRIPT.matchAll(/querySelector\('([^']+)'\)/g)].map(([, selector]) => selector).sort(), ['#message', '#retry', '#signin', '#status', 'main']);
+  for (const id of ['message', 'retry', 'signin', 'status']) assert.match(PAGE, new RegExp(`<\\w+ id="${id}"`));
+  assert.deepEqual([...SCRIPT.matchAll(/createElement\('(\w+)'\)/g)].map(([, tag]) => tag), ['iframe']);
+});

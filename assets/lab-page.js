@@ -8,8 +8,16 @@ const params = new URLSearchParams(location.search), lab = new URL('/', host);
 const symbol = params.get('symbol'), example = params.get('sl-example');
 if (['SPY','QQQ'].includes(symbol)) lab.searchParams.set('symbol', symbol);
 if (example && /^[a-zA-Z0-9.-]{1,120}$/.test(example)) lab.searchParams.set('sl-example',example);
-if (/^#lab-0[1-9]$/.test(location.hash)) lab.hash = location.hash;
-signin.href = '/sign-in.html?next=' + encodeURIComponent(location.pathname + lab.search + lab.hash);
+// A link to a view, as the Lab's "Copy link" writes it after the # and as the Lab reads it (v1): a symbol, a step, a kind of candle and the
+// open panes, each from the Lab's own list and in the Lab's own order. Only such a text is handed on. It names no person and gives no access.
+const VIEW = /^#view=v1\/(?:SPY|QQQ)\/(?:1|5|15|30)m\/(?:candles|heikin-ashi)\/(?:none|(?=.)(?:volume(?:\+(?=.)|$))?(?:study\.(?:model-edge|rsi-14|macd|atr-14|option-premium|spread-cost|persistence|model-agreement)(?:\+(?=.)|$))?(?:option(?:\+(?=.)|$))?(?:book|quote)?)$/;
+const asked = location.pathname + lab.search;
+// What the address names after its # goes to the Lab, and the way back from signing in keeps it.
+function handOn(hash) {
+  lab.hash = hash;
+  signin.href = '/sign-in.html?next=' + encodeURIComponent(asked + lab.hash);
+}
+handOn(/^#lab-0[1-9]$/.test(location.hash) || VIEW.test(location.hash) ? location.hash : '');
 if (location.hostname === 'www.signalshopper.com') lab.searchParams.set('site','www');
 const desk = await theDesk();
 let frame, scope, pending, timer, version = 0, member;
@@ -89,6 +97,13 @@ addEventListener('signalshopper:sign-in', accountChanged);
 addEventListener('storage', e => { if (e.key && e.key !== 'signalshopper.desk') return;
   if (!e.newValue) return accountChanged();
   desk?.who().then(user => { if (!frame || user?.id !== member) accountChanged(); }).catch(accountChanged); });
+// A link to a view that is put into the address of the open page. The Lab reads it in place, as it does by itself. The frame's
+// address is replaced, so the back button gets no step more.
+addEventListener('hashchange', () => {
+  if (!VIEW.test(location.hash)) return;
+  handOn(location.hash);
+  frame?.contentWindow?.location.replace(lab.href);
+});
 addEventListener('pagehide', close);
 addEventListener('pageshow', e => { if (e.persisted) openLab(); });
 setInterval(() => { if (frame && !frame.hidden) openLab(); }, 300000);
