@@ -6,6 +6,8 @@
 //
 //   picker.symbols = ['SPY', 'QQQ', 'Megacaps'];   what it lists, in the page's order
 //   picker.watched = ['QQQ'];                       the reader's watch list, shown first
+//   picker.missing = ['TSLA'];                      listed symbols the run shown has nothing for: struck through,
+//                                                   as the run line strikes them, and still to be chosen
 //   picker.value = 'SPY';                           the symbol chosen; setting it fires nothing
 //   picker.addEventListener('change', ...)          the reader chose another symbol
 //   label="Symbol"                                  what a screen reader calls it
@@ -20,6 +22,14 @@
 
 import { BASE_CSS, el } from './styles.js';
 import { pickerSections, filterSymbols, pickerMove, pickerCount } from './picker.js';
+
+/**
+ * What a screen reader hears after a symbol that the run shown has nothing for: the run line's own words
+ * (src/signal-run-line.js). They are kept in this script, and not taken from another by a new name: a browser
+ * can hold an older copy of that other script for a while after a publication, and a name it does not give would
+ * stop every page that has a picker.
+ */
+export const NOT_IN_RUN = ', not in the run shown';
 
 const CSS = `
 ${BASE_CSS}
@@ -56,6 +66,8 @@ input::placeholder { color: var(--_muted); opacity: 1; }
 [role="option"]:hover { background: var(--_soft); }
 [role="option"][aria-selected="true"] { background: var(--_soft); border-color: var(--_text); font-weight: 600; }
 [role="option"].marked { outline: 2px solid var(--_focus); outline-offset: -2px; }
+/* A symbol the run shown has nothing for: struck through in the run line's own colour (src/signal-run-line.js). */
+[role="option"].gone { color: var(--_sell); text-decoration: line-through; }
 .none { color: var(--_muted); font-size: 13px; padding: 4px 2px 6px; }
 `;
 
@@ -77,6 +89,7 @@ export class SignalPicker extends HTMLElement {
   #panel = el('div', { class: 'panel', role: 'dialog', hidden: '' });
   #symbols = [];
   #watched = [];
+  #missing = [];
   #value = '';
   #options = []; // the options on show, in order: { symbol, node }
   #parts = []; // the grids they sit in: { count, node }
@@ -112,7 +125,8 @@ export class SignalPicker extends HTMLElement {
     // A press on an option must not take the focus from the box, or the panel would close before the click lands.
     this.#list.addEventListener('pointerdown', (event) => event.preventDefault());
     this.#list.addEventListener('click', (event) => {
-      const found = this.#options.find((option) => option.node === event.target);
+      // A press can land on the words kept for a screen reader inside an option.
+      const found = this.#options.find((option) => option.node === event.target || option.node.contains(event.target));
       if (found) this.#choose(found.symbol);
     });
     // The focus going anywhere outside the picker closes it: a Tab out, or a click elsewhere in the page.
@@ -136,6 +150,16 @@ export class SignalPicker extends HTMLElement {
   /** The reader's watch list. Those of its symbols that are listed come first in the panel. */
   set watched(list) {
     this.#watched = Array.isArray(list) ? [...list] : [];
+    if (this.isOpen) this.#fill();
+  }
+
+  /**
+   * The listed symbols the run shown has nothing for. Each is struck through in the panel, and a screen reader hears
+   * ", not in the run shown" after it. It can still be chosen: the page then says why it is empty.
+   */
+  get missing() { return [...this.#missing]; }
+  set missing(list) {
+    this.#missing = Array.isArray(list) ? list.filter((symbol) => typeof symbol === 'string' && symbol) : [];
     if (this.isOpen) this.#fill();
   }
 
@@ -209,7 +233,9 @@ export class SignalPicker extends HTMLElement {
       const name = el('div', { class: 'part-name', id: `${this.#id}-part-${s}`, role: 'presentation', text: section.label });
       const grid = el('div', { class: section.key === 'groups' ? 'grid wide' : 'grid', role: 'group', 'aria-labelledby': name.id });
       for (const symbol of section.symbols) {
-        const node = el('div', { role: 'option', id: `${this.#id}-option-${this.#options.length}`, 'aria-selected': String(symbol === this.#value), text: symbol });
+        const gone = this.#missing.includes(symbol);
+        const node = el('div', { role: 'option', id: `${this.#id}-option-${this.#options.length}`, 'aria-selected': String(symbol === this.#value), class: gone ? 'gone' : null, text: symbol });
+        if (gone) node.append(el('span', { class: 'sr', text: NOT_IN_RUN }));
         this.#options.push({ symbol, node });
         grid.append(node);
       }
