@@ -557,6 +557,9 @@ export class SignalHeatmap extends HTMLElement {
     if (!this.#tipKey || this.#tipPoint) return;
     if (!event.composedPath().some((node) => node === this.#tip || this.#info.has(node) || this.#lines.has(node))) this.#tipOff();
   };
+  // Escape puts the panel away, whatever put it up. The focus stays, and so does the choice. It is heard on the page too: a
+  // finger's tap on a line of a top list leaves the focus nowhere in the card, and so does a mouse that only points.
+  #escaped = (event) => { if (event.key === 'Escape' && this.#tipKey) this.#tipOff(); };
   #lines = new WeakSet(); // the lines of the top lists
   #info = new WeakMap(); // cell -> { panel, label, column, r, c, value, detail }
   #cells = new Map(); // "panel:r:c" -> the cell on screen
@@ -611,8 +614,7 @@ export class SignalHeatmap extends HTMLElement {
     // A map that scrolls in its own frame: a scroll does not come out of the card, so it is heard here.
     this.#root.addEventListener('scroll', this.#scrolled, true);
     this.#tip.addEventListener('click', () => this.#tipOff());
-    // Escape puts the panel away, whatever put it up. The focus stays, and so does the choice.
-    this.#root.addEventListener('keydown', (event) => { if (event.key === 'Escape' && this.#tipKey) this.#tipOff(); });
+    this.#root.addEventListener('keydown', this.#escaped);
     // Heard on the way down, so it is known before the part under the pointer hears of it.
     for (const type of ['pointerover', 'pointerdown', 'pointermove']) {
       this.#root.addEventListener(type, (event) => { if (event.pointerType) this.#pointer = event.pointerType; }, true);
@@ -627,6 +629,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#watch?.observe(this.#body);
     document.addEventListener('scroll', this.#pageScrolled, { capture: true, passive: true });
     document.addEventListener('pointerup', this.#pressEnds);
+    document.addEventListener('keydown', this.#escaped);
     this.#schedule();
     // Put back on the page with its feed in, this view keeps what it holds and does not load again. So the clock it
     // had when it was taken off, or was owed by a feed that came while it was off, is set again here: an open view
@@ -638,6 +641,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#watch?.disconnect();
     document.removeEventListener('scroll', this.#pageScrolled, { capture: true });
     document.removeEventListener('pointerup', this.#pressEnds);
+    document.removeEventListener('keydown', this.#escaped);
     this.#tipOff();
     clearTimeout(this.#timer);
   }

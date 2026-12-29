@@ -219,7 +219,7 @@ test('a date and the price after it are two boxes, with plain words between them
   const price = parts.find((one) => one.textContent === '589.73');
   assert.ok(date.classList.contains('slot') && price.classList.contains('slot'));
   const between = parts.slice(parts.indexOf(date) + 1, parts.indexOf(price));
-  assert.deepEqual(between.map((one) => [typeof one.getAttribute, one.textContent]), [['undefined', ': ']], 'only the colon and a space stand between the two, and they are plain');
+  assert.deepEqual(between.map((one) => [typeof one.getAttribute, one.textContent]), [['function', ':'], ['undefined', ' ']], 'only the colon and a space stand between the two, and they are plain');
   // On the full card: the day and the chance of the largest gap, and the two ends of the range.
   const full = await card(ZONES);
   const gap = [...line(full).childNodes];
@@ -306,4 +306,29 @@ test('the key under the strip is the one place the model\'s even odds and the th
   assert.ok(!root.querySelector('.tablewrap').textContent.includes('586.35'));
   assert.ok(root.querySelector('.tablewrap').textContent.includes('−3.38'));
   assert.ok(!line(view).textContent.includes('586.35') && !chartWords(view).join(' ').includes('586.35'));
+});
+
+// ---- A mark beside a value ---------------------------------------------------------------------------------------
+
+/** Every value's box in a node with the mark right after it, "584.75" and ",": a mark is a comma, a colon or a closing bracket. */
+const followed = (node) => node.querySelectorAll('.slot').flatMap((one) => {
+  let at = one;
+  while (at !== node && at.parentNode.childNodes.at(-1) === at) at = at.parentNode;
+  const next = at === node ? null : at.parentNode.childNodes[at.parentNode.childNodes.indexOf(at) + 1];
+  const mark = next?.textContent.match(/^[,:;.)]/)?.[0];
+  return mark ? [[one.textContent, next.querySelector?.('.stop') ?? next]] : [];
+});
+
+test('a comma, a colon or a bracket beside a value stands close to it, with no word changed', async () => {
+  const small = line(await card(ZONES, SMALL)), full = line(await card(ZONES));
+  assert.match(small.textContent, /Even odds on Dec 24: 589\.73/);
+  assert.match(full.textContent, /^Largest gap: Dec 24, 85% line, .* the market \(1\.4%\)$/);
+  const marks = [small, full].flatMap(followed);
+  assert.deepEqual(marks.map(([, mark]) => mark.textContent), [':', ',', ')']);
+  for (const [value, mark] of marks) assert.equal(mark.className, 'stop', `${value}: the mark after it is drawn close to it`);
+  assert.deepEqual(full.querySelectorAll('.stop').filter((one) => one.className === 'stop open').map((one) => one.textContent), ['(']);
+  // The opening bracket comes before its box, so without a place of its own the box is drawn over it and hides it.
+  assert.match(SOURCE, /\n\.stop \{ margin-left: -3px; \}\n\.stop\.open \{ margin: 0 -3px 0 0; position: relative; \}\n/);
+  // Every line the chart is read by: no value is followed by a mark written as plain words.
+  assert.doesNotMatch(SOURCE, /slotB?\([^\n]*?\)\)?, (?:el\('span', \{ class: 'why', text: )?'[,:;.)]/);
 });

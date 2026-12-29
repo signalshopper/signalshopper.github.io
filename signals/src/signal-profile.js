@@ -32,6 +32,8 @@ ${FIGURES_CSS}
    the same wherever it stands: it has no margin and is moved nowhere, so two values never read as one box. A value
    stays on one line, so its box is never in two pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+.stop { margin-left: -3px; }
 .figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
 .figures .n .slot, .levels small .slot, .fact .s .slot { color: var(--_text); }
 /* The one mark of what a new feed can change, where it stands among words that never do: a quiet tinted box behind the
@@ -107,6 +109,8 @@ const px = (value) => Math.round(value * 10) / 10;
 
 /** Something a new feed can change, marked as such. `tag` is "b" where the value is the line's heavy word. */
 const slot = (text, { tag = 'span', tone = '' } = {}) => el(tag, { class: tone ? `slot ${tone}` : 'slot', text });
+/** A mark that stands right after a value: a comma, a colon, a closing bracket. */
+const stop = (text) => el('span', { class: 'stop', text });
 /** A sentence's parts with each of these pieces of it marked. They stand in it in this order; one it does not hold is left out. */
 function slotted(text, pieces) {
   const parts = [];
@@ -331,7 +335,7 @@ export class SignalProfile extends HTMLElement {
     const { last, value, tone, meaning } = this.#atLast();
     if (value === null) return [el('span', { class: 'why', text: 'Point at the chart for the value at a level.' })];
     if (meaning) return [el('span', { class: `swatch dot ${tone}` }), ...marked(meaning)];
-    return [`${last.label} `, slot(levelText(last.level)), ': ', slot(this.#value(value), { tag: 'b', tone })];
+    return [`${last.label} `, slot(levelText(last.level)), stop(':'), ' ', slot(this.#value(value), { tag: 'b', tone })];
   }
 
   // The value at the last price, and what its sign means in the provider's own words, where the feed says.
@@ -529,9 +533,10 @@ export class SignalProfile extends HTMLElement {
     const swatch = (rgb, label) => el('span', {}, el('span', { class: 'swatch', style: `background: rgba(var(${rgb}), 0.85)` }), label);
     this.#foot.replaceChildren(
       ...(feed.legend ? [swatch('--_buy-rgb', plainText(feed.legend.positive)), swatch('--_sell-rgb', plainText(feed.legend.negative))] : []),
-      // Each move's range is in its line over the chart. The key names the band, and tells a screen reader the range as it did.
+      // Each move's range is in its line over the chart. The key names the band, and tells a screen reader the range as it did:
+      // in one piece, since a piece kept for it alone is read with a space before it, and that stood before the comma.
       ...moves.map((move) => el('span', {}, el('span', { class: move.source === 'model' ? 'swatch forecast' : 'swatch move' }),
-        move.name, el('span', { class: 'sr', text: `, ${levelText(move.low)} to ${levelText(move.high)}` }))),
+        el('span', { 'aria-hidden': 'true', text: move.name }), el('span', { class: 'sr', text: `${move.name}, ${levelText(move.low)} to ${levelText(move.high)}` }))),
     );
     this.#foot.hidden = !this.#foot.childElementCount || compact;
   }
@@ -552,7 +557,7 @@ export class SignalProfile extends HTMLElement {
     const size = reach.moves.toFixed(1);
     const says = size === '0.0' ? [`${marker.label} is at the last price`]
       : [`${marker.label} is `, slot(size), ` ${move.unit} ${size === '1.0' ? 'move' : 'moves'} ${reach.side}`];
-    return this.#fact(move.against, says, [`${reach.inside ? 'Inside' : 'Outside'} the coming session's `, slot(expected), ', ', slot(low), ' to ', slot(high)]);
+    return this.#fact(move.against, says, [`${reach.inside ? 'Inside' : 'Outside'} the coming session's `, slot(expected), stop(','), ' ', slot(low), ' to ', slot(high)]);
   }
 
   // How much of the value at the last price goes when the nearest expiry does.
@@ -597,7 +602,7 @@ export class SignalProfile extends HTMLElement {
     const tone = value > 0 ? 'buy' : value < 0 ? 'sell' : '';
     // Hold the line's height so the chart does not shift under the pointer when a shorter reading replaces the summary.
     if (!this.#read.style.minHeight) this.#read.style.minHeight = `${this.#read.offsetHeight}px`;
-    this.#read.replaceChildren(`${this.#feed.levelLabel || 'Level'} `, slot(levelText(level)), ': ', slot(this.#value(value), { tag: 'b', tone }));
+    this.#read.replaceChildren(`${this.#feed.levelLabel || 'Level'} `, slot(levelText(level)), stop(':'), ' ', slot(this.#value(value), { tag: 'b', tone }));
   }
 
   #point(event) {

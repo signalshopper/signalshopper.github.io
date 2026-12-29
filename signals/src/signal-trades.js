@@ -32,6 +32,8 @@ ${FIGURES_CSS}
    wherever it stands: it has no margin and is moved nowhere. A value stays on one line, so its box is never in two
    pieces. */
 .slot { background: var(--_soft); border-radius: 3px; padding: 0 3px; white-space: nowrap; }
+/* A comma, a colon or a bracket stands close to the value beside it: it goes over the room in the value's box, which stays. */
+.stop { margin-left: -3px; }
 .figures .v { background: var(--_soft); border-radius: 3px; padding: 0 3px; }
 /* A value that is words around its numbers: the numbers have the box, the words do not. */
 .figures .v.worded { background: none; border-radius: 0; padding: 0; }
@@ -95,7 +97,8 @@ summary:focus-visible { outline: 2px solid var(--_focus); outline-offset: 2px; }
 /* How the trades were chosen, folded away. 44 pixels to tap, and all 44 answer: the room over its words is the foot's
    own, the room under them is its own, and nothing is drawn over any of it. */
 .foot .how { margin: -8px 0 0; }
-.how summary { min-height: 44px; box-sizing: border-box; line-height: 18px; padding: 13px 8px 13px 0; color: var(--_muted); }
+.how summary { min-height: 44px; box-sizing: border-box; line-height: 18px; padding: 13px 8px 13px 4px; margin-left: -4px; color: var(--_muted); }
+.how summary:focus-visible { outline-offset: -2px; } /* its room reaches over the line above: the ring stays inside it, clear of the triangle */
 .how p { max-width: 78ch; }
 @media (max-width: 640px) {
   :host(:not([compact])) { padding: 12px 12px; }
@@ -145,6 +148,8 @@ function sourceLine(node, host, parts) {
 const tone = (value) => (value > 0 ? 'buy' : value < 0 ? 'sell' : '');
 /** Something a new feed can change, marked as such. A sum keeps the colour of its sign. */
 const slot = (text, more = '') => el('span', { class: more ? `slot ${more}` : 'slot', text });
+/** A mark that stands right after a value: a comma, a colon, a closing bracket. */
+const stop = (text) => el('span', { class: 'stop', text });
 const signed = (value, text) => el('b', { class: `slot ${tone(value)}`.trim(), text });
 // Where the running total stands, as the card's sentence and its figure word it (readTrades, tradesFigures).
 const BELOW = ' below its high of ';
@@ -341,7 +346,7 @@ export class SignalTrades extends HTMLElement {
     return [named, slot(count), ` ${word.join(' ')} · `, slot(`${Math.round((all.won / all.count) * 100)}%`), ' gained · ',
       'normalized profit ', signed(all.total, sumText(all.total)),
       stands ? el('span', { class: 'stands', 'aria-hidden': 'true' }, high ? ' · running total ' : ' · ', ...standing(stands.value),
-        ...(stands.note ? [', ', slot(stands.note)] : [])) : null].filter(Boolean);
+        ...(stands.note ? [stop(','), ' ', slot(stands.note)] : [])) : null].filter(Boolean);
   }
 
   // The marks of what can change, on the figures and on the small card's sentence. The figures are drawn by the piece
@@ -485,9 +490,10 @@ export class SignalTrades extends HTMLElement {
     const head = ['', 'Trades', 'Gained', 'Bought', 'Sold', 'Total'].map((text, i) => el('th', { scope: 'col', class: i === 1 || i === 2 ? 'count' : undefined, text }));
     const trades = this.#feed.trades;
     this.#table.replaceChildren(el('table', {},
-      // The days are under the first figure and at the two ends of the chart: here they are for a screen reader, to
-      // which the table's name is what it was.
-      el('caption', {}, 'Normalized profit', el('span', { class: 'sr', text: `, ${longDate(trades[0].entered)} to ${longDate(trades[trades.length - 1].exited)}` })),
+      // The days are under the first figure and at the two ends of the chart: here they are for a screen reader. It is
+      // given the table's name in one piece: a piece kept for it alone is read with a space before it, and that stood
+      // before the comma.
+      el('caption', {}, el('span', { 'aria-hidden': 'true', text: 'Normalized profit' }), el('span', { class: 'sr', text: `Normalized profit, ${longDate(trades[0].entered)} to ${longDate(trades[trades.length - 1].exited)}` })),
       el('thead', {}, el('tr', {}, ...head)), el('tbody', {}, ...rows)));
   }
 

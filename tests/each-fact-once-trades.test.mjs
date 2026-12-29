@@ -178,8 +178,9 @@ test('no mark is on the words in the chart, and none in the tables', async () =>
 test('the table is headed by what it adds up; the days are kept for a screen reader, in the words it had', async () => {
   const caption = root(await card(SPY)).querySelector('.tablewrap caption');
   assert.equal(inSight(caption), 'Normalized profit');
-  assert.equal(caption.textContent, 'Normalized profit, Feb 6, 2026 to Nov 27, 2026');
-  assert.equal(caption.querySelector('.sr').textContent, ', Feb 6, 2026 to Nov 27, 2026');
+  // In one piece: a piece kept for a screen reader alone is read with a space before it, and that stood before the comma.
+  assert.deepEqual(caption.children.map((one) => [one.className, one.getAttribute('aria-hidden'), one.textContent]),
+    [['', 'true', 'Normalized profit'], ['sr', null, 'Normalized profit, Feb 6, 2026 to Nov 27, 2026']]);
   // The total stays: a table without it reads as unfinished.
   const total = root(await card(SPY)).querySelector('.tablewrap tr.all');
   assert.equal(total.querySelector('th').textContent, 'All trades');
@@ -220,8 +221,8 @@ test('the fold is 44 pixels to tap, all of which answer, and shows a ring with t
   assert.equal(rule(view, '.foot .how'), 'margin: -8px 0 0;');
   // Its room under the words is its own. Nothing is pulled up over it, so the whole 44 answers a tap: the line that
   // follows (what past trades do not say) begins where the fold ends.
-  assert.equal(summary, 'min-height: 44px; box-sizing: border-box; line-height: 18px; padding: 13px 8px 13px 0; color: var(--_muted);');
-  assert.doesNotMatch(summary, /margin/);
+  assert.equal(summary, 'min-height: 44px; box-sizing: border-box; line-height: 18px; padding: 13px 8px 13px 4px; margin-left: -4px; color: var(--_muted);');
+  assert.doesNotMatch(summary, /margin(?!-left)/); // to the side it covers no other line
   for (const [selector, said] of rules(view).filter(([selector]) => /^\.how\b|^\.foot p$/.test(selector))) {
     assert.doesNotMatch(said, /margin(?:-top|-bottom)?:[^;]*-\d/, `${selector} pulls nothing over the fold`);
   }
@@ -401,4 +402,24 @@ test('the file takes nothing from its neighbours that it did not take before, an
     './chart.js': ['DAY', 'csvCell', 'day', 'dateRoom', 'monthText', 'monthsBetween', 'px', 'stamper', 'svg', 'ticks'].sort(),
   });
   assert.deepEqual([...source.matchAll(/^export (?:class|function|const) (\w+)/gm)].map(([, name]) => name), ['SignalTrades']);
+});
+
+// ---- Small marks -------------------------------------------------------------------------------------------------
+
+test('the keyboard\'s ring on the fold stays inside its own room, off the line above', async () => {
+  const styles = rules(await card(SPY));
+  assert.deepEqual(styles.filter(([selector]) => selector === '.how summary:focus-visible'), [['.how summary:focus-visible', 'outline-offset: -2px;']]);
+  // The ring is 2px and lies inside: 4px at the left keep it off the triangle, and the margin gives them back to the words.
+  const [, room, back] = styles.find(([selector]) => selector === '.how summary')[1].match(/padding: 13px 8px 13px (\d+)px; margin-left: -(\d+)px;/).map(Number);
+  assert.ok(room > 2);
+  assert.equal(room, back, 'no word moves');
+  assert.ok(styles.findIndex(([selector]) => selector === '.how summary:focus-visible') > styles.findIndex(([selector]) => selector === 'summary:focus-visible'));
+});
+
+test('on the small card the comma after a value stands close to it, with no word changed', async () => {
+  const view = await card(LOWEST, { compact: '' });
+  const stands = root(view).querySelector('.read .stands');
+  assert.equal(stands.textContent, ' · 37.36 below its high of +7.69, the lowest it has been');
+  assert.deepEqual(stands.querySelectorAll('.stop').map((one) => one.textContent), [',']);
+  assert.ok(rules(view).some(([selector, said]) => selector === '.stop' && said === 'margin-left: -3px;'));
 });

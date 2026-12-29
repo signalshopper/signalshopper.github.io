@@ -856,6 +856,25 @@ test('Escape puts the panel away, by a line and by a cell, and leaves the focus 
   assert.deepEqual([isUp(view), pressed(two)], [false, true]);
 });
 
+test('Escape puts a finger\'s panel away when the focus is nowhere in the card, as after a tap on a line', async () => {
+  hovers = false;
+  const view = await draw();
+  const heard = () => pageHeard.filter((one) => one.type === 'keydown');
+  const press = (key) => { for (const one of heard()) one.run({ type: 'keydown', key, target: document.documentElement }); };
+  const row = view.shadowRoot.querySelectorAll('.tops tbody tr')[4];
+  sees(view, []);
+  tap(view, row, { focused: false });
+  assert.deepEqual([isUp(view), view.shadowRoot.activeElement], [true, null]);
+  press('a');
+  assert.equal(isUp(view), true, 'another key leaves it');
+  press('Escape');
+  assert.deepEqual([isUp(view), row.classList.contains('on')], [false, true], 'the choice stays');
+  // A card that is off the page hears no key of it.
+  view.connected = false;
+  view.disconnectedCallback();
+  assert.equal(heard().length, 0);
+});
+
 test('a panel by a line covers every other line and heading whole or not at all, over the line and under it', async () => {
   hovers = false;
   const view = await draw();
