@@ -3,7 +3,10 @@
 // from the script's own style sheet, so this says what is written there and not what a browser draws.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const strip = readFileSync(new URL('../signals/src/signal-view-strip.js', import.meta.url), 'utf8');
 
@@ -20,13 +23,53 @@ test('where there is little room, whose card it is stands under the name, in the
   const alone = icon + 2 * px('.tile', 'padding');
   assert.equal(px('.told .name', 'line-height') + px('.told .by', 'line-height') + 2 * px('.tile.told', 'padding-block'), alone);
   // Nothing else adds to that height: no gap between the two lines, and no pull of the second over the first, which the
-  // wide tile has. And a long provider's name ends in dots, so a tile is not as wide as that name.
+  // wide tile has. The next test checks the space for the provider label.
   assert.match(rule('.tile.told'), /row-gap: 0;/);
   assert.match(strip, /^\.by \{ [^}]*margin-top: -5px;/m);
-  assert.match(rule('.told .by'), /margin-top: 0; max-width: 11em;/);
+  assert.match(rule('.told .by'), /margin-top: 0;/);
   // A tile with a name alone is as it was: one line, centred beside its icon. A very long name ends in dots.
   assert.match(rule('.tile'), /flex-direction: row; align-items: center;/);
   assert.match(rule('.name'), /max-width: 16em; white-space: nowrap; text-overflow: ellipsis;/);
+});
+
+test('where there is little room, the QQQ and IWM provider labels fit, and the next tile is still in sight', async () => {
+  const css = strip;
+  const small = css.slice(css.indexOf('@media (max-width: 640px), (max-height: 620px) {'), css.indexOf('@media (prefers-reduced-motion: reduce) { .rail'));
+  const number = (from, pattern) => Number(pattern.exec(from)?.[1]);
+  const size = number(css, /^\.by \{ [^}]*font-size: (\d+)px/m);
+  const most = size * number(small, /\.told \.by \{[^}]*max-width: ([\d.]+)em/);
+  // Measured in Chrome on the Symbols page: "Second demo pricing provider" is 158 pixels wide at 11. A tenth more
+  // is kept for a phone whose own letters are wider.
+  const measured = { name: 'Second demo pricing provider', wide: 158 };
+  assert.equal(size, 11, 'the size it was measured at');
+  assert.ok(most >= measured.wide * 1.1, `${most}px for a name of ${measured.wide}`);
+  // These two pages share the long sample name. Other symbols can mix live and sample providers.
+  const { providers } = JSON.parse(readFileSync(new URL('../signals/providers.json', import.meta.url), 'utf8'));
+  // As in the page-head test, load the site's own scripts as modules.
+  const scripts = mkdtempSync(join(tmpdir(), 'strip-labels-'));
+  let providerLabel;
+  try {
+    cpSync(new URL('../signals/src/', import.meta.url), scripts, { recursive: true });
+    writeFileSync(join(scripts, 'package.json'), '{"type":"module"}');
+    ({ providerLabel } = await import(pathToFileURL(join(scripts, 'page-states.js'))));
+  } finally {
+    rmSync(scripts, { recursive: true, force: true });
+  }
+  const kinds = (provider) => Object.keys(provider).filter((key) => /\{symbol\}/.test(provider[key]));
+  for (const symbol of ['QQQ', 'IWM']) {
+    const showing = providers.filter(provider => provider.symbols?.includes(symbol));
+    const labels = showing.filter(one => showing.some(two =>
+      one !== two && kinds(one).some(kind => kinds(two).includes(kind)))).map(providerLabel);
+    assert.ok(labels.includes(measured.name), symbol);
+    for (const label of labels) assert.ok(label.length <= measured.name.length, `Measure the longer label on ${symbol}`);
+  }
+  // The widest tile: the space round it, its two borders, the icon, the gap and the name. Slid clear of the arrow on a
+  // phone 320 wide, it leaves the next tile's icon in sight.
+  const [, right, left] = /\.tile \{[^}]*padding: \d+px (\d+)px \d+px (\d+)px;/.exec(small).map(Number);
+  const widest = left + number(css, /\.ico \{[^}]*width: (\d+)px/) + number(small, /\.tile\.told \{[^}]*column-gap: (\d+)px/) + most + right + 2;
+  const gap = number(css, /\.rail \{[^}]*gap: (\d+)px/);
+  assert.equal(widest, 227);
+  assert.ok(320 - (44 + widest + gap) >= 32, `${320 - (44 + widest + gap)}px of the next tile`);
 });
 
 test('where there is little room a tile answers a tap on 44 pixels or more, and the strip is as tall as it was', () => {
