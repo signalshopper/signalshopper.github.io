@@ -837,7 +837,7 @@ test('a Shift+Tab while a press still slides the page ends the slide where it is
   }
 });
 
-test('a finger\'s tap beside the strip\'s tiles opens nothing of the card behind it, and every other press goes through', async () => {
+test('a finger\'s tap beside the strip\'s tiles neither focuses nor opens a link behind it, and every other press goes through', async () => {
   await choose('INVA');
   const card = panel('zones:inv-zones');
   const link = document.createElement('a'); // a link of a card, just under the strip or behind it
@@ -858,29 +858,51 @@ test('a finger\'s tap beside the strip\'s tiles opens nothing of the card behind
     told('pointerdown', target);
     told('touchstart', target, { changedTouches: [{ clientX: 150, clientY: 123 }] });
   };
-  /** A press as a browser tells it: what is at the finger's point (nothing for a mouse), and what the browser pressed. */
+  /** A press as a browser tells it: the hit at the finger's point (null for no hit, undefined for a mouse) and the target. */
   const pressed = (there, target, detail = 1) => {
-    if (there) touch(there, target);
+    if (there !== undefined) touch(there, target);
     else told('pointerdown', target);
+    // The browser focuses the control on mousedown, before the click. A card may bring it into view then.
+    const down = told('mousedown', target, { detail });
+    if (!down.kept && target === link) {
+      link.focus();
+      link.scrollIntoView();
+    }
     const { kept: held, stopped } = told('click', target, { detail });
+    assert.equal(down.kept, held, 'the press that gives focus and its click are stopped together');
+    assert.equal(down.stopped, held, 'the card never hears the stopped press');
     assert.equal(held, stopped, 'a press is stopped whole or not at all');
     return held ? 'stopped' : 'through';
   };
   try {
     // The browser gives the tap to the link nearest the finger, though the finger came down on the strip.
+    byId.watch.focus();
+    const moves = went.length;
     assert.equal(pressed(strip, link), 'stopped');
+    assert.equal(document.activeElement, byId.watch);
+    assert.equal(went.length, moves, 'nothing brought into view');
     assert.deepEqual(asked, [[150, 123]], 'it asks the page about the finger\'s own point');
     assert.equal(pressed(strip, link), 'stopped', 'and the next one too');
+    assert.equal(told('click', link, { detail: 1 }).kept, 0, 'the tap is spent');
+    touch(strip, link);
+    assert.equal(told('click', link, { detail: 1 }).kept, 1, 'a click without a mousedown is still stopped');
     // A tap on a tile, or beside it and given to it, is the strip's own: the window hears the strip.
     assert.equal(pressed(strip, strip), 'through');
     // A finger on the card presses the card, right after a tap on the strip too, and at the strip's very edge.
     assert.equal(pressed(link, link), 'through');
+    assert.equal(document.activeElement, link);
+    assert.equal(went.length, moves + 1);
     assert.equal(pressed(card, link), 'through');
     // A finger that slid the tiles along pressed nothing. What comes after it is no part of it.
     touch(strip, link);
-    assert.equal(pressed(null, link), 'through', 'a mouse');
+    assert.equal(pressed(undefined, link), 'through', 'a mouse');
     touch(strip, link);
     assert.equal(told('click', link, { detail: 0 }).kept, 0, 'a key, or a script');
+    // A touch with no hit, or no way to ask, still presses what the browser chose.
+    assert.equal(pressed(null, link), 'through');
+    delete body.elementFromPoint;
+    assert.equal(pressed(strip, link), 'through');
+    assert.equal(pressed(strip, strip), 'through');
   } finally {
     link.remove();
     if (before) body.elementFromPoint = before; else delete body.elementFromPoint;

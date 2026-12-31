@@ -194,13 +194,17 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
     const finger = event.changedTouches?.[0];
     fingerOnStrip = Boolean(finger) && strip.contains(strip.getRootNode().elementFromPoint?.(finger.clientX, finger.clientY) ?? null);
   }, { capture: true, passive: true });
-  addEventListener('click', (event) => {
+  // The browser gives the control focus on mousedown. By the click the page may already have moved to show it.
+  // Stop both parts of the same press, keeping the finger's place until the click.
+  function guardTap(event) {
     if (!fingerOnStrip || !event.detail) return;
-    fingerOnStrip = false;
+    if (event.type === 'click') fingerOnStrip = false;
     if (strip.contains(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
-  }, { capture: true });
+  }
+  addEventListener('mousedown', guardTap, { capture: true });
+  addEventListener('click', guardTap, { capture: true });
   addEventListener('resize', mark);
   // The strip's size changes as its tiles do, as it goes and comes, and as it turns from pictures to icons.
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => mark()).observe(strip);
