@@ -1634,3 +1634,79 @@ test('the room is laid out where the line can wrap, over itself and out of sight
     ':host([compact]) :is(.line, .room) > * { grid-area: 1 / 1; }',
   ]) assert.ok(css.includes(`\n${rule}\n`), rule);
 });
+
+test('the bar that a mouse only passing over the map puts up has no button to tab to, and one that stays has', async () => {
+  // A page that slides under a mouse at rest passes its cells under it, and the bar comes and goes with them. A
+  // Shift+Tab in that moment would go to the bar's button and be left with nowhere to be once the bar is gone.
+  const view = await draw({ symbolPage: false });
+  const bar = view.shadowRoot.querySelector('.float'), close = bar.querySelector('button');
+  const map = view.shadowRoot.querySelector('.panels');
+  const [one, two] = [cells(view)[5], cells(view)[6]];
+  const said = () => [bar.classList.contains('on'), close.tabIndex];
+  const mouse = (node, type, more = {}) => node.dispatchEvent(Object.assign(new Event(type), more));
+
+  mouse(one, 'mouseenter');
+  assert.deepEqual(said(), [true, -1], 'a mouse passes over a cell');
+  mouse(map, 'mouseleave');
+  assert.equal(bar.classList.contains('on'), false, 'and is gone again');
+
+  mouse(one, 'mouseenter');
+  mouse(one, 'click', { pointerType: 'mouse' });
+  assert.deepEqual(said(), [true, 0], 'a cell is chosen: its bar stays, and can be closed by the keys');
+  mouse(two, 'mouseenter');
+  assert.deepEqual(said(), [true, 0], 'a mouse over another cell: the bar stays for the chosen one after it');
+  mouse(map, 'mouseleave');
+  assert.deepEqual(said(), [true, 0], 'the mouse is gone, the chosen cell is not');
+
+  one.click(); // by the keys: no mouse is on the map to take the bar away
+  assert.deepEqual([one.getAttribute('aria-pressed'), ...said()], ['false', true, 0], 'let go of by the keys: the bar is still up, and can be closed');
+  close.click();
+  assert.equal(bar.classList.contains('on'), false);
+
+  mouse(two, 'mouseenter');
+  one.focus(); // come to by the keys, with the mouse still there
+  assert.deepEqual(said(), [true, 0], 'a cell the keys came to: the bar is about that one, and can be closed');
+});
+
+test('a mouse that rests on the map or the table keeps the bar up, and Escape puts it away, wherever the focus is', async () => {
+  // No key can close a bar whose button is no stop for Tab, and in the table the keys can choose nothing. So Escape does.
+  const real = document.addEventListener, onPage = [];
+  document.addEventListener = (type, run) => { if (type === 'keydown') onPage.push(run); };
+  try {
+    for (const attributes of [{}, { table: '' }]) {
+      const where = 'table' in attributes ? 'the table' : 'the map';
+      onPage.length = 0;
+      const view = await draw({ symbolPage: false, more: attributes });
+      const bar = view.shadowRoot.querySelector('.float'), close = bar.querySelector('button'), read = view.shadowRoot.querySelector('.read');
+      const under = 'table' in attributes ? view.shadowRoot.querySelectorAll('tbody tr') : cells(view);
+      const said = () => [bar.classList.contains('on'), close.tabIndex];
+      const key = (name) => Object.assign(new Event('keydown'), { key: name });
+      const inCard = (name) => view.shadowRoot.dispatchEvent(key(name)), elsewhere = (name) => onPage.forEach((run) => run(key(name)));
+      for (const press of [inCard, elsewhere]) {
+        under[1].dispatchEvent(new Event('mouseenter'));
+        assert.deepEqual(said(), [true, -1], `${where}: a mouse rests on it`);
+        const line = read.textContent;
+        press('a');
+        assert.equal(bar.classList.contains('on'), true, `${where}: another key leaves it`);
+        press('Escape');
+        assert.equal(bar.classList.contains('on'), false, `${where}: Escape puts it away`);
+        assert.equal(read.textContent, line, `${where}: the line over the map still tells what the mouse is on`);
+      }
+      // A chosen cell's bar is the reader's own: its button closes it, and Escape leaves the choice as it was.
+      under[1].click();
+      inCard('Escape');
+      assert.deepEqual(said(), [true, 0], `${where}: a chosen cell keeps its bar`);
+    }
+  } finally {
+    document.addEventListener = real;
+  }
+});
+
+test('a finger\'s tap on a cell with no value leaves a bar that the keys can close: no mouse will take it away', async () => {
+  const view = await draw({ symbolPage: false });
+  const bar = view.shadowRoot.querySelector('.float'), empty = cells(view).find((cell) => cell.classList.contains('none'));
+  view.shadowRoot.dispatchEvent(Object.assign(new Event('pointerdown'), { pointerType: 'touch', clientX: 0 }));
+  empty.dispatchEvent(new Event('mouseenter')); // a browser tells a finger's tap as a mouse too
+  empty.dispatchEvent(Object.assign(new Event('click'), { pointerType: 'touch', detail: 1 }));
+  assert.deepEqual([bar.classList.contains('on'), bar.querySelector('button').tabIndex, view.shadowRoot.querySelector('.cell[aria-pressed="true"]')], [true, 0, null]);
+});

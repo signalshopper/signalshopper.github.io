@@ -540,6 +540,7 @@ export class SignalHeatmap extends HTMLElement {
   #foot = el('div', { class: 'foot' });
   #floatText = el('div', { class: 'f-text' });
   #float = el('div', { class: 'float', role: 'status' });
+  #close = el('button', { type: 'button', 'aria-label': 'Close detail' }, el('span', { 'aria-hidden': 'true', text: '×' }));
   // The small panel at the pointer. Its words are the cell's own name for a screen reader, so it is not read twice.
   #tip = el('div', { class: 'tip', 'aria-hidden': 'true', hidden: '' });
   #tipKey = ''; // "panel:r:c" of the cell the small panel is for
@@ -571,7 +572,12 @@ export class SignalHeatmap extends HTMLElement {
   };
   // Escape puts the panel away, whatever put it up. The focus stays, and so does the choice. It is heard on the page too: a
   // finger's tap on a line of a top list leaves the focus nowhere in the card, and so does a mouse that only points.
-  #escaped = (event) => { if (event.key === 'Escape' && this.#tipKey) this.#tipOff(); };
+  // The bar that only a mouse keeps up goes too (#show): its button is no stop for Tab, and a mouse at rest never leaves.
+  #escaped = (event) => {
+    if (event.key !== 'Escape') return;
+    if (this.#tipKey) this.#tipOff();
+    if (this.#close.tabIndex < 0) this.#float.classList.remove('on');
+  };
   #lines = new WeakSet(); // the lines of the top lists
   #info = new WeakMap(); // cell -> { panel, label, column, r, c, value, detail }
   #cells = new Map(); // "panel:r:c" -> the cell on screen
@@ -602,9 +608,8 @@ export class SignalHeatmap extends HTMLElement {
 
   constructor() {
     super();
-    const close = el('button', { type: 'button', 'aria-label': 'Close detail' }, el('span', { 'aria-hidden': 'true', text: '×' }));
-    close.addEventListener('click', () => this.#clear());
-    this.#float.append(this.#floatText, close);
+    this.#close.addEventListener('click', () => this.#clear());
+    this.#float.append(this.#floatText, this.#close);
     this.#root.append(
       el('style', { text: CSS }),
       el('div', { class: 'head' },
@@ -1645,7 +1650,10 @@ export class SignalHeatmap extends HTMLElement {
   // With no detail the title line reads the largest gap on screen; the pinned bar is for a chosen cell only.
   // On the symbol page the title line reads the largest gap and nothing else, so it keeps its height and the map
   // under it holds still: a cell's details are in the small panel, beside the pointer or over the cell a finger tapped.
-  #show(detail) {
+  // `passing` says that a mouse over the map put the detail up. With no cell chosen the bar then goes as the mouse does,
+  // and a page that slides under a mouse at rest does both. Its button is no stop for Tab then: it would take a
+  // Shift+Tab from the control before it, and the keyboard would be nowhere once the bar has gone. Escape closes it.
+  #show(detail, passing = false) {
     const line = this.#still() ? null : detail;
     // One thick ring stands on the map at a time: the chosen cell's, or the largest one's while no cell on it is chosen.
     this.#peak?.classList.toggle('peak', !line && !this.#cells.has(this.#chosenKey()));
@@ -1660,13 +1668,14 @@ export class SignalHeatmap extends HTMLElement {
     }
     if (detail) this.#floatText.replaceChildren(...detailParts(detail));
     this.#float.classList.toggle('on', Boolean(detail));
+    this.#close.tabIndex = passing && !this.#selected ? -1 : 0;
   }
 
   // What is passed over is told only where something hovers. A browser sends a finger's tap the mouse's events too, and
   // sends them before the click: a line written then could grow and move what is under it, so that the click fell on
   // the cell above the one tapped, or on none.
   #over(detail) {
-    if (this.#pointer !== 'touch') this.#show(detail);
+    if (this.#pointer !== 'touch') this.#show(detail, true);
   }
 
   // The symbol page's map holds still, whatever points at it.
