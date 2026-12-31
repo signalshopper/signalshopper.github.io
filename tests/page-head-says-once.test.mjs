@@ -266,20 +266,23 @@ test('under a head that names both, a chart card says neither in sight, and a sc
   }
 });
 
-test('a feed that answers with another symbol than the one asked for names it in sight, under a head that names the asked one', async () => {
-  const says = { 'page-says': 'symbol provider' };
-  for (const name of ['Contract history', 'Symbol notes']) {
-    const sub = line(await draw(name, says, 'OTHER'));
-    assert.equal(seen(sub), `OTHER · as of ${WHEN}`, name);
-    assert.equal(sub.textContent, CARDS[name].whole.replace('INVA', 'OTHER'), name);
+// The page names the requested spelling. A card can hide only that exact spelling.
+for (const name of ['Contract history', 'Symbol notes', ...Object.keys(CHARTS)]) {
+  const requested = CHARTS[name] ? 'SPY' : 'INVA';
+  const lower = requested.toLowerCase();
+  for (const symbol of [requested, lower, requested[0] + lower.slice(1), 'OTHER']) {
+    test(`${name} with ${requested} in the heading and ${symbol} in the feed`, async () => {
+      const says = { 'page-says': 'symbol provider' };
+      const { sub, time } = CHARTS[name]
+        ? await chart(name, says, (feed) => { feed.symbol = symbol; })
+        : { sub: line(await draw(name, says, symbol)), time: `as of ${WHEN}` };
+      const visible = joined(symbol === requested ? '' : symbol, time);
+      assert.equal(seen(sub), visible);
+      assert.equal(sub.textContent, joined(symbol, 'Invented', time));
+      assert.equal(sub.className, visible ? 'sub' : 'sub sr');
+    });
   }
-  for (const name of Object.keys(CHARTS)) {
-    const { sub, time } = await chart(name, says, (feed) => { feed.symbol = 'OTHER'; });
-    assert.equal(seen(sub), joined('OTHER', time), name);
-    assert.equal(sub.textContent, joined('OTHER', 'Invented', time), name);
-    assert.equal(sub.className, 'sub', name);
-  }
-});
+}
 
 test('every card that is told says in its own head remarks that it can be', () => {
   for (const file of ['top10', 'contracts', 'heatmap', 'notes', ...Object.values(CHARTS).map(([key]) => key)]) {
