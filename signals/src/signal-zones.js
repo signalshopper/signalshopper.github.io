@@ -13,6 +13,9 @@
 //   compact   a small version for a card: no frame, no title, a shorter chart, no table and none of those controls.
 //             Its one line over the chart gives the expiry's numbers, and the sentence is kept for a screen reader;
 //             where the last price is outside the market's range the sentence stays on show.
+//   page-says   what the page's own head names for this view, set by the page before it points the view at a provider
+//               (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//               in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 
 import { loadZones, zonesLast, evenLevel, zonesLargestGap, zonesChanceAbove, zonesRanges, zonesModelName, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { drawModelLine } from './model-line.js';
@@ -430,7 +433,7 @@ export class SignalZones extends HTMLElement {
       if (request !== this.#request) return;
       this.#setFeed(feed);
       if (!feed.expiries.some((expiry) => expiry.date === this.#chosen)) this.#chosen = '';
-      sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
+      sourceLine(this.#note, this, [{ is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
       say(this.#says, readZones(feed, { named: !this.hasAttribute('headed') }));
       this.#body.replaceChildren(this.#says, this.#strip, this.#opts, this.#read, this.#chart, this.#table, this.#foot);
       this.#draw();

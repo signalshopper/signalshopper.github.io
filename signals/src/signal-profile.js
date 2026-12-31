@@ -14,6 +14,9 @@
 //             sentence is kept for a screen reader, and the card's first line says what only the sentence said.
 //   headed    the page has said what this is, whose it is and which symbol: the view says none of them again.
 //             Set it before the view is put on the page.
+//   page-says   what the page's own head names for this view, set by the page before it points the view at a provider
+//               (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//               in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 
 import { loadProfile, profileValueAt, profilePeaks, profileMoves, profileReach, profileRollOff, refreshDelay, formatValue, formatAsOf, shortDate } from './feed.js';
 import { resolveSource, pushed, RENEW_RETRY_MS } from './source.js';
@@ -300,7 +303,7 @@ export class SignalProfile extends HTMLElement {
       if (request !== this.#request) return;
       this.#feed = feed;
       this.#title.textContent = profileName(feed.valueName);
-      sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
+      sourceLine(this.#note, this, [{ is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
       say(this.#says, readProfile(feed, { named: !this.hasAttribute('headed') }));
       this.#body.replaceChildren(this.#says, this.#figures, this.#named, this.#read, this.#facts, this.#chart, this.#levels, this.#method, this.#foot);
       this.#draw();

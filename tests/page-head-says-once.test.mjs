@@ -57,8 +57,8 @@ const CARDS = {
 const drawn = [];
 afterEach(() => { for (const view of drawn.splice(0)) { view.connected = false; view.disconnectedCallback(); } });
 
-async function draw(name, more = {}) {
-  world.answers = { 'ranked-buy.json': ranked('buy'), 'ranked-sell.json': ranked('sell'), 'contracts-INVA.json': contracts, 'notes-INVA.json': notes };
+async function draw(name, more = {}, symbol = 'INVA') {
+  world.answers = { 'ranked-buy.json': ranked('buy'), 'ranked-sell.json': ranked('sell'), 'contracts-INVA.json': { ...contracts, symbol }, 'notes-INVA.json': { ...notes, symbol } };
   const view = CARDS[name].make();
   drawn.push(view);
   // What the page says is set before the card is pointed, as the page does it.
@@ -261,6 +261,30 @@ test('under a head that names both, a chart card says neither in sight, and a sc
     assert.equal(sub.textContent, joined('SPY', 'Invented', time), name);
     // A line with nothing left in sight takes no room.
     assert.equal(sub.className, time ? 'sub' : 'sub sr', name);
+    // The time stands on the cards' one mark for what a new feed changes, and nothing else in the line does.
+    assert.deepEqual(sub.querySelectorAll('.v').map((mark) => `as of ${mark.textContent}`), time ? [time] : [], name);
+  }
+});
+
+test('a feed that answers with another symbol than the one asked for names it in sight, under a head that names the asked one', async () => {
+  const says = { 'page-says': 'symbol provider' };
+  for (const name of ['Contract history', 'Symbol notes']) {
+    const sub = line(await draw(name, says, 'OTHER'));
+    assert.equal(seen(sub), `OTHER · as of ${WHEN}`, name);
+    assert.equal(sub.textContent, CARDS[name].whole.replace('INVA', 'OTHER'), name);
+  }
+  for (const name of Object.keys(CHARTS)) {
+    const { sub, time } = await chart(name, says, (feed) => { feed.symbol = 'OTHER'; });
+    assert.equal(seen(sub), joined('OTHER', time), name);
+    assert.equal(sub.textContent, joined('OTHER', 'Invented', time), name);
+    assert.equal(sub.className, 'sub', name);
+  }
+});
+
+test('every card that is told says in its own head remarks that it can be', () => {
+  for (const file of ['top10', 'contracts', 'heatmap', 'notes', ...Object.values(CHARTS).map(([key]) => key)]) {
+    const source = text(`src/signal-${file}.js`);
+    assert.match(source.slice(0, source.indexOf('\nimport ')), /^\/\/   page-says +what the page's own head names for this view, set by the page before it points the view at a/m, file);
   }
 });
 

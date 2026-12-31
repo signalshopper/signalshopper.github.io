@@ -301,7 +301,7 @@ export class SignalContracts extends HTMLElement {
       this.#providerName = source.name;
       this.#loadedKey = key;
       sourceLine(this.#note, this, [
-        { is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' },
+        { is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' },
         { text: contractsNewestOnGrid(feed) ? 'to the last day that is over' : '' },
       ]);
       this.#render();

@@ -11,6 +11,9 @@
 // once, by the eye and by a screen reader alike, when it is opened. What the range is and what the benchmark assumes
 // is a caution: it stays in sight under the table.
 //   compact   a small version for a card: no frame, no title, a shorter chart, no table
+//   page-says   what the page's own head names for this view, set by the page before it points the view at a provider
+//               (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//               in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 
 import { loadMoves, movesDays, movesRecord, movesNext, movesVerdict, ONE_SIGMA_SHARE, yearlyRate, realizedVolatility, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { drawModelLine } from './model-line.js';
@@ -252,7 +255,7 @@ export class SignalMoves extends HTMLElement {
       drawModelLine(this.#note, feed);
       this.#days = movesDays(feed);
       this.#next = movesNext(feed);
-      sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
+      sourceLine(this.#note, this, [{ is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
       say(this.#says, readMoves(feed, { named: !this.hasAttribute('headed') }));
       // On every card but a small one the sentence is drawn as figures, and kept whole for a screen reader.
       drawFigures(this.#figures, this.hasAttribute('compact') ? null : this.#tiles(feed), this.#says);

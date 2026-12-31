@@ -284,7 +284,7 @@ export class SignalNotes extends HTMLElement {
     }
     this.#feed = feed;
     drawModelLine(this.#note, feed);
-    sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
+    sourceLine(this.#note, this, [{ is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
     this.#body.replaceChildren(this.#says, this.#figures, this.#read, this.#list);
     this.#draw();
     if (key && feed.notes.length && !this.hasAttribute('compact')) writeSeen(key, Math.max(noteTime(feed.notes[0]), this.#seen ?? 0));

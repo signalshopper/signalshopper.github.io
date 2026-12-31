@@ -14,6 +14,9 @@
 // screen reader only: the line over its chart says the same, and where the running total stands.
 //   by="month"   open on the month-by-month bars and not on the running total
 //   compact      a small version for a card: no frame, no title, a shorter chart, no tables
+//   page-says   what the page's own head names for this view, set by the page before it points the view at a provider
+//               (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//               in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 
 import { loadTrades, tradeReturn, tradesRunning, tradesByMonth, tradesSummary, tradeNotes, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { drawModelLine } from './model-line.js';
@@ -295,7 +298,7 @@ export class SignalTrades extends HTMLElement {
       const sums = new Map(tradesByMonth(feed.trades).map((sum) => [sum.month, sum]));
       const closed = feed.trades.map((trade) => trade.exited.slice(0, 7));
       this.#months = monthsBetween(closed[0], closed[closed.length - 1]).map((month) => sums.get(month) || { month, total: 0, count: 0 });
-      sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
+      sourceLine(this.#note, this, [{ is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' }]);
       this.#modes.hidden = false;
       const wasOpen = this.#every.open;
       // The list is shut until it is asked for, so its name says when there are notes to read in it.
