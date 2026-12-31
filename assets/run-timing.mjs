@@ -441,7 +441,7 @@ function priorView(report,mode,which,key,open,group){
     (list.length?'<div class="rt-scroll" tabindex="0" data-rt="prior-list" role="region" aria-label="Earlier completed sessions">'+detail+'</div>':'')+
     '<p class="rt-note">Total ends at calculation finish. Site acknowledgements exclude browser refresh.</p></div>';
 }
-export function timingPanel(){
+export function timingPanel({showRunTotal=false}={}){
   let priorOpen=false,which=null,priorKey='total';
   let mode='day',range=Infinity,key='total',selected=null,ref=false,expanded=false;
   const group=(name,items,val)=>'<div class="rt-switch" role="group" aria-label="'+name+'">'+items.map(([v,title])=>
@@ -465,7 +465,8 @@ export function timingPanel(){
     const dayInfo=mode==='night'?null:report?.sessionInfo;
     const planned=dayInfo?.regular?78:42;
     const status=dayInfo?.partial?'Partial session'+(known&&report.expected<=planned?
-      ' · '+report.expected+' of '+planned+' regular slots complete':''):'';
+      ' · '+report.expected+' of '+planned+' regular slots complete'+
+        (showRunTotal?'. The ‘Runs completed’ total includes one private closing run.':''):''):'';
     const title='<div class="rt-head"><h2>Run timing</h2>'+group('Run type',Object.entries(modes),mode)+'</div>';
     const options='<div class="rt-options">'+group('Timing range',[[12,'12 runs'],[24,'24 runs'],[Infinity,'All']],range)+
       '<label><input type="checkbox" data-rt="ref" '+(ref?'checked':'')+'>60 s line</label></div>';

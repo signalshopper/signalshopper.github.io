@@ -874,25 +874,45 @@ test('a run whose warnings are unavailable is not taken for a clean one',()=>{
     assert.equal(oneLine({...run,...other},match,{total}),false);
 });
 
+const closeNote='The ‘Runs completed’ total includes one private closing run.';
+test('the regular count explains the extra closing run in the total on full and early schedules',async()=>{
+  for(const due of [79,43]){
+    const state={runs:{finished:30,due,failed:0,skipped:0}};
+    await withPage(given({state}),async page=>{
+      assert.ok(words(page.root.innerHTML).includes('30 / '+due+' Runs completed'));
+      assert.equal(coverage(page),'Dec 21 CT · Partial session · 30 of '+(due-1)+' regular slots complete. '+closeNote);
+    })();
+  }
+  for(const state of [{runs:{finished:30,due:78,failed:0,skipped:0}},{last:UTC(CT('2026-12-21T16:10:00'))}]){
+    await withPage(given({state}),async page=>assert.ok(!coverage(page).includes(closeNote)))();
+  }
+});
+
 test('the line over Run timing gives its counts when they differ, and keeps every caution',async()=>{
-  await withPage(given(),async page=>assert.equal(coverage(page),'Dec 21 CT · Partial session · 30 of 78 regular slots complete'))();
+  await withPage(given(),async page=>assert.equal(coverage(page),'Dec 21 CT · Partial session · 30 of 78 regular slots complete. '+closeNote))();
   await withPage(given({kept:24}),async page=>
-    assert.equal(coverage(page),'Dec 21 CT · 24 shown · 24 retained of 30 finished · Partial session · 30 of 78 regular slots complete · Partial history'))();
+    assert.equal(coverage(page),'Dec 21 CT · 24 shown · 24 retained of 30 finished · Partial session · 30 of 78 regular slots complete. '+closeNote+' · Partial history'))();
   await withPage(given({change:{3:{ended:{seconds:300}}}}),async page=>
-    assert.equal(coverage(page),'Dec 21 CT · 29 shown · 29 retained of 30 finished · Partial session · 30 of 78 regular slots complete · Partial history · 1 excluded from day source'))();
+    assert.equal(coverage(page),'Dec 21 CT · 29 shown · 29 retained of 30 finished · Partial session · 30 of 78 regular slots complete. '+closeNote+' · Partial history · 1 excluded from day source'))();
 });
 
 test('the counts are given while a part of the runs is chosen, and when the number of finished runs is not known',()=>{
   const row=n=>({id:'r'+n,kind:'day',start:FIRST+n*300000+12000,end:FIRST+n*300000+53000,due:FIRST+n*300000,prep:12,compute:41,total:53,exact:true});
   const rows=Array.from({length:30},(_,n)=>row(n));
-  const drawn=(report,press)=>{
+  const drawn=(report,press,options={showRunTotal:true})=>{
     const host=element('section'),pressed=[];
     host.querySelectorAll=()=>[...host.innerHTML.matchAll(/<button type="button" data-rt="([^"]+)"/g)].map(([,rt])=>{
       const one=element('button');one.dataset.rt=rt;pressed.push(one);return one;});
-    timingPanel().paint(host,report);
+    timingPanel(options).paint(host,report);
     if(press){const one=pressed.find(b=>b.dataset.rt===press);(one.onclick||one.listeners.click[0])({stopPropagation(){}});}
     return words(/<p class="rt-coverage">.*?<\/p>/.exec(host.innerHTML)[0]);
   };
+  const partial={rows,expected:30,sessionInfo:{partial:true,regular:true}};
+  assert.equal(drawn(partial).split(closeNote).length,2);
+  assert.equal(drawn(partial,null,{}),'Dec 21 CT · Partial session · 30 of 78 regular slots complete');
+  for(const mode of ['private','night'])assert.ok(!drawn(partial,mode).includes(closeNote));
+  assert.ok(!drawn({...partial,expected:null}).includes(closeNote));
+  assert.ok(!drawn({...partial,sessionInfo:{partial:false,regular:true}}).includes(closeNote));
   assert.equal(drawn({rows,expected:30}),'Dec 21 CT');
   assert.equal(drawn({rows,expected:30},'12'),'Dec 21 CT · 12 shown · 30 retained of 30 finished');
   assert.equal(drawn({rows,expected:null}),'Dec 21 CT · 30 shown · 30 retained');
