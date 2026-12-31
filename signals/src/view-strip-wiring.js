@@ -183,6 +183,28 @@ export function wireStrip(strip, { cards, above = () => 0 }) {
       });
     });
   }
+  // A finger is wide, so a browser gives a tap that lands on nothing to press to the nearest link or button within the
+  // finger's reach. For a tap in the strip's own space that can be a link of the card behind it, or just under it. So
+  // where a finger comes down on the strip, a press that the browser then gives to something else is stopped. Chrome names
+  // that link as what is touched too, so the page is asked what is at the finger's own point. A mouse, a key and a
+  // script press what they press.
+  let fingerOnStrip = false;
+  addEventListener('pointerdown', () => { fingerOnStrip = false; }, { capture: true, passive: true });
+  addEventListener('touchstart', (event) => {
+    const finger = event.changedTouches?.[0];
+    fingerOnStrip = Boolean(finger) && strip.contains(strip.getRootNode().elementFromPoint?.(finger.clientX, finger.clientY) ?? null);
+  }, { capture: true, passive: true });
+  // The browser gives the control focus on mousedown. By the click the page may already have moved to show it.
+  // Stop both parts of the same press, keeping the finger's place until the click.
+  function guardTap(event) {
+    if (!fingerOnStrip || !event.detail) return;
+    if (event.type === 'click') fingerOnStrip = false;
+    if (strip.contains(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  addEventListener('mousedown', guardTap, { capture: true });
+  addEventListener('click', guardTap, { capture: true });
   addEventListener('resize', mark);
   // The strip's size changes as its tiles do, as it goes and comes, and as it turns from pictures to icons.
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => mark()).observe(strip);
