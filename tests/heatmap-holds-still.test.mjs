@@ -1574,3 +1574,63 @@ test('no line of the small panel ends with a dot: a part that ends a line keeps 
     world.layout = before;
   }
 });
+
+// On every other page the line over the map reads the cell that is pointed at. It keeps the room of all that it can say, laid
+// under it out of sight in the same place of one grid, so it is as tall for one cell as for the next and the map stays put.
+const room = (view) => view.shadowRoot.querySelector('.room');
+const roomSays = (view) => room(view).children.map((one) => one.textContent);
+test('on another page a card, full or small, keeps room over the map for every line that it can say', async () => {
+  for (const more of [{}, { compact: '' }]) {
+    const view = await draw({ symbolPage: false, more });
+    const says = roomSays(view), lines = new Set(says);
+    assert.match(line(view).textContent, /^Largest: /);
+    assert.equal(lines.has(line(view).textContent), true, 'the largest gap has its room');
+    for (const cell of cells(view)) {
+      cell.dispatchEvent({ type: 'mouseenter' });
+      assert.doesNotMatch(line(view).textContent, /^Largest: /);
+      assert.equal(lines.has(line(view).textContent), true, line(view).textContent);
+      // Each part has the letters of the line itself, or its room would be another's.
+      const twin = room(view).children[says.indexOf(line(view).textContent)];
+      assert.deepEqual(twin.children.map((part) => part.className), line(view).children.map((part) => part.className));
+      assert.equal(twin.className, 'read');
+    }
+    assert.deepEqual(roomSays(view), says, 'and it does not change under a pointer');
+    assert.equal(room(view).parentNode, line(view).parentNode);
+    assert.equal(room(view).getAttribute('aria-hidden'), 'true');
+    assert.equal(room(view).querySelectorAll('[aria-live]').length, 0);
+  }
+});
+
+test('new figures make the room anew, and a card with no feed keeps none of the last one', async () => {
+  const view = await draw({ symbolPage: false });
+  const before = roomSays(view);
+  world.answers = { 'grid-QQQ.json': renewed(FEED) };
+  const come = new Promise((resolve) => view.addEventListener('ss-loaded', resolve));
+  view.refresh();
+  await Promise.resolve();
+  assert.deepEqual(roomSays(view), [], 'while the other feed is on its way');
+  await come;
+  assert.equal(roomSays(view).length, before.length);
+  assert.notDeepEqual(roomSays(view), before);
+});
+
+test("the symbol page's line reads one thing alone, and keeps no room for another", async () => {
+  assert.deepEqual(roomSays(await draw()), []);
+});
+
+test('the room is laid out where the line can wrap, over itself and out of sight, and nowhere else', () => {
+  const css = SOURCE.slice(SOURCE.indexOf('const CSS'), SOURCE.indexOf('class SignalHeatmap'));
+  assert.match(css, /\n\.line \{ display: contents; \}\n\.room \{ display: none; \}\n/);
+  const phone = css.match(/\n@media \(max-width: 700px\) \{\n[\s\S]*?\n\}/)[0];
+  const one = 'display: grid; grid-template-columns: minmax(0, 1fr);';
+  for (const rule of [
+    `  :host(:not([data-symbol-panel])) .line { ${one} flex: 1 1 100%; min-width: 0; order: 3; }`,
+    `  :host(:not([data-symbol-panel])) .room { ${one} visibility: hidden; }`,
+    '  .line > *, .room > * { grid-area: 1 / 1; }',
+  ]) assert.ok(phone.includes(`\n${rule}\n`), rule);
+  for (const rule of [
+    `:host([compact]) .line { ${one} flex: 1 1 100%; min-width: 0; }`,
+    `:host([compact]) .room { ${one} visibility: hidden; }`,
+    ':host([compact]) :is(.line, .room) > * { grid-area: 1 / 1; }',
+  ]) assert.ok(css.includes(`\n${rule}\n`), rule);
+});
