@@ -93,6 +93,7 @@ export const BASE_CSS = `
 .seg button:hover { background: var(--_soft); }
 button:focus-visible, select:focus-visible { outline: 2px solid var(--_focus); outline-offset: 1px; }
 .foot { color: var(--_muted); font-size: 12px; margin-top: 10px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.symbol-mismatch:not(:empty) { margin: 0 0 8px; overflow-wrap: anywhere; color: var(--_text); }
 .state { color: var(--_muted); padding: 18px 0; }
 .feed-issue { overflow-wrap: anywhere; margin: 6px 0; padding: 8px 12px; border-left: 3px solid var(--_sell); border-radius: 4px; background: var(--_soft); font-size: 13px; }
 .feed-issue summary { cursor: pointer; color: var(--_text); font-weight: 600; padding: 4px 0; }

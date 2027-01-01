@@ -565,6 +565,7 @@ export class SignalHeatmap extends HTMLElement {
   #cells = new Map(); // "panel:r:c" -> the cell on screen
   #topRows = new Map(); // "panel:r:c" -> its row in the top list
   #prefs = readPrefs();
+  #mismatch = el('div', { class: 'symbol-mismatch', role: 'status' });
   #feed = null;
   #providerName = '';
   #sort = null; // { field, order }: the heading the reader ordered the table by; none yet, largest gap first
@@ -602,6 +603,7 @@ export class SignalHeatmap extends HTMLElement {
         this.#read,
         this.#opts,
         this.#seg),
+      this.#mismatch,
       this.#says,
       this.#split,
       this.#notice,
@@ -646,7 +648,10 @@ export class SignalHeatmap extends HTMLElement {
     clearTimeout(this.#timer);
   }
 
-  attributeChangedCallback() { if (this.isConnected) this.#schedule(); }
+  attributeChangedCallback(name, before, after) {
+    if (before !== after && ['provider', 'providers', 'src', 'symbol'].includes(name)) this.#pending = null;
+    if (this.isConnected) this.#schedule();
+  }
 
   // A feed that gives "refreshSeconds" is read again after that long. The grid on screen stays up
   // while the new one loads, and stays if the new one fails; nothing is fetched while the page is hidden,
@@ -677,11 +682,17 @@ export class SignalHeatmap extends HTMLElement {
   /**
    * Select the cell for a panel, row and column, for example { panel: "call", row: 390, column: "2023-01-05" }.
    * Without a panel the first one is used. If the feed is still loading, the cell is selected when it
-   * arrives. An unknown cell is ignored.
+   * arrives. A missing panel, strike or expiry clears only a previous highlight from Contract history,
+   * and only when the new pick also comes from Contract history.
    */
-  highlight(target) {
-    this.#pending = target;
+  highlight(target, { fromHistory = false } = {}) {
+    this.#pending = target ? { target, fromHistory } : null;
     if (this.#feed && !this.#queued) this.#applyPending(true);
+  }
+
+  clearLinkedSelection() {
+    if (this.#pending?.target.symbol !== undefined) this.#pending = null;
+    if (this.#selected?.linked) this.#clear(false);
   }
 
   #schedule() {
@@ -711,6 +722,7 @@ export class SignalHeatmap extends HTMLElement {
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
       refreshIssue(this.#body);
+      this.#mismatch.textContent = '';
       this.#feed = null;
       this.#selected = null;
       this.#peak = null;
@@ -735,16 +747,20 @@ export class SignalHeatmap extends HTMLElement {
       if (request !== this.#request) return;
       // A quiet reload keeps the selected cell, found again by its labels in case rows or columns moved.
       const old = this.#feed;
-      const held = this.#selected && old?.panels.find((p) => p.key === this.#selected.key);
+      const held = this.#selected && old?.symbol === feed.symbol && old.panels.find((p) => p.key === this.#selected.key);
       let kept = null;
       if (held) {
         const panel = feed.panels.find((p) => p.key === held.key);
         const r = panel ? panel.rows.findIndex((row) => sameRow(row, held.rows[this.#selected.r])) : -1;
         const c = feed.columns.indexOf(old.columns[this.#selected.c]);
-        if (r >= 0 && c >= 0) kept = { key: panel.key, r, c };
+        if (r >= 0 && c >= 0) kept = { ...this.#selected, r, c };
       }
       this.#selected = kept;
       this.#feed = feed;
+      // This must remain visible even where the page hides the card heading.
+      const message = feed.symbol === symbol ? ''
+        : `You selected ${symbol}. Heat map returned ${feed.symbol}. Selections stay here. Symbols must match exactly, including case.`;
+      if (this.#mismatch.textContent !== message) this.#mismatch.textContent = message;
       drawModelLine(this.#symbol, feed);
       this.#providerName = source.name;
       this.#loadedKey = key;
@@ -752,6 +768,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#applyPending(false);
       // A refresh of the same symbol keeps the reader's place. Another symbol starts afresh, as a new load does.
       const same = old?.symbol === feed.symbol;
+      if (!same) this.#tipOff();
       this.#render(quiet && same, !same);
       clearRefreshIssue(this.#body, this.#seg, '.cell[tabindex="0"], .sheet');
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'grid', feed } }));
@@ -772,15 +789,24 @@ export class SignalHeatmap extends HTMLElement {
   }
 
   #applyPending(redraw) {
-    const target = this.#pending;
-    if (!target || !this.#feed) return;
+    if (!this.#pending || !this.#feed) return;
+    const { target, fromHistory } = this.#pending;
     this.#pending = null;
+    const linked = target.symbol !== undefined;
+    if (linked && (target.symbol !== this.getAttribute('symbol') || target.symbol !== this.#feed.symbol)) {
+      if (redraw) this.#clear(false);
+      else this.#selected = null;
+      return;
+    }
     const panels = this.#feed.panels;
     const panel = target.panel === undefined || target.panel === null ? panels[0] : panels.find((p) => p.key === target.panel);
     const r = panel ? panel.rows.findIndex((row) => sameRow(row, target.row)) : -1;
     const c = this.#feed.columns.indexOf(target.column);
-    if (r < 0 || c < 0) return;
-    this.#selected = { key: panel.key, r, c };
+    if (r < 0 || c < 0) {
+      if (linked && fromHistory && this.#selected?.fromHistory) this.#clear(false);
+      return;
+    }
+    this.#selected = { key: panel.key, r, c, linked, fromHistory: linked && fromHistory };
     if (this.getAttribute('panel') !== 'all' && this.#shown()[0] !== panel) {
       this.setAttribute('panel', panel.key); // triggers its own redraw
     } else if (redraw) {
@@ -1608,7 +1634,10 @@ export class SignalHeatmap extends HTMLElement {
   // With no detail the title line reads the largest gap on screen; the pinned bar is for a chosen cell only.
   // On the symbol page the title line reads the largest gap and nothing else, so it keeps its height and the map
   // under it holds still: a cell's details are in the small panel, beside the pointer or over the cell a finger tapped.
-  #show(detail) {
+  #show(detail, announce = true) {
+    // Restoring the largest gap is not an answer to a pick for a different symbol.
+    if (!announce) this.#read.removeAttribute('aria-live');
+    else if (!this.#read.hasAttribute('aria-live')) this.#read.setAttribute('aria-live', 'polite');
     const line = this.#still() ? null : detail;
     // One thick ring stands on the map at a time: the chosen cell's, or the largest one's while no cell on it is chosen.
     this.#peak?.classList.toggle('peak', !line && !this.#cells.has(this.#chosenKey()));
@@ -1839,10 +1868,11 @@ export class SignalHeatmap extends HTMLElement {
     }));
   }
 
-  #clear() {
+  #clear(announce = true) {
     this.#selected = null;
     this.#mark();
-    this.#show(null);
+    this.#tipOff();
+    this.#show(null, announce);
   }
 
   // A finger sliding across the cells shows each one's detail as it passes, and selects the cell it lifts from. It slides
