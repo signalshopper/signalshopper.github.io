@@ -645,9 +645,19 @@ test('header: a visitor is asked nothing, so no limit is set for them', async ()
 });
 
 // The Lab page asks the Lab's Worker, with the person's token, and draws what the Worker answers.
-// The Worker's answers here are invented: owner and team let in, guest and no role refused.
+// These are invented Worker outcomes. The page cannot tell why an account has no current team role.
 const SCOPE = 'a'.repeat(64);
-const WORKER = { owner: 200, team: 200, guest: 403, 'no role': 403 };
+const LAB_PEOPLE = { ...PEOPLE };
+for (const name of ['expired guest', 'blocked owner', 'blocked team', 'licence only', 'unconfirmed', 'expired session']) {
+  const key = name.replaceAll(' ', '-');
+  LAB_PEOPLE[name] = { id: 'u-' + key, email: at(key), token: 'invented-token-' + key, role: null };
+}
+const TEAM_ONLY = { status: 403, body: { only: 'team' } };
+const WORKER = {
+  owner: 200, team: 200, guest: TEAM_ONLY, 'no role': TEAM_ONLY,
+  'expired guest': TEAM_ONLY, 'blocked owner': TEAM_ONLY, 'blocked team': TEAM_ONLY, 'licence only': TEAM_ONLY,
+  unconfirmed: 403, 'expired session': 401,
+};
 
 async function labPage(person, answers = WORKER, desk = roleDesk(person)) {
   const body = markup('quantitative-signals/lab.html');
@@ -658,12 +668,13 @@ async function labPage(person, answers = WORKER, desk = roleDesk(person)) {
   window.fetch = async (address, init) => {
     calls.push({ address: String(address), init });
     const token = init.headers.Authorization.replace('Bearer ', '');
-    const who = Object.entries(PEOPLE).find(([, one]) => one?.token === token)?.[0];
-    const status = typeof answers === 'function' ? answers(address) : answers[who];
+    const who = Object.entries(LAB_PEOPLE).find(([, one]) => one?.token === token)?.[0];
+    const answer = typeof answers === 'function' ? answers(address) : answers[who];
+    const status = answer.status ?? answer;
     const html = '<!doctype html><title>invented</title>';
     return {
       ok: status === 200, status,
-      json: async () => (status === 200 ? { scope: SCOPE, html } : { error: 'refused ' + token }),
+      json: async () => (status === 200 ? { scope: SCOPE, html } : answer.body ?? { error: 'refused ' + token }),
     };
   };
   await runPage('assets/lab-page.js', window, {
@@ -672,17 +683,25 @@ async function labPage(person, answers = WORKER, desk = roleDesk(person)) {
   });
   await settle();
   const text = (id) => body.querySelector('#' + id);
-  return { body, main, window, calls, status: text('status').textContent, signin: text('signin'), retry: text('retry'), desk };
+  return { body, main, window, calls, status: text('status').textContent, signin: text('signin'), retry: text('retry'), back: text('back'), desk };
 }
 
-for (const [name, person] of Object.entries(PEOPLE)) {
+function labActions(page, expected) {
+  assert.equal(page.body.querySelector('#message').hidden, false);
+  assert.equal(page.body.querySelector('iframe'), null);
+  const visible = [page.signin, page.retry, page.back].filter(node => !node.hidden);
+  assert.deepEqual(visible.map(node => node.textContent), expected);
+  if (!page.back.hidden) assert.equal(page.back.getAttribute('href'), '/quantitative-signals/index.html');
+  if (!page.signin.hidden) assert.equal(page.signin.href, '/sign-in.html?next=' + encodeURIComponent('/quantitative-signals/lab.html?symbol=SPY'));
+}
+
+for (const [name, person] of Object.entries(LAB_PEOPLE)) {
   test(`Signal Lab page, ${name}: asks only with the person's own token, and says what the Worker answered`, async () => {
     const page = await labPage(person);
     if (!person) {
       assert.equal(page.calls.length, 0, 'signed out: nothing is asked of the Worker');
-      assert.equal(page.status, 'Sign in to explore SPY and QQQ charts, test saved rules and replay simulated trades.');
-      assert.equal(page.signin.hidden, false);
-      assert.equal(page.signin.href, '/sign-in.html?next=' + encodeURIComponent('/quantitative-signals/lab.html?symbol=SPY'));
+      assert.equal(page.status, 'Signal Lab is for the SignalShopper team for now. Sign in with an account that is on the team.');
+      labActions(page, ['Sign in to open Signal Lab']);
       return;
     }
     assert.equal(page.calls.length, 1);
@@ -701,8 +720,18 @@ for (const [name, person] of Object.entries(PEOPLE)) {
       assert.equal(page.status, 'Opening your simulated workspace…');
     } else {
       assert.equal(frame, null, 'refused: nothing is loaded');
-      assert.equal(page.status, 'Sign in with a verified SignalShopper account to use this simulated workspace.');
-      assert.equal(page.signin.hidden, false);
+      if (name === 'unconfirmed' || name === 'expired session') {
+        assert.equal(page.status, 'Sign in with a verified SignalShopper account to use this simulated workspace.');
+        labActions(page, ['Sign in to open Signal Lab']);
+      } else {
+        assert.equal(page.status, 'Signal Lab is for the SignalShopper team for now. You are signed in, but this account is not on the team.');
+        labActions(page, ['Try again', 'Back to My Signals']);
+      }
+      // markup() stores each element separately, so inspect the status and controls directly.
+      const shown = [page.status, page.signin.href, page.back.href, page.signin.textContent, page.retry.textContent, page.back.textContent].join(' ');
+      for (const value of [person.id, person.email, person.token]) {
+        assert.ok(!shown.includes(value), 'no account identifiers in the refusal');
+      }
       assert.doesNotMatch(page.status, /refused|invented-token/, 'the Worker\'s own words are not shown');
     }
   });
@@ -710,7 +739,7 @@ for (const [name, person] of Object.entries(PEOPLE)) {
 
 test('Signal Lab page: a failing Worker shows fixed words, never its own error or the token', async () => {
   const page = await labPage(PEOPLE.team, () => 500);
-  assert.equal(page.status, 'Signal Lab unavailable. Check your connection and try again in this browser.');
+  assert.equal(page.status, 'Signal Lab is down right now. That is on our side, not your connection or your account. Try again in a few minutes.');
   assert.equal(page.retry.hidden, false);
   assert.equal(page.signin.hidden, true);
 });
@@ -761,7 +790,7 @@ test('Signal Lab page: signing out in another tab takes the Lab down and asks th
   page.window.dispatch('storage', { key: 'signalshopper.desk', newValue: null });
   await settle();
   assert.equal(page.main.querySelector('iframe'), null, 'the Lab is gone from the page');
-  assert.equal(page.body.querySelector('#status').textContent, 'Sign in to explore SPY and QQQ charts, test saved rules and replay simulated trades.');
+  assert.equal(page.body.querySelector('#status').textContent, 'Signal Lab is for the SignalShopper team for now. Sign in with an account that is on the team.');
   assert.equal(page.calls.length, 1, 'and nothing more is asked of the Worker');
 });
 
