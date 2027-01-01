@@ -219,3 +219,32 @@ test('an independent request for a missing panel or strike leaves a history high
   map.highlight({ ...cell, symbol, row: 110 });
   assert.equal(pressed(map), 1);
 });
+
+for (const [returned, requested] of [[symbol, 'zqfma'], ['zqfma', symbol], [symbol, 'OTHER'], ['OTHER', symbol]]) {
+  test(`a history pick for ${requested} leaves local choices on a map returning ${returned}`, async t => {
+    const feed = { ...grid, symbol: returned };
+    const map = await draw(t, new SignalHeatmap(), feed);
+    for (const local of ['direct', 'standalone']) {
+      if (local === 'direct') map.shadowRoot.querySelector('.cell').click();
+      else map.highlight({ ...cell, row: 100 });
+      await draw(t, map, feed);
+      const selected = map.shadowRoot.querySelectorAll('.cell').find(c => c.getAttribute('aria-pressed') === 'true');
+      assert.ok(selected);
+      selected.focus();
+      map.highlight({ ...cell, symbol: requested }, fromHistory);
+      assert.equal(selected.getAttribute('aria-pressed'), 'true');
+      assert.equal(pressed(map), 1);
+      assert.ok(map.shadowRoot.activeElement === selected);
+    }
+  });
+}
+
+test('a mismatched history symbol clears a previous history selection silently', async t => {
+  const map = await draw(t, new SignalHeatmap(), grid);
+  map.highlight({ ...cell, symbol }, fromHistory);
+  await draw(t, map, grid);
+  assert.equal(pressed(map), 1);
+  map.highlight({ ...cell, symbol: 'zqfma' }, fromHistory);
+  assert.equal(pressed(map), 0);
+  assert.equal(map.shadowRoot.querySelector('.read').hasAttribute('aria-live'), false);
+});

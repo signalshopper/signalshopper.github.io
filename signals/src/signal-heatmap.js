@@ -794,6 +794,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#pending = null;
     const linked = target.symbol !== undefined;
     if (linked && (target.symbol !== this.getAttribute('symbol') || target.symbol !== this.#feed.symbol)) {
+      if (!this.#selected?.linked) return;
       if (redraw) this.#clear(false);
       else this.#selected = null;
       return;
