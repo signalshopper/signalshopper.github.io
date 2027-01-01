@@ -367,3 +367,160 @@ test('the script and the page fit each other as before: the same two modules in,
   for (const id of ['back', 'message', 'retry', 'signin', 'status']) assert.match(PAGE, new RegExp(`<\\w+ id="${id}"`));
   assert.deepEqual([...SCRIPT.matchAll(/createElement\('(\w+)'\)/g)].map(([, tag]) => tag), ['iframe']);
 });
+
+// Hiding the active control leaves focus on the body in this stand-in. Delay the
+// response until the reader has had a chance to move or change accounts.
+async function pendingRetry() {
+  const page = await opened(SITE + PATH, { answer: 403, said: { only: 'team' } });
+  const { document } = page.window;
+  const events = new EventTarget();
+  document.addEventListener = events.addEventListener.bind(events);
+  document.body = {};
+  const header = {};
+  const focused = [];
+  for (const node of [header, page.ids.retry, page.ids.signin]) {
+    let hidden = !!node.hidden;
+    Object.defineProperty(node, 'hidden', {
+      get: () => hidden,
+      set(value) {
+        hidden = value;
+        if (value && document.activeElement === node) document.activeElement = document.body;
+      },
+    });
+    node.focus = () => {
+      assert.equal(node.hidden, false);
+      focused.push(node);
+      document.activeElement = node;
+      events.dispatchEvent(new Event('focusin'));
+    };
+  }
+  let finish;
+  page.window.fetch = () => new Promise(resolve => { finish = resolve; });
+  page.ids.retry.focus();
+  page.ids.retry.onclick();
+  await settle();
+  assert.equal(page.ids.retry.hidden, true);
+  assert.equal(document.activeElement, document.body);
+  return { page, document, header, focused, finish };
+}
+
+const refusal = status => ({ ok: false, status, json: async () => ({ only: 'team' }) });
+for (const [status, action] of [[403, 'retry'], [503, 'retry'], [401, 'signin']]) {
+  test('retry focus after ' + status + ' returns to ' + action, async () => {
+    const { page, document, focused, finish } = await pendingRetry();
+    finish(refusal(status));
+    await settle();
+    assert.equal(document.activeElement, page.ids[action]);
+    assert.deepEqual(focused, [page.ids.retry, page.ids[action]]);
+    assert.equal(page.frames().length, 0);
+  });
+}
+
+test('retry focus respects a move to the header even if the reader then leaves it', async () => {
+  for (const blur of [false, true]) {
+    const { page, document, header, focused, finish } = await pendingRetry();
+    header.focus();
+    if (blur) document.activeElement = document.body;
+    finish(refusal(403));
+    await settle();
+    assert.equal(document.activeElement, blur ? document.body : header);
+    assert.deepEqual(focused, [page.ids.retry, header]);
+    assert.equal(page.ids.retry.hidden, false);
+  }
+});
+
+test('retry focus stays put when an account change supersedes a retry', async () => {
+  const { page, document, focused, finish } = await pendingRetry();
+  page.window.fetch = async () => refusal(401);
+  await page.says('signalshopper:sign-in');
+  finish(refusal(403));
+  await settle();
+  assert.equal(page.ids.signin.hidden, false);
+  assert.equal(page.ids.retry.hidden, true);
+  assert.equal(document.activeElement, document.body);
+  assert.deepEqual(focused, [page.ids.retry]);
+});
+
+// Advance only the frame timeout. Keep its callback to test stale attempts independently of cancellation.
+async function waitingForMount() {
+  const retry = await pendingRetry();
+  const { page, finish } = retry;
+  let timer, elapsed = 0;
+  page.window.setTimeout = (run, delay) => {
+    assert.equal(timer, undefined);
+    timer = { run, delay };
+    return timer;
+  };
+  page.window.clearTimeout = handle => { if (handle === timer) timer = undefined; };
+  finish({ ok: true, status: 200, json: async () => ({ scope: 'a'.repeat(64), html: '<!doctype html><title>invented</title>' }) });
+  await settle();
+  const [frame] = page.frames();
+  assert.equal(frame.hidden, true);
+  assert.equal(timer.delay, 15000);
+  function advance(ms) {
+    elapsed += ms;
+    if (timer && elapsed >= timer.delay) {
+      const { run } = timer;
+      timer = undefined;
+      run();
+    }
+  }
+  return { ...retry, frame, advance, pending: () => !!timer, replay: timer.run };
+}
+
+test('retry timeout restores focus after 15 seconds without a mount', async () => {
+  const { page, frame, advance, focused, document } = await waitingForMount();
+  advance(14999);
+  assert.equal(page.frames()[0], frame);
+  assert.equal(page.ids.retry.hidden, true);
+  advance(1);
+  assert.equal(page.frames().length, 0);
+  assert.equal(page.ids.message.hidden, false);
+  assert.equal(page.ids.status.textContent, 'Signal Lab timed out. Try again to open your workspace.');
+  assert.equal(page.ids.retry.hidden, false);
+  assert.equal(document.activeElement, page.ids.retry);
+  assert.deepEqual(focused, [page.ids.retry, page.ids.retry]);
+});
+
+for (const blur of [false, true]) {
+  test('retry timeout respects a move to the header' + (blur ? ' followed by blur' : ''), async () => {
+    const { page, advance, header, focused, document } = await waitingForMount();
+    header.focus();
+    if (blur) document.activeElement = document.body;
+    advance(15000);
+    assert.equal(page.frames().length, 0);
+    assert.equal(page.ids.retry.hidden, false);
+    assert.equal(document.activeElement, blur ? document.body : header);
+    assert.deepEqual(focused, [page.ids.retry, header]);
+  });
+}
+
+for (const event of ['signalshopper:sign-in', 'storage']) {
+  test('retry timeout cannot replace sign-in after ' + event, async () => {
+    const { page, advance, pending, replay, focused, document } = await waitingForMount();
+    advance(14999);
+    page.window.fetch = async () => refusal(401);
+    await page.says(event, { key: 'signalshopper.desk', newValue: null });
+    assert.equal(pending(), false);
+    const status = page.ids.status.textContent;
+    advance(1);
+    replay();
+    assert.equal(page.ids.status.textContent, status);
+    assert.equal(page.ids.signin.hidden, false);
+    assert.equal(page.ids.retry.hidden, true);
+    assert.equal(document.activeElement, document.body);
+    assert.deepEqual(focused, [page.ids.retry]);
+  });
+}
+
+test('retry timeout is cancelled when the frame mounts just before the deadline', async () => {
+  const { page, frame, advance, pending, focused } = await waitingForMount();
+  advance(14999);
+  page.mounts();
+  assert.equal(pending(), false);
+  advance(30000);
+  assert.equal(page.frames()[0], frame);
+  assert.equal(frame.hidden, false);
+  assert.equal(page.ids.message.hidden, true);
+  assert.deepEqual(focused, [page.ids.retry]);
+});

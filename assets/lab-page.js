@@ -43,7 +43,7 @@ function close() {
   message.hidden = false;
 }
 // "Back to My Signals" is there for a person who is signed in and whom no sign-in and no second try may let in now.
-function unavailable(text, signIn = false, wayBack = false) {
+function showUnavailable(text, signIn = false, wayBack = false) {
   close();
   status.textContent = text;
   signin.hidden = !signIn;
@@ -62,11 +62,21 @@ window.addEventListener('message', event => {
     viewTaken();
   }
 });
-async function openLab() {
+async function openLab(fromRetry = false) {
   const attempt = ++version;
   pending?.abort();
   pending = new AbortController();
   const signal = pending.signal;
+  // Hiding a focused Retry can leave focus on the body. Respect any subsequent focus change.
+  let restore = fromRetry && document.activeElement === retry;
+  if (restore) document.addEventListener('focusin', () => { restore = false; }, { once: true, signal });
+  function unavailable(text, signIn, wayBack) {
+    if (attempt !== version) return;
+    showUnavailable(text, signIn, wayBack);
+    if (restore && (document.activeElement === document.body || document.activeElement === retry)) {
+      (signIn ? signin : retry).focus();
+    }
+  }
   if (!frame) {
     signin.hidden = retry.hidden = back.hidden = true;
     status.textContent = 'Opening your simulated workspace…';
@@ -116,7 +126,7 @@ async function openLab() {
     if (attempt === version) unavailable('Signal Lab unavailable. Check your connection and try again in this browser.');
   }
 }
-retry.onclick = openLab;
+retry.onclick = () => openLab(true);
 function accountChanged(){ close(); openLab(); }
 addEventListener('signalshopper:sign-in', accountChanged);
 addEventListener('storage', e => { if (e.key && e.key !== 'signalshopper.desk') return;
