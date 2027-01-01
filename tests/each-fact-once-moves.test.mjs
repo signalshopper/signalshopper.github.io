@@ -363,6 +363,8 @@ test('the small card: one line says all its sentence says, so the sentence is ou
     assert.ok(says.textContent.includes(part) && read.textContent.includes(part), part);
   }
   assert.deepEqual(slots(read), ['±5.67', 'Dec 3', '584.75', '596.09', '63 of 89', '71%', 'in line']);
+  // The brackets of the record's share are drawn close to its box, each by its own rule: the opening one has another than the closing one.
+  assert.deepEqual(read.querySelectorAll('.stop').map((one) => [one.className, one.textContent]), [['stop open', '('], ['stop', ')']]);
   // A screen reader has the symbol from the sentence, and is not given it again.
   const symbol = read.firstElementChild;
   assert.ok(symbol.textContent.startsWith('SPY') && symbol.getAttribute('aria-hidden') === 'true');

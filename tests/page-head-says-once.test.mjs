@@ -57,8 +57,8 @@ const CARDS = {
 const drawn = [];
 afterEach(() => { for (const view of drawn.splice(0)) { view.connected = false; view.disconnectedCallback(); } });
 
-async function draw(name, more = {}) {
-  world.answers = { 'ranked-buy.json': ranked('buy'), 'ranked-sell.json': ranked('sell'), 'contracts-INVA.json': contracts, 'notes-INVA.json': notes };
+async function draw(name, more = {}, symbol = 'INVA') {
+  world.answers = { 'ranked-buy.json': ranked('buy'), 'ranked-sell.json': ranked('sell'), 'contracts-INVA.json': { ...contracts, symbol }, 'notes-INVA.json': { ...notes, symbol } };
   const view = CARDS[name].make();
   drawn.push(view);
   // What the page says is set before the card is pointed, as the page does it.
@@ -261,6 +261,33 @@ test('under a head that names both, a chart card says neither in sight, and a sc
     assert.equal(sub.textContent, joined('SPY', 'Invented', time), name);
     // A line with nothing left in sight takes no room.
     assert.equal(sub.className, time ? 'sub' : 'sub sr', name);
+    // The time stands on the cards' one mark for what a new feed changes, and nothing else in the line does.
+    assert.deepEqual(sub.querySelectorAll('.v').map((mark) => `as of ${mark.textContent}`), time ? [time] : [], name);
+  }
+});
+
+// The page names the requested spelling. A card can hide only that exact spelling.
+for (const name of ['Contract history', 'Symbol notes', ...Object.keys(CHARTS)]) {
+  const requested = CHARTS[name] ? 'SPY' : 'INVA';
+  const lower = requested.toLowerCase();
+  for (const symbol of [requested, lower, requested[0] + lower.slice(1), 'OTHER']) {
+    test(`${name} with ${requested} in the heading and ${symbol} in the feed`, async () => {
+      const says = { 'page-says': 'symbol provider' };
+      const { sub, time } = CHARTS[name]
+        ? await chart(name, says, (feed) => { feed.symbol = symbol; })
+        : { sub: line(await draw(name, says, symbol)), time: `as of ${WHEN}` };
+      const visible = joined(symbol === requested ? '' : symbol, time);
+      assert.equal(seen(sub), visible);
+      assert.equal(sub.textContent, joined(symbol, 'Invented', time));
+      assert.equal(sub.className, visible ? 'sub' : 'sub sr');
+    });
+  }
+}
+
+test('every card that is told says in its own head remarks that it can be', () => {
+  for (const file of ['top10', 'contracts', 'heatmap', 'notes', ...Object.values(CHARTS).map(([key]) => key)]) {
+    const source = text(`src/signal-${file}.js`);
+    assert.match(source.slice(0, source.indexOf('\nimport ')), /^\/\/   page-says +what the page's own head names for this view, set by the page before it points the view at a/m, file);
   }
 });
 

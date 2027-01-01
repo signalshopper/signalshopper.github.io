@@ -292,7 +292,20 @@ function buildPanel(section) {
   // Once the view's feed is in, the head says as of when it is, and a profile is named for its own values.
   view.addEventListener('ss-loaded', (event) => {
     const feed = event.detail?.feed || event.detail?.feeds?.[0];
-    if (!feed || feed.symbol !== current) return;
+    if (!feed) return;
+    if (feed.symbol !== current) {
+      if (!panel.isConnected || (key !== 'contracts' && key !== 'grid')) return;
+      stamp.removeAttribute('data-asof');
+      stamp.removeAttribute('data-more');
+      drawStamp(stamp);
+      panel.setAttribute('aria-label', said.label);
+      if (key === 'contracts') viewOf('signal-heatmap', provider.id)?.clearLinkedSelection?.();
+      if (key === 'grid') {
+        viewOf('signal-contracts', provider.id)?.clearLinkedSelection?.();
+        if (gridFeeds.delete(panelId(section))) drawDiffer();
+      }
+      return;
+    }
     const now = panelHead(section, feed);
     heading.textContent = now.name;
     stamp.setAttribute('data-asof', feed.asOf || '');
@@ -716,12 +729,12 @@ const viewOf = (tag, provider) => [...ui.panels.querySelectorAll(tag)].find((vie
 ui.panels.addEventListener('ss-select', (event) => {
   const cell = event.detail;
   if (!cell || !['call', 'put'].includes(cell.panel) || typeof cell.row !== 'number') return;
-  viewOf('signal-contracts', event.target.dataset?.provider)?.show({ type: cell.panel, strike: cell.row, expiry: cell.column });
+  viewOf('signal-contracts', event.target.dataset?.provider)?.show({ symbol: cell.symbol, type: cell.panel, strike: cell.row, expiry: cell.column });
 });
 ui.panels.addEventListener('ss-pick', (event) => {
   const view = event.target;
   if (view.localName === 'signal-contracts') {
-    viewOf('signal-heatmap', view.dataset.provider)?.highlight(event.detail.target);
+    viewOf('signal-heatmap', view.dataset.provider)?.highlight(event.detail.target, { fromHistory: true });
   } else if (view.localName === 'signal-notes') {
     // A symbol named in a note shows that symbol.
     const { symbol } = event.detail;

@@ -627,14 +627,21 @@ ui.runLine?.addEventListener('ss-pick', (event) => {
 
 // A contract chosen on the heat map is the one whose history is drawn, and one chosen in the history's own
 // pickers is marked on the map. A cell is a contract when its panel is calls or puts and its row a strike.
-const asContract = (cell) => (cell && ['call', 'put'].includes(cell.panel) && typeof cell.row === 'number'
-  ? { type: cell.panel, strike: cell.row, expiry: cell.column } : null);
+const asContract = (cell, symbol = cell?.symbol) => (cell && ['call', 'put'].includes(cell.panel) && typeof cell.row === 'number'
+  ? { symbol, type: cell.panel, strike: cell.row, expiry: cell.column } : null);
+// A quiet refresh of just one card can break a link that was valid when picked.
+ui.heatmap.addEventListener('ss-loaded', ({ detail }) => {
+  if (detail.feed.symbol !== ui.symbol.value) ui.contracts?.clearLinkedSelection?.();
+});
+ui.contracts?.addEventListener('ss-loaded', ({ detail }) => {
+  if (detail.feeds[0].symbol !== ui.symbol.value) ui.heatmap.clearLinkedSelection?.();
+});
 ui.heatmap.addEventListener('ss-select', (event) => {
   const contract = asContract(event.detail);
   if (contract && current?.contracts && ui.contracts) ui.contracts.show(contract);
 });
 ui.contracts?.addEventListener('ss-pick', (event) => {
-  if (current?.grid) ui.heatmap.highlight(event.detail.target);
+  if (current?.grid) ui.heatmap.highlight(event.detail.target, { fromHistory: true });
 });
 
 // Picking a top 10 row shows that contract on the heat map, or that symbol on the chart when there is no heat map cell for it.
@@ -646,8 +653,9 @@ ui.top10.addEventListener('ss-pick', (event) => {
     showSymbol(symbol);
   }
   const onMap = Boolean(current.grid && target);
-  if (onMap) ui.heatmap.highlight(target);
-  if (onMap && current.contracts && ui.contracts && asContract(target)) ui.contracts.show(asContract(target));
+  if (onMap) ui.heatmap.highlight({ ...target, symbol });
+  const contract = onMap && asContract(target, symbol);
+  if (contract && current.contracts && ui.contracts) ui.contracts.show(contract);
   // On a page that scrolls, bring the view into sight so the pick is seen.
   const chart = CHARTS.find(({ key }) => current[key] && ui[key]);
   const view = onMap || !chart ? ui.heatmap : ui[chart.key];

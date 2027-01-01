@@ -10,6 +10,9 @@
 // before trusting the measures, shown over them. A measure can be a check, in range or out of range on each day: it is
 // drawn as a strip of days in the two colours and as words, with no number and no scale.
 //   compact   a small version for a card: no frame, no title, shorter charts, no explanations and no facts
+//   page-says   what the page's own head names for this view, set by the page before it points the view at a provider
+//               (src/app.js): "provider", "symbol", or both. The view's line then keeps those words out of sight,
+//               in their place, for a screen reader, and says the rest. Without it the view says all of it in sight.
 
 import { loadHealth, measureHealthy, measureLatest, healthNow, isCheck, refreshDelay, shortDate, longDate, formatAsOf } from './feed.js';
 import { drawModelLine } from './model-line.js';
@@ -281,7 +284,7 @@ export class SignalHealth extends HTMLElement {
       this.#dates = [...new Set(feed.measures.flatMap((measure) => measure.points.map((point) => point.date)))].sort();
       // A small card has no title and no source, and still says which symbol it is of.
       // Under a page's head that says both, neither is in sight here; the day is beside the badge.
-      if (this.hasAttribute('page-says')) sourceLine(this.#note, this, [{ is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }]);
+      if (this.hasAttribute('page-says')) sourceLine(this.#note, this, [{ is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }]);
       else this.#note.replaceChildren(feed.symbol, el('span', { class: 'source-name', text: source.name ? ` · ${source.name}` : '' }));
       this.#body.replaceChildren(this.#notice, this.#read, this.#charts, this.#facts, this.#mean);
       this.#draw();

@@ -1292,7 +1292,8 @@ export function contractsNewestOnGrid(feed) {
  * and an expiry. A view then shows the history to its last day, and can say so (contractsNewestOnGrid).
  */
 export function contractsWithGrid(feed, grid) {
-  if (!contractsNewestOnGrid(feed) || !isObj(grid) || !Array.isArray(grid.panels) || !Array.isArray(grid.columns)) return feed;
+  if (!contractsNewestOnGrid(feed) || !isObj(grid) || !isStr(feed.symbol) || grid.symbol !== feed.symbol) return feed;
+  if (!Array.isArray(grid.panels) || !Array.isArray(grid.columns)) return feed;
   const cells = [];
   for (const panel of grid.panels) {
     if (!isObj(panel) || !CONTRACT_TYPES.includes(panel.key) || !Array.isArray(panel.rows)) continue;

@@ -160,8 +160,12 @@ export class SignalContracts extends HTMLElement {
   #more = el('details', { class: 'more' });
   #method = el('p', { class: 'method' });
   #body = el('div');
+  #mismatch = el('div', { class: 'symbol-mismatch', role: 'status' });
   #feed = null;
   #providerName = '';
+  #pending = null; // a symbol-bearing pick waiting for this feed
+  #linked = false;
+  #lastSymbol = ''; // retained across a full reload, even while the chart is empty
   #contract = null; // the contract on show, or null when the one asked for is not in the feed
   #points = [];
   #intraday = false;
@@ -187,6 +191,7 @@ export class SignalContracts extends HTMLElement {
     this.#root.append(
       el('style', { text: CSS }),
       el('div', { class: 'head' }, el('h2', { class: 'title', text: kindName('contracts') }), el('span', { class: 'what', text: kindWhat('contracts') }), this.#note),
+      this.#mismatch,
       this.#body,
     );
     // The sentence is read aloud and not shown: its numbers are in the line over the chart and under "More".
@@ -217,7 +222,10 @@ export class SignalContracts extends HTMLElement {
     clearTimeout(this.#timer);
   }
 
-  attributeChangedCallback() { if (this.isConnected) this.#schedule(); }
+  attributeChangedCallback(name, before, after) {
+    if (before !== after && ['provider', 'providers', 'src', 'symbol'].includes(name)) this.#pending = null;
+    if (this.isConnected) this.#schedule();
+  }
 
   /** Load again from the same feed. */
   refresh() {
@@ -239,11 +247,30 @@ export class SignalContracts extends HTMLElement {
    * does not hold is said so. With nothing given, the view goes back to the contract with the largest gap.
    */
   show(target) {
+    this.#pending = null;
+    if (target?.symbol !== undefined) {
+      if (target.symbol !== this.getAttribute('symbol')) return this.clearLinkedSelection();
+      if (!this.#feed || this.#queued) {
+        this.#pending = target;
+        return;
+      }
+      if (target.symbol !== this.#feed.symbol) return this.clearLinkedSelection();
+    }
+    this.#read.setAttribute('aria-live', 'polite');
+    this.#linked = target?.symbol !== undefined;
     for (const name of ['type', 'strike', 'expiry']) {
       const value = target?.[name];
       if (value === undefined || value === null) this.removeAttribute(name);
       else this.setAttribute(name, String(value));
     }
+  }
+
+  clearLinkedSelection() {
+    this.#pending = null;
+    if (!this.#linked) return;
+    this.show(null);
+    // The default history is not the answer to a pick on the other symbol's map.
+    this.#read.removeAttribute('aria-live');
   }
 
   // A feed that gives "refreshSeconds" is read again after that long. The chart on screen stays up
@@ -269,8 +296,10 @@ export class SignalContracts extends HTMLElement {
   // Changing only the contract redraws from the feed already loaded; anything else fetches again.
   #update() {
     const key = ['provider', 'providers', 'src', 'symbol'].map((name) => this.getAttribute(name) ?? '').join('|');
-    if (key === this.#loadedKey && this.#feed) this.#render();
-    else this.#load(key);
+    if (key === this.#loadedKey && this.#feed) {
+      if (this.#pending) this.show(this.#pending);
+      this.#render();
+    } else this.#load(key);
   }
 
   async #load(key, quiet = 0) {
@@ -280,6 +309,7 @@ export class SignalContracts extends HTMLElement {
     const symbol = this.getAttribute('symbol') || '';
     if (!quiet) {
       refreshIssue(this.#body);
+      this.#mismatch.textContent = '';
       this.#feed = null;
       this.#contract = null;
       this.#note.textContent = symbol;
@@ -291,17 +321,30 @@ export class SignalContracts extends HTMLElement {
       const sent = await loadContracts(source.template, symbol, source.base, source.live);
       if (request !== this.#request) return;
       // The newest point of a feed of past days is on the heat map's feed. Without it the history stands as sent.
-      const grid = contractsNewestOnGrid(sent) && source.also?.grid
+      const grid = sent.symbol === symbol && contractsNewestOnGrid(sent) && source.also?.grid
         ? await loadGrid(source.also.grid, symbol, source.base, source.live).catch(() => null)
         : null;
       if (request !== this.#request) return;
       const feed = contractsWithGrid(sent, grid);
+      this.#read.setAttribute('aria-live', 'polite');
+      if (this.#lastSymbol && this.#lastSymbol !== feed.symbol) {
+        // Never carry a local strike from one returned symbol into another.
+        this.#linked = false;
+        for (const name of ['type', 'strike', 'expiry']) this.removeAttribute(name);
+      }
+      this.#lastSymbol = feed.symbol;
       this.#feed = feed;
+      if (feed.symbol !== symbol) this.clearLinkedSelection();
+      else if (this.#pending) this.show(this.#pending);
+      // This must remain visible even where the page hides the card heading.
+      const message = feed.symbol === symbol ? ''
+        : `You selected ${symbol}. Contract history returned ${feed.symbol}. Selections stay here. Symbols must match exactly, including case.`;
+      if (this.#mismatch.textContent !== message) this.#mismatch.textContent = message;
       drawModelLine(this.#note, feed);
       this.#providerName = source.name;
       this.#loadedKey = key;
       sourceLine(this.#note, this, [
-        { is: 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' },
+        { is: feed.symbol === this.getAttribute('symbol') && 'symbol', text: feed.symbol }, { is: 'provider', text: source.name }, { lead: 'as of ', value: feed.asOf ? formatAsOf(feed.asOf) : '' },
         { text: contractsNewestOnGrid(feed) ? 'to the last day that is over' : '' },
       ]);
       this.#render();
@@ -599,12 +642,17 @@ export class SignalContracts extends HTMLElement {
       return;
     }
     if (!this.#read.style.minHeight) this.#read.style.minHeight = `${this.#read.offsetHeight}px`;
+    this.#read.setAttribute('aria-live', 'polite');
     const point = this.#points[index];
     this.#cursor.append(svg('line', { class: 'guide', x1: px(x(index)), x2: px(x(index)), y1: top, y2: floor }));
     for (const kind of ['market', 'model']) {
       if (point[kind] !== null) this.#cursor.append(svg('circle', { class: `dot ${kind}`, cx: px(x(index)), cy: px(y(point[kind])), r: 4 }));
     }
-    this.#read.replaceChildren(...this.#pointWords(point));
+    const words = this.#pointWords(point);
+    if (this.#feed.symbol !== this.getAttribute('symbol')) {
+      words.unshift(el('span', { class: 'sr', text: this.#feed.symbol + ', ' }));
+    }
+    this.#read.replaceChildren(...words);
   }
 
   #point(event) {
