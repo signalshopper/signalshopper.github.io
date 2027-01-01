@@ -682,7 +682,7 @@ export class SignalHeatmap extends HTMLElement {
   /**
    * Select the cell for a panel, row and column, for example { panel: "call", row: 390, column: "2023-01-05" }.
    * Without a panel the first one is used. If the feed is still loading, the cell is selected when it
-   * arrives. A missing panel, strike or expiry clears only a previous highlight from Contract history,
+   * arrives. A missing panel, strike, expiry or value clears only a previous highlight from Contract history,
    * and only when the new pick also comes from Contract history.
    */
   highlight(target, { fromHistory = false } = {}) {
@@ -708,8 +708,9 @@ export class SignalHeatmap extends HTMLElement {
   #update() {
     const key = ['provider', 'providers', 'src', 'symbol'].map((name) => this.getAttribute(name) ?? '').join('|');
     if (key === this.#loadedKey && this.#feed) {
+      const history = this.#selected?.fromHistory;
       this.#applyPending(false);
-      this.#render();
+      this.#render(false, false, !history || Boolean(this.#selected));
     } else {
       this.#load(key);
     }
@@ -749,11 +750,15 @@ export class SignalHeatmap extends HTMLElement {
       const old = this.#feed;
       const held = this.#selected && old?.symbol === feed.symbol && old.panels.find((p) => p.key === this.#selected.key);
       let kept = null;
+      let lostValue = false;
       if (held) {
         const panel = feed.panels.find((p) => p.key === held.key);
         const r = panel ? panel.rows.findIndex((row) => sameRow(row, held.rows[this.#selected.r])) : -1;
         const c = feed.columns.indexOf(old.columns[this.#selected.c]);
-        if (r >= 0 && c >= 0) kept = { ...this.#selected, r, c };
+        if (r >= 0 && c >= 0) {
+          lostValue = this.#selected.fromHistory && panel.values[r][c] === null;
+          if (!lostValue) kept = { ...this.#selected, r, c };
+        }
       }
       this.#selected = kept;
       this.#feed = feed;
@@ -769,7 +774,7 @@ export class SignalHeatmap extends HTMLElement {
       // A refresh of the same symbol keeps the reader's place. Another symbol starts afresh, as a new load does.
       const same = old?.symbol === feed.symbol;
       if (!same) this.#tipOff();
-      this.#render(quiet && same, !same);
+      this.#render(quiet && same, !same, !lostValue || Boolean(this.#selected));
       clearRefreshIssue(this.#body, this.#seg, '.cell[tabindex="0"], .sheet');
       this.dispatchEvent(new CustomEvent('ss-loaded', { detail: { kind: 'grid', feed } }));
       this.#again(key, refreshDelay([feed]));
@@ -803,11 +808,12 @@ export class SignalHeatmap extends HTMLElement {
     const panel = target.panel === undefined || target.panel === null ? panels[0] : panels.find((p) => p.key === target.panel);
     const r = panel ? panel.rows.findIndex((row) => sameRow(row, target.row)) : -1;
     const c = this.#feed.columns.indexOf(target.column);
-    if (r < 0 || c < 0) {
-      if (linked && fromHistory && this.#selected?.fromHistory) this.#clear(false);
+    const historyPick = linked && fromHistory;
+    if (r < 0 || c < 0 || (historyPick && panel.values[r][c] === null)) {
+      if (historyPick && this.#selected?.fromHistory) this.#clear(false);
       return;
     }
-    this.#selected = { key: panel.key, r, c, linked, fromHistory: linked && fromHistory };
+    this.#selected = { key: panel.key, r, c, linked, fromHistory: historyPick };
     if (this.getAttribute('panel') !== 'all' && this.#shown()[0] !== panel) {
       this.setAttribute('panel', panel.key); // triggers its own redraw
     } else if (redraw) {
@@ -856,7 +862,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#render();
   }
 
-  #render(renewing = false, fresh = false) {
+  #render(renewing = false, fresh = false, announce = true) {
     const feed = this.#feed;
     // Focus on a switch, a line of a top list, or the table or one of its buttons goes back to the same one after
     // the redraw. Another symbol starts afresh.
@@ -911,7 +917,7 @@ export class SignalHeatmap extends HTMLElement {
       const scroll = frame ? [frame.scrollLeft, frame.scrollTop] : null;
       this.#sheet(shown, measure);
       if (scroll) this.#body.querySelector('.sheet').scrollTo(...scroll);
-      this.#readLargest(shown, measure);
+      this.#readLargest(shown, measure, announce);
       this.#legend(legend, scale, measure, 0, null, true, timed);
       putFocusBack(this.#root, held);
       return;
@@ -978,7 +984,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#roomy();
     if (!byRow) this.#tipAgain(told);
 
-    this.#readLargest(shown, measure);
+    this.#readLargest(shown, measure, announce);
     this.#topLists(shown, tops, measure);
     if (byRow) this.#tipAgain(told, false, true);
     this.#legend(legend, scale, measure, count, shared, false, timed);
@@ -1028,12 +1034,12 @@ export class SignalHeatmap extends HTMLElement {
   }
 
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
-  #readLargest(shown, measure) {
+  #readLargest(shown, measure, announce) {
     const first = this.#first(shown, measure);
     this.#peak = first && !this.hasAttribute('compact')
       ? this.#cells.get(`${first.panel.key}:${first.top.r}:${first.top.c}`) : null;
     this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
-    this.#show(this.#selectedDetail());
+    this.#show(this.#selectedDetail(), announce);
   }
 
   // The largest gap of the panels on show, the #1: { panel, top: { r, c, size } }, or none.

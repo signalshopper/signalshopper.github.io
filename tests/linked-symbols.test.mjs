@@ -248,3 +248,80 @@ test('a mismatched history symbol clears a previous history selection silently',
   assert.equal(pressed(map), 0);
   assert.equal(map.shadowRoot.querySelector('.read').hasAttribute('aria-live'), false);
 });
+
+for (const panel of ['call', 'put']) {
+  const target = { ...cell, panel, symbol };
+  const other = { ...target, panel: panel === 'call' ? 'put' : 'call' };
+  const feed = value => ({
+    ...grid,
+    panels: ['call', 'put'].map(key => ({
+      ...grid.panels[0], key, label: key === 'call' ? 'Calls' : 'Puts',
+      values: [[1], [key === panel ? value : 2]],
+    })),
+  });
+
+  test(`a null ${panel} clears only the previous history highlight and a zero can be selected on retry`, async t => {
+    const map = new SignalHeatmap();
+    map.setAttribute('panel', 'all');
+    await draw(t, map, feed(null));
+    map.highlight(other, fromHistory);
+    await draw(t, map, feed(null));
+    assert.equal(pressed(map), 1);
+    const focused = map.shadowRoot.querySelector('.cell');
+    focused.focus();
+    map.highlight(target, fromHistory);
+    assert.equal(pressed(map), 0);
+    assert.ok(map.shadowRoot.activeElement === focused);
+    const read = map.shadowRoot.querySelector('.read');
+    assert.equal(read.hasAttribute('aria-live'), false);
+    await draw(t, map, feed(0));
+    assert.equal(pressed(map), 0);
+    map.highlight(target, fromHistory);
+    assert.equal(pressed(map), 1);
+    assert.equal(read.getAttribute('aria-live'), 'polite');
+  });
+
+  test(`a queued null ${panel} pick clears silently during a redraw`, async t => {
+    const map = new SignalHeatmap();
+    map.setAttribute('panel', 'all');
+    await draw(t, map, feed(null));
+    map.highlight(other, fromHistory);
+    assert.equal(pressed(map), 1);
+    map.setAttribute('panel', other.panel);
+    map.highlight(target, fromHistory);
+    await Promise.resolve();
+    assert.equal(pressed(map), 0);
+    assert.equal(map.shadowRoot.querySelector('.read').hasAttribute('aria-live'), false);
+  });
+
+  test(`a selected history ${panel} becoming null on refresh clears silently`, async t => {
+    const map = new SignalHeatmap();
+    map.setAttribute('panel', 'all');
+    const loading = draw(t, map, feed(0));
+    map.highlight(target, fromHistory);
+    await loading;
+    assert.equal(pressed(map), 1);
+    await draw(t, map, feed(null));
+    assert.equal(pressed(map), 0);
+    assert.equal(map.shadowRoot.querySelector('.read').hasAttribute('aria-live'), false);
+  });
+
+  test(`a null history ${panel} leaves direct and independent selections in place`, async t => {
+    const map = new SignalHeatmap();
+    map.setAttribute('panel', 'all');
+    await draw(t, map, feed(0));
+    for (const local of ['direct', 'standalone', 'symbol']) {
+      if (local === 'direct') map.shadowRoot.querySelector('.cell').click();
+      else map.highlight(local === 'standalone' ? { ...target, symbol: undefined } : target);
+      assert.equal(pressed(map), 1);
+      await draw(t, map, feed(null));
+      const selected = map.shadowRoot.querySelectorAll('.cell').find(c => c.getAttribute('aria-pressed') === 'true');
+      assert.ok(selected);
+      selected.focus();
+      map.highlight(target, fromHistory);
+      assert.ok(map.shadowRoot.activeElement === selected);
+      assert.equal(selected.getAttribute('aria-pressed'), 'true');
+      await draw(t, map, feed(0));
+    }
+  });
+}
