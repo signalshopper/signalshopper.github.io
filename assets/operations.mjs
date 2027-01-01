@@ -173,7 +173,7 @@ export function historyContext(data,now){
 export const WAITING='<p role="status">Checking Engine access…</p>';
 
 export function dashboard(root,refresh) {
-  const chart=timingPanel();
+  const chart=timingPanel({showRunTotal:true});
   let data,filter='all',limit=6;
   const announce=statusFor(root);
   let lastNote,lastBox;

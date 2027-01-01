@@ -113,6 +113,28 @@ function ledger(rows){
   }
   return byId;
 }
+// The subprocess can publish its timing before the session records its
+// outcome. Keep that row for the plot without charging it to runs.finished.
+function pendingClose(s){
+  // The relay can read the session while still waiting for the close,
+  // then read the ledger after it finishes. Final waiting has next=null.
+  if(s?.state==='waiting'&&stamp(s.next)===stamp(s.last)){
+    const plan=schedule(s);
+    if(!plan)return false;
+    // Keeper leaves latest null if nothing started and retains the newest 50 skips.
+    if(s.latest===null){
+      const {finished,failed,skipped,due}=s.runs,first=stamp(s.first);
+      const kept=Math.min(skipped,50);
+      return finished===0&&failed===0&&skipped===due-1&&Array.isArray(s.skipped)&&
+        s.skipped.length===kept&&stamp(s.updated)>=first+(skipped-1)*300000&&
+        s.skipped.every((row,i)=>stamp(row?.due)===first+(skipped-kept+i)*300000);
+    }
+    const due=stamp(s.latest?.due),slot=plan(due);
+    return slot?.kind==='day'&&slot.due===due;
+  }
+  return s?.state==='running'&&s.latest?.worked===null&&s.latest.ended===null&&
+    stamp(s.latest.due)===stamp(s.last);
+}
 function records(rows,night,now){
   const s=field(rows,'session'),h=s?.timingHistory,events=ledger(rows);
   const status=field(rows,'status')?.run;
@@ -131,7 +153,7 @@ function records(rows,night,now){
     (s.state!=='ended'||(s.ending==null||s.ending==='over')&&s.runs.finished===s.runs.due);
   const sessionValid=night||finite(from)&&from<=now+5000;
   if(!sessionValid)return {rows:[],omitted:0};
-  let omitted=0;
+  let omitted=0,closingConflict=false;
   if(hasVersion&&!night)for(const t of h.runs){
     const id=t?.id,old=events.get(id);
     const row={id,start:stamp(t?.start),end:stamp(t?.end),due:stamp(t?.due),kind:t?.kind,seconds:t?.seconds,posted:t?.posted};
@@ -155,7 +177,12 @@ function records(rows,night,now){
     if(!night&&finite(from)&&e.start<from)continue;
     if(e.reject||!finite(e.start)||!night&&finite(to)&&e.end>to){omitted++;continue}
     let scheduleInfo=night?{kind:'night'}:plan?.(e.start);
-    if(!night&&plan&&!scheduleInfo){omitted++;continue}
+    if(!night&&plan&&!scheduleInfo){
+      // A skipped slot is excluded from the plot. Do not silently discard
+      // a matching close completion when deciding whether the count is safe.
+      if(fallback.classify(e)==='private'&&measured({...e,kind:'private'},now))closingConflict=true;
+      omitted++;continue;
+    }
     if(!night&&!scheduleInfo)scheduleInfo={kind:fallback.classify(e)};
     const seconds=duration(e);
     list.push({...e,...scheduleInfo,seconds});
@@ -165,9 +192,10 @@ function records(rows,night,now){
   }
   const result=clean(list,now);
   const reported=s?.runs?.finished;
-  if(!night&&Number.isSafeInteger(reported)&&result.rows.length>reported)
-    return {rows:[],omitted:list.length+omitted,unsupported:true};
-  return {...result,omitted:omitted+result.omitted,unsupported:!!h&&!hasVersion};
+  const ahead=!night&&pendingClose(s)&&result.rows.some(row=>row.kind==='private');
+  if(!night&&Number.isSafeInteger(reported)&&result.rows.length>reported+Number(ahead))
+    return {rows:[],omitted:list.length+omitted,unsupported:true,closingConflict:true};
+  return {...result,omitted:omitted+result.omitted,unsupported:!!h&&!hasVersion,closingConflict};
 }
 // A current publication proves only the exact matching run. An absent
 // receipt cannot establish an attempted, delayed or withheld publication.
@@ -185,17 +213,40 @@ export function withReceipts(report,receipts,now){
   });
   return {...report,rows};
 }
+// A failure or skip clears the full timing history. The session still keeps
+// the latest attempt and the newest skips, including a skipped final slot.
+function uncertainClose(s,rows,privateDone){
+  const last=stamp(s.last),attempt=s.latest;
+  const atClose=stamp(attempt?.due)===last;
+  const skipped=Array.isArray(s.skipped)&&s.skipped.some(slot=>stamp(slot?.due)===last);
+  const failed=atClose&&attempt.worked===false;
+  const {finished,due}=s.runs;
+  const regular=rows.filter(row=>row.kind==='day').length;
+  if((skipped&&(atClose||!s.runs.skipped))||(failed&&!s.runs.failed))return true;
+  // A stopped session can end after the closing clock without reaching the
+  // last slot, or while that slot is still running. Neither adds a finish.
+  const interrupted=s.ending==='told'||s.ending==='broke';
+  if(interrupted&&(stamp(attempt?.due)<last||(atClose&&attempt.worked===null)))return privateDone;
+  if(privateDone)return skipped||failed||regular>=finished||stamp(s.updated)<last;
+  if(skipped||failed||stamp(s.updated)<last||regular===finished)return false;
+  // After the final update the keeper briefly waits with no next slot.
+  // In either final state the clock alone cannot identify the lost slot.
+  return (s.state==='ended'||(s.state==='waiting'&&s.next===null))&&finished<due;
+}
 export function timings(day,night,now,feed){
   const a=records(day,false,now),b=records(night,true,now);
   const s=field(day,'session'),done=s?.runs?.finished;
   const boundary=boundaries(s);
-  const privateDone=a.rows.some(r=>r.kind==='private')||boundary.confirmed;
-  // A completed session with an unproven close has no reliable day divisor.
+  const privateDone=boundary.confirmed||(!pendingClose(s)&&a.rows.some(r=>r.kind==='private'));
+  const sessions=priorSessions(s,now);
+  // Only Live Operations compares the regular count with the scheduled total.
+  if(sessions.sessionInfo?.partial&&(a.closingConflict||uncertainClose(s,a.rows,privateDone)))
+    sessions.sessionInfo.uncertainClose=true;
   const unclear=!privateDone&&!boundary.closing&&(done===s?.runs?.due||
     a.rows.some(r=>r.kind==='unclassified'));
   const expected=!unclear&&Number.isSafeInteger(done)&&done>=0?Math.max(0,done-Number(privateDone)):null;
   a.omitted+=a.rows.filter(r=>r.kind==='unclassified').length;
-  return withReceipts({...priorSessions(s,now),rows:[...a.rows,...b.rows],expected,dayOmitted:a.omitted,nightOmitted:b.omitted,unsupported:a.unsupported},
+  return withReceipts({...sessions,rows:[...a.rows,...b.rows],expected,dayOmitted:a.omitted,nightOmitted:b.omitted,unsupported:a.unsupported},
     feed?[feed]:[],now);
 }
 export function savedTimings(data){
@@ -441,7 +492,7 @@ function priorView(report,mode,which,key,open,group){
     (list.length?'<div class="rt-scroll" tabindex="0" data-rt="prior-list" role="region" aria-label="Earlier completed sessions">'+detail+'</div>':'')+
     '<p class="rt-note">Total ends at calculation finish. Site acknowledgements exclude browser refresh.</p></div>';
 }
-export function timingPanel(){
+export function timingPanel({showRunTotal=false}={}){
   let priorOpen=false,which=null,priorKey='total';
   let mode='day',range=Infinity,key='total',selected=null,ref=false,expanded=false;
   const group=(name,items,val)=>'<div class="rt-switch" role="group" aria-label="'+name+'">'+items.map(([v,title])=>
@@ -460,12 +511,14 @@ export function timingPanel(){
     const rows=retained.slice(-range);
     const total=retained.length,omitted=(mode==='night'?report?.nightOmitted:report?.dayOmitted)||0;
     const estimate=rows.filter(r=>!r.exact).length,derived=rows.filter(r=>r.derived).length;
-    const known=mode==='day'&&finite(report?.expected);
+    const known=mode==='day'&&finite(report?.expected)&&!(showRunTotal&&report.sessionInfo?.uncertainClose);
     const missing=known&&report.expected!==total;
     const dayInfo=mode==='night'?null:report?.sessionInfo;
     const planned=dayInfo?.regular?78:42;
     const status=dayInfo?.partial?'Partial session'+(known&&report.expected<=planned?
-      ' · '+report.expected+' of '+planned+' regular slots complete':''):'';
+      ' · '+report.expected+' of '+planned+' regular slots complete'+
+        (showRunTotal?'. The ‘Runs completed’ target includes one scheduled private closing run.':''):
+      showRunTotal&&mode==='day'?' · Number of completed regular slots unknown.':''):'';
     const title='<div class="rt-head"><h2>Run timing</h2>'+group('Run type',Object.entries(modes),mode)+'</div>';
     const options='<div class="rt-options">'+group('Timing range',[[12,'12 runs'],[24,'24 runs'],[Infinity,'All']],range)+
       '<label><input type="checkbox" data-rt="ref" '+(ref?'checked':'')+'>60 s line</label></div>';

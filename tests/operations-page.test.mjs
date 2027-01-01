@@ -17,7 +17,7 @@ import {readFileSync} from 'node:fs';
 import {engineData,feedData,nightData} from '../assets/operations-data.mjs';
 import {dayResult} from '../assets/operator-notice.mjs';
 import {sessionBadge,historyContext,oneLine,triage,details,WAITING} from '../assets/operations.mjs';
-import {timingPanel} from '../assets/run-timing.mjs';
+import {timingPanel,timings} from '../assets/run-timing.mjs';
 
 const calendar=JSON.parse(readFileSync(new URL('../signals/src/panel/market.json',import.meta.url)));
 const CT=text=>Date.parse(text+'-06:00'),iso=ms=>new Date(ms).toISOString();
@@ -874,25 +874,170 @@ test('a run whose warnings are unavailable is not taken for a clean one',()=>{
     assert.equal(oneLine({...run,...other},match,{total}),false);
 });
 
+const closeNote='The ‘Runs completed’ target includes one scheduled private closing run.';
+// Identical totals and end times. A skip retains the preceding attempt. A failure
+// records the attempt that failed. Neither session retains a full timing history.
+function endedDay(regular,loss,missClose){
+  const date=regular===78?'2026-12-21':'2026-12-24';
+  const first=CT(date+'T08:35:00'),last=CT(date+'T16:20:00'),end=UTC(last+90000);
+  const skipped=loss==='skipped',due=skipped&&missClose?first+(regular-1)*300000:last;
+  return {state:'ended',ending:'over',ended:end,updated:end,first:UTC(first),last:UTC(last),
+    started:UTC(first-300000),every:300,next:null,
+    runs:{finished:regular,due:regular+1,failed:Number(!skipped),skipped:Number(skipped)},
+    skipped:skipped?[{due:UTC(missClose?last:first),kind:'slept-past'}]:[],
+    latest:{due:UTC(due),started:UTC(due),ended:UTC(due+40000),worked:skipped||!missClose}};
+}
+function finalCoverage(session,lines=[],showRunTotal=true){
+  const report=timings([{name:'session',body:session},{name:'ledger',body:{lines}}],[],Date.parse(session.updated));
+  const host=element('section');
+  timingPanel({showRunTotal}).paint(host,report);
+  return words(/<p class="rt-coverage">.*?<\/p>/.exec(host.innerHTML)[0]);
+}
+test('regular slots use the closing outcome even without a ledger on full and early schedules',()=>{
+  for(const regular of [78,42])for(const loss of ['skipped','failed'])for(const missClose of [true,false]){
+    const session=endedDay(regular,loss,missClose);
+    const count=missClose?regular:regular-1;
+    assert.ok(finalCoverage(session).includes(count+' of '+regular+' regular slots complete. '+closeNote));
+  }
+});
+test('regular slots stay counted after an interruption before or during the private attempt',()=>{
+  for(const regular of [78,42])for(const ending of ['told','broke']){
+    const session=endedDay(regular,'skipped',true);
+    const runs={...session.runs,skipped:0};
+    for(const latest of [session.latest,{due:session.last,started:session.last,ended:null,worked:null}]){
+      const line=finalCoverage({...session,ending,runs,latest,skipped:[]});
+      assert.ok(line.includes(regular+' of '+regular+' regular slots complete. '+closeNote),line);
+    }
+  }
+});
+test('regular slots remain counted when the private ledger finishes before the session counter',()=>{
+  for(const regular of [78,42])for(const loss of ['failed','skipped',null]){
+    const session=endedDay(regular,loss,false);
+    const last=Date.parse(session.last),first=Date.parse(session.first);
+    const finished=regular-Number(!!loss);
+    const runs={...session.runs,finished,failed:Number(loss==='failed')};
+    const running={...session,state:'running',ending:null,ended:null,updated:session.last,runs,
+      latest:{due:session.last,started:session.last,ended:null,worked:null}};
+    const row=(due,kind)=>({id:runId(due+9000),kind,due:UTC(due),start:UTC(due+9000),end:UTC(due+51000),seconds:42});
+    const lines=t=>[{run:t.id,kind:'run-started',at:t.start},{run:t.id,kind:'run-finished',at:t.end,seconds:t.seconds}];
+    const history=Array.from({length:finished},(_,i)=>row(first+(regular-finished+i)*300000,'day'));
+    const close=lines(row(last,'private'));
+    for(const retained of [2,finished]){
+      const tail=history.slice(-retained);
+      const current=loss?running:{...running,timingHistory:{v:1,runs:tail}};
+      const ledger=loss?tail.flatMap(lines).concat(close):close;
+      const prior=tail.at(-1);
+      const waiting={...current,state:'waiting',next:session.last,updated:prior.end,
+        latest:{due:prior.due,started:prior.due,ended:prior.end,worked:true}};
+      for(const snapshot of [waiting,current]){
+        const report=timings([{name:'session',body:snapshot},{name:'ledger',body:{lines:ledger}}],[],last+59000);
+        assert.equal(report.expected,finished);
+        assert.equal(report.rows.filter(r=>r.kind==='day').length,retained);
+        assert.equal(report.rows.filter(r=>r.kind==='private').length,1);
+        assert.ok(!report.sessionInfo.uncertainClose);
+        const host=element('section');
+        timingPanel({showRunTotal:true}).paint(host,report);
+        assert.ok(words(host.innerHTML).includes(finished+' of '+regular+' regular slots complete. '+closeNote));
+      }
+      const counted={...current,state:'waiting',updated:UTC(last+75000),runs:{...runs,finished:finished+1},
+        latest:{...current.latest,ended:UTC(last+75000),worked:true}};
+      assert.ok(finalCoverage(counted,ledger).includes(finished+' of '+regular+' regular slots complete. '+closeNote));
+    }
+  }
+});
+test('regular slots stay at zero when every regular slot was skipped before the private ledger arrives',()=>{
+  for(const regular of [78,42]){
+    const session=endedDay(regular,'skipped',false);
+    const first=Date.parse(session.first),last=Date.parse(session.last);
+    const skipped=Array.from({length:regular},(_,i)=>({due:UTC(first+i*300000),kind:'slept-past'})).slice(-50);
+    const waiting={...session,state:'waiting',ended:null,ending:null,updated:UTC(last-1000),next:session.last,
+      latest:null,skipped,runs:{due:regular+1,finished:0,failed:0,skipped:regular}};
+    const lines=[{run:'close',kind:'run-started',at:UTC(last+9000)},
+      {run:'close',kind:'run-finished',at:UTC(last+51000),seconds:42}];
+    const read=body=>timings([{name:'session',body},{name:'ledger',body:{lines}}],[],last+59000);
+    const report=read(waiting);
+    assert.equal(report.expected,0);
+    assert.deepEqual(report.rows.map(r=>r.kind),['private']);
+    assert.ok(!report.sessionInfo.uncertainClose);
+    for(const change of [{latest:undefined},{next:null},{skipped:skipped.slice(1)},
+      {skipped:[...skipped.slice(1),skipped.at(-1)]},{runs:{...waiting.runs,skipped:regular-1}},
+      {runs:{...waiting.runs,failed:1}}]){
+      assert.ok(read({...waiting,...change}).sessionInfo.uncertainClose);
+    }
+  }
+});
+test('regular slots are unknown between the last counter update and session end without a closing outcome',()=>{
+  for(const regular of [78,42]){
+    const session=endedDay(regular,'failed',true);
+    const waiting={...session,state:'waiting',ending:null,ended:null,updated:UTC(Date.parse(session.last)+75000)};
+    delete waiting.latest;
+    const line=finalCoverage(waiting);
+    assert.ok(line.includes('Number of completed regular slots unknown.'),line);
+  }
+});
+test('regular slots are unknown when a final total cannot separate the private close',()=>{
+  for(const regular of [78,42]){
+    const session=endedDay(regular,'failed',true);
+    const last=Date.parse(session.last);
+    const success=[{run:'close',kind:'run-started',at:UTC(last+1000)},
+      {run:'close',kind:'run-finished',at:UTC(last+42000),seconds:41}];
+    const full=Array.from({length:regular},(_,i)=>{
+      const due=Date.parse(session.first)+i*300000;
+      return success.map(event=>({...event,run:'day-'+i,at:UTC(due+Date.parse(event.at)-last)}));
+    }).flat().concat(success);
+    for(const [input,lines] of [
+      [{...session,latest:null}], [{...session,latest:{...session.latest,worked:'false'}}],
+      [session,success], [endedDay(regular,'skipped',true),success],
+      [session,full], [endedDay(regular,'skipped',true),full],
+      [{...endedDay(regular,'skipped',true),latest:endedDay(regular,'failed',false).latest}],
+    ]){
+      const line=finalCoverage(input,lines);
+      assert.ok(line.includes('Number of completed regular slots unknown.'),line);
+      assert.doesNotMatch(line,/of \d+ (regular slots complete|finished)/);
+    }
+    assert.ok(finalCoverage({...session,latest:null},success).includes((regular-1)+' of '+regular+' regular slots complete'));
+    // Other timing panels do not show the Runs completed target.
+    assert.ok(finalCoverage({...session,latest:null},[],false).includes(regular+' of '+regular+' regular slots complete'));
+  }
+});
+test('the regular count explains the extra closing run in the total on full and early schedules',async()=>{
+  for(const due of [79,43]){
+    const state={runs:{finished:30,due,failed:0,skipped:0}};
+    await withPage(given({state}),async page=>{
+      assert.ok(words(page.root.innerHTML).includes('30 / '+due+' Runs completed'));
+      assert.equal(coverage(page),'Dec 21 CT · Partial session · 30 of '+(due-1)+' regular slots complete. '+closeNote);
+    })();
+  }
+  for(const state of [{runs:{finished:30,due:78,failed:0,skipped:0}},{last:UTC(CT('2026-12-21T16:10:00'))}]){
+    await withPage(given({state}),async page=>assert.ok(!coverage(page).includes(closeNote)))();
+  }
+});
+
 test('the line over Run timing gives its counts when they differ, and keeps every caution',async()=>{
-  await withPage(given(),async page=>assert.equal(coverage(page),'Dec 21 CT · Partial session · 30 of 78 regular slots complete'))();
+  await withPage(given(),async page=>assert.equal(coverage(page),'Dec 21 CT · Partial session · 30 of 78 regular slots complete. '+closeNote))();
   await withPage(given({kept:24}),async page=>
-    assert.equal(coverage(page),'Dec 21 CT · 24 shown · 24 retained of 30 finished · Partial session · 30 of 78 regular slots complete · Partial history'))();
+    assert.equal(coverage(page),'Dec 21 CT · 24 shown · 24 retained of 30 finished · Partial session · 30 of 78 regular slots complete. '+closeNote+' · Partial history'))();
   await withPage(given({change:{3:{ended:{seconds:300}}}}),async page=>
-    assert.equal(coverage(page),'Dec 21 CT · 29 shown · 29 retained of 30 finished · Partial session · 30 of 78 regular slots complete · Partial history · 1 excluded from day source'))();
+    assert.equal(coverage(page),'Dec 21 CT · 29 shown · 29 retained of 30 finished · Partial session · 30 of 78 regular slots complete. '+closeNote+' · Partial history · 1 excluded from day source'))();
 });
 
 test('the counts are given while a part of the runs is chosen, and when the number of finished runs is not known',()=>{
   const row=n=>({id:'r'+n,kind:'day',start:FIRST+n*300000+12000,end:FIRST+n*300000+53000,due:FIRST+n*300000,prep:12,compute:41,total:53,exact:true});
   const rows=Array.from({length:30},(_,n)=>row(n));
-  const drawn=(report,press)=>{
+  const drawn=(report,press,options={showRunTotal:true})=>{
     const host=element('section'),pressed=[];
     host.querySelectorAll=()=>[...host.innerHTML.matchAll(/<button type="button" data-rt="([^"]+)"/g)].map(([,rt])=>{
       const one=element('button');one.dataset.rt=rt;pressed.push(one);return one;});
-    timingPanel().paint(host,report);
+    timingPanel(options).paint(host,report);
     if(press){const one=pressed.find(b=>b.dataset.rt===press);(one.onclick||one.listeners.click[0])({stopPropagation(){}});}
     return words(/<p class="rt-coverage">.*?<\/p>/.exec(host.innerHTML)[0]);
   };
+  const partial={rows,expected:30,sessionInfo:{partial:true,regular:true}};
+  assert.equal(drawn(partial).split(closeNote).length,2);
+  assert.equal(drawn(partial,null,{}),'Dec 21 CT · Partial session · 30 of 78 regular slots complete');
+  for(const mode of ['private','night'])assert.ok(!drawn(partial,mode).includes(closeNote));
+  assert.ok(!drawn({...partial,expected:null}).includes(closeNote));
+  assert.ok(!drawn({...partial,sessionInfo:{partial:false,regular:true}}).includes(closeNote));
   assert.equal(drawn({rows,expected:30}),'Dec 21 CT');
   assert.equal(drawn({rows,expected:30},'12'),'Dec 21 CT · 12 shown · 30 retained of 30 finished');
   assert.equal(drawn({rows,expected:null}),'Dec 21 CT · 30 shown · 30 retained');
