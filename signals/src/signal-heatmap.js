@@ -74,6 +74,11 @@ ${BASE_CSS}
 .head { flex-wrap: nowrap; min-height: 22px; }
 .head .title, .head .sub { flex: none; }
 .read { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Where the line over the map can wrap, it keeps the room of the tallest thing it can say, so the map stays where it is when a
+   cell takes the line and when it lets go. All that it can say lies under it, out of sight, in the same place of one grid: the
+   browser gives that place the height of the tallest, at any width and in any letters. Where the line is one line at any length they are not laid out. */
+.line { display: contents; }
+.room { display: none; }
 :host([data-symbol-panel]) .head { flex-wrap: wrap; margin-bottom: 6px; }
 :host([data-symbol-panel]) .read { white-space: normal; min-width: min(100%, 195px); flex-basis: 0; order: 0; min-height: 0; }
 /* On the symbol page the line breaks between groups, never inside one that fits: the cell's name, then the measure, then
@@ -302,6 +307,9 @@ ${BASE_CSS}
   :host(:not([compact])) { padding: 12px 12px; }
   .head { flex-wrap: wrap; }
   .read { flex-basis: 100%; white-space: normal; min-height: 2.7em; order: 3; }
+  :host(:not([data-symbol-panel])) .line { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 100%; min-width: 0; order: 3; }
+  :host(:not([data-symbol-panel])) .room { display: grid; grid-template-columns: minmax(0, 1fr); visibility: hidden; }
+  .line > *, .room > * { grid-area: 1 / 1; }
   .col { font-size: 10px; }
   /* Rows a finger can hit, at their own height: a phone page scrolls, so there is no height to fill. */
   :host(:not([compact])) .grid, :host([fill]:not([compact])) .grid { height: auto; grid-auto-rows: 24px; }
@@ -343,6 +351,9 @@ ${BASE_CSS}
 :host([compact]) .title, :host([compact]) .sub, :host([compact]) .source, :host([compact]) .opts, :host([compact]) .full { display: none; }
 :host([compact]) .head { flex-wrap: wrap; min-height: 36px; align-items: flex-start; margin-bottom: 4px; }
 :host([compact]) .read { flex-basis: 100%; white-space: normal; font-size: 12px; line-height: 1.4; }
+:host([compact]) .line { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 100%; min-width: 0; }
+:host([compact]) .room { display: grid; grid-template-columns: minmax(0, 1fr); visibility: hidden; }
+:host([compact]) :is(.line, .room) > * { grid-area: 1 / 1; }
 :host([compact]) .panels { grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); gap: 8px 10px; }
 :host([compact]) .panel h3 { font-size: 12px; }
 :host([compact]) .grid { grid-auto-rows: 11px; font-size: 10px; gap: 1px; }
@@ -520,6 +531,7 @@ export class SignalHeatmap extends HTMLElement {
   #opts = el('span', { class: 'opts' });
   #symbol = el('span', { class: 'sub' });
   #read = el('span', { class: 'read idle', 'aria-live': 'polite', text: prompt() });
+  #room = el('span', { class: 'room', 'aria-hidden': 'true' }); // all that the line can say, for its height alone
   #says = el('p', { class: 'says', hidden: '' });
   #split = el('div', { class: 'split', 'aria-hidden': 'true', hidden: '' }); // on the Symbols page, the sentence shown
   #notice = el('p', { class: 'notice', role: 'note', hidden: '' }); // the feed's own warning about itself, over the map
@@ -599,7 +611,7 @@ export class SignalHeatmap extends HTMLElement {
         el('h2', { class: 'title', text: kindName('grid') }),
         el('span', { class: 'what', text: kindWhat('grid') }),
         this.#symbol,
-        this.#read,
+        el('span', { class: 'line' }, this.#read, this.#room),
         this.#opts,
         this.#seg),
       this.#says,
@@ -715,6 +727,7 @@ export class SignalHeatmap extends HTMLElement {
       this.#selected = null;
       this.#peak = null;
       this.#largest = null;
+      this.#room.replaceChildren();
       this.#symbol.textContent = symbol;
       this.#symbol.classList.remove('drawn'); // no feed is drawn now: the symbol is in sight whatever the page's head says
       this.#seg.replaceChildren();
@@ -951,7 +964,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#roomy();
     if (!byRow) this.#tipAgain(told);
 
-    this.#readLargest(shown, measure);
+    this.#readLargest(shown, measure, { allCells: ctx.allCells });
     this.#topLists(shown, tops, measure);
     if (byRow) this.#tipAgain(told, false, true);
     this.#legend(legend, scale, measure, count, shared, false, timed);
@@ -1001,12 +1014,42 @@ export class SignalHeatmap extends HTMLElement {
   }
 
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
-  #readLargest(shown, measure) {
+  #readLargest(shown, measure, { allCells } = {}) {
     const first = this.#first(shown, measure);
     this.#peak = first && !this.hasAttribute('compact')
       ? this.#cells.get(`${first.panel.key}:${first.top.r}:${first.top.c}`) : null;
     this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
-    this.#show(this.#selectedDetail());
+    const selected = this.#selectedDetail();
+    this.#keepRoom(shown, allCells, selected);
+    this.#show(selected);
+  }
+
+  // Everything that the line over the map can say: the largest gap, and each cell. All of it, and not the longest alone, since
+  // letters and digits differ in width: a line of fewer signs can take a line more. The symbol page's line reads the largest
+  // gap and nothing else, and needs none.
+  #keepRoom(shown, allCells, selected) {
+    if (this.#still()) return;
+    // The map also draws blank cells where a strike occurs in only one panel. The table uses the feed's own rows.
+    const cells = allCells
+      ? allCells.map((cell) => this.#words(this.#info.get(cell).detail, true))
+      : shown.flatMap((panel) => panel.rows.flatMap((row, r) => panel.values[r].map((_, c) => this.#words(this.#detail(panel, row, r, c), true))));
+    // A selection from another panel comes back when the pointer leaves. Keep its room until the next redraw.
+    if (selected && !shown.some((panel) => panel.key === this.#selected.key)) cells.push(this.#words(selected, true));
+    this.#room.replaceChildren(...[this.#largest ? this.#words(this.#largest, false) : [prompt()], ...cells]
+      .map((words) => el('span', { class: 'read' }, ...words)));
+  }
+
+  // The line's words for one cell: a cell that is pointed at or chosen, or the largest gap with what leads it.
+  #words(read, pointed) {
+    // The legend explains the colours. Keep the headline numeric until a cell is chosen.
+    let summary = read;
+    if (!pointed && !this.hasAttribute('compact') && read.value) {
+      const gamma = this.#feed.valueName?.toLowerCase() === 'dealer gamma';
+      const label = gamma ? read.value.replace(/^dealer gamma /i, '').replace(/^([+-]?)([0-9,.]+) \$M$/, '$1$$$2M') : read.value;
+      summary = { ...read, label, value: '', prices: '' };
+    }
+    const lead = pointed ? null : el('span', { class: 'd-lead', text: 'Largest: ' });
+    return this.#still() ? detailGroups(summary, lead) : [lead, ...detailParts(summary)].filter(Boolean);
   }
 
   // The largest gap of the panels on show, the #1: { panel, top: { r, c, size } }, or none.
@@ -1615,15 +1658,7 @@ export class SignalHeatmap extends HTMLElement {
     const read = line || this.#largest;
     this.#read.classList.toggle('idle', !read);
     if (read) {
-      // The legend explains the colours. Keep the headline numeric until a cell is chosen.
-      let summary = read;
-      if (!line && !this.hasAttribute('compact') && read.value) {
-        const gamma = this.#feed.valueName?.toLowerCase() === 'dealer gamma';
-        const label = gamma ? read.value.replace(/^dealer gamma /i, '').replace(/^([+-]?)([0-9,.]+) \$M$/, '$1$$$2M') : read.value;
-        summary = { ...read, label, value: '', prices: '' };
-      }
-      const lead = line ? null : el('span', { class: 'd-lead', text: 'Largest: ' });
-      this.#read.replaceChildren(...(this.#still() ? detailGroups(summary, lead) : [lead, ...detailParts(summary)].filter(Boolean)));
+      this.#read.replaceChildren(...this.#words(read, Boolean(line)));
       this.#read.title = read.text;
     } else {
       this.#read.textContent = prompt();
