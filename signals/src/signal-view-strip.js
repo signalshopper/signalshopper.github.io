@@ -101,7 +101,20 @@ ${drawingCss('.pre svg, .ico svg')}
 .go.on { right: 0; background: linear-gradient(to left, var(--_page) 35%, transparent); }
 .go svg { width: 22px; height: 22px; padding: 5px; border-radius: 50%; background: var(--_bg); border: 1px solid var(--_line); fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .go:hover svg { border-color: var(--_accent); }
-@media (pointer: coarse) { .go { display: none; } }
+/* A finger has no arrows: it slides the tiles. Where more of them follow, the tiles themselves fade out at that end, so
+   that two that happen to fill the strip do not look like all there are. The fade is of the tiles and not a colour over
+   them, since the page behind the strip is not one colour. It ends 24px in, and is weak where a name can stand: a
+   tile's own edge is 12px wide. */
+@media (pointer: coarse) {
+  .go { display: none; }
+  .rail { --_fade: transparent, rgba(0, 0, 0, 0.8) 12px, #000 24px; }
+  .rail.on { -webkit-mask-image: linear-gradient(to left, var(--_fade)); mask-image: linear-gradient(to left, var(--_fade)); }
+  .rail.back { -webkit-mask-image: linear-gradient(to right, var(--_fade)); mask-image: linear-gradient(to right, var(--_fade)); }
+  .rail.back.on {
+    -webkit-mask-image: linear-gradient(to left, var(--_fade)), linear-gradient(to right, var(--_fade)); -webkit-mask-composite: source-in;
+    mask-image: linear-gradient(to left, var(--_fade)), linear-gradient(to right, var(--_fade)); mask-composite: intersect;
+  }
+}
 /* Little room, on a phone or in a short window: a tile is its small icon beside its name, on one line. */
 @media (max-width: 640px), (max-height: 620px) {
   /* A tile is drawn 38px high and answers a tap on 46: the room round it answers too. That room was the strip's own,
@@ -122,6 +135,16 @@ ${drawingCss('.pre svg, .ico svg')}
   .told .ico { grid-row: 1 / 3; }
   .told .name { line-height: 15px; }
   .told .by { margin-top: 0; max-width: 16em; line-height: 13px; }
+}
+/* Two long provider names can end exactly at the edge, hiding the next tile.
+   Save space around their icons, keeping the label width and tap areas intact. */
+@media (pointer: coarse) and (max-width: 640px) {
+  .rail { --_fade: transparent, rgba(0, 0, 0, 0.85) 5px, #000 16px; }
+  .tile.told { column-gap: 3px; padding-inline: 2px 4px; }
+  /* At either end the rail has just 2px for the focus ring. */
+  .tile:focus-visible { outline-offset: 0; }
+  .told .ico { width: 20px; height: 20px; border-radius: 6px; }
+  .told .ico svg { width: 16px; height: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { .rail { scroll-behavior: auto; } }
 `;
@@ -187,6 +210,7 @@ export class SignalViewStrip extends HTMLElement {
     // The same cards with another heading: the words change and the tiles stay, so a focus on one is not lost.
     if (tiles.length === this.#tiles.length && tiles.every((tile, at) => tile.key === this.#tiles[at].key && tile.icon === this.#tiles[at].icon)) {
       tiles.forEach((tile, at) => this.#say(this.#tiles[at], tile));
+      this.#ends(); // another name can be wider, and the strip's own size does not tell of it
       return;
     }
     this.#tiles = tiles.map((tile) => {
@@ -243,11 +267,13 @@ export class SignalViewStrip extends HTMLElement {
     }
   }
 
-  // An arrow shows only where there are tiles out of sight on its side.
+  // An arrow shows only where there are tiles out of sight on its side. So does the fade a finger has in its place.
   #ends() {
     const { scrollLeft: from, clientWidth: room, scrollWidth: all } = this.#rail;
     this.#back.hidden = !(from > 2);
     this.#on.hidden = !(from + room < all - 2);
+    this.#rail.classList.toggle('back', !this.#back.hidden);
+    this.#rail.classList.toggle('on', !this.#on.hidden);
   }
 
   #slide(way) {
