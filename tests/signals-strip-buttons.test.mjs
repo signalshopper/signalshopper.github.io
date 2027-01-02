@@ -23,6 +23,13 @@ try {
 
 const strip = readFileSync(new URL('../signals/src/signal-view-strip.js', import.meta.url), 'utf8');
 
+// On the Symbols page the strip is a direct child of the research page.
+const inside = readFileSync(new URL('../assets/inside.css', import.meta.url), 'utf8');
+const research = readFileSync(new URL('../assets/research.css', import.meta.url), 'utf8');
+assert.match(research, /\.research > :not\(\.site-header, dialog\) \{ width: var\(--width\);/);
+const [, limit, percent] = /--width: min\((\d+)px, (\d+)%\);/.exec(inside).map(Number);
+const railWidth = width => Math.min(limit, width * percent / 100);
+
 test('where there is little room, whose card it is stands under the name, in the height of a tile with a name alone', () => {
   const small = strip.slice(strip.indexOf('@media (max-width: 640px), (max-height: 620px) {'), strip.indexOf('@media (prefers-reduced-motion: reduce) { .rail'));
   const rule = (on) => small.split('\n').map((line) => line.trim()).find((line) => line.startsWith(`${on} {`)) ?? '';
@@ -45,7 +52,7 @@ test('where there is little room, whose card it is stands under the name, in the
   assert.match(rule('.name'), /max-width: 16em; white-space: nowrap; text-overflow: ellipsis;/);
 });
 
-test('where there is little room, the QQQ and IWM provider labels fit, and the next tile is still in sight', () => {
+test('the QQQ and IWM provider labels fit between the arrows at 320 and 375', () => {
   const css = strip;
   const small = css.slice(css.indexOf('@media (max-width: 640px), (max-height: 620px) {'), css.indexOf('@media (prefers-reduced-motion: reduce) { .rail'));
   const number = (from, pattern) => Number(pattern.exec(from)?.[1]);
@@ -63,16 +70,19 @@ test('where there is little room, the QQQ and IWM provider labels fit, and the n
     const showing = providers.filter(provider => provider.symbols?.includes(symbol));
     const labels = showing.filter(one => showing.some(two =>
       one !== two && kinds(one).some(kind => kinds(two).includes(kind)))).map(providerLabel);
-    assert.ok(labels.includes(measured.name), symbol);
-    for (const label of labels) assert.ok(label.length <= measured.name.length, `Measure the longer label on ${symbol}`);
+    assert.deepEqual(labels, ['Demo pricing provider', measured.name], symbol);
   }
-  // The widest tile: the space round it, its two borders, the icon, the gap and the name. Slid clear of the arrow on a
-  // phone 320 wide, it leaves the next tile's icon in sight.
+  // A provider at the 16em cap can leave just part of the next tile in the rail.
+  // The measured sample labels fit even between the two arrow clearances.
   const [, right, left] = /\.tile \{[^}]*padding: \d+px (\d+)px \d+px (\d+)px;/.exec(small).map(Number);
-  const widest = left + number(css, /\.ico \{[^}]*width: (\d+)px/) + number(small, /\.tile\.told \{[^}]*column-gap: (\d+)px/) + most + right + 2;
+  const frame = left + number(css, /\.ico \{[^}]*width: (\d+)px/) + number(small, /\.tile\.told \{[^}]*column-gap: (\d+)px/) + right + 2;
+  const clearance = number(css, /\.rail \{[^}]*scroll-padding-inline: (\d+)px/);
   const gap = number(css, /\.rail \{[^}]*gap: (\d+)px/);
-  assert.equal(widest, 227);
-  assert.ok(320 - (44 + widest + gap) >= 32, `${320 - (44 + widest + gap)}px of the next tile`);
+  for (const width of [320, 375]) {
+    const room = railWidth(width);
+    assert.ok(frame + measured.wide <= room - 2 * clearance, `label at ${width}`);
+    assert.ok(clearance + frame + most + gap < room, `start of the next tile at ${width}`);
+  }
 });
 
 test('where there is little room a tile answers a tap on 44 pixels or more, and the strip is as tall as it was', () => {
