@@ -139,8 +139,10 @@ ${drawingCss('.pre svg, .ico svg')}
 /* Two long provider names can end exactly at the edge, hiding the next tile.
    Save space around their icons, keeping the label width and tap areas intact. */
 @media (pointer: coarse) and (max-width: 640px) {
-  .rail { --_fade: transparent, rgba(0, 0, 0, 0.85) 8px, #000 16px; }
-  .tile.told { column-gap: 4px; padding-inline: 4px 7px; }
+  .rail { --_fade: transparent, rgba(0, 0, 0, 0.85) 5px, #000 16px; }
+  .tile.told { column-gap: 3px; padding-inline: 2px 4px; }
+  /* At either end the rail has just 2px for the focus ring. */
+  .tile:focus-visible { outline-offset: 0; }
   .told .ico { width: 20px; height: 20px; border-radius: 6px; }
   .told .ico svg { width: 16px; height: 16px; }
 }

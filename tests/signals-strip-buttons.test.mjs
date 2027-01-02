@@ -11,11 +11,12 @@ import './stand-in-document.mjs';
 
 // As in the page-head test, load the site's own scripts as modules.
 const scripts = mkdtempSync(join(tmpdir(), 'strip-labels-'));
-let providerLabel, SignalViewStrip;
+let providerLabel, SignalViewStrip, DIFFER_NAME;
 try {
   cpSync(new URL('../signals/src/', import.meta.url), scripts, { recursive: true });
   writeFileSync(join(scripts, 'package.json'), '{"type":"module"}');
   ({ providerLabel } = await import(pathToFileURL(join(scripts, 'page-states.js'))));
+  ({ DIFFER_NAME } = await import(pathToFileURL(join(scripts, 'differ.js'))));
   ({ SignalViewStrip } = await import(pathToFileURL(join(scripts, 'signal-view-strip.js'))));
 } finally {
   rmSync(scripts, { recursive: true, force: true });
@@ -159,21 +160,68 @@ test('a finger has a fade where a pointer has an arrow, and the fade leaves a na
   assert.ok(whole > near && whole <= 44);
 });
 
-test('on touch phones two provider tiles leave the start of the third visible at 412 and 414', () => {
-  const css = strip;
-  const rule = css.split('@media (pointer: coarse) and (max-width: 640px) {')[1]?.split('\n}')[0];
-  assert.ok(rule, 'compact only the two-line touch layout');
-  const [, gap, left, right] = /\.tile\.told \{ column-gap: (\d+)px; padding-inline: (\d+)px (\d+)px;/.exec(rule).map(Number);
-  const icon = Number(/\.told \.ico \{ width: (\d+)px;/.exec(rule)[1]);
-  const [, first, last] = /--_fade: transparent, [^;]+?\) (\d+)px, #000 (\d+)px;/.exec(rule).map(Number);
-  const between = Number(/\.rail \{ display: flex; gap: (\d+)px;/.exec(css)[1]);
-  // Two sample labels measured at their original 11px size, rounded up. Keep the 8px tap gap.
-  const tile = label => 2 + left + icon + gap + label + right;
+// The Symbols page with both demo grids loaded. The comparison has no provider,
+// so its icon and padding come from the single-line tile.
+const touch = strip.split('@media (pointer: coarse) and (max-width: 640px) {')[1]?.split('\n}')[0];
+const [, gap, left, right] = /\.tile\.told \{ column-gap: (\d+)px; padding-inline: (\d+)px (\d+)px;/.exec(touch).map(Number);
+const icon = Number(/\.told \.ico \{ width: (\d+)px;/.exec(touch)[1]);
+const [, strength, near, fade] = /--_fade: transparent, rgba\(0, 0, 0, ([\d.]+)\) (\d+)px, #000 (\d+)px;/.exec(touch).map(Number);
+const [, between, edge] = /\.rail \{ display: flex; gap: (\d+)px;[^}]* padding: (\d+)px;/.exec(strip).map(Number);
+const [, plainGap, plainRight, plainLeft] = /\.tile \{ position: relative;[^}]*gap: (\d+)px; padding: \d+px (\d+)px \d+px (\d+)px;/.exec(strip).map(Number);
+const plainIcon = Number(/^\.ico \{[^}]*width: (\d+)px;/m.exec(strip)[1]);
+const labelWidths = { 'Demo pricing provider': 117, 'Second demo pricing provider': 158 };
+const providerWidth = label => 2 + left + icon + gap + label + right;
+
+test('both ends show more tiles and the comparison icon fits at the start at 412 and 414', () => {
+  // The same sample labels (measured at 11px and rounded up) flank the comparison at both ends.
+  const pair = Object.values(labelWidths).reduce((total, label) => total + providerWidth(label), 0);
   for (const width of [412, 414]) {
-    const peek = width - 20 - 2 - tile(117) - tile(158) - 2 * between;
-    assert.ok(peek >= 1 + left + icon, `only ${peek}px of the third tile at ${width}`);
-    assert.ok(peek - last >= 1 + left, 'the next icon starts before the fade');
+    const peek = railWidth(width) - edge - pair - 2 * between;
+    assert.ok(peek >= 1 + plainLeft + plainIcon, `only ${peek}px of the comparison at ${width}`);
+    assert.ok(peek - fade >= 1 + plainLeft, 'the next icon starts before the fade');
+    assert.ok(peek - fade >= 1 + plainRight, 'at the far end, the previous tile extends past the fade');
   }
-  assert.ok(first <= right + 1 && last > first, 'keep the strong fade off the label');
+  assert.ok(near <= right + 1 && strength >= 0.8 && fade > near, 'keep the strong fade off the label');
   assert.ok(icon >= 20 && between >= 8, 'retain a readable icon and separate tap targets');
+});
+
+test('keyboard focus stays clear of both fades through the five sample tiles', () => {
+  const outline = Number(/\.tile:focus-visible \{ outline: (\d+)px/.exec(strip)[1]);
+  const offset = Number(/outline-offset: (\d+)/.exec(touch)?.[1] ?? /outline-offset: (\d+)/.exec(strip)[1]);
+  const ring = outline + offset;
+  const pair = (icon, name) => Object.keys(labelWidths).map(by => ({ key: icon + by, icon, name, by }));
+  const view = new SignalViewStrip();
+  const sample = [...pair('grid', 'Heat map'), { key: 'differ', name: DIFFER_NAME }, ...pair('contracts', 'Contract history')];
+  view.tiles = sample;
+  const rail = view.shadowRoot.querySelector('.rail');
+  const tiles = rail.querySelectorAll('button.tile');
+  assert.deepEqual(tiles.map(tile => tile.classList.contains('told')), [true, true, false, true, true]);
+  let x = edge;
+  tiles.forEach((tile, at) => {
+    // Allow the full 16em at 12px for the comparison heading.
+    const { by } = sample[at];
+    const wide = by ? providerWidth(labelWidths[by]) : 2 + plainLeft + plainIcon + plainGap + 16 * 12 + plainRight;
+    Object.assign(tile, { offsetLeft: x, offsetWidth: wide });
+    tile.matches = selector => selector === ':focus-visible';
+    x += wide + between;
+  });
+  const all = x - between + edge;
+  for (const width of [412, 414]) {
+    const room = Math.round(railWidth(width));
+    Object.defineProperties(rail, { clientWidth: { value: room, configurable: true }, scrollWidth: { value: all } });
+    rail.scrollLeft = 0;
+    rail.scrollTo = ({ left }) => {
+      rail.scrollLeft = Math.min(Math.max(0, left), all - room);
+      rail.dispatchEvent({ type: 'scroll' });
+    };
+    for (const at of [0, 1, 2, 3, 4, 3, 2, 1, 0]) {
+      const tile = tiles[at];
+      rail.dispatchEvent({ type: 'focusin', target: tile });
+      const start = tile.offsetLeft - rail.scrollLeft;
+      const back = rail.classList.contains('back'), on = rail.classList.contains('on');
+      if (at === 0 || at === 4) assert.deepEqual([back, on], [at === 4, at === 0]);
+      assert.ok(start - ring >= (back ? fade : 0), `left of tile ${at} at ${width}`);
+      assert.ok(start + tile.offsetWidth + ring <= room - (on ? fade : 0), `right of tile ${at} at ${width}`);
+    }
+  }
 });
