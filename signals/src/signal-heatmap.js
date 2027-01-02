@@ -1174,7 +1174,7 @@ export class SignalHeatmap extends HTMLElement {
         age: () => el('td', { class: gridOld(line.age) ? 'age old' : 'age', title: line.asOf ? `Calculated ${formatAsOf(line.asOf)}` : undefined, text: formatAge(line.age) }),
       };
       const row = el('tr', { class: this.#isSelected(panel, line.r, line.c) ? 'on' : '' }, ...columns.map(([field]) => cells[field]()));
-      row.addEventListener('click', (event) => this.#select(panel, line.r, line.c, this.#byFinger(event)));
+      row.addEventListener('click', (event) => this.#select(panel, line.r, line.c, event));
       row.addEventListener('mouseenter', () => this.#over(this.#detail(panel, line.row, line.r, line.c)));
       this.#topRows.set(key, row);
       body.append(row);
@@ -1320,8 +1320,8 @@ export class SignalHeatmap extends HTMLElement {
     cell.addEventListener('blur', () => { if (this.#tipKey === key) this.#tipOff(); });
     cell.addEventListener('click', (event) => {
       if (performance.now() - this.#slidAt <= 400) return;
-      if (this.#byFinger(event)) this.#tapped(cell, event.detail !== 0); // no clicks counted: no pointer made it
-      else if (value !== null) this.#select(panel, r, c);
+      if (this.#byFinger(event)) this.#tapped(cell, event);
+      else if (value !== null) this.#select(panel, r, c, event);
     });
     return cell;
   }
@@ -1508,11 +1508,11 @@ export class SignalHeatmap extends HTMLElement {
         row.addEventListener('click', (event) => {
           const finger = this.#byFinger(event), cell = this.#cells.get(key);
           if (finger && cell && this.#still()) {
-            this.#tapped(cell, event.detail !== 0, row);
+            this.#tapped(cell, event, row);
             return;
           }
           if (this.#tipKey && !this.#tipPoint) this.#tipOff(); // a finger's, when a mouse now chooses
-          this.#select(panel, top.r, top.c, finger);
+          this.#select(panel, top.r, top.c, event);
         });
         row.addEventListener('mouseenter', () => {
           this.#cool();
@@ -1659,7 +1659,7 @@ export class SignalHeatmap extends HTMLElement {
   // `passing` says that a mouse over the map put the detail up. With no cell chosen the bar then goes as the mouse does,
   // and a page that slides under a mouse at rest does both. Its button is no stop for Tab then: it would take a
   // Shift+Tab from the control before it, and the keyboard would be nowhere once the bar has gone. Escape closes it.
-  #show(detail, passing = false) {
+  #show(detail, { passing = false } = {}) {
     const line = this.#still() ? null : detail;
     // One thick ring stands on the map at a time: the chosen cell's, or the largest one's while no cell on it is chosen.
     this.#peak?.classList.toggle('peak', !line && !this.#cells.has(this.#chosenKey()));
@@ -1681,7 +1681,7 @@ export class SignalHeatmap extends HTMLElement {
   // sends them before the click: a line written then could grow and move what is under it, so that the click fell on
   // the cell above the one tapped, or on none.
   #over(detail) {
-    if (this.#pointer !== 'touch') this.#show(detail, true);
+    if (this.#pointer !== 'touch') this.#show(detail, { passing: true });
   }
 
   // The symbol page's map holds still, whatever points at it.
@@ -1850,13 +1850,14 @@ export class SignalHeatmap extends HTMLElement {
   // chosen cell at once: nothing would say that its panel came back.
   // A tap on a line of a top list is a tap on its cell, and the panel goes up where the reader is: over the cell while
   // that is in sight, and else by the line. One left up out of sight is put up anew, and not put away unseen.
-  #tapped(cell, pointed, row = null) {
+  #tapped(cell, event, row = null) {
+    const pointed = event.detail !== 0; // no clicks counted: no pointer made it
     const { panel, r, c, value, detail } = this.#info.get(cell);
     const still = this.#still();
     const up = still && this.#tipKey === `${panel.key}:${r}:${c}` && (!(row || this.#tipByRow) || this.#inSight(this.#tip));
     const chosen = this.#isSelected(panel, r, c);
     if (value === null) this.#show(detail);
-    else if (!still || up || !chosen || !pointed) this.#select(panel, r, c, true);
+    else if (!still || up || !chosen || !pointed) this.#select(panel, r, c, event);
     if (!still) return;
     if (!up && (pointed || !chosen)) {
       if (row) this.#tipOff(); // it may lie over the cell that is looked for
@@ -1864,13 +1865,16 @@ export class SignalHeatmap extends HTMLElement {
     } else if (chosen || value === null) this.#tipOff();
   }
 
-  #select(panel, r, c, finger = false) {
+  #select(panel, r, c, event) {
     const feed = this.#feed;
     const again = this.#isSelected(panel, r, c);
     this.#selected = again ? null : { key: panel.key, r, c };
     this.#mark();
-    // Choosing the selected cell again lets go of it. With a mouse the pointer is still on it, so its detail stays.
-    this.#show(again && finger ? null : this.#detail(panel, panel.rows[r], r, c));
+    // After a second click only the resting pointer keeps the detail up. A key's click counts zero,
+    // even when the last pointer was a mouse, so leave Close in reach of the keys then.
+    const hide = again && this.#byFinger(event);
+    const passing = again && !hide && Boolean(event.detail ?? event.pointerType);
+    this.#show(hide ? null : this.#detail(panel, panel.rows[r], r, c), { passing });
     if (again) return;
     this.dispatchEvent(new CustomEvent('ss-select', {
       bubbles: true,
@@ -1915,7 +1919,7 @@ export class SignalHeatmap extends HTMLElement {
     if (info.value === null) {
       this.#show(this.#selectedDetail());
     } else if (cell.getAttribute('aria-pressed') !== 'true') {
-      this.#select(info.panel, info.r, info.c);
+      this.#select(info.panel, info.r, info.c, event);
     }
   }
 

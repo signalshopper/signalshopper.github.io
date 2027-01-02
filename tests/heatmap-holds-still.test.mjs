@@ -1715,6 +1715,56 @@ test('the bar that a mouse only passing over the map puts up has no button to ta
   assert.deepEqual(said(), [true, 0], 'a cell the keys came to: the bar is about that one, and can be closed');
 });
 
+for (const where of ['map', 'table', 'top list']) {
+  test(`a second mouse click without moving over the ${where} leaves only a temporary bar`, async () => {
+    const view = await draw({ symbolPage: false, more: { float: '', table: where === 'table' ? '' : null } });
+    const bar = view.shadowRoot.querySelector('.float'), close = bar.querySelector('button');
+    const target = where === 'map' ? valued(view)[0]
+      : view.shadowRoot.querySelector(where === 'table' ? '.sheet tbody tr' : '.tops tbody tr');
+    const area = where === 'map' ? map(view) : where === 'table' ? target.parentNode : target;
+    const chosen = () => where === 'map' ? pressed(target) : target.classList.contains('on');
+    const state = () => [chosen(), bar.classList.contains('on'), close.tabIndex];
+    const escape = () => view.shadowRoot.dispatchEvent({ type: 'keydown', key: 'Escape' });
+    const click = (detail) => target.dispatchEvent({ type: 'click', pointerType: 'mouse', detail });
+
+    target.dispatchEvent({ type: 'mouseenter' });
+    click(1);
+    assert.deepEqual(state(), [true, true, 0], 'a deliberate selection stays');
+    click(2);
+    assert.deepEqual(state(), [false, true, -1], 'the resting mouse alone keeps the detail visible');
+    escape();
+    assert.equal(bar.classList.contains('on'), false);
+
+    click(1);
+    escape();
+    assert.deepEqual(state(), [true, true, 0], 'Escape leaves the choice in place');
+    click(1);
+    area.dispatchEvent({ type: 'mouseleave' });
+    assert.equal(bar.classList.contains('on'), false);
+
+    // A browser can also count two separate clicks, and older ones omit the pointer type.
+    target.dispatchEvent({ type: 'mouseenter' });
+    for (let i = 0; i < 2; i++) target.dispatchEvent({ type: 'click', detail: 1 });
+    assert.deepEqual(state(), [false, true, -1]);
+    area.dispatchEvent({ type: 'mouseleave' });
+    assert.equal(bar.classList.contains('on'), false);
+
+    if (where !== 'table') {
+      press(view, target, 'mouse');
+      click(1);
+      target.dispatchEvent({ type: 'click', detail: 0, pointerType: '' });
+      escape();
+      assert.deepEqual(state(), [false, true, 0], 'the keyboard leaves a reachable Close button');
+      close.click();
+    }
+    tap(view, target);
+    escape();
+    assert.deepEqual(state(), [true, true, 0]);
+    tap(view, target);
+    assert.deepEqual(state().slice(0, 2), [false, false], 'a second tap closes the detail');
+  });
+}
+
 test('a mouse that rests on the map or the table keeps the bar up, and Escape puts it away, wherever the focus is', async () => {
   // No key can close a bar whose button is no stop for Tab, and in the table the keys can choose nothing. So Escape does.
   const real = document.addEventListener, onPage = [];
