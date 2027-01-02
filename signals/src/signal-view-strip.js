@@ -114,10 +114,10 @@ ${drawingCss('.pre svg, .ico svg')}
   .pre { display: none; }
   .ico { display: grid; }
   .name { min-height: 0; max-width: 16em; white-space: nowrap; text-overflow: ellipsis; display: block; }
-  /* Whose card it is goes under the name, not beside it, so the next tile is in sight. The two lines and the space
+  /* Whose card it is goes under the name, not beside it, to keep the tile narrow. The two lines and the space
      round them come to the height of a tile with a name alone: the strip stays at the top of the window, and is no
      taller for them. A provider's name stands whole there, up to 16em: one that ends in dots may not tell two
-     providers apart. The widest tile this makes, 227px, still leaves the next one in sight on a phone 320px wide. */
+     providers apart. The two sample pricing labels fit between the arrows even on a phone 320px wide. */
   .tile.told { display: grid; grid-template-columns: auto auto; column-gap: 7px; row-gap: 0; padding-block: 4px; }
   .told .ico { grid-row: 1 / 3; }
   .told .name { line-height: 15px; }
