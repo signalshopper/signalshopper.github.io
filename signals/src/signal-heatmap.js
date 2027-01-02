@@ -969,7 +969,7 @@ export class SignalHeatmap extends HTMLElement {
     this.#roomy();
     if (!byRow) this.#tipAgain(told);
 
-    this.#readLargest(shown, measure);
+    this.#readLargest(shown, measure, { allCells: ctx.allCells });
     this.#topLists(shown, tops, measure);
     if (byRow) this.#tipAgain(told, false, true);
     this.#legend(legend, scale, measure, count, shared, false, timed);
@@ -1019,21 +1019,27 @@ export class SignalHeatmap extends HTMLElement {
   }
 
   // With nothing pointed at or selected, the line over the map reads the largest gap on screen.
-  #readLargest(shown, measure) {
+  #readLargest(shown, measure, { allCells } = {}) {
     const first = this.#first(shown, measure);
     this.#peak = first && !this.hasAttribute('compact')
       ? this.#cells.get(`${first.panel.key}:${first.top.r}:${first.top.c}`) : null;
     this.#largest = first ? this.#detail(first.panel, first.panel.rows[first.top.r], first.top.r, first.top.c) : null;
-    this.#keepRoom(shown);
-    this.#show(this.#selectedDetail());
+    const selected = this.#selectedDetail();
+    this.#keepRoom(shown, allCells, selected);
+    this.#show(selected);
   }
 
   // Everything that the line over the map can say: the largest gap, and each cell. All of it, and not the longest alone, since
   // letters and digits differ in width: a line of fewer signs can take a line more. The symbol page's line reads the largest
   // gap and nothing else, and needs none.
-  #keepRoom(shown) {
+  #keepRoom(shown, allCells, selected) {
     if (this.#still()) return;
-    const cells = shown.flatMap((panel) => panel.rows.flatMap((row, r) => panel.values[r].map((_, c) => this.#words(this.#detail(panel, row, r, c), true))));
+    // The map also draws blank cells where a strike occurs in only one panel. The table uses the feed's own rows.
+    const cells = allCells
+      ? allCells.map((cell) => this.#words(this.#info.get(cell).detail, true))
+      : shown.flatMap((panel) => panel.rows.flatMap((row, r) => panel.values[r].map((_, c) => this.#words(this.#detail(panel, row, r, c), true))));
+    // A selection from another panel comes back when the pointer leaves. Keep its room until the next redraw.
+    if (selected && !shown.some((panel) => panel.key === this.#selected.key)) cells.push(this.#words(selected, true));
     this.#room.replaceChildren(...[this.#largest ? this.#words(this.#largest, false) : [prompt()], ...cells]
       .map((words) => el('span', { class: 'read' }, ...words)));
   }

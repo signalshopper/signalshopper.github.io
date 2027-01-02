@@ -1601,6 +1601,53 @@ test('on another page a card, full or small, keeps room over the map for every l
   }
 });
 
+test('a call kept while looking at puts still has room when the mouse leaves and a put takes its place', async () => {
+  const feed = structuredClone(FEED);
+  const [calls, puts] = feed.panels;
+  calls.rows = calls.rows.map((row) => `Example of a longer row label for the first panel only ${row}`);
+  for (const more of [{}, { compact: '' }, { table: '' }]) {
+    const view = await draw({ symbolPage: false, more: { panel: calls.key, ...more } });
+    await again(view, feed);
+    const first = () => 'table' in more ? view.shadowRoot.querySelector('tbody tr') : valued(view)[0];
+    first().click();
+    const call = line(view).textContent;
+    assert.match(call, /longer row label/);
+    view.setAttribute('panel', puts.key);
+    view.attributeChangedCallback();
+    await aMoment();
+    const roomBefore = roomSays(view);
+    const put = first();
+    put.dispatchEvent({ type: 'mouseenter' });
+    assert.notEqual(line(view).textContent, call);
+    (map(view) || put.parentNode).dispatchEvent({ type: 'mouseleave' });
+    assert.equal(line(view).textContent, call);
+    assert.ok(roomBefore.includes(call), 'the previous panel’s choice has room');
+    tap(view, put);
+    assert.notEqual(line(view).textContent, call);
+    assert.ok(roomBefore.includes(line(view).textContent));
+    assert.deepEqual(roomSays(view), roomBefore, 'the previous line still holds its space');
+  }
+});
+
+test('a strike shown only to line up the two panels has room for its No value detail', async () => {
+  const feed = structuredClone(FEED);
+  const calls = feed.panels[0];
+  const missing = calls.rows[0];
+  for (const name of ['rows', 'values', 'market', 'model', 'asOf']) calls[name]?.shift();
+  for (const more of [{}, { compact: '' }]) {
+    const view = await draw({ symbolPage: false, more });
+    await again(view, feed);
+    const blanks = cells(view).filter((cell) => cell.getAttribute('aria-label').includes(`${missing} call`));
+    assert.equal(blanks.length, feed.columns.length);
+    const lines = new Set(roomSays(view));
+    for (const blank of blanks) {
+      blank.dispatchEvent({ type: 'mouseenter' });
+      assert.match(line(view).textContent, /No value/);
+      assert.ok(lines.has(line(view).textContent), line(view).textContent);
+    }
+  }
+});
+
 test('new figures make the room anew, and a card with no feed keeps none of the last one', async () => {
   const view = await draw({ symbolPage: false });
   const before = roomSays(view);
